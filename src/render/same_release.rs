@@ -199,9 +199,9 @@ pub(crate) fn label_version(v: &LabelVersion) -> String {
     }
 }
 
-/// Each fact of a label, with the uid of its version. A fact is a reason of a version that is not
-/// the same release as the first, or the error of a version that strata could not read. The
-/// reasons come first. A label that is `SAME` has no fact.
+/// Each fact of a label, with the uid of its version. A fact is a reason of a version that differs
+/// from the first, or the error of a version that strata could not read. The reasons come first.
+/// A label that is `SAME` has no fact.
 pub(crate) fn label_facts(l: &Label) -> Vec<(&str, String)> {
     let reasons = l
         .versions
