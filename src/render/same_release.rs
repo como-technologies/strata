@@ -230,10 +230,10 @@ pub(crate) fn unread_project_lines(c: &Chain) -> Vec<String> {
         .collect()
 }
 
-/// The verdict of `--labels`: `SAME RELEASE: 1 label passed, in dev and prod`, or
-/// `NOT THE SAME RELEASE: 1 of 1 label failed, in dev and prod`. It names each project that
-/// strata searched. When strata could not read a project or a version, it starts with
-/// `NOT CHECKED: strata could not read`.
+/// The verdict of `--labels`, such as `NOT THE SAME RELEASE: 1 of 1 label failed, in dev and prod`.
+///
+/// It names each project that strata searched. When strata could not read a project or a version,
+/// it starts with `NOT CHECKED: strata could not read`.
 pub(crate) fn labels_verdict(c: &Chain, labels: &[Label]) -> String {
     let names = |projects: Vec<(&String, &String)>| {
         let names: Vec<&str> = projects
