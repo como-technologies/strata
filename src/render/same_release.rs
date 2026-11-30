@@ -230,11 +230,24 @@ pub(crate) fn unread_project_lines(c: &Chain) -> Vec<String> {
         .collect()
 }
 
-/// The verdict of `--labels`: `SAME RELEASE: 1 label passed, in 2 projects`, or
-/// `NOT THE SAME RELEASE: 1 of 1 label failed, in 2 projects`. When strata could not read a
-/// project or a version, it is `NOT CHECKED: strata could not read 1 of 2 projects`.
+/// The verdict of `--labels`: `SAME RELEASE: 1 label passed, in dev and prod`, or
+/// `NOT THE SAME RELEASE: 1 of 1 label failed, in dev and prod`. It names each project that
+/// strata searched. When strata could not read a project or a version, it starts with
+/// `NOT CHECKED: strata could not read`.
 pub(crate) fn labels_verdict(c: &Chain, labels: &[Label]) -> String {
-    let projects = count_of(c.projects.len(), "project");
+    let names = |projects: Vec<(&String, &String)>| {
+        let names: Vec<&str> = projects
+            .into_iter()
+            .map(|(name, uid)| name_or_uid(name, uid))
+            .collect();
+        and_list(&names)
+    };
+    let searched = names(c.projects.iter().map(|p| (&p.name, &p.uid)).collect());
+    let place = if searched.is_empty() {
+        String::new()
+    } else {
+        format!(", in {searched}")
+    };
     let failed = labels
         .iter()
         .filter(|l| l.versions.iter().any(LabelVersion::differs))
@@ -248,7 +261,8 @@ pub(crate) fn labels_verdict(c: &Chain, labels: &[Label]) -> String {
             .count();
         let mut unread = Vec::new();
         if !c.unread.is_empty() {
-            unread.push(format!("{} of {projects}", c.unread.len()));
+            let projects = names(c.unread.iter().map(|p| (&p.name, &p.uid)).collect());
+            unread.push(format!("the profiles of {projects}"));
         }
         if versions > 0 {
             unread.push(count_of(versions, "version"));
@@ -259,12 +273,12 @@ pub(crate) fn labels_verdict(c: &Chain, labels: &[Label]) -> String {
         }
         line
     } else if failed > 0 {
-        format!("NOT THE SAME RELEASE: {failed_part}, in {projects}")
+        format!("NOT THE SAME RELEASE: {failed_part}{place}")
     } else if labels.is_empty() {
-        format!("SAME RELEASE: no label names two versions, in {projects}")
+        format!("SAME RELEASE: no label names two versions{place}")
     } else {
         format!(
-            "SAME RELEASE: {} passed, in {projects}",
+            "SAME RELEASE: {} passed{place}",
             count_of(labels.len(), "label")
         )
     }

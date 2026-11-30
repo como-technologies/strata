@@ -740,7 +740,7 @@ fn same_release_labels_exits_2_and_names_a_project_that_refuses_the_key() {
     assert!(r.out.contains("\nproject prod not read: "), "{}", r.out);
     assert!(
         r.out
-            .contains("NOT CHECKED: strata could not read 1 of 2 projects"),
+            .contains("NOT CHECKED: strata could not read the profiles of prod"),
         "{}",
         r.out
     );
