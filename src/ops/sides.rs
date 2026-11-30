@@ -61,6 +61,27 @@ impl<T> SideProjects<T> {
     }
 }
 
+/// The one project name of `--project-name` for the refs of `same-release`, when it has one.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when `names` holds more than one name, before any request. Only `--labels`
+/// searches more than one project.
+pub fn one_project_name(names: &[String]) -> Result<Option<&str>> {
+    match names {
+        [] => Ok(None),
+        [name] => Ok(Some(name)),
+        _ => Err(Error::Usage {
+            message: format!(
+                "--project-name names the one project of the refs, and the command has {}: \
+                 give the project of each ref as project:<project>/<ref>, or search more \
+                 projects with --labels",
+                names.len()
+            ),
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,5 +121,15 @@ mod tests {
             assert_eq!(e.kind(), "usage");
             assert!(e.to_string().contains("has 3"), "{e}");
         }
+    }
+
+    #[test]
+    fn the_refs_take_one_project_name_and_two_names_are_usage() {
+        let names = |n: &[&str]| n.iter().map(ToString::to_string).collect::<Vec<String>>();
+        assert_eq!(one_project_name(&names(&[])).unwrap(), None);
+        assert_eq!(one_project_name(&names(&["dev"])).unwrap(), Some("dev"));
+        let e = one_project_name(&names(&["dev", "prod"])).unwrap_err();
+        assert_eq!(e.kind(), "usage");
+        assert!(e.to_string().contains("--labels"), "{e}");
     }
 }

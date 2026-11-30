@@ -20,8 +20,8 @@ use super::notes::{
 };
 use super::report::markdown_report;
 use super::same_release::{
-    chain_verdict, diff_word, pair_detail, pair_notes, pair_projects, pair_word, record_word,
-    renumber_lines,
+    chain_verdict, diff_word, label_facts, label_version, label_word, labels_verdict, pair_detail,
+    pair_notes, pair_projects, pair_word, record_word, renumber_lines, unread_project_lines,
 };
 use super::verify::{counts_line, record_detail, verdict_parts, who_entry, who_heading};
 use super::{Renderer, capitalized, count_of, entry_error, short};
@@ -30,8 +30,8 @@ use crate::closed_set::unknown::report::Report;
 use crate::diff::{Diff, Leaf, Op, PackDiff, Status};
 use crate::error::Result;
 use crate::ops::{
-    Chain, ConsumersReport, ListedCluster, ListedProfile, ListedProject, ListedRegistry, Listing,
-    PackListing, RecordStatus, SavedFilter, VerifySummary,
+    Chain, ConsumersReport, Label, ListedCluster, ListedProfile, ListedProject, ListedRegistry,
+    Listing, PackListing, RecordStatus, SavedFilter, VerifySummary,
 };
 use crate::snapshot::Snapshot;
 use crate::term::color::Paint;
@@ -284,6 +284,36 @@ fn pack_detail(pd: &PackDiff) -> String {
     )
 }
 
+/// The report of `same-release --labels`: the verdict, a row for each label with its versions and
+/// each fact, and an item for each project that strata could not read.
+fn markdown_labels(c: &Chain, labels: &[Label]) -> String {
+    let mut o = format!("### same release: {}\n\n", labels_verdict(c, labels));
+    if !labels.is_empty() {
+        o.push_str("| status | label | versions | detail |\n|---|---|---|---|\n");
+    }
+    for l in labels {
+        let facts = label_facts(l)
+            .into_iter()
+            .map(|(uid, fact)| format!("{uid}: {fact}"));
+        o.push_str(&format!(
+            "| {} | {} | {} | {} |\n",
+            label_word(l),
+            code_cell(&l.label),
+            lines_cell(l.versions.iter().map(label_version)),
+            lines_cell(facts)
+        ));
+    }
+    let unread = unread_project_lines(c);
+    if !unread.is_empty() && !labels.is_empty() {
+        o.push('\n');
+    }
+    for line in unread {
+        o.push_str(&format!("- {}\n", markdown_line(&line)));
+    }
+    o.push('\n');
+    o
+}
+
 impl Renderer for MarkdownRenderer {
     fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: bool) -> Result<String> {
         let mut o = heading_table(d);
@@ -346,6 +376,9 @@ impl Renderer for MarkdownRenderer {
     }
 
     fn render_chain(&self, c: &Chain) -> Result<String> {
+        if let Some(labels) = &c.labels {
+            return Ok(markdown_labels(c, labels));
+        }
         let mut o = format!("### same release: {}\n\n", chain_verdict(c));
         o.push_str("| status | from | to | detail |\n|---|---|---|---|\n");
         for (index, p) in c.pairs.iter().enumerate() {

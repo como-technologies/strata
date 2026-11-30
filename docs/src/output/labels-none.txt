@@ -1,0 +1,2 @@
+$ strata same-release --labels
+SAME RELEASE: no label names two versions, in 2 projects

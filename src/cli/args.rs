@@ -75,7 +75,7 @@ pub(crate) enum Cmd {
     Preflight(PreflightArgs),
     /// Print the values that Palette gave and this release does not know, to read and send
     Report(ReportArgs),
-    /// Make sure that two or more records are one release
+    /// Make sure that two or more records are one release, or find each label with two contents
     SameRelease(SameReleaseArgs),
     /// Print the JSON Schema of a document or of the candidate file
     Schema {
@@ -447,13 +447,25 @@ pub(crate) struct VerifyArgs {
 #[derive(Args)]
 pub(crate) struct SameReleaseArgs {
     /// Two or more refs, in promotion order
-    #[arg(required = true, num_args = 2..)]
+    #[arg(required_unless_present = "labels", num_args = 2..)]
     pub(crate) records: Vec<String>,
+    /// With no refs: find each NAME@VERSION that two or more profile versions answer in the
+    /// projects of the key, and compare them. Give --project-name more than one time to search
+    /// only those projects
+    #[arg(
+        long,
+        conflicts_with_all = ["records", "project", "project_a", "project_name_a", "project_b", "project_name_b"]
+    )]
+    pub(crate) labels: bool,
     /// Pass a pair that differs only in this way; give it more than one time for more
     #[arg(long, value_enum)]
     pub(crate) allow: Vec<Allow>,
-    #[command(flatten)]
-    pub(crate) project: ProjectArgs,
+    /// Use this project, by uid; '' is tenant scope
+    #[arg(long)]
+    pub(crate) project: Option<String>,
+    /// The same, by project name
+    #[arg(long, conflicts_with = "project")]
+    pub(crate) project_name: Vec<String>,
     #[command(flatten)]
     pub(crate) sides: SideProjectArgs,
     #[command(flatten)]

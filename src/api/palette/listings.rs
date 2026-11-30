@@ -397,7 +397,7 @@ impl<A: PaletteApi> Palette<A> {
 ///
 /// [`Error::ProjectNotFound`] when no project has the name. It lists the names of `projects`, and
 /// its message names `name` as `by` says.
-fn uid_of_project_named(
+pub(crate) fn uid_of_project_named(
     projects: &[(String, String)],
     name: &str,
     by: Identifier,

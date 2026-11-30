@@ -275,6 +275,8 @@ fn behind_profiles(r: &mut Runner) {
     // (#622)
     payments_addons(r);
     payments_cluster(r, A100);
+    // each project lists the version of the tenant, and no label names two versions
+    r.step("labels-none", 0, false, "strata same-release --labels");
     // Palette accepts the move of each pin of 1.0.0 that is behind: the run with the impact asks it
     r.tenant(|t| t.profile_upgrade_answer(DEV, A100, None));
     r.quiet("strata snapshot aws-stack@1.0.0 -o releases/1.0.0/dev.json");

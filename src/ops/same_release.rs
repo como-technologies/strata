@@ -11,6 +11,8 @@ use crate::closed_set::impl_closed_set;
 use crate::closed_set::legend::{Described, legend};
 use crate::diff::{self, ChangeFlag, Diff, ImageIdChange, MaskedPack, PackDiff, Renumber, Status};
 use crate::error::Result;
+use crate::ops::UnreadProject;
+use crate::ops::list::ListedProject;
 use crate::render::changes::{VALUES_UNPARSED, manifest_change};
 use crate::render::notes::no_upstream_digest;
 use crate::snapshot::{Pack, Snapshot, Tool};
@@ -19,8 +21,10 @@ use crate::text::plural;
 use crate::timestamp::Rfc3339;
 
 mod archives;
+mod labels;
 
 use archives::{ArchiveCheck, Downloads};
+pub use labels::{Label, LabelOptions, LabelVersion, same_release_labels};
 
 /// Schema id of the document `same-release` writes.
 pub const CHAIN_SCHEMA: &str = "strata-chain/1";
@@ -305,12 +309,41 @@ pub struct Chain {
     pub records: Vec<ChainRecord>,
     /// Consecutive pairs, in order.
     pub pairs: Vec<Pair>,
+    /// With `--labels`: each label `<name>@<version>` that two or more profile versions answer
+    /// in the projects of [`Chain::projects`], by label. It is empty when each label names one
+    /// version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<Label>>,
+    /// With `--labels`: each project whose profile versions strata read or tried to read, by
+    /// name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<ListedProject>,
+    /// With `--labels`: each project of [`Chain::projects`] whose profile versions strata could
+    /// not read, with the error. A label can then miss a version.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<UnreadProject>,
 }
 
 impl Chain {
-    /// The exit status: 0 when every pair passed, 1 otherwise.
+    /// The exit status: 2 when strata could not read a project or a version of `--labels`, else 0
+    /// when every pair and each label passed, and 1 otherwise.
     pub fn exit_code(&self) -> u8 {
-        u8::from(!self.same)
+        if self.unread_any() {
+            2
+        } else {
+            u8::from(!self.same)
+        }
+    }
+
+    /// True when strata could not read a project or a version of a label of `--labels`.
+    pub fn unread_any(&self) -> bool {
+        !self.unread.is_empty()
+            || self
+                .labels
+                .iter()
+                .flatten()
+                .flat_map(|l| &l.versions)
+                .any(|v| v.error.is_some())
     }
 }
 
@@ -714,5 +747,8 @@ fn chain<E>(
             })
             .collect(),
         pairs,
+        labels: None,
+        projects: Vec::new(),
+        unread: Vec::new(),
     })
 }

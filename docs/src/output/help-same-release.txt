@@ -1,12 +1,14 @@
 $ strata same-release --help
 Make sure that two or more records are one release
 
-Usage: strata same-release [OPTIONS] <RECORDS> <RECORDS>...
+Usage: strata same-release [OPTIONS] [RECORDS] [RECORDS]...
 
 Arguments:
-  <RECORDS> <RECORDS>...  Two or more refs, in promotion order
+  [RECORDS] [RECORDS]...  Two or more refs, in promotion order
 
 Options:
+      --labels
+          With no refs: find each NAME@VERSION that two or more profile versions answer in the projects of the key, and compare them. Give --project-name more than one time to search only those projects
       --allow <ALLOW>
           Pass a pair that differs only in this way; give it more than one time for more [possible values: registry-move, no-digest, renumber]
       --project <PROJECT>

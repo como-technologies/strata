@@ -664,3 +664,157 @@ fn a_query_of_labels_with_a_project_searches_that_project_where_the_tenant_refus
     let err = ops::list(&options, connect, "t1", &Progress::silent()).unwrap_err();
     assert!(matches!(err, Error::Api { status: 403, .. }), "{err:?}");
 }
+
+// ---- same-release --labels (#968) -----------------------------------------------------------
+
+/// The routes of [`tenant`], where each project lists `UID_A` and `UID_B`: two versions of the
+/// label `aws-stack@1.0.0` with one content. The stand-in has no profile search, so no version
+/// has a scope.
+fn tenant_with_one_label() -> BTreeMap<String, Value> {
+    let mut routes = tenant();
+    routes.insert(
+        PROFILE_LISTING.to_string(),
+        json!({"items": [listed("aws-stack", UID_A), listed("aws-stack", UID_B)]}),
+    );
+    routes
+}
+
+/// The document of a run of `same-release --labels --json`.
+fn labels_of(run: &Run) -> Value {
+    serde_json::from_str(&run.out).unwrap_or_else(|_| panic!("no document: {}", run.err))
+}
+
+#[test]
+fn same_release_labels_compares_the_two_versions_of_a_label_and_exits_0_when_they_are_one_release()
+{
+    let stand = Stand::new(tenant_with_one_label(), ENV_PROJECT);
+    let r = stand.run(&["same-release", "--labels", "--json"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let doc = labels_of(&r);
+    assert_eq!(doc["schema"], ops::CHAIN_SCHEMA);
+    assert_eq!(doc["same"], true);
+    let label = &doc["labels"][0];
+    assert_eq!(label["label"], "aws-stack@1.0.0");
+    assert_eq!(label["same"], true);
+    let uids: Vec<&str> = label["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["uid"].as_str().unwrap())
+        .collect();
+    assert_eq!(uids, [UID_A, UID_B]);
+    // the first project that lists a version reads it, and each project lists both
+    assert_eq!(label["versions"][1]["project"]["name"], "dev");
+    assert_eq!(label["versions"][1]["status"], "identical");
+    // the listing of the tenant names the projects, and each project lists its versions
+    let asked = stand.asked();
+    assert_eq!(asked[0], (PROJECT_LISTING.to_string(), None), "{asked:?}");
+    for project in [DEV, PROD] {
+        assert!(
+            asked.contains(&(PROFILE_LISTING.to_string(), Some(project.to_string()))),
+            "{asked:?}"
+        );
+    }
+}
+
+#[test]
+fn same_release_labels_exits_2_and_names_a_project_that_refuses_the_key() {
+    let denied = error_body(Denial::Project.as_str(), &project_denied_message(PROD));
+    let stand = Stand::denying(tenant_with_one_label(), ENV_PROJECT, PROD, 500, denied);
+    let r = stand.run(&["same-release", "--labels", "--json"]);
+    assert_eq!(r.code, 2, "{}", r.err);
+    let doc = labels_of(&r);
+    assert_eq!(doc["same"], false);
+    let unread = &doc["unread"][0];
+    assert_eq!(unread["name"], "prod");
+    assert_eq!(unread["uid"], PROD);
+    assert_eq!(unread["denied"], true);
+    assert_eq!(unread["error"]["status"], 500);
+    // the label of dev stays in the document
+    assert_eq!(doc["labels"][0]["same"], true);
+    let r = stand.run(&["same-release", "--labels"]);
+    assert_eq!(r.code, 2);
+    assert!(r.out.contains("\nproject prod not read: "), "{}", r.out);
+    assert!(
+        r.out
+            .contains("NOT CHECKED: strata could not read 1 of 2 projects"),
+        "{}",
+        r.out
+    );
+}
+
+#[test]
+fn same_release_labels_exits_2_and_keeps_a_version_that_strata_cannot_read_with_its_error() {
+    let mut routes = tenant_with_one_label();
+    routes.remove(&profile_route(UID_B));
+    let stand = Stand::new(routes, ENV_PROJECT);
+    let r = stand.run(&["same-release", "--labels", "--json"]);
+    assert_eq!(r.code, 2, "{}", r.err);
+    let label = &labels_of(&r)["labels"][0];
+    assert_eq!(label["same"], false);
+    let version = &label["versions"][1];
+    assert_eq!(version["uid"], UID_B);
+    assert_eq!(version["error"]["status"], 404);
+    assert!(version.get("root").is_none(), "{version}");
+    let r = stand.run(&["same-release", "--labels"]);
+    assert_eq!(r.code, 2);
+    assert!(r.out.contains("  NOT CHECKED: not read: "), "{}", r.out);
+    assert!(
+        r.out
+            .contains("NOT CHECKED: strata could not read 1 version"),
+        "{}",
+        r.out
+    );
+}
+
+#[test]
+fn same_release_labels_searches_only_the_projects_of_project_name() {
+    let stand = Stand::new(tenant_with_one_label(), ENV_PROJECT);
+    let r = stand.run(&[
+        "same-release",
+        "--labels",
+        "--project-name",
+        "dev",
+        "--json",
+    ]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let doc = labels_of(&r);
+    let names: Vec<&str> = doc["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["dev"]);
+    assert!(
+        stand
+            .asked()
+            .iter()
+            .all(|(_, p)| p.as_deref() != Some(PROD)),
+        "{:?}",
+        stand.asked()
+    );
+    // a name that no project has is the error of a ref in such a project
+    let r = stand.run(&[
+        "same-release",
+        "--labels",
+        "--project-name",
+        "staging",
+        "--json",
+    ]);
+    assert_eq!(r.code, 2);
+    assert_eq!(error_of(&r)["kind"], "project-not-found");
+}
+
+#[test]
+fn the_refs_of_same_release_take_one_project_name_and_labels_takes_no_ref() {
+    let stand = Stand::new(tenant_with_one_label(), ENV_PROJECT);
+    let two = ["--project-name", "dev", "--project-name", "prod", "--json"];
+    let r = stand.run(&[&["same-release", UID_A, UID_B][..], &two].concat());
+    assert_eq!(r.code, 2);
+    assert_eq!(error_of(&r)["kind"], "usage");
+    assert!(stand.asked().is_empty(), "{:?}", stand.asked());
+    let r = stand.run(&["same-release", "--labels", UID_A, UID_B]);
+    assert_eq!(r.code, 2);
+    assert!(r.err.contains("--labels"), "{}", r.err);
+}

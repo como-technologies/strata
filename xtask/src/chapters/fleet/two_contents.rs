@@ -54,6 +54,19 @@ pub(super) fn two_contents(r: &mut Runner) {
         false,
         &format!("strata consumers {copy}"),
     );
+    // a job of the night finds the label with no ref: the version of the tenant counts once
+    r.step(
+        "two-contents-labels",
+        1,
+        false,
+        "strata same-release --labels",
+    );
+    r.step(
+        "labels-json",
+        1,
+        false,
+        "strata same-release --labels --json | jq '.labels'",
+    );
     // the fix: the team of prod moves payments to the release of the tenant
     r.tenant(|t| t.cluster(PROD, PAYMENTS_PROD, "payments", &[A111_TENANT], &[]));
     r.step(

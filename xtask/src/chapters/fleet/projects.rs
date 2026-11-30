@@ -48,6 +48,8 @@ pub(super) fn projects(r: &mut Runner) {
         false,
         &format!("strata compare aws-stack@1.1.1 aws-stack@1.1.1 {sides}"),
     );
+    // each label of the two projects at once, with no ref
+    r.step("projects-labels", 1, false, "strata same-release --labels");
     projects_refs(r);
     projects_records(r);
 }

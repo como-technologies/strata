@@ -32,7 +32,7 @@ mod reads;
 mod target;
 
 use app::app_consumers;
-pub use reach::{ProjectsRead, UnreadProject};
+pub use reach::ProjectsRead;
 use target::{Target, target_of, uid_of_ref};
 
 /// Schema id of the document `consumers` writes.
