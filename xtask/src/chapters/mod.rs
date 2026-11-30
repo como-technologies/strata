@@ -4,9 +4,10 @@
 //! where the page describes one. `serve_here` marks a state the playground can hand over.
 //!
 //! One file holds the chapters of one group of pages. The groups are the first pages, the everyday
-//! loop, the command pages, each group of use cases, and the pages of How it works. `ids.rs` and
-//! `edits.rs` hold what the files share. This file holds the settings, the candidate, and the
-//! cluster `payments` of dev with its add-on profiles, which several files use.
+//! loop, the command pages, each group of use cases, and the pages of How it works. `reference.rs`
+//! holds the chapter of a reference page. `ids.rs` and `edits.rs` hold what the files share. This
+//! file holds the settings, the candidate, and the cluster `payments` of dev with its add-on
+//! profiles, which several files use.
 
 use crate::book::Runner;
 use ids::{
@@ -26,6 +27,7 @@ mod objects;
 mod observer;
 mod pipeline;
 mod preflight;
+mod reference;
 mod release;
 mod repave;
 mod start;
@@ -138,5 +140,6 @@ pub fn run(r: &mut Runner) {
     observer::clusters(r);
     automation::run(r);
     preflight::run(r);
+    reference::run(r);
     fields::run(r);
 }

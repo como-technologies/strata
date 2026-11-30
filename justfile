@@ -271,13 +271,15 @@ docs-examples: examples stand-in observer-build
 stand-in:
     cargo build --quiet -p xtask
 
-# The check of the seed corpus reads the profiles and the cluster that `just examples` builds. So
-# this recipe runs it, and `just test` does not.
+# The check of the seed corpus reads the profiles and the cluster that `just examples` builds. The
+# check of the page "Questions for a record" runs each jq line of the page on the records of its
+# chapter. So this recipe runs the two checks, and `just test` does not.
 
-# Fail when docs/src/output/ is not the output of this build of strata, or when the seed corpus of fuzz/ is stale
+# Fail when docs/src/output/ or the seed corpus of fuzz/ is stale, or when a jq line of Questions for a record gives another output
 [group('docs')]
 docs-check: examples stand-in observer-build
     cargo run --quiet -p xtask -- docs-examples --check
+    cargo test --quiet -p xtask -- --ignored --exact chapters::reference::tests::each_jq_line_of_the_questions_for_a_record_gives_the_output_that_the_page_includes
     cargo test --quiet -p strata-fuzz -- --ignored --exact seed::corpus::the_corpus_holds_each_seed_that_the_writer_gives
 
 # The list is in xtask/facts/. A script reads the JSON with jq. See docs/src/development/facts.md.

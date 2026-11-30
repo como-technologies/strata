@@ -103,6 +103,7 @@
 - [Change flags and impact](./reference/impact.md)
 - [Report formats](./reference/formats.md)
 - [JSON documents](./reference/documents.md)
+- [Questions for a record](./reference/record-questions.md)
 - [Errors](./reference/errors.md)
 - [The candidate file](./reference/candidate-file.md)
 - [Palette API requests](./reference/palette-api.md)

@@ -6,7 +6,9 @@ use std::collections::BTreeSet;
 use super::changes::status_word;
 use super::list::{error_text, side_projects};
 use super::notes::{macros_changed_note, macros_not_compared_note, masked_sentence};
+use super::verdict::Verdict;
 use super::{count_of, short};
+use crate::closed_set::impl_texts;
 use crate::diff::{Diff, Status};
 use crate::ops::{Chain, Label, LabelVersion, Pair, PairStatus, RecordStatus};
 use crate::text::{and_list, name_or_uid};
@@ -163,29 +165,45 @@ pub(crate) fn pair_notes(p: &Pair) -> Vec<String> {
 /// a pair, not `1 pairs`: the reports count in the singular for one.
 pub(crate) fn chain_verdict(c: &Chain) -> String {
     if c.same {
-        format!(
-            "SAME RELEASE: {} passed",
-            count_of(c.summary.passed, "pair")
-        )
+        let passed = count_of(c.summary.passed, "pair");
+        Verdict::SameRelease.line(&format!("{passed} passed"))
     } else {
-        format!(
-            "NOT THE SAME RELEASE: {} of {} failed",
-            c.summary.failed,
-            count_of(c.summary.pairs, "pair")
-        )
+        let pairs = count_of(c.summary.pairs, "pair");
+        Verdict::NotSameRelease.line(&format!("{} of {pairs} failed", c.summary.failed))
     }
 }
 
-/// The word of a label of `--labels`. It is `SAME` when each version is the same release as the
-/// first, and `DIFFERENT` when a version is not. Else it is `NOT CHECKED`: strata could not read
-/// a version.
-pub(crate) fn label_word(l: &Label) -> &'static str {
-    if l.same {
-        "SAME"
-    } else if l.versions.iter().any(LabelVersion::differs) {
-        pair_word(PairStatus::Different)
-    } else {
-        "NOT CHECKED"
+/// The word of a label of `same-release --labels`, after the versions of the label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelWord {
+    /// Each version is the same release as the first.
+    Same,
+    /// A version is not the same release as the first.
+    Different,
+    /// Strata could not read a version.
+    NotChecked,
+}
+
+// A label with a version that differs has the word of a pair that differs. A label with a version
+// that strata could not read has the word of the verdict.
+impl_texts!(pub LabelWord {
+    Same => "SAME",
+    Different => pair_word(PairStatus::Different),
+    NotChecked => Verdict::NotChecked.as_str(),
+});
+
+impl LabelWord {
+    /// The word of the label `l`: [`LabelWord::Same`] when each version is the same release as
+    /// the first, and [`LabelWord::Different`] when a version is not. Else strata could not read a
+    /// version.
+    pub(crate) fn of(l: &Label) -> LabelWord {
+        if l.same {
+            LabelWord::Same
+        } else if l.versions.iter().any(LabelVersion::differs) {
+            LabelWord::Different
+        } else {
+            LabelWord::NotChecked
+        }
     }
 }
 
@@ -267,19 +285,17 @@ pub(crate) fn labels_verdict(c: &Chain, labels: &[Label]) -> String {
         if versions > 0 {
             unread.push(count_of(versions, "version"));
         }
-        let mut line = format!("NOT CHECKED: strata could not read {}", and_list(&unread));
+        let mut detail = format!("strata could not read {}", and_list(&unread));
         if failed > 0 {
-            line.push_str(&format!(", and {failed_part}"));
+            detail.push_str(&format!(", and {failed_part}"));
         }
-        line
+        Verdict::NotChecked.line(&detail)
     } else if failed > 0 {
-        format!("NOT THE SAME RELEASE: {failed_part}{place}")
+        Verdict::NotSameRelease.line(&format!("{failed_part}{place}"))
     } else if labels.is_empty() {
-        format!("SAME RELEASE: no label names two versions{place}")
+        Verdict::SameRelease.line(&format!("no label names two versions{place}"))
     } else {
-        format!(
-            "SAME RELEASE: {} passed{place}",
-            count_of(labels.len(), "label")
-        )
+        let passed = count_of(labels.len(), "label");
+        Verdict::SameRelease.line(&format!("{passed} passed{place}"))
     }
 }

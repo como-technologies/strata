@@ -12,6 +12,7 @@ mod same_release;
 mod terminal;
 mod unified;
 mod validate;
+mod verdict;
 mod verify;
 
 use clap::ValueEnum;
@@ -36,8 +37,10 @@ pub use consumers::Reading;
 pub use json::JsonRenderer;
 pub use list::{invalid_pack_warnings, secret_like_notes, set_counts_line};
 pub use markdown::MarkdownRenderer;
+pub use same_release::LabelWord;
 pub use terminal::TerminalRenderer;
 pub use validate::{acceptance_line, refusal_lines};
+pub use verdict::Verdict;
 
 /// The output formats. On the command line, each is its name in lower case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

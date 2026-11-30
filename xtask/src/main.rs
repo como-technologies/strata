@@ -42,7 +42,8 @@ mod code_span;
 //
 // The stand-in serves the variables of a cluster with the masks of Palette. It uses
 // `cluster_route_variable` and `is_masked_variable`, as the cluster fixtures of the tests do. Its
-// tests serve the variables of a profile with the masks and `profile_route_variable`.
+// tests serve the variables of a profile with the masks and `profile_route_variable`. The chapters
+// `cluster-secret` and `record-questions` give a profile its variables with `variable`.
 //
 // The tests of the contract and of the facts use `TAG_FILTER_LISTING`, the route of the saved tag
 // filters. The tests of the contract also use `CLUSTER_LISTING`, the route of the cluster listing.

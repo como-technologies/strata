@@ -18,7 +18,7 @@ use super::notes::{
 };
 use super::report::report_heading;
 use super::same_release::{
-    chain_verdict, diff_word, label_facts, label_version, label_word, labels_verdict, pair_detail,
+    LabelWord, chain_verdict, diff_word, label_facts, label_version, labels_verdict, pair_detail,
     pair_notes, pair_projects, pair_word, record_word, renumber_lines, unread_project_lines,
 };
 use super::verify::{counts_line, record_detail, verdict_parts, who_entry, who_heading};
@@ -30,8 +30,7 @@ use crate::closed_set::unknown::report::Report;
 use crate::diff::Diff;
 use crate::error::Result;
 use crate::ops::{
-    Chain, ConsumersReport, Label, LabelVersion, Listing, PackListing, PairStatus, RecordStatus,
-    VerifySummary,
+    Chain, ConsumersReport, Label, Listing, PackListing, PairStatus, RecordStatus, VerifySummary,
 };
 use crate::reference::Ref;
 use crate::snapshot::{Snapshot, Source};
@@ -189,13 +188,11 @@ fn labels_report(c: &Chain, labels: &[Label], p: &Paint) -> String {
     let mut out = String::new();
     for l in labels {
         let versions: Vec<String> = l.versions.iter().map(label_version).collect();
-        let word = label_word(l);
-        let painted = if l.same {
-            p.bgreen(word)
-        } else if l.versions.iter().any(LabelVersion::differs) {
-            p.bred(word)
-        } else {
-            p.byellow(word)
+        let word = LabelWord::of(l);
+        let painted = match word {
+            LabelWord::Same => p.bgreen(word.as_str()),
+            LabelWord::Different => p.bred(word.as_str()),
+            LabelWord::NotChecked => p.byellow(word.as_str()),
         };
         let facts = label_facts(l);
         let first = facts

@@ -1,0 +1,6 @@
+$ jq -r '.packs[] | select(.name == "cert-manager") | .images[]' releases/1.1.21/dev.json
+us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-manager/cert-manager-acmesolver:v1.21.1
+us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-manager/cert-manager-cainjector:v1.21.1
+us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-manager/cert-manager-controller:v1.21.1
+us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-manager/cert-manager-startupapicheck:v1.21.1
+us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-manager/cert-manager-webhook:v1.21.1

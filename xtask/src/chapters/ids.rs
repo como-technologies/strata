@@ -144,6 +144,9 @@ pub(super) const A1119: &str = "64e000000000000000000117";
 // aws-stack@1.1.20 of the chapter behind (#623): the content of 1.1.1, with kubernetes 1.34.9, two
 // minor versions below the newest version
 pub(super) const A1120: &str = "64e000000000000000000118";
+// aws-stack@1.1.21 of the chapter record-questions (#968): the content of 1.1.1, with the CSI pack
+// from the OCI registry Palette Registry, and a sensitive variable
+pub(super) const A1121: &str = "64e000000000000000000119";
 // the chapter fields: a cluster that Palette deletes, its cloud account, a cluster group, an app
 // profile, and a profile of a project
 pub(super) const FIELDS_CLUSTER: &str = "64fd000000000000000000a1";

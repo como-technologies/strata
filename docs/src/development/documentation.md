@@ -197,6 +197,22 @@ live check.
 
 A field that a fact reads and no page shows goes in the chapter `fields`. See
 [The fields of the stand-in](./facts.md#the-fields-of-the-stand-in).
+
+## The questions for a record
+
+[Questions for a record](../reference/record-questions.md) gives one `jq` line
+for each question, with its output. The chapter `record-questions` in
+`xtask/src/chapters/reference.rs` writes the records of the page, and a step of
+the chapter runs each line.
+
+The test
+`each_jq_line_of_the_questions_for_a_record_gives_the_output_that_the_page_includes`
+of that file runs the chapter again. Then it runs the `jq` line of each question
+on its record, and compares the output with the file that the page includes. A
+field that a record no longer holds gives `null` or no line, and the test fails
+on each. The test needs the examples and the binaries, so `just docs-check` runs
+it, and `just test` does not.
+
 ## The style rules
 
 Test each sentence: does it tell an expert something that the command, the

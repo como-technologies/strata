@@ -953,6 +953,16 @@ fn the_test_recipe_runs_the_fuzz_targets_and_the_property_tests() {
     );
 }
 
+/// True when the Rust file `text` has a test `test` with an `#[ignore = ...]` attribute on the
+/// line above its head, at any indent.
+fn has_ignored_test(text: &str, test: &str) -> bool {
+    let head = format!("fn {test}() {{");
+    let lines: Vec<&str> = text.lines().map(str::trim_start).collect();
+    lines
+        .windows(2)
+        .any(|w| w[0].starts_with("#[ignore = ") && w[1] == head)
+}
+
 /// The check of the seed corpus reads the files that `just examples` builds, and the job
 /// `lint and test` runs `just test` before `just examples`. So `just docs-check` runs the check,
 /// and the job `docs` runs that recipe. `cargo test` passes when no test has the name that it
@@ -977,19 +987,37 @@ fn docs_check_runs_the_check_of_the_seed_corpus_and_each_recipe_names_a_test_of_
                 .map(String::from)
         })
         .expect("fuzz-seed runs the write of the seed corpus");
-    let lines: Vec<&str> = corpus.lines().collect();
     for test in [&check, &write] {
-        let head = format!("fn {test}() {{");
         assert!(
-            lines
-                .windows(2)
-                .any(|w| w[0].starts_with("#[ignore = ") && w[1] == head),
+            has_ignored_test(&corpus, test),
             "fuzz/src/seed/corpus.rs has no ignored test {test}"
         );
     }
     assert!(
         runs_of("checks.yml", "docs").contains(&"just docs-check".to_string()),
         "the job docs runs just docs-check"
+    );
+}
+
+/// The test of the `jq` lines of "Questions for a record" runs the chapter of the page. It needs
+/// the files that `just examples` and `just stand-in` build, so `just docs-check` runs it (#968).
+/// `cargo test` passes when no test has the name that it gets, so the recipe must name an ignored
+/// test of the chapter.
+#[test]
+fn docs_check_runs_the_test_of_the_jq_lines_of_the_questions_for_a_record() {
+    let chapter = repo_file("xtask/src/chapters/reference.rs");
+    let test = recipe("docs-check")
+        .into_iter()
+        .find_map(|line| {
+            line.strip_prefix(
+                "cargo test --quiet -p xtask -- --ignored --exact chapters::reference::tests::",
+            )
+            .map(String::from)
+        })
+        .expect("docs-check runs the test of the questions for a record");
+    assert!(
+        has_ignored_test(&chapter, &test),
+        "xtask/src/chapters/reference.rs has no ignored test {test}"
     );
 }
 

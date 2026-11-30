@@ -453,7 +453,7 @@ impl Runner {
     /// `join` is `show2`: standard output and standard error go to one file, so the block holds
     /// them interleaved as a terminal shows them. Two pipes read separately put every
     /// progress note after the result, which is not what the reader sees.
-    fn run(&self, command: &str, join: bool) -> (i32, String, String) {
+    pub(crate) fn run(&self, command: &str, join: bool) -> (i32, String, String) {
         let out_file = self.work.join("step.out");
         let err_file = self.work.join("step.err");
         let out = std::fs::File::create(&out_file).expect("a step file");
