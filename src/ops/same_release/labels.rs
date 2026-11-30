@@ -1,5 +1,5 @@
-//! `same-release --labels`: each label `<name>@<version>` that two or more profile versions
-//! answer in the projects that the key can see, and whether its versions are one release.
+//! `same-release --labels`: find each label that two or more profile versions answer in the
+//! projects of the key, and compare its versions.
 //!
 //! Palette lists each version with its scope, and a project lists the versions of the tenant
 //! beside its own. Palette does not compare the content of two versions. So strata reads the

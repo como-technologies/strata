@@ -176,8 +176,9 @@ pub(crate) fn chain_verdict(c: &Chain) -> String {
     }
 }
 
-/// The word of a label of `--labels`: `SAME` when each version is the same release as the first,
-/// `DIFFERENT` when a version is not, else `NOT CHECKED`: strata could not read a version.
+/// The word of a label of `--labels`. It is `SAME` when each version is the same release as the
+/// first, and `DIFFERENT` when a version is not. Else it is `NOT CHECKED`: strata could not read
+/// a version.
 pub(crate) fn label_word(l: &Label) -> &'static str {
     if l.same {
         "SAME"
@@ -198,9 +199,9 @@ pub(crate) fn label_version(v: &LabelVersion) -> String {
     }
 }
 
-/// Each fact of a label, with the uid of its version: each reason of a version that is not the
-/// same release as the first, then the error of each version that strata could not read. A
-/// label that is `SAME` has none.
+/// Each fact of a label, with the uid of its version. A fact is a reason of a version that is not
+/// the same release as the first, or the error of a version that strata could not read. The
+/// reasons come first. A label that is `SAME` has no fact.
 pub(crate) fn label_facts(l: &Label) -> Vec<(&str, String)> {
     let reasons = l
         .versions

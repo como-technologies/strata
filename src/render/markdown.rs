@@ -284,8 +284,8 @@ fn pack_detail(pd: &PackDiff) -> String {
     )
 }
 
-/// The report of `same-release --labels`: the verdict, a row for each label with its versions and
-/// each fact, and an item for each project that strata could not read.
+/// The report of `same-release --labels` in markdown: the verdict, and a row for each label. An
+/// item names each project that strata could not read.
 fn markdown_labels(c: &Chain, labels: &[Label]) -> String {
     let mut o = format!("### same release: {}\n\n", labels_verdict(c, labels));
     if !labels.is_empty() {

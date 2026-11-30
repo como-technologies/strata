@@ -325,8 +325,8 @@ pub struct Chain {
 }
 
 impl Chain {
-    /// The exit status: 2 when strata could not read a project or a version of `--labels`, else 0
-    /// when every pair and each label passed, and 1 otherwise.
+    /// The exit status: 0 when every pair and each label passed, and 1 otherwise. It is 2 when
+    /// strata could not read a project or a version of `--labels`.
     pub fn exit_code(&self) -> u8 {
         if self.unread_any() {
             2

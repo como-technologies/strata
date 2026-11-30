@@ -116,9 +116,9 @@ jobs:
     uses: como-technologies/strata/.github/workflows/verify.yml@v0.36.0
     with:
       records: releases/**/*.json
+      # labels: true                # fail on a label with two contents in the projects.
       # allow-no-digest: true       # accept a pack from a registry that lists no digest
       # who: true                   # name who changed a record that drifted, from the audit log
-      # labels: true                # also fail on a label with two contents in the projects
       strata-version: v0.36.0
     secrets:
       palette-api-key: ${{ secrets.PALETTE_API_KEY }}
