@@ -1,6 +1,7 @@
-# One add-on profile of a team of the platform: the packs of the team, a manifest layer with the glue
-# of the team, and the profile variables that the glue and the values name. Each profile of a team of
-# wilma and of pebbles is a call of this module, so each block of a profile is in one place (#970).
+# One add-on profile of a team of the platform. It holds the packs of the team, and a manifest layer
+# with the glue of the team. It also holds each profile variable that the glue and the values name.
+# Each profile of a team of wilma and of pebbles is a call of this module. So each block of a profile
+# is in one place (#970).
 
 terraform {
   required_providers {

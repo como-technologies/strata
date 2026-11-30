@@ -689,6 +689,11 @@ live-image-digest: build
 live-hand-edit: build
     examples/live/hand-edit.sh
 
+# The undeclared variable test (#970): what Palette does with a manifest that names a variable that its profile does not declare. Needs live-up and kubectl; removes the profiles and the ConfigMaps that it makes.
+[group('live checks')]
+live-undeclared-variable: build
+    examples/live/undeclared-variable.sh
+
 # The macro repave test: a macro in a field that repaves cluster A, and what a change of its value alone does (#72). Needs live-up; ends with a repave that waits for approval, so live-down follows it.
 [group('live checks')]
 live-macro-repave: build

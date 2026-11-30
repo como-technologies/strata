@@ -840,6 +840,33 @@ states what Palette does with a change and a delete with `kubectl`.
 | `detach`, `deployment-gone` | 0 | `barney-config` leaves cluster A, and the Deployment goes within 20 minutes. [observer.sh](#observersh) shows that Palette deletes the Deployment of a layer that leaves the cluster. A live run passed. |
 | `profile-delete`, `clean`, `baseline` | 0 | Palette deletes `barney-config`. No Deployment and no profile of the run stay, and the example is at its baseline. A live run passed. |
 
+## undeclared-variable.sh
+
+Read-write. It needs the example at its baseline with cluster A, and `kubectl`.
+It asks Palette to create two add-on profiles. Each one has a manifest layer of
+two ConfigMaps. One ConfigMap names the profile variable `strata_undeclared`,
+and no profile declares it. In the profile `second`, that ConfigMap is the
+second document of the manifest, and in the profile `first`, the first.
+
+For each profile that Palette makes, cluster A runs it. The script reads each
+ConfigMap in the cluster, and then the profile leaves the cluster. Stage 4
+removes what the run makes, also after a failed check or a signal. A check with
+`?` records what Palette does, and judges nothing (#970).
+
+The run makes its profiles through the API, and no module of OpenTofu holds
+them. A live window checks that each profile of the modules declares each
+variable that it names. That check reads the profiles of the modules alone, so
+it does not read the profiles of this run.
+
+| Check | Expected exit | What it shows |
+|---|---|---|
+| `create-second`, `create-first` | ? | #970: what Palette answers to the create and the publish of each profile: the uid, or the request and the answer of the refusal. No result yet: no live window ran the script. |
+| `attach-second`, `attach-first` | ? | #970: what Palette answers when cluster A runs a profile that Palette makes. No result yet: no live window ran the script. |
+| `gets-second`, `gets-first` | ? | #970: the value of each ConfigMap of the profile in cluster A within 20 minutes, or `absent`, and the condition of the layer. No result yet: no live window ran the script. |
+| `detach-second`, `detach-first` | 0 | the profile leaves cluster A, and the cluster is `Running`. No result yet: no live window ran the script. |
+| `configs-delete`, `configs-gone` | 0 | `kubectl` deletes each ConfigMap of the run that stays, and no ConfigMap of the run is in cluster A. No result yet: no live window ran the script. |
+| `profile-delete`, `clean`, `baseline` | 0 | Palette deletes each profile of the run, no version of their names stays, and the example is at its baseline. No result yet: no live window ran the script. |
+
 ## masked-default.sh
 
 Read-write. It needs the example at its baseline with cluster A, and `kubectl`.

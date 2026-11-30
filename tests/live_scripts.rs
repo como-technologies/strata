@@ -12114,6 +12114,185 @@ fn api_sh_manifest_profile_sends_the_uid_that_palette_asks_of_a_manifest_pack() 
     );
 }
 
+// ---- the undeclared variable test (#970) -----------------------------------------------------------
+
+/// The script of the undeclared variable test.
+const UNDECLARED: &str = "undeclared-variable.sh";
+
+/// The `api.sh` of the tree of undeclared-variable.sh. It logs each call to `$FAKE_OBS/api.log`, and
+/// keeps the state of Palette in files of `$FAKE_OBS`.
+///
+/// `manifest-profile` makes the profile `u-<name>`, and keeps its manifest, unless `$FAKE_REFUSED`
+/// names the profile. For such a profile, it gives a refusal with the code `AnyCode`. `attach` puts a
+/// profile on cluster A, and `detach` takes it off. The document of the cluster gives the layer of
+/// the profile that it runs.
+const FAKE_API_UNDECLARED: &str = r##"#!/usr/bin/env bash
+obs=$FAKE_OBS
+echo "$*" >> "$obs/api.log"
+case "$1" in
+  get-kubeconfig) echo "apiVersion: v1 # fake-kubeconfig" ;;
+  delete-named) shift; for name in "$@"; do rm -f "$obs/$name.yaml"; echo "$name: no versions"; done ;;
+  manifest-profile)
+    case " ${FAKE_REFUSED-} " in
+      *" $2 "*) echo "api.sh: POST /v1/clusterprofiles answered HTTP 404: {\"code\":\"AnyCode\"}" >&2; exit 2 ;;
+    esac
+    cp "$4" "$obs/$2.yaml"; echo "u-$2" ;;
+  attach) echo "$3" > "$obs/attached" ;;
+  detach) rm -f "$obs/attached" ;;
+  get)
+    case "$2" in
+      /v1/spectroclusters/c-a)
+        echo "{\"status\":{\"packs\":[{\"name\":\"layer\",\"profileUid\":\"$(cat "$obs/attached" 2> /dev/null)\",
+          \"condition\":{\"type\":\"Ready\",\"status\":\"True\"}}]}}" ;;
+      *) echo "api.sh: no route $2" >&2; exit 2 ;;
+    esac ;;
+  *) echo "api.sh: no stand-in for $1" >&2; exit 2 ;;
+esac
+"##;
+
+/// The `kubectl` of undeclared-variable.sh. It logs each call to `$FAKE_OBS/kubectl.log`, and answers
+/// only with the kubeconfig that the stand-in of Palette serves. Cluster A holds each ConfigMap of
+/// the manifest of the profile that it runs, with the value `$FAKE_OBS/value`.
+const FAKE_KUBECTL_UNDECLARED: &str = r##"#!/usr/bin/env bash
+obs=$FAKE_OBS
+echo "$*" >> "$obs/kubectl.log"
+grep -q 'fake-kubeconfig' "${KUBECONFIG:-/dev/null}" 2>/dev/null || { echo "no kubeconfig" >&2; exit 1; }
+runs() {
+  local uid
+  uid=$(cat "$obs/attached" 2> /dev/null) || return 1
+  grep -qx "  name: $1" "$obs/${uid#u-}.yaml" 2> /dev/null
+}
+case "$*" in
+  "get configmap "*)
+    runs "$3" || { echo "Error from server (NotFound): configmaps \"$3\" not found" >&2; exit 1; }
+    case "$*" in *"{.data.value}"*) printf %s "$(cat "$obs/value")" ;; *) echo "$3" ;; esac ;;
+  "delete configmap "*) ;;
+  *) echo "kubectl: no stand-in for: $*" >&2; exit 1 ;;
+esac
+"##;
+
+/// A stage for undeclared-variable.sh. The script runs in a tree of its own, with the stand-ins of
+/// `api.sh`, `tenant.sh`, `kubectl`, and the scripts of [`lab_stand_ins`]. Cluster A is `c-a`.
+fn undeclared_stage() -> Stage {
+    let mut stage = Stage::new(baseline_outputs());
+    let tree = stage.path("tree");
+    let script = format!("examples/live/{UNDECLARED}");
+    copy_scripts(
+        &tree,
+        &[&script, "examples/live/lib.sh", "examples/live/common.sh"],
+    );
+    let live = tree.join("examples/live");
+    executable(&live.join("api.sh"), FAKE_API_UNDECLARED);
+    executable(&live.join("tenant.sh"), FAKE_TENANT_FRED);
+    lab_stand_ins(&live);
+    let obs = stage.path("obs");
+    let bin = stage.path("obs-bin");
+    for dir in [&obs, &bin] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(obs.join("value"), "a value of the stand-in").unwrap();
+    executable(&bin.join("kubectl"), FAKE_KUBECTL_UNDECLARED);
+    stage.strata(
+        "list profiles --json",
+        0,
+        r#"{"profiles":[{"name":"strata-live-addon","uid":"ad-1"}]}"#,
+    );
+    stage.bin_first(&bin);
+    stage.env("FAKE_OBS", obs.to_str().unwrap());
+    stage
+}
+
+/// The documents of the manifest that the run wrote for the profile `place`, first or second.
+fn undeclared_documents(stage: &Stage, place: &str) -> Vec<String> {
+    std::fs::read_to_string(stage.path(&format!("out/{place}.yaml")))
+        .unwrap()
+        .split("---\n")
+        .map(str::to_string)
+        .collect()
+}
+
+/// #970: the run asks Palette to create the profile `second` and the profile `first`. Each manifest
+/// has two ConfigMaps, and only the document of its name reads the variable, which no profile
+/// declares. Cluster A runs each profile in turn, and the run reads each ConfigMap. At its end, the
+/// run detaches each profile and deletes it.
+#[test]
+fn undeclared_variable_sh_reads_cluster_a_for_each_profile_that_palette_makes() {
+    let stage = undeclared_stage();
+    let (o, steps) = stage.run_in_tree(UNDECLARED, &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    let checks = script_checks(UNDECLARED);
+    let ids: Vec<&str> = checks.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(check_ids(&steps), ids, "{steps}");
+    for (id, want) in &checks {
+        if want == "?" {
+            seen(&steps, &[id]);
+        } else {
+            passed(&steps, &[id]);
+        }
+    }
+    let variable = "{{.spectro.var.strata_undeclared}}";
+    for (name, reads) in [("second", [false, true]), ("first", [true, false])] {
+        let documents = undeclared_documents(&stage, name);
+        let found: Vec<bool> = documents.iter().map(|d| d.contains(variable)).collect();
+        assert_eq!(found, reads, "{name}: {documents:?}");
+    }
+    let gets = std::fs::read_to_string(stage.path("out/gets-second.out")).unwrap();
+    assert!(
+        gets.starts_with(
+            "the ConfigMap of the first document: \"a value of the stand-in\"\n\
+             the ConfigMap of the second document: \"a value of the stand-in\"\n\
+             the layer: "
+        ),
+        "{gets}"
+    );
+    let api = observer_log(&stage, "api.log");
+    let order: Vec<&str> = api
+        .lines()
+        .filter(|l| ["attach ", "detach "].iter().any(|c| l.starts_with(c)))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "attach c-a u-strata-live-undeclared-second",
+            "detach c-a u-strata-live-undeclared-second",
+            "attach c-a u-strata-live-undeclared-first",
+            "detach c-a u-strata-live-undeclared-first",
+        ]
+    );
+    assert!(!stage.path("obs/attached").exists());
+}
+
+/// #970: when Palette makes no profile `first`, the run records the refusal, and reads cluster A for
+/// the profile `second` alone. The cleanup still passes.
+#[test]
+fn undeclared_variable_sh_reads_cluster_a_only_for_a_profile_that_palette_makes() {
+    let mut stage = undeclared_stage();
+    stage.env("FAKE_REFUSED", "strata-live-undeclared-first");
+    let (o, steps) = stage.run_in_tree(UNDECLARED, &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    seen(&steps, &["create-second", "create-first", "gets-second"]);
+    assert!(
+        step_line(&steps, "create-first").ends_with("got 1"),
+        "{steps}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(stage.path("out/create-first.out")).unwrap(),
+        "POST /v1/clusterprofiles answered HTTP 404: {\"code\":\"AnyCode\"}\n"
+    );
+    not_run(&steps, &["attach-first", "gets-first", "detach-first"]);
+    passed(
+        &steps,
+        &["detach-second", "configs-gone", "profile-delete", "clean"],
+    );
+}
+
+/// #970: the section of undeclared-variable.sh in `live-runs.md` names each check of the script, and
+/// no other check.
+#[test]
+fn the_page_of_live_runs_names_each_check_of_undeclared_variable_sh() {
+    assert_page_names_each_check(UNDECLARED);
+}
+
 // ---- the masked default test (#997) ----------------------------------------------------------------
 
 /// The variable that masked-default.sh gives the new version of the add-on profile.
