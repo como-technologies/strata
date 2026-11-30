@@ -1415,8 +1415,8 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
 }
 
 #[test]
-fn common_sh_defines_die_and_usage_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
-{
+fn common_sh_defines_die_usage_and_pages_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
+ {
     // lib.sh stops on a stale binary of strata. common.sh is for a script that runs no strata, so
     // it holds no check
     let dir = tempfile::tempdir().unwrap();
@@ -1438,9 +1438,72 @@ fn common_sh_defines_die_and_usage_and_nothing_else_and_it_prints_nothing_when_a
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         text(&o.stdout),
-        "declare -f die\ndeclare -f usage\nThe demo of common.sh.\n\n  demo.sh\n"
+        "declare -f die\ndeclare -f pages\ndeclare -f usage\nThe demo of common.sh.\n\n  demo.sh\n"
     );
     assert_eq!(text(&o.stderr), "demo: it failed\n");
+}
+
+/// `pages` of `common.sh` reads a stand-in route of two pages, three times. The first run has a
+/// limit of five pages, and the second a limit of one page. In the third, the second page fails.
+#[test]
+fn pages_of_common_sh_reads_each_page_by_its_continue_token_and_gives_the_items_as_one_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let demo = dir.path().join("demo.sh");
+    executable(
+        &demo,
+        &format!(
+            r#"#!/usr/bin/env bash
+set -uo pipefail
+script=demo
+. '{common}'
+# page PATH: a route of two pages. With BROKEN, the second page fails.
+page() {{
+  echo "$1" >> "$LOG"
+  case "$1" in
+    '/v1/things?limit=2') echo '{{"items":[{{"n":1}},{{"n":2}}],"listmeta":{{"continue":"a b/="}}}}' ;;
+    '/v1/things?limit=2&continue=a%20b%2F%3D')
+      [ -z "${{BROKEN:-}}" ] || exit 1
+      echo '{{"items":[{{"n":3}}],"listmeta":{{"continue":""}}}}' ;;
+    *) echo "no route $1" >&2; exit 1 ;;
+  esac
+}}
+pages "$MAX" '/v1/things?limit=2' page
+"#,
+            common = live_script("common.sh").display()
+        ),
+    );
+    let log = dir.path().join("paths.log");
+    let run = |max: &str, broken: bool| {
+        let _ = std::fs::remove_file(&log);
+        let mut c = Command::new(&demo);
+        c.env("MAX", max).env("LOG", &log);
+        if broken {
+            c.env("BROKEN", "1");
+        }
+        let o = c.output_locked().unwrap();
+        let paths = std::fs::read_to_string(&log).unwrap();
+        (o, paths)
+    };
+    let both = "/v1/things?limit=2\n/v1/things?limit=2&continue=a%20b%2F%3D\n";
+
+    let (o, paths) = run("5", false);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(text(&o.stdout), "[{\"n\":1},{\"n\":2},{\"n\":3}]\n");
+    assert_eq!(paths, both);
+
+    let (o, paths) = run("1", false);
+    assert_eq!(o.status.code(), Some(3));
+    assert_eq!(text(&o.stdout), "[{\"n\":1},{\"n\":2}]\n");
+    assert_eq!(
+        text(&o.stderr),
+        "demo: page 1 of /v1/things?limit=2 names a next page\n"
+    );
+    assert_eq!(paths, "/v1/things?limit=2\n");
+
+    let (o, paths) = run("5", true);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(text(&o.stdout), "[{\"n\":1},{\"n\":2}]\n");
+    assert_eq!(paths, both);
 }
 
 #[test]
@@ -2233,6 +2296,9 @@ fn tenant_sh_diagnose_saves_what_holds_a_cluster_without_keeping_its_kubeconfig(
         state.contains("not done: WorkerNodeAdditionDone: provision worker nodes"),
         "{state}"
     );
+    let events = &files.iter().find(|(n, _)| n == "events.json").unwrap().1;
+    let events: serde_json::Value = serde_json::from_str(events).unwrap();
+    assert_eq!(events["items"][0]["reason"], "CSIInstallFailed", "{events}");
     assert!(
         files
             .iter()
@@ -3840,6 +3906,27 @@ if grep -qix 'Accept: application/json' "$FAKE_ROUTES/sent/GET_{key}.request"; t
 else
   cat "$FAKE_ROUTES/{key}.file"
 fi
+"#
+            ),
+        );
+    }
+
+    /// Palette answers the GET of the list route `path` a page at a time, from the JSON list in the
+    /// file `routes/$list`. A page holds the `limit` of the query, from the offset that `continue`
+    /// gives, and `listmeta.continue` gives the offset of the next page. `pick`, lines of bash, sets
+    /// `list`.
+    fn paged_route(&self, path: &str, pick: &str) {
+        let key = Self::route_key(path);
+        executable(
+            &self.path("routes").join(format!("{key}.sh")),
+            &format!(
+                r#"#!/usr/bin/env bash
+query=$(sed -n 's/^query=//p' "$FAKE_ROUTES/sent/GET_{key}.request")
+offset=$(sed -n 's/.*continue=\([0-9]*\).*/\1/p' <<<"$query")
+limit=$(sed -n 's/.*limit=\([0-9]*\).*/\1/p' <<<"$query")
+{pick}
+jq --argjson o "${{offset:-0}}" --argjson l "$limit" '{{items: .[$o:$o + $l],
+  listmeta: {{continue: (if length - $o >= $l then "\($o + $l)" else "" end)}}}}' "$FAKE_ROUTES/$list"
 "#
             ),
         );
@@ -17066,15 +17153,15 @@ echo end >> "$order"
 const CLUSTER_VARIABLES_AUDITED: &str =
     "fred@example.com updated the cluster variables on the cluster fred";
 
-/// The path of the audit log that `cluster.sh` reads, from the line of its request.
-fn cluster_audit_path() -> String {
+/// The path of the audit log of Palette, from the line of the request of `cluster.sh`.
+fn audit_path() -> String {
     let script = repo_file("examples/live/cluster.sh");
     let request = script
         .lines()
         .find(|l| l.contains("resourceKind=spectrocluster"))
         .expect("cluster.sh reads the audit log of the cluster");
-    let path = request.split("get \"").nth(1).unwrap().split('?').next();
-    path.unwrap().to_string()
+    let route = request.split('"').find(|s| s.starts_with('/')).unwrap();
+    route.split('?').next().unwrap().to_string()
 }
 
 /// A `strata` of `cluster.sh`. `consumers` gives cluster A with its state in the stand-in of
@@ -17174,20 +17261,10 @@ echo "{{\"items\":[{{\"metadata\":{{\"uid\":\"c-a\"}},\"status\":{{\"state\":\"$
 echo "{\"variables\":[{\"name\":\"purpose\",\"value\":\"$value\"}]}"
 "#,
     );
-    let path = cluster_audit_path();
-    let audits = Stage::route_key(&path);
-    script(
-        &path,
-        &format!(
-            r#"query=$(sed -n 's/^query=//p' "$FAKE_ROUTES/sent/GET_{audits}.request")
-offset=$(sed -n 's/.*continue=\([0-9]*\).*/\1/p' <<<"$query")
-limit=$(sed -n 's/.*limit=\([0-9]*\).*/\1/p' <<<"$query")
-log=before
-! grep -q 'addon_purpose=changed' "$FAKE_TOFU_LOG" 2> /dev/null || log=after
-jq --argjson o "${{offset:-0}}" --argjson l "$limit" '{{items: .[$o:$o + $l],
-  listmeta: {{continue: (if length - $o >= $l then "\($o + $l)" else "" end)}}}}' "$FAKE_ROUTES/audits.$log"
-"#
-        ),
+    stage.paged_route(
+        &audit_path(),
+        r#"list=audits.before
+! grep -q 'addon_purpose=changed' "$FAKE_TOFU_LOG" 2> /dev/null || list=audits.after"#,
     );
     for (log, changed) in [("before", false), ("after", true)] {
         std::fs::write(
@@ -17234,7 +17311,7 @@ fn cluster_sh_finds_the_change_of_the_variables_among_the_new_entries_of_each_pa
         read("audit-says.out")[0]["spec"]["actionMsg"],
         CLUSTER_VARIABLES_AUDITED
     );
-    let query = last_request(&stage, Method::Get.as_str(), &cluster_audit_path());
+    let query = last_request(&stage, Method::Get.as_str(), &audit_path());
     assert!(
         query.contains("startTime=") && query.contains("&limit=50&continue=150"),
         "{query}"
@@ -17262,6 +17339,65 @@ fn cluster_sh_fails_audit_says_when_no_new_entry_names_the_change_of_the_variabl
     assert_eq!(o.status.code(), Some(1), "{steps}");
     passed(&steps, &["audit-records-change"]);
     failed(&steps, &["audit-says"]);
+}
+
+// ---- macro-repave.sh (#72) ----------------------------------------------------------------------
+
+/// #970: `macro-repave.sh` runs from stage 4, and reads an audit log of 150 entries since the change
+/// of the macro, on two pages of 100. Cluster A gives the macro the value two, and has no open
+/// notification. Stage 5 runs after it with no stand-in, so the test judges the checks of stage 4
+/// that expect 0.
+#[test]
+fn macro_repave_sh_writes_one_line_for_each_audit_entry_of_each_page_since_the_change() {
+    let stage = Stage::new(serde_json::json!({
+        "cluster_uid": "c-a", "release_profile_uid": "rel-1", "project_uid": "p-1",
+        "cluster_names": {"a": "fred"},
+    }));
+    stage.route(
+        &cluster_resolved_values_route("c-a"),
+        r#"{"profiles":[{"resolved":{"{{.spectro.macro.strata_probe}}":"two"}}]}"#,
+    );
+    stage.route(&cluster_notifications_route("c-a"), r#"{"items":[]}"#);
+    stage.paged_route(&audit_path(), "list=audits");
+    std::fs::write(
+        stage.path("routes/audits"),
+        cluster_audits(148, true).to_string(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(stage.path("out")).unwrap();
+    for (file, body) in [
+        ("changed-at.txt", "2026-11-30T10:00:00Z\n"),
+        ("instances-1.txt", "i-1\n"),
+        ("instances-2.txt", "i-1\n"),
+    ] {
+        std::fs::write(stage.path(&format!("out/{file}")), body).unwrap();
+    }
+    let (_, steps) = stage.run("macro-repave.sh", &["4"]);
+    let stage_4 = steps.split("== stage 5").next().unwrap();
+    let ran = check_ids(stage_4);
+    let checks = script_checks("macro-repave.sh");
+    let judged: Vec<&str> = checks
+        .iter()
+        .filter(|(id, want)| want == "0" && ran.contains(&id.as_str()))
+        .map(|(id, _)| id.as_str())
+        .collect();
+    assert_eq!(
+        judged.len(),
+        3,
+        "the three checks of stage 4 that judge:\n{steps}"
+    );
+    passed(stage_4, &judged);
+    let audits = std::fs::read_to_string(stage.path("out/audits.out")).unwrap();
+    assert_eq!(audits.lines().count(), 150, "{audits}");
+    assert_eq!(
+        audits.lines().nth(1).unwrap(),
+        format!("2026-11-30T10:58:00Z\t\t-\tupdate\t\t-\t{CLUSTER_VARIABLES_AUDITED}")
+    );
+    let query = last_request(&stage, Method::Get.as_str(), &audit_path());
+    assert!(
+        query.contains("startTime=2026-11-30T10:00:00Z&limit=100&continue=100"),
+        "{query}"
+    );
 }
 
 // ---- the platform cluster wilma (#700) --------------------------------------------------------

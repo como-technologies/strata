@@ -125,7 +125,7 @@ its end.
 | `contract.sh` | The contract run (#390). It asks a real tenant the requests of the facts of Palette, and compares each answer with the stand-in. It sends GET requests and the read-only calls of the clouds, and builds nothing. `just live-contract` runs it, and the weekly timer runs it too. See [The weekly contract run](./facts.md#the-weekly-contract-run). |
 | `contract-report.sh` | The issues of a contract run (#390): one for each fact that differs, one for each unknown value, and one for each new release. `just contract-report` runs it. It needs a `gh` login, and `--dry-run` calls no host. See [The issues](./facts.md#the-issues). |
 | `report-send.sh` | The send of the report (#397). Strata posts the report of one unknown value to the endpoint, and the script checks that one issue of the label `unknown-value` holds it. `just live-report-send` runs it. It reads no tenant. See [The endpoint of the report](./report-endpoint.md). |
-| `common.sh` | The functions `die` and `usage`. `lib.sh`, `contract.sh`, `contract-profiles.sh`, `api.sh`, `tenant.sh`, and `tofu-install.sh` source it. So do `timer.sh` and `deploy.sh` of `deploy/`. It runs nothing and checks nothing, so a script that does not run strata can source it alone. |
+| `common.sh` | The functions `die`, `usage`, and `pages`. `pages` reads each page of a list route of Palette by `listmeta.continue`, up to a limit of pages, and gives the items as one JSON list. `cluster.sh`, `macro-repave.sh`, and `tenant.sh` read their pages with it. `lib.sh`, `contract.sh`, `contract-profiles.sh`, `api.sh`, `tenant.sh`, and `tofu-install.sh` source it. So do `timer.sh` and `deploy.sh` of `deploy/`. It runs nothing and checks nothing, so a script that does not run strata can source it alone. |
 | `palette-curl.sh` | The function `palette_curl`, which runs `curl` with the header `ApiKey` from `KEY`. The header goes to `curl` as a config on standard input (`--config -`). So the key reaches no argument, and `/proc/<pid>/cmdline` does not show it. It also holds `registry_base`, which gives the path of a registry for each kind of registry. `api.sh`, `tenant.sh`, and `examples/fetch-examples.sh` source it. A test makes sure that no other script names the header or builds the path of a registry. |
 | `github.sh` | What the scripts read about GitHub. `remote_repo` gives the project of the `origin` remote of a checkout. The jq function `first_line` gives the first line of the body of an issue, which holds its marker. `contract-report.sh`, `upstream.sh`, `drift-report.sh`, and `report-send.sh` source it. The scripts in `scripts/ci/` stand alone, so they do not. |
 | `lib.sh` | What the scripts share: the heading of a stage, the checks and their summary, the edits of the lab, and the cycles of the observer. It also holds the reads of `terraform.tfvars`, the applies, the wait for a cluster, and the baseline. For the observer, it holds kubectl in cluster A or in the kubeconfig that `KUBE_FILE` names, the waits, the port-forward, and the page. It also holds the image, the overlay, the key, the ConfigMap, and the checks of the pull Secret and of a pod that cannot connect. It stops on a binary of strata or of strata-preflight that is older than the sources. With a `jq` older than 1.7, it makes `jq -e` exit with `4` on an empty input, so a check on a failed command fails. |
@@ -727,16 +727,18 @@ fault the lab can make without a build, such as a GKE pool of 4, one zone on
 EKS, a GKE cluster with no release channel, or one worker of four cores, and
 `strata preflight --rule ID` must fail on it. In the second, the clean entity
 runs through every tier, and each rule of severity `fail` that ran must pass.
-The script appends the run to the ledger, `crates/strata-preflight/evidence/runs.yaml`, as
-`caught`, `missed`, `passed`, or `false-fail` for each rule, and
-`strata preflight --promotion` reads it. `--build` adds the build of cluster A
-through the provider, with the watch on it from the moment Palette lists it,
-until it is `Running` or a stuck state; then `strata preflight cluster:UID` on
-the cluster as Palette holds it, which is the entity the provider sent, and on
-a change of the instance type of its worker pool, which the rules on a change
-must fail. `--build --down` tears the example down after, and reads the
-inventory of the cloud; without `--down` the cluster stays, and `just
-live-down` follows. The watch of the build streams to the terminal.
+The script appends the run to the ledger,
+`crates/strata-preflight/evidence/runs.yaml`, as `caught`, `missed`, `passed`,
+or `false-fail` for each rule, and `strata preflight --promotion` reads it.
+
+`--build` adds the build of cluster A through the provider, with the watch on
+it from the moment Palette lists it, until it is `Running` or a stuck state;
+then `strata preflight cluster:UID` on the cluster as Palette holds it, which is
+the entity the provider sent, and on a change of the instance type of its worker
+pool, which the rules on a change must fail. `--build --down` tears the example
+down after, and reads the inventory of the cloud; without `--down` the cluster
+stays, and `just live-down` follows. The watch of the build streams to the
+terminal.
 
 After `--build --down`, the state holds no output, so it names no profile. A
 `just live-down` after it then destroys the empty state, deletes no profile,

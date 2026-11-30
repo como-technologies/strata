@@ -36,6 +36,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 tag="sigs.k8s.io/cluster-api-provider-aws/cluster/$name"
+# the states of an instance that is still there: each state but terminated
+present="Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down"
 total=0
 
 count() { # label command...
@@ -51,7 +53,7 @@ ids() { tr -s '[:space:]' '\n' <<<"$1" | grep -qxF "$2"; }
 # live_tagged: each ARN with the tag kubernetes.io/cluster/<name> that is still there, one on each
 # line. The Resource Groups Tagging API keeps a deleted resource in its list for up to about an hour
 # (#970). So a resource of EC2 counts only when EC2 still finds it with the tag. An instance counts
-# only in a state that the line of the instances counts, so a terminated instance does not count.
+# only in a state of $present, so a terminated instance does not count.
 live_tagged() {
   local key="kubernetes.io/cluster/$name" arns found running arn
   arns=$(aws resourcegroupstaggingapi get-resources --tag-filters "Key=$key" \
@@ -60,7 +62,7 @@ live_tagged() {
   found=$(aws ec2 describe-tags --filters "Name=key,Values=$key" --query 'Tags[].ResourceId' \
     --region "$region" --output text 2>&1) || { echo "aws-inventory: kubernetes tags: $found" >&2; return 2; }
   running=$(aws ec2 describe-instances \
-    --filters "Name=tag-key,Values=$key" "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down" \
+    --filters "Name=tag-key,Values=$key" "$present" \
     --query 'Reservations[].Instances[].InstanceId' --region "$region" --output text 2>&1) \
     || { echo "aws-inventory: kubernetes tags: $running" >&2; return 2; }
   for arn in $arns; do
@@ -73,7 +75,7 @@ live_tagged() {
 }
 
 count instances aws ec2 describe-instances \
-  --filters "Name=tag-key,Values=$tag" "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down" \
+  --filters "Name=tag-key,Values=$tag" "$present" \
   --query 'Reservations[].Instances[].InstanceId'
 count "nat gateways" aws ec2 describe-nat-gateways \
   --filter "Name=tag-key,Values=$tag" "Name=state,Values=pending,available,deleting" --query 'NatGateways[].NatGatewayId'

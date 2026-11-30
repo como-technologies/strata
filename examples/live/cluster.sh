@@ -43,25 +43,11 @@ trap summary EXIT
 # a clock of this machine that is ahead of the clock of Palette. An entry is new when the read before
 # the change does not hold its uid, so the margin adds no new entry.
 since=$(jq -nr 'now - 600 | strftime("%Y-%m-%dT%H:%M:%SZ")')
-# audits: each audit entry of the cluster since $since, as one JSON list. Palette lists the entries
-# newest first, a page at a time, and listmeta.continue names the next page. Each read of the
-# kubeconfig of the cluster adds entries, so the entries can fill more than one page (#970).
+# audits: each audit entry of the cluster since $since, as one JSON list. It reads up to 50 pages
+# of 50 entries, and fails when there are more. Each read of the kubeconfig of the cluster adds
+# entries, so the entries can fill more than one page (#970).
 audits() {
-  local page next="" pages _
-  pages=$(mktemp) || return 1
-  for _ in $(seq 1 50); do
-    page=$("$live/api.sh" get "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&startTime=$since&limit=50${next:+&continue=$next}") \
-      && jq -c '.items // []' <<<"$page" >> "$pages" || { rm -f "$pages"; return 1; }
-    next=$(jq -r '.listmeta.continue // "" | @uri' <<<"$page")
-    if [ -z "$next" ]; then
-      jq -cs 'add // []' "$pages"
-      rm -f "$pages"
-      return 0
-    fi
-  done
-  rm -f "$pages"
-  echo "the audit log of the cluster has more than 50 pages since $since" >&2
-  return 1
+  pages 50 "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&startTime=$since&limit=50" "$live/api.sh" get
 }
 # new_audits: the entries of audits-after.out whose uid audits-before.out does not hold
 new_audits() {
