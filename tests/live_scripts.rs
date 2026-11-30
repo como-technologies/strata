@@ -12151,7 +12151,7 @@ esac
 "##;
 
 /// The `kubectl` of undeclared-variable.sh. It logs each call to `$FAKE_OBS/kubectl.log`, and answers
-/// only with the kubeconfig that the stand-in of Palette serves. Cluster A holds each ConfigMap of
+/// only with the kubeconfig that the stand-in of Palette serves. Cluster A holds each `ConfigMap` of
 /// the manifest of the profile that it runs, with the value `$FAKE_OBS/value`.
 const FAKE_KUBECTL_UNDECLARED: &str = r##"#!/usr/bin/env bash
 obs=$FAKE_OBS
@@ -12212,9 +12212,9 @@ fn undeclared_documents(stage: &Stage, place: &str) -> Vec<String> {
 }
 
 /// #970: the run asks Palette to create the profile `second` and the profile `first`. Each manifest
-/// has two ConfigMaps, and only the document of its name reads the variable, which no profile
-/// declares. Cluster A runs each profile in turn, and the run reads each ConfigMap. At its end, the
-/// run detaches each profile and deletes it.
+/// has two `ConfigMap` objects, and only the document of its name reads the variable, which no
+/// profile declares. Cluster A runs each profile in turn, and the run reads each `ConfigMap`. At its
+/// end, the run detaches each profile and deletes it.
 #[test]
 fn undeclared_variable_sh_reads_cluster_a_for_each_profile_that_palette_makes() {
     let stage = undeclared_stage();
