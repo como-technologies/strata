@@ -1,0 +1,5 @@
+$ jq -r '.packs[] | .name as $pack | .valuesCanon | paths(scalars) as $path | select($path[-1] == "replicaCount") | "\($pack)  \($path | map(tostring) | join("."))  \(getpath($path))"' releases/1.1.21/dev.json
+csi-aws-ebs  charts.aws-ebs-csi-driver.controller.replicaCount  2
+cert-manager  charts.cert-manager.cainjector.replicaCount  1
+cert-manager  charts.cert-manager.replicaCount  1
+cert-manager  charts.cert-manager.webhook.replicaCount  1

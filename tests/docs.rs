@@ -30,7 +30,7 @@ use strata::reference::version::compare;
 use strata::reference::{
     APP_PROFILE_PREFIX, CLUSTER_GROUP_PREFIX, CLUSTER_PREFIX, EDGE_HOST_PREFIX, PACK_PREFIX,
 };
-use strata::render::palette_line;
+use strata::render::{LabelWord, Verdict, palette_line};
 
 fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src")
@@ -8856,25 +8856,22 @@ fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_n
     assert!(line.contains(&versions), "{line}");
     assert!(
         line.contains(&format!(
-            "  DIFFERENT: pack csi/csi-aws-ebs {}: ",
+            "  {}: pack csi/csi-aws-ebs {}: ",
+            LabelWord::Different.as_str(),
             ChangeFlag::Authored
         )),
         "{line}"
     );
-    assert!(
-        found.contains("\nNOT THE SAME RELEASE: 1 of 1 label failed"),
-        "{found}"
-    );
+    let failed = Verdict::NotSameRelease.line("1 of 1 label failed");
+    assert!(found.contains(&format!("\n{failed}")), "{found}");
 
     let none = read(&docs().join("output/labels-none.txt"));
     assert!(
         none.lines().skip(1).all(|l| !l.contains('@')),
         "no label: {none}"
     );
-    assert!(
-        none.contains("\nSAME RELEASE: no label names two versions"),
-        "{none}"
-    );
+    let passed = Verdict::SameRelease.line("no label names two versions");
+    assert!(none.contains(&format!("\n{passed}")), "{none}");
 }
 
 /// The book of candidate 2 of #968: the section of the command page includes each output of
@@ -8914,4 +8911,85 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
         the_loop.contains("{{#include output/loop-labels.txt}}"),
         "{the_loop}"
     );
+}
+
+/// The page "Questions for a record" of candidate 4 of #968, from [`docs`].
+const RECORD_QUESTIONS_PAGE: &str = "reference/record-questions.md";
+
+/// The page of candidate 4 of #968 has seven questions. Each question has a heading, one output
+/// with one `jq` line, and one sentence about the answer. The sentence links the field that the
+/// line reads. The output of the variables holds the name and the sensitive mark of each
+/// variable, and no value. The navigation lists the page after "JSON documents".
+#[test]
+fn each_question_for_a_record_has_a_heading_one_jq_line_its_output_and_one_sentence_with_a_field() {
+    let page = read(&docs().join(RECORD_QUESTIONS_PAGE));
+    let questions: Vec<&str> = page.split("\n## ").skip(1).collect();
+    assert_eq!(questions.len(), 7, "{page}");
+    for question in questions {
+        let (heading, body) = question.split_once('\n').unwrap_or((question, ""));
+        assert!(heading.ends_with('?'), "{heading}");
+        let includes: Vec<&str> = body
+            .lines()
+            .filter_map(|l| l.strip_prefix("{{#include ../")?.strip_suffix("}}"))
+            .collect();
+        let [include] = includes[..] else {
+            panic!("{heading}: one output, not {includes:?}")
+        };
+        let output = read(&docs().join(include));
+        let commands: Vec<&str> = output.lines().filter(|l| l.starts_with("$ ")).collect();
+        assert!(
+            matches!(commands[..], [command] if command.starts_with("$ jq ")),
+            "{heading}: {commands:?}"
+        );
+        let prose = blocks_of(body);
+        let [sentence] = &prose[..] else {
+            panic!("{heading}: one block, not {prose:?}")
+        };
+        assert_eq!(block_sentences(sentence).len(), 1, "{sentence}");
+        // a link whose text is a code span, the field, to a section of a page
+        let field_link = sentence.split("`](").skip(1).any(|rest| {
+            rest.split(')')
+                .next()
+                .is_some_and(|target| target.contains(".md#"))
+        });
+        assert!(field_link, "{heading}: no link to a field: {sentence}");
+    }
+    let variables = read(&docs().join("output/questions-variables.txt"));
+    for line in variables.lines().skip(1) {
+        let variable: serde_json::Value = serde_json::from_str(line).unwrap();
+        let fields: BTreeSet<&str> = variable
+            .as_object()
+            .unwrap_or_else(|| panic!("{line}"))
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(fields, BTreeSet::from(["isSensitive", "name"]), "{line}");
+    }
+    let summary = read(&docs().join("SUMMARY.md"));
+    let lines: Vec<&str> = summary.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.contains(RECORD_QUESTIONS_PAGE))
+        .unwrap_or_else(|| panic!("SUMMARY.md lacks {RECORD_QUESTIONS_PAGE}"));
+    assert!(
+        lines[at].starts_with("- [Questions for a record]("),
+        "{}",
+        lines[at]
+    );
+    assert!(
+        lines[at - 1].starts_with("- [JSON documents]("),
+        "{}",
+        lines[at - 1]
+    );
+}
+
+#[test]
+fn the_page_of_the_questions_for_a_record_keeps_to_the_style_rules() {
+    let page = read(&docs().join(RECORD_QUESTIONS_PAGE));
+    let mut faults = Vec::new();
+    for block in blocks_of(&page) {
+        faults.extend(block_faults(RECORD_QUESTIONS_PAGE, &block));
+        faults.extend(wording_faults(RECORD_QUESTIONS_PAGE, &block));
+    }
+    assert_no_faults(&faults);
 }

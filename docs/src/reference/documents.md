@@ -40,7 +40,8 @@ schema states the shape of each open field: see
 ## strata-snapshot/1
 
 A record of one profile version, cluster, edge host, cluster group, app
-profile, or pack version.
+profile, or pack version. [Questions for a record](record-questions.md) gives a
+`jq` line that reads these fields for each common question.
 
 - `root`: the sha256 digest of the release. See
   [The hashes and the root](../internals/hashes.md).

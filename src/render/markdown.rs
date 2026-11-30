@@ -20,7 +20,7 @@ use super::notes::{
 };
 use super::report::markdown_report;
 use super::same_release::{
-    chain_verdict, diff_word, label_facts, label_version, label_word, labels_verdict, pair_detail,
+    LabelWord, chain_verdict, diff_word, label_facts, label_version, labels_verdict, pair_detail,
     pair_notes, pair_projects, pair_word, record_word, renumber_lines, unread_project_lines,
 };
 use super::verify::{counts_line, record_detail, verdict_parts, who_entry, who_heading};
@@ -297,7 +297,7 @@ fn markdown_labels(c: &Chain, labels: &[Label]) -> String {
             .map(|(uid, fact)| format!("{uid}: {fact}"));
         o.push_str(&format!(
             "| {} | {} | {} | {} |\n",
-            label_word(l),
+            LabelWord::of(l).as_str(),
             code_cell(&l.label),
             lines_cell(l.versions.iter().map(label_version)),
             lines_cell(facts)

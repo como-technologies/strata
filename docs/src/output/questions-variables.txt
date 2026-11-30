@@ -1,0 +1,3 @@
+$ jq -c '.variables[] | {name, isSensitive}' releases/1.1.21/dev.json
+{"name":"platform_owner","isSensitive":false}
+{"name":"registry_token","isSensitive":true}

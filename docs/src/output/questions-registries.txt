@@ -1,0 +1,6 @@
+$ jq -r '.packs[] | "\(.name)  \(.registryName)"' releases/1.1.21/dev.json
+ubuntu-aws  Public Repo
+kubernetes  Public Repo
+cni-cilium-oss  Public Repo
+csi-aws-ebs  Palette Registry
+cert-manager  Public Repo

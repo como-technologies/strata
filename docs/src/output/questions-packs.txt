@@ -1,0 +1,6 @@
+$ jq -r '.packs[] | "\(.key)  \(.version)"' releases/1.1.21/dev.json
+os/ubuntu-aws  24.04
+k8s/kubernetes  1.36.2
+cni/cni-cilium-oss  1.20.1
+csi/csi-aws-ebs  1.65.0
+addon/cert-manager  1.21.1

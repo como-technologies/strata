@@ -342,6 +342,12 @@ After 0.33.0, `api::MASKED` is public: the text `********` that Palette writes o
 `model::input_type::InputType` is public: the input type of a profile variable, as Palette gives
 it in `inputType`.
 
+After 0.36.0, `render::Verdict` and `render::LabelWord` are new. `Verdict` names the word that
+starts the verdict of `same-release`, such as `SAME RELEASE`, and the line `NOT CHECKED` of
+`consumers`. `Verdict::line` gives the whole line. `LabelWord` names the word of a label of
+`same-release --labels`: `SAME`, `DIFFERENT`, or `NOT CHECKED`. Each has `ALL`, `as_str`, and
+`from_text`, from one table. The output does not change.
+
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.
 It ignored `full` before. `ops::behind` gives `Error::Usage` for a `pin` that no record pins from a

@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::verdict::Verdict;
 use super::{count_of, entry_error};
 use crate::closed_set::impl_texts;
 use crate::diff::Diff;
@@ -423,5 +424,5 @@ pub(crate) fn not_checked_line(r: &ConsumersReport) -> Option<String> {
     if let Some(e) = &read.error {
         parts.push(format!("each project of the tenant ({})", error_message(e)));
     }
-    (!parts.is_empty()).then(|| format!("NOT CHECKED: {}", parts.join("; ")))
+    (!parts.is_empty()).then(|| Verdict::NotChecked.line(&parts.join("; ")))
 }

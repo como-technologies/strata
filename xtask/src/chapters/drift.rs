@@ -4,9 +4,9 @@ use super::edits::RETAIN;
 use super::ids::{A110, A111, A112, A120, A1119, DEV, LEDGER, PAYMENTS, SEARCH};
 use super::{DEV_ENV, payments_addons, payments_cluster};
 use crate::book::Runner;
+use crate::common_palette::variable;
 use crate::tenant::{Edit, variables_route};
 use serde_json::json;
-use strata::model::input_type::InputType;
 
 /// Run the chapters of the drift of a version, and of the clusters that run one.
 pub(super) fn run(r: &mut Runner) {
@@ -613,14 +613,9 @@ fn cluster_secret(r: &mut Runner) {
     r.chapter("cluster-secret", DEV_ENV);
     r.tenant(|t| t.projects(&[("dev", DEV)]));
     r.profile(DEV, A1119, "1.1.19", "aws-stack@1.1.1", &[]);
-    let variable = |name: &str, display: &str| {
-        json!({"name": name, "displayName": display, "defaultValue": "", "format": "string",
-            "inputType": InputType::Text.as_str(), "required": true, "hidden": false,
-            "immutable": false, "isSensitive": false, "options": []})
-    };
     let variables = [
-        variable("client_secret", "Client secret"),
-        variable("platform_owner", "Platform owner"),
+        variable("client_secret", "Client secret", "", false),
+        variable("platform_owner", "Platform owner", "", false),
     ];
     r.answer(
         DEV,

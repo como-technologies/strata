@@ -14,6 +14,7 @@ use strata::error::Identifier;
 use strata::model::scope::ProfileScope;
 use strata::ops::{self, ClusterQuery, ListKind, ListOptions};
 use strata::reference::{DRAFT_SUFFIX, FILTER_PREFIX, PACK_PREFIX, PROJECT_PREFIX, TAG_PREFIX};
+use strata::render::{LabelWord, Verdict};
 use strata::term::progress::Progress;
 
 use crate::common::{
@@ -740,7 +741,7 @@ fn same_release_labels_exits_2_and_names_a_project_that_refuses_the_key() {
     assert!(r.out.contains("\nproject prod not read: "), "{}", r.out);
     assert!(
         r.out
-            .contains("NOT CHECKED: strata could not read the profiles of prod"),
+            .contains(&Verdict::NotChecked.line("strata could not read the profiles of prod")),
         "{}",
         r.out
     );
@@ -761,10 +762,15 @@ fn same_release_labels_exits_2_and_keeps_a_version_that_strata_cannot_read_with_
     assert!(version.get("root").is_none(), "{version}");
     let r = stand.run(&["same-release", "--labels"]);
     assert_eq!(r.code, 2);
-    assert!(r.out.contains("  NOT CHECKED: not read: "), "{}", r.out);
+    let word = LabelWord::NotChecked.as_str();
+    assert!(
+        r.out.contains(&format!("  {word}: not read: ")),
+        "{}",
+        r.out
+    );
     assert!(
         r.out
-            .contains("NOT CHECKED: strata could not read 1 version"),
+            .contains(&Verdict::NotChecked.line("strata could not read 1 version")),
         "{}",
         r.out
     );

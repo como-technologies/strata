@@ -1,0 +1,14 @@
+$ strata snapshot aws-stack@1.1.21 -o releases/1.1.21/dev.json
+strata: looking up project dev
+strata: fetching profile 64e000000000000000000119
+strata: wrote releases/1.1.21/dev.json (root d255b35b1ed2)
+$ strata snapshot filter:production --dir fleet
+strata: searching the clusters of the tenant
+strata: searching the virtual clusters of the tenant
+strata: fetching cluster 64f1000000000000000000e3
+strata: fetching cluster 64f1000000000000000000e1
+strata: fetching cluster 64f1000000000000000000e2
+wrote fleet/ledger.json  cluster:64f1000000000000000000e3  ledger  root 8a8a64d3f95d
+wrote fleet/payments.json  cluster:64f1000000000000000000e1  payments  root d255b35b1ed2
+wrote fleet/search.json  cluster:64f1000000000000000000e2  search  root d255b35b1ed2
+strata: 3 of 3 clusters recorded, 0 removed; found by the search of Palette
