@@ -3897,11 +3897,12 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
         (
             LIVE_RUNS_PAGE,
             &[
-                "A live window ran the example and the scripts of the facts below on 0.30.7, on AWS alone. No fact of Palette changed on this release.",
+                "A live window ran the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and `contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970). No fact of Palette changed on this release.",
                 "The code of 0.30.7 does not read it either. `eks.sh` has no result on 0.30.7: see [The release of the provider](#the-release-of-the-provider).",
             ],
             &[
                 "the facts below have no result yet",
+                "the example and the scripts of the facts below on 0.30.7",
                 "Provider 0.30.1 does not read `cloud_config.azs` of an EKS cluster back",
             ],
         ),

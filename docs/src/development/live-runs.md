@@ -2779,9 +2779,13 @@ create itself breaks it. The two new rules find the risk before the create. See
 ## The release of the provider
 
 The live example pins the Spectro Cloud provider at 0.30.7. A live window ran
-the example and the scripts of the facts below on 0.30.7, on AWS alone. No fact
-of Palette changed on this release. After the window, the inventory found no
-object of the example.
+the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`,
+`version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`,
+`template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and
+`contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970).
+
+No fact of Palette changed on this release. After the window, the inventory
+found no object of the example.
 [What to do with a new release](./facts.md#what-to-do-with-a-new-release)
 says how to add the facts of a release to this table.
 
