@@ -318,8 +318,9 @@ back to false with the default variables (`apply_baseline`).
 - For `tiers.sh 10` only: the key of a second user in `STRATA_LIVE_SECOND_KEY`. That user is active, and has a role in the project that gives `cluster.get`, such as Project Viewer. Cluster A must have a role binding of the system. For this, cluster A needs a setting of its own, beside a setting of the tenant (#915). Put `k8s_identity_provider = "palette"` in `terraform.tfvars` before `just live-up`, and change it only after `just live-down`. The script never prints the key.
 - For `projects.sh` only: the name of a second project of the tenant in `STRATA_LIVE_SECOND_PROJECT`. The script makes one profile there, and deletes it at its end.
 - For `observer-role.sh` only: the key of a user with the role under test in `OBSERVER_ROLE_KEY`, and the name of the role in `OBSERVER_ROLE`. The script never prints the key.
-- `tofu` 1.6 or later (`just tofu-install` installs 1.12.6), `jq`, `just`,
-  `curl`, `helm`, `crane`, and a Rust toolchain.
+- `tofu` 1.6 or later, `jq`, `just`, `curl`, `helm`, `crane`, and a Rust
+  toolchain. `just tofu-install` installs `tofu` 1.12.6 from the `.tar.gz` of
+  the release, so it needs `curl` and `tar`, and no `unzip` (#970).
 - Read access to an OCI pack registry in the tenant, and a login to it that
   `crane` can use (`crane auth login` or `docker login`). The Helm registry must
   serve charts with no credentials. `Bitnami` does. For an ECR registry:

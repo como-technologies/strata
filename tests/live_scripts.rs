@@ -116,6 +116,114 @@ fn tf_sh_passes_the_key_and_a_self_hosted_address_to_tofu() {
     );
 }
 
+/// A `curl` for `tofu-install.sh`. It logs each URL to `$FAKE_CURL_LOG`, and writes the file of
+/// `-o`. The archive is `$FAKE_ARCHIVE` for each `.tar.gz`. The checksums give that archive for each
+/// system, or a wrong sum when `$FAKE_WRONG_SUM` has a value.
+const FAKE_RELEASE_CURL: &str = r#"#!/usr/bin/env bash
+out=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out=$2; shift 2 ;;
+    --retry) shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+echo "$url" >> "$FAKE_CURL_LOG"
+case "$url" in
+  *_SHA256SUMS)
+    sum=$(sha256sum "$FAKE_ARCHIVE" | cut -d' ' -f1)
+    [ -z "${FAKE_WRONG_SUM-}" ] || sum=0000000000000000000000000000000000000000000000000000000000000000
+    version=${url##*/tofu_}; version=${version%_SHA256SUMS}
+    for system in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+      echo "$sum  tofu_${version}_$system.tar.gz"
+      echo "1111111111111111111111111111111111111111111111111111111111111111  tofu_${version}_$system.zip"
+    done > "$out" ;;
+  *.tar.gz) cp "$FAKE_ARCHIVE" "$out" ;;
+  *) exit 22 ;;
+esac
+"#;
+
+/// Run `tofu-install.sh` for OpenTofu 1.12.6 in `dir`, with the stand-in of the release, and an
+/// `unzip` that fails and logs its call. The archive holds a `tofu` that says its version.
+fn tofu_install(dir: &Path, wrong_sum: bool) -> Output {
+    let release = dir.join("release");
+    std::fs::create_dir_all(&release).unwrap();
+    executable(
+        &release.join("tofu"),
+        "#!/usr/bin/env bash\nprintf 'OpenTofu v1.12.6\\non linux_amd64\\n'\n",
+    );
+    let archive = dir.join("tofu.tar.gz");
+    let o = Command::new("tar")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&release)
+        .arg("tofu")
+        .output_locked()
+        .unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let bin = fake_bin(
+        dir,
+        &[
+            ("curl", FAKE_RELEASE_CURL),
+            (
+                "unzip",
+                "#!/usr/bin/env bash\necho unzip >> \"$FAKE_CURL_LOG\"\nexit 9\n",
+            ),
+        ],
+    );
+    let mut c = Command::new("bash");
+    c.arg(live_script("tofu-install.sh"))
+        .env("PATH", path_with(&bin))
+        .env("HOME", dir)
+        .env("TOFU_VERSION", "1.12.6")
+        .env("BIN_DIR", dir.join("installed"))
+        .env("CACHE_DIR", dir.join("cache"))
+        .env("FAKE_ARCHIVE", &archive)
+        .env("FAKE_CURL_LOG", dir.join("curl.log"));
+    if wrong_sum {
+        c.env("FAKE_WRONG_SUM", "1");
+    }
+    c.output_locked().unwrap()
+}
+
+/// #970: `tofu-install.sh` takes the `.tar.gz` of the release, which needs only `tar`, and calls no
+/// `unzip`. It tests the checksum of the archive, and installs no binary when the checksum differs.
+#[test]
+fn tofu_install_sh_takes_the_tar_gz_of_the_release_and_tests_its_checksum() {
+    let dir = tempfile::tempdir().unwrap();
+    let o = tofu_install(dir.path(), false);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert!(
+        text(&o.stderr).contains("checksum correct"),
+        "{}",
+        text(&o.stderr)
+    );
+    let installed = dir.path().join("installed/tofu");
+    let version = Command::new(&installed).output_locked().unwrap();
+    assert!(text(&version.stdout).starts_with("OpenTofu v1.12.6"));
+    let calls = std::fs::read_to_string(dir.path().join("curl.log")).unwrap();
+    assert!(
+        !calls.contains("unzip") && !calls.contains(".zip"),
+        "{calls}"
+    );
+    assert!(
+        calls.lines().any(|l| l.ends_with(".tar.gz")),
+        "the archive is the .tar.gz: {calls}"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let o = tofu_install(dir.path(), true);
+    assert_ne!(o.status.code(), Some(0));
+    assert!(
+        text(&o.stderr).contains("does not match the published checksum"),
+        "{}",
+        text(&o.stderr)
+    );
+    assert!(!dir.path().join("installed/tofu").exists());
+}
+
 /// A `curl` that answers from files: the status in `$FAKE_CURL_STATUS`, the body in
 /// `$FAKE_CURL_BODY`.
 /// It honors `-o <file>` and `-w '%{http_code}'`, the two options tenant.sh relies on, and logs
