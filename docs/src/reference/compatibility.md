@@ -1193,7 +1193,8 @@ field, a value, an input, or an option is in the sections above.
 ### For a user of the command line or of a document
 
 - **`same-release --labels` is a new output of `same-release`.** With no ref, it finds each
-  label `<name>@<version>` that two or more profile versions answer in the projects of the key.
+  label `<name>@<version>` that two or more profile versions answer. It reads each project of
+  the key.
   It prints one line for each label, with each uid, its scope or its project, and `SAME`,
   `DIFFERENT`, or `NOT CHECKED`. The last line is the verdict of the labels. See
   [Find each label with two contents](../commands/same-release.md#find-each-label-with-two-contents).
