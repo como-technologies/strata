@@ -32,6 +32,7 @@ mod same_release;
 mod scope;
 mod sides;
 mod source;
+mod unread_project;
 mod validate;
 mod verify;
 
@@ -48,6 +49,7 @@ pub use scope::scope_of;
 use scope::{client_for, connected};
 pub use sides::*;
 pub use source::*;
+pub use unread_project::UnreadProject;
 pub use validate::*;
 pub use verify::*;
 

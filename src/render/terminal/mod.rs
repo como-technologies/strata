@@ -18,8 +18,8 @@ use super::notes::{
 };
 use super::report::report_heading;
 use super::same_release::{
-    chain_verdict, diff_word, pair_detail, pair_notes, pair_projects, pair_word, record_word,
-    renumber_lines,
+    chain_verdict, diff_word, label_facts, label_version, label_word, labels_verdict, pair_detail,
+    pair_notes, pair_projects, pair_word, record_word, renumber_lines, unread_project_lines,
 };
 use super::verify::{counts_line, record_detail, verdict_parts, who_entry, who_heading};
 use super::{
@@ -30,7 +30,8 @@ use crate::closed_set::unknown::report::Report;
 use crate::diff::Diff;
 use crate::error::Result;
 use crate::ops::{
-    Chain, ConsumersReport, Listing, PackListing, PairStatus, RecordStatus, VerifySummary,
+    Chain, ConsumersReport, Label, LabelVersion, Listing, PackListing, PairStatus, RecordStatus,
+    VerifySummary,
 };
 use crate::reference::Ref;
 use crate::snapshot::{Snapshot, Source};
@@ -181,6 +182,53 @@ fn change_lines(d: &Diff, p: &Paint) -> Vec<String> {
     out
 }
 
+/// The report of `same-release --labels`: one line for each label, its versions, and its word,
+/// with the first fact. Each other fact of the label is on a line under it, after its uid. Then
+/// the projects that strata could not read, and the verdict.
+fn labels_report(c: &Chain, labels: &[Label], p: &Paint) -> String {
+    let mut out = String::new();
+    for l in labels {
+        let versions: Vec<String> = l.versions.iter().map(label_version).collect();
+        let word = label_word(l);
+        let painted = if l.same {
+            p.bgreen(word)
+        } else if l.versions.iter().any(LabelVersion::differs) {
+            p.bred(word)
+        } else {
+            p.byellow(word)
+        };
+        let facts = label_facts(l);
+        let first = facts
+            .first()
+            .map(|(_, fact)| format!(": {}", terminal_text(fact)))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "{}  {}  {painted}{first}\n",
+            p.bold(&terminal_text(&l.label)),
+            terminal_text(&versions.join(", "))
+        ));
+        for (uid, fact) in facts.iter().skip(1) {
+            out.push_str(&format!(
+                "  {}  {}\n",
+                terminal_text(uid),
+                terminal_text(fact)
+            ));
+        }
+    }
+    for line in unread_project_lines(c) {
+        out.push_str(&format!("{}\n", p.yellow(&terminal_text(&line))));
+    }
+    let verdict = labels_verdict(c, labels);
+    let verdict = match c.exit_code() {
+        0 => p.green(&verdict),
+        1 => p.red(&verdict),
+        _ => p.yellow(&verdict),
+    };
+    out.push_str(&p.line(LineClass::Answer, &verdict));
+    out.push('\n');
+    out
+}
+
 impl Renderer for TerminalRenderer {
     fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: bool) -> Result<String> {
         let p = &self.paint;
@@ -252,6 +300,9 @@ impl Renderer for TerminalRenderer {
     }
 
     fn render_chain(&self, c: &Chain) -> Result<String> {
+        if let Some(labels) = &c.labels {
+            return Ok(labels_report(c, labels, &self.paint));
+        }
         let p = &self.paint;
         let mut out = String::new();
         for (index, pair) in c.pairs.iter().enumerate() {

@@ -23,33 +23,10 @@ pub(super) fn list_profiles<A: PaletteApi>(
     registries: &mut Registries<'_, A>,
     progress: &Progress,
 ) -> Result<Vec<ListedProfile>> {
-    let mut profiles: Vec<ListedProfile> = profile_versions(&palette.profile_listing()?)
-        .map(|v| ListedProfile {
-            reference: name_version(&v.name, &v.version),
-            uid: v.uid,
-            cloud_type: v.cloud_type,
-            name: v.name,
-            version: v.version,
-            scope: None,
-            profile_type: None,
-            consumers: None,
-            consumers_by_kind: None,
-            packs: None,
-            published: None,
-            error: None,
-        })
-        .collect();
-    profiles.sort_by(|a, b| {
-        a.name
-            .cmp(&b.name)
-            .then_with(|| version::compare(&a.version, &b.version))
-            .then_with(|| a.uid.cmp(&b.uid))
-    });
     if !options.packs && options.pack.is_none() {
-        scopes_from_search(&mut profiles, palette, progress)?;
-        return Ok(profiles);
+        return scoped_profiles(palette, progress);
     }
-
+    let mut profiles = listed_profiles(palette)?;
     for p in &mut profiles {
         progress.note(&format!("reading profile {}", p.reference));
         let doc = match palette.profile_document(&p.uid) {
@@ -92,6 +69,50 @@ pub(super) fn list_profiles<A: PaletteApi>(
         });
     }
     name_registries(registries, &mut profiles)?;
+    Ok(profiles)
+}
+
+/// The profile versions that `palette` lists, each with its scope from the profile search, as
+/// `list profiles` gives them. `same-release --labels` reads each project with it.
+///
+/// # Errors
+///
+/// The error of the listing, and each error of the search apart from a Palette with no search:
+/// see [`scopes_from_search`].
+pub(in crate::ops) fn scoped_profiles<A: PaletteApi>(
+    palette: &Palette<A>,
+    progress: &Progress,
+) -> Result<Vec<ListedProfile>> {
+    let mut profiles = listed_profiles(palette)?;
+    scopes_from_search(&mut profiles, palette, progress)?;
+    Ok(profiles)
+}
+
+/// The profile versions that `palette` lists, by name, then by version, then by uid. Each one
+/// has no scope and no detail yet.
+fn listed_profiles<A: PaletteApi>(palette: &Palette<A>) -> Result<Vec<ListedProfile>> {
+    let mut profiles: Vec<ListedProfile> = profile_versions(&palette.profile_listing()?)
+        .map(|v| ListedProfile {
+            reference: name_version(&v.name, &v.version),
+            uid: v.uid,
+            cloud_type: v.cloud_type,
+            name: v.name,
+            version: v.version,
+            scope: None,
+            profile_type: None,
+            consumers: None,
+            consumers_by_kind: None,
+            packs: None,
+            published: None,
+            error: None,
+        })
+        .collect();
+    profiles.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then_with(|| version::compare(&a.version, &b.version))
+            .then_with(|| a.uid.cmp(&b.uid))
+    });
     Ok(profiles)
 }
 

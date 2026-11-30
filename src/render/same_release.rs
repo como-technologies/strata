@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 
 use super::changes::status_word;
-use super::list::side_projects;
+use super::list::{error_text, side_projects};
 use super::notes::{macros_changed_note, macros_not_compared_note, masked_sentence};
 use super::{count_of, short};
 use crate::diff::{Diff, Status};
-use crate::ops::{Chain, Pair, PairStatus, RecordStatus};
+use crate::ops::{Chain, Label, LabelVersion, Pair, PairStatus, RecordStatus};
+use crate::text::{and_list, name_or_uid};
 
 /// The status word of a pair, as the text reports print it.
 pub(crate) fn pair_word(status: PairStatus) -> &'static str {
@@ -171,6 +172,114 @@ pub(crate) fn chain_verdict(c: &Chain) -> String {
             "NOT THE SAME RELEASE: {} of {} failed",
             c.summary.failed,
             count_of(c.summary.pairs, "pair")
+        )
+    }
+}
+
+/// The word of a label of `--labels`. It is `SAME` when each version is the same release as the
+/// first, and `DIFFERENT` when a version is not. Else it is `NOT CHECKED`: strata could not read
+/// a version.
+pub(crate) fn label_word(l: &Label) -> &'static str {
+    if l.same {
+        "SAME"
+    } else if l.versions.iter().any(LabelVersion::differs) {
+        pair_word(PairStatus::Different)
+    } else {
+        "NOT CHECKED"
+    }
+}
+
+/// `<uid> (tenant)` or `<uid> (project <name>)`: a version of a label with its scope, or with
+/// its project for a version of a project.
+pub(crate) fn label_version(v: &LabelVersion) -> String {
+    match (&v.project, v.scope) {
+        (Some(p), _) => format!("{} (project {})", v.uid, name_or_uid(&p.name, &p.uid)),
+        (None, Some(scope)) => format!("{} ({scope})", v.uid),
+        (None, None) => v.uid.clone(),
+    }
+}
+
+/// Each fact of a label, with the uid of its version. A fact is a reason of a version that differs
+/// from the first, or the error of a version that strata could not read. The reasons come first.
+/// A label that is `SAME` has no fact.
+pub(crate) fn label_facts(l: &Label) -> Vec<(&str, String)> {
+    let reasons = l
+        .versions
+        .iter()
+        .flat_map(|v| v.reasons.iter().map(|r| (v.uid.as_str(), r.clone())));
+    let errors = l.versions.iter().filter_map(|v| {
+        let error = v.error.as_ref()?;
+        let message = error_text(Some(error));
+        Some((v.uid.as_str(), format!("not read: {message}")))
+    });
+    reasons.chain(errors).collect()
+}
+
+/// `project <name> not read: <message>`, for each project whose profile versions strata could
+/// not read.
+pub(crate) fn unread_project_lines(c: &Chain) -> Vec<String> {
+    c.unread
+        .iter()
+        .map(|p| {
+            let message = error_text(Some(&p.error));
+            format!(
+                "project {} not read: {message}",
+                name_or_uid(&p.name, &p.uid)
+            )
+        })
+        .collect()
+}
+
+/// The verdict of `--labels`, such as `NOT THE SAME RELEASE: 1 of 1 label failed, in dev and prod`.
+///
+/// It names each project that strata searched. When strata could not read a project or a version,
+/// it starts with `NOT CHECKED: strata could not read`.
+pub(crate) fn labels_verdict(c: &Chain, labels: &[Label]) -> String {
+    let names = |projects: Vec<(&String, &String)>| {
+        let names: Vec<&str> = projects
+            .into_iter()
+            .map(|(name, uid)| name_or_uid(name, uid))
+            .collect();
+        and_list(&names)
+    };
+    let searched = names(c.projects.iter().map(|p| (&p.name, &p.uid)).collect());
+    let place = if searched.is_empty() {
+        String::new()
+    } else {
+        format!(", in {searched}")
+    };
+    let failed = labels
+        .iter()
+        .filter(|l| l.versions.iter().any(LabelVersion::differs))
+        .count();
+    let failed_part = format!("{failed} of {} failed", count_of(labels.len(), "label"));
+    if c.unread_any() {
+        let versions = labels
+            .iter()
+            .flat_map(|l| &l.versions)
+            .filter(|v| v.error.is_some())
+            .count();
+        let mut unread = Vec::new();
+        if !c.unread.is_empty() {
+            let projects = names(c.unread.iter().map(|p| (&p.name, &p.uid)).collect());
+            unread.push(format!("the profiles of {projects}"));
+        }
+        if versions > 0 {
+            unread.push(count_of(versions, "version"));
+        }
+        let mut line = format!("NOT CHECKED: strata could not read {}", and_list(&unread));
+        if failed > 0 {
+            line.push_str(&format!(", and {failed_part}"));
+        }
+        line
+    } else if failed > 0 {
+        format!("NOT THE SAME RELEASE: {failed_part}{place}")
+    } else if labels.is_empty() {
+        format!("SAME RELEASE: no label names two versions{place}")
+    } else {
+        format!(
+            "SAME RELEASE: {} passed{place}",
+            count_of(labels.len(), "label")
         )
     }
 }

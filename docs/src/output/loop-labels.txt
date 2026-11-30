@@ -1,0 +1,4 @@
+$ strata same-release --labels
+aws-stack@1.0.0  64e0000000000000000000a1 (project dev), 64e1000000000000000000a1 (project prod)  SAME
+aws-stack@1.1.0  64e0000000000000000000b2 (project dev), 64e1000000000000000000b2 (project prod)  DIFFERENT: pack csi/csi-aws-ebs AUTHORED: charts.aws-ebs-csi-driver.storageClasses[name=spectro-storage-class].reclaimPolicy
+NOT THE SAME RELEASE: 1 of 2 labels failed, in dev and prod

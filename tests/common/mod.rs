@@ -802,6 +802,9 @@ pub fn schema(kind: &str) -> Value {
     serde_json::from_str(&r.out).unwrap()
 }
 
+/// The reusable workflow of the drift report, in `.github/workflows/`.
+pub const VERIFY_WORKFLOW: &str = "verify.yml";
+
 /// The reusable workflows that install a release of strata, in `.github/workflows/`.
 pub const INSTALLING_WORKFLOWS: [&str; 7] = [
     "comment.yml",
@@ -810,7 +813,7 @@ pub const INSTALLING_WORKFLOWS: [&str; 7] = [
     "promote-gate.yml",
     "retire-gate.yml",
     "upstream.yml",
-    "verify.yml",
+    VERIFY_WORKFLOW,
 ];
 
 /// A git user that a machine gives in the environment, in the two forms that git reads. A session

@@ -24,7 +24,7 @@ use crate::json::{first_nonempty, items, str_at, text, text_map};
 
 use super::{ConsumerCounts, client_for};
 
-mod profiles;
+pub(super) mod profiles;
 mod registries;
 mod unread;
 

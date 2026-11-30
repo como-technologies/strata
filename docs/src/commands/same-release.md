@@ -1,7 +1,9 @@
 # strata same-release
 
 Make sure that two or more records are one release. Strata compares each record
-with the next one, in the order that you give.
+with the next one, in the order that you give. With `--labels` and no ref, it
+finds each label that names two or more versions in the projects, and compares
+them.
 
 The examples use the projects `dev` and `prod`, which each hold a copy of
 `aws-stack@1.1.1`.
@@ -55,6 +57,58 @@ A project can hold a copy of a version of the tenant, with its name and its
 version. Then the name in that project names two versions, and strata refuses
 it. Give the uid of the copy, as in `project:prod/<uid>`: see
 [One version label holds two contents](../use-cases/two-contents.md).
+
+## Find each label with two contents
+
+A label `<name>@<version>` can name two or more versions. A project can hold a
+copy of a version of the tenant, or two projects can each hold a version of
+one label. Give `--labels` and no ref. Strata then finds each such label in the
+projects that the key can see, and compares the roots:
+
+```text
+{{#include ../output/two-contents-labels.txt}}
+```
+
+Exit `1`. Each line names a label, each uid with its scope or its project, and
+the result. `DIFFERENT` gives the first reason, in the words of a pair. Each
+other reason goes on a line under the label, after the uid of its version. Each
+project lists the version of the tenant, and strata counts it one time.
+
+Strata compares each version with the first version of the label. A version of
+the tenant or of the system comes first, and then the versions of the projects,
+by project name. A label is `SAME` when each version is the same release as the
+first one:
+
+```text
+{{#include ../output/projects-labels.txt}}
+```
+
+When each label names one version, strata finds no label and exits `0`:
+
+```text
+{{#include ../output/labels-none.txt}}
+```
+
+`--project-name <name>` keeps the search to that project. Give it more than one
+time for more projects. `--allow` accepts a difference, as it does for two
+refs. `labels[]` in the JSON gives each version with its root, and the result
+of its compare:
+
+```text
+{{#include ../output/labels-json.txt}}
+```
+
+Palette lists each version with its scope, and it compares no two versions. So
+strata reads the project listing of the tenant first. It reads the profile
+versions of each project, with their scope, as `strata list profiles` does.
+Then it records each version of a label with two or more versions, as
+`snapshot` does, in the first project that lists it. The key must list the
+projects of the tenant.
+
+When strata cannot read a project or a version, the output names it with its
+error, and the command exits `2`. The other labels stay in the output. A job
+can run the command each night: see
+[Check each night](../loop.md#4-check-each-night).
 
 ## Which pairs pass
 
@@ -289,9 +343,9 @@ files.
 
 | Exit | Meaning |
 | --- | --- |
-| `0` | Each pair passes. |
-| `1` | A pair fails. |
-| `2` | Strata could not read a record. |
+| `0` | Each pair passes. With `--labels`, each label is one release. |
+| `1` | A pair fails. With `--labels`, the versions of a label are not one release. |
+| `2` | Strata could not read a record. With `--labels`, strata could not read a project or a version. |
 
 `--json` writes [`strata-chain/1`](../reference/documents.md#strata-chain1).
 
@@ -306,6 +360,11 @@ place of the configured project. `--project ''` is tenant scope. A record file
 sends no request. `--project-a`, `--project-name-a`, `--project-b`, and
 `--project-name-b` give the project of one side: see
 [Two projects in one run](#two-projects-in-one-run).
+
+`--labels` takes no ref, and it refuses `--project` and the flags of a side.
+With `--labels`, each `--project-name` names a project to search. Without
+`--labels`, strata refuses a second `--project-name` with `usage`, before any
+request: see [Find each label with two contents](#find-each-label-with-two-contents).
 
 `--format`, `--json`, `--compact`, `--color`, `--no-color`, and `-q`
 (`--quiet`) are the output options that each report command takes: see

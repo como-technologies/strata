@@ -360,6 +360,6 @@ pub(crate) fn applied_ref(a: &crate::snapshot::AppliedProfile) -> String {
 }
 
 /// The message of the error document `error`, or `see the error` when it holds none.
-fn error_text(error: Option<&serde_json::Value>) -> &str {
+pub(crate) fn error_text(error: Option<&serde_json::Value>) -> &str {
     entry_error(error).unwrap_or("see the error")
 }

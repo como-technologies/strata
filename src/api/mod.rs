@@ -39,7 +39,7 @@ pub(crate) use palette::{
     CLUSTER_TEMPLATE, DOWNLOAD_INTERVAL_SECONDS, OCI_SUMMARY_TEMPLATE, PACK_LISTING_PAGE, PACKS,
     PROFILE_TEMPLATE, REGISTRY_METADATA, SEARCH_CLUSTER_PROFILES, SEARCH_TAGS, TIER_INSTALL_ORDER,
     is_download_limit, named_entries, profile_versions, search_condition, search_filter,
-    search_group,
+    search_group, uid_of_project_named,
 };
 pub use palette::{
     Palette, VariablesRead, cloud_account_path, cloud_config_path, cluster_events_path,

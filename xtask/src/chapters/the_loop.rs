@@ -243,6 +243,8 @@ fn loop_nightly(r: &mut Runner) {
         true,
         "scripts/ci/verify-report.sh 'releases/**/*.json' 'fleet/**/*.json' --dry-run > issues.md",
     );
+    // the step of the labels: the edit gives the label of prod a second content
+    r.step("loop-labels", 1, false, "strata same-release --labels");
     r.step(
         "loop-who-full",
         1,

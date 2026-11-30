@@ -16,9 +16,9 @@
 #   4  before a build: strata preflight runs the static tier and the tier of Palette on the body
 #      of a create on the release. The comment of the pull request holds the static report. The
 #      stage creates nothing
-#   5  the nightly jobs: every record verifies, and the script records the fleet of a label. The
-#      registry has newer versions of what the records pin. The stage asks Palette whether it
-#      accepts the move to each of them
+#   5  the nightly jobs: every record verifies, and same-release --labels reads each label of the
+#      projects. The script records the fleet of a label. The registry has newer versions of what
+#      the records pin. The stage asks Palette whether it accepts the move to each of them
 #   6  behind is not different: a value that a person overrides on cluster A opens no
 #      notification. The record of the cluster reports the drift. The stage undoes the override
 #   7  an edit of a published version in place: the nightly job opens an issue. --who names the
@@ -228,6 +228,12 @@ fi
 if stage 5 "the nightly jobs"; then
   check nightly 0 '#81: verify-report.sh: every record verifies, so a run with no --dry-run closes each open issue' -- \
     in_repo "$ci/verify-report.sh" 'releases/*.json' 'runs/*.json' --dry-run
+  # the step of the labels of the nightly job reads each project of the key and writes nothing. No
+  # run shows its result on the lab tenant yet, so the check records the exit and judges none
+  check nightly-labels '?' '#968: same-release --labels: each label with two or more versions in the projects of the key' -- \
+    "$strata" same-release --labels --json
+  check nightly-labels-says 0 '#968: the document of the labels holds labels[], and the projects that strata searched' -- \
+    jq -e '(.labels | type) == "array" and (.projects | length) > 0' nightly-labels.out
   check fleet 0 '#81: the fleet of a label, one record for each cluster' -- \
     in_repo "$strata" snapshot tag:purpose=strata-live-example --dir fleet --prune
   check fleet-has-a 0 '#81: the fleet holds cluster A' -- \

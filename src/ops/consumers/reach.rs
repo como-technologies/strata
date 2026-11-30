@@ -17,26 +17,9 @@ use super::reads::{Candidates, listed_hosts, search_or_listing};
 use crate::api::{Palette, PaletteApi};
 use crate::error::{Error, ErrorDocument, Result};
 use crate::json::text;
-use crate::ops::client_for;
 use crate::ops::list::{ListedCluster, ListedProject, ProjectListings};
+use crate::ops::{UnreadProject, client_for};
 use crate::term::progress::Progress;
-
-/// A project that can use the version, where strata could not search.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct UnreadProject {
-    /// The project uid.
-    pub uid: String,
-    /// The project name, from the project listing of the tenant.
-    pub name: String,
-    /// True when Palette answered the search with a denial, such as `ResourceAccessDenied`: no
-    /// role of the key gives the listing in the project. False when the search failed in another
-    /// way.
-    pub denied: bool,
-    /// What Palette answered to the search, or why the search did not complete.
-    #[schemars(with = "ErrorDocument")]
-    pub error: Value,
-}
 
 /// The projects that strata searched one by one, for a version of the tenant or of the system.
 ///
@@ -171,8 +154,10 @@ pub(super) fn search_listed(
     read.read = listed.len();
     for project in listed {
         let failed = match stopped {
-            Some(e) => Some(unread_project(project, e)),
-            None => search(project).err().map(|e| unread_project(project, &e)),
+            Some(e) => Some(UnreadProject::of(project, e)),
+            None => search(project)
+                .err()
+                .map(|e| UnreadProject::of(project, &e)),
         };
         read.unread.extend(failed);
     }
@@ -242,15 +227,5 @@ impl Found {
         self.clusters.extend(clusters);
         self.hosts = joined_hosts(Ok(std::mem::take(&mut self.hosts)), hosts)?;
         Ok(())
-    }
-}
-
-/// The project `project`, which strata could not search, with the error `e`.
-pub(super) fn unread_project(project: &ListedProject, e: &Error) -> UnreadProject {
-    UnreadProject {
-        uid: project.uid.clone(),
-        name: project.name.clone(),
-        denied: e.denial().is_some(),
-        error: e.to_json(),
     }
 }

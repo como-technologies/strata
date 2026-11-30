@@ -1,0 +1,27 @@
+$ strata same-release --labels --json | jq '.labels'
+[
+  {
+    "label": "aws-stack@1.1.1",
+    "same": false,
+    "versions": [
+      {
+        "uid": "64e4000000000000000000c3",
+        "scope": "tenant",
+        "root": "088136c929bd2837cf59ab12920367187654c128964cea737c28b98e13f79dc4"
+      },
+      {
+        "uid": "64e1000000000000000000c3",
+        "scope": "project",
+        "project": {
+          "name": "prod",
+          "uid": "64f20000000000000000a0f1"
+        },
+        "root": "78a86f4015452ba68a29f7739379ef2ce2d29c72ac48558a9bf5b03f18d96ed8",
+        "status": "different",
+        "reasons": [
+          "pack csi/csi-aws-ebs AUTHORED: charts.aws-ebs-csi-driver.storageClasses[name=spectro-storage-class].reclaimPolicy"
+        ]
+      }
+    ]
+  }
+]

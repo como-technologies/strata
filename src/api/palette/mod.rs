@@ -16,6 +16,7 @@ mod clusters;
 mod listings;
 mod profiles;
 
+pub(crate) use listings::uid_of_project_named;
 #[cfg(test)]
 pub(crate) use profiles::download_path;
 pub(crate) use profiles::{DOWNLOAD_INTERVAL_SECONDS, is_download_limit};

@@ -40,6 +40,7 @@ variables:
 | `strata-preflight` | each merge request pipeline | Runs `preflight.sh` on the body of a create, and keeps the report as an artifact. With `STRATA_PREFLIGHT_COMMENT`, it also keeps one note. See [Preflight in a pipeline](./preflight.md#on-github-and-gitlab). |
 | `strata-merge-gate` | each merge request pipeline | Checks the merge result. Make the merge button wait for it. |
 | `strata-verify` | a pipeline schedule | Checks `STRATA_RECORDS` against Palette and keeps one issue per record that drifted, is unverified, or could not be checked. |
+| `strata-version-labels` | a pipeline schedule, when `STRATA_VERSION_LABELS` is `true` | Runs `strata same-release --labels`, and fails on a label with two contents. Its log holds the markdown report. See [Find each label with two contents](../commands/same-release.md#find-each-label-with-two-contents). |
 | `strata-upstream` | a pipeline schedule, when `STRATA_SAVE` is empty | Checks the pins of `STRATA_RECORDS` against the registries and keeps one issue per pack that is behind, with the label `STRATA_BEHIND_LABEL`. |
 | `strata-upstream-save` | a pipeline schedule, when `STRATA_SAVE` names a file | Does the same as `strata-upstream`, and keeps the file as an artifact. |
 | `strata-promote-gate` | a pipeline that carries `STRATA_PROMOTE` | Checks that the records of a promotion are one release. Manual. |
@@ -64,6 +65,7 @@ in Settings, Merge requests, turn on "Pipelines must succeed".
 | `STRATA_BEHIND_LABEL` | the upstream report | The label of its issues, `strata-behind` by default. |
 | `STRATA_ALLOW_NO_DIGEST` | the merge gate, the drift report | `true` gives the script `--allow-no-digest`: a pack with no upstream digest does not make the record red. `false` by default. |
 | `STRATA_WHO` | the drift report | `true` gives the script `--who`: the issue of a record that drifted names who changed it. `false` by default. |
+| `STRATA_VERSION_LABELS` | the job of the version labels | `true` runs the job `strata-version-labels` on the schedule. The key must list the projects of the tenant. `false` by default. |
 | `STRATA_NO_IMPACT` | the upstream report | `true` gives the script `--no-impact`. `false` by default. |
 | `STRATA_SAVE` | the upstream report | A file for `--save`, which keeps the report of the run. Then `strata-upstream-save` runs in place of `strata-upstream`, and keeps the file as an artifact. Empty by default: no file, and no artifact. |
 | `STRATA_PROMOTE_ALLOW` | the promotion gate | The differences to accept, separated by spaces: `registry-move`, `renumber`, `no-digest`. Empty by default. |
