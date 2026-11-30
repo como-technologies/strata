@@ -1411,7 +1411,7 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
     for (route, body) in [
         ("v1_clusterprofiles_p-1", r#"{"metadata":{"uid":"p-1"}}"#),
         (
-            "v1_spectroclusters_c-1_assets_kubeconfig",
+            Stage::route_key(&cluster_kubeconfig_route("c-1")).as_str(),
             "apiVersion: v1\n",
         ),
         ("v1_dashboard_spectroclusters_meta", r#"{"items":[]}"#),
@@ -2037,7 +2037,7 @@ fn stuck_cluster_routes(routes: &Path, kubeconfig: bool) {
     .unwrap();
     if kubeconfig {
         std::fs::write(
-            routes.join("v1_spectroclusters_c-1_assets_kubeconfig"),
+            routes.join(Stage::route_key(&cluster_kubeconfig_route("c-1"))),
             "apiVersion: v1 # fake-kubeconfig\n",
         )
         .unwrap();
@@ -2132,7 +2132,10 @@ fn tenant_sh_diagnose_saves_what_holds_a_cluster_without_keeping_its_kubeconfig(
     assert!(!names.contains(&"errors.txt"), "nothing failed: {names:?}");
     let sent =
         |key: &str| std::fs::read_to_string(root.path().join("routes/sent").join(key)).unwrap();
-    let kubeconfig_request = sent("GET_v1_spectroclusters_c-1_assets_kubeconfig.request");
+    let kubeconfig_request = sent(&format!(
+        "GET_{}.request",
+        Stage::route_key(&cluster_kubeconfig_route("c-1"))
+    ));
     assert!(
         !kubeconfig_request.contains(JSON_TYPE),
         "asked for JSON, Palette answers {{\"Reader\":{{}}}} instead of the kubeconfig: {kubeconfig_request}"
@@ -4333,9 +4336,10 @@ fn tiers_sh_stage_6_reads_the_role_bindings_with_a_second_key_and_records_the_re
             "limited-message",
         ],
     );
-    for seen in ["limited-code", "limited-record", "limited-record-errors"] {
-        assert!(has_verdict(&steps, "SEEN", seen), "{seen}: {steps}");
-    }
+    seen(
+        &steps,
+        &["limited-code", "limited-record", "limited-record-errors"],
+    );
     assert_eq!(
         std::fs::read_to_string(stage.path("out/limited-code.out")).unwrap(),
         format!("{}\n", Denial::Project.as_str()),
@@ -4501,7 +4505,7 @@ fn tiers_sh_stage_8_reads_three_routes_with_a_key_without_cluster_get_and_record
             &[&format!("narrow-{name}"), &format!("narrow-{name}-says")],
         );
         let code = format!("narrow-{name}-code");
-        assert!(has_verdict(&steps, "SEEN", &code), "{code}: {steps}");
+        seen(&steps, &[&code]);
         assert_eq!(
             std::fs::read_to_string(stage.path(&format!("out/{code}.out"))).unwrap(),
             format!("{OPERATION_FORBIDDEN_CODE}\n"),
@@ -4703,14 +4707,15 @@ fn tiers_sh_stage_10_reads_a_role_binding_of_the_system_with_the_keys_of_two_use
         ],
     );
     passed(&steps, &SECOND_KEY_CHECKS);
-    for seen in [
-        "second-system-first",
-        "second-system-second",
-        "second-compare",
-        "second-policy",
-    ] {
-        assert!(has_verdict(&steps, "SEEN", seen), "{seen}: {steps}");
-    }
+    seen(
+        &steps,
+        &[
+            "second-system-first",
+            "second-system-second",
+            "second-compare",
+            "second-policy",
+        ],
+    );
     let out = |name: &str| std::fs::read_to_string(stage.path(&format!("out/{name}"))).unwrap();
     assert_eq!(
         out("second-system-first.out"),
@@ -4940,11 +4945,7 @@ fn tiers_sh_stage_7_sets_both_overrides_on_the_worker_pool_records_them_and_puts
             "pool-restored-says",
         ],
     );
-    assert!(
-        has_verdict(&steps, "SEEN", "pool-world")
-            && has_verdict(&steps, "SEEN", "pool-cluster-level"),
-        "the two checks that record an answer judge none: {steps}"
-    );
+    seen(&steps, &["pool-world", "pool-cluster-level"]);
     assert!(!steps.contains("== stage 6"), "stage 7 runs alone: {steps}");
 
     let mut set = pool_entity();
@@ -5297,9 +5298,10 @@ fn registry_sh_step_3b_deletes_the_tag_that_the_profile_pins_and_pushes_it_again
             "sync-del-4",
         ],
     );
-    for seen in ["del-flag", "del-doc-fields", "del-verify", "del-cleared"] {
-        assert!(has_verdict(&steps, "SEEN", seen), "{seen}: {steps}");
-    }
+    seen(
+        &steps,
+        &["del-flag", "del-doc-fields", "del-verify", "del-cleared"],
+    );
     let fields = std::fs::read_to_string(stage.path("out/del-doc-fields.out")).unwrap();
     assert!(
         fields.contains(r#""isInvalid":true"#) && fields.contains("tag is deleted"),
@@ -5882,15 +5884,16 @@ fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_with
             "var-undone",
         ],
     );
-    for seen in [
-        "var-strata",
-        "var-strata-answer",
-        "var-none",
-        "var-default",
-        "var-swap",
-    ] {
-        assert!(has_verdict(&steps, "SEEN", seen), "{seen}: {steps}");
-    }
+    seen(
+        &steps,
+        &[
+            "var-strata",
+            "var-strata-answer",
+            "var-none",
+            "var-default",
+            "var-swap",
+        ],
+    );
     let sent = stage.sent("POST", &validate);
     let variables: Vec<_> = sent
         .iter()
@@ -5988,13 +5991,14 @@ fn tag_only_sh_stage_2_asks_the_repave_route_with_each_body_about_the_change_of_
 
     let (_, steps) = stage.run("tag-only.sh", &["2"]);
     passed(&steps, &["palette-repave-exact", "palette-repave-floating"]);
-    for seen in [
-        "palette-repave-exact-replace",
-        "palette-repave-floating-replace",
-        "palette-repave-back-replace",
-    ] {
-        assert!(has_verdict(&steps, "SEEN", seen), "{seen}: {steps}");
-    }
+    seen(
+        &steps,
+        &[
+            "palette-repave-exact-replace",
+            "palette-repave-floating-replace",
+            "palette-repave-back-replace",
+        ],
+    );
     // each move goes as a swap, and then as the earlier body. The control is a swap of 1.0.0 with
     // itself. In stage 4, the cluster of the stand-in still runs 1.0.0, so the swap of the move
     // back stops. The last question is the earlier body of the move back
@@ -7484,16 +7488,17 @@ fn registry_move_nodes_sh_moves_the_os_pack_of_the_release_and_cluster_a_takes_i
             "undo-baseline",
         ],
     );
-    for seen in [
-        "move-compare",
-        "move-impact",
-        "move-palette",
-        "move-reasons",
-        "replaced",
-        "waits",
-    ] {
-        assert!(has_verdict(&steps, "SEEN", seen), "{seen}: {steps}");
-    }
+    seen(
+        &steps,
+        &[
+            "move-compare",
+            "move-impact",
+            "move-palette",
+            "move-reasons",
+            "replaced",
+            "waits",
+        ],
+    );
     let applies: Vec<&str> = stage
         .tofu_calls()
         .lines()
@@ -8010,7 +8015,7 @@ fn projects_sh_copies_the_release_into_the_second_project_and_checks_each_side()
             "copy-delete",
         ],
     );
-    assert!(has_verdict(&steps, "SEEN", "other-project-read"), "{steps}");
+    seen(&steps, &["other-project-read"]);
     assert_eq!(o.status.code(), Some(0), "{steps}");
 
     // the source is read in the lab project, and the copy goes to the second project
@@ -9486,10 +9491,7 @@ fn validate_route_sh_checks_that_the_three_reports_of_cidr_variable_hold_the_mar
     );
     let (steps, marks, _) = run(&[]);
     passed(&steps, &[CIDR_VARIABLE_CASE, "cidr-variable-says", &marks]);
-    assert!(
-        has_verdict(&steps, "SEEN", "cidr-variable-reports"),
-        "{steps}"
-    );
+    seen(&steps, &["cidr-variable-reports"]);
 
     // a report that holds the mark and the value, and a report with no mark
     let value = format!("{CIDR_VARIABLE_SAID}\npod CIDR 172.31.0.0/17");
@@ -11383,19 +11385,17 @@ fn image_digest_sh_puts_the_digest_in_the_list_and_then_in_the_manifest_and_read
             "undo-baseline",
         ],
     );
-    for id in [
-        "list-spec",
-        "list-spec-digest",
-        "list-pod",
-        "digest-spec",
-        "digest-pod",
-        "undo-gone",
-    ] {
-        assert!(
-            has_verdict(&steps, "SEEN", id),
-            "{id} is recorded:\n{steps}"
-        );
-    }
+    seen(
+        &steps,
+        &[
+            "list-spec",
+            "list-spec-digest",
+            "list-pod",
+            "digest-spec",
+            "digest-pod",
+            "undo-gone",
+        ],
+    );
     let said = |id: &str| std::fs::read_to_string(stage.path(&format!("out/{id}.out"))).unwrap();
     assert_eq!(said("list-spec").trim(), "registry.k8s.io/pause:3.10.2");
     assert_eq!(
@@ -11472,10 +11472,7 @@ fn image_digest_sh_deletes_the_deployment_that_stays_after_the_content_drops_it(
     stage.env("FAKE_KUBE_ORPHAN", marker.to_str().unwrap());
     let (o, steps) = stage.run("image-digest.sh", &[]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
-    assert!(
-        has_verdict(&steps, "SEEN", "undo-gone"),
-        "the check records its result:\n{steps}"
-    );
+    seen(&steps, &["undo-gone"]);
     assert!(
         step_line(&steps, "undo-gone").ends_with("got 1"),
         "the Deployment stayed, so the wait ended with 1:\n{steps}"
@@ -12730,12 +12727,7 @@ fn observer_kind_sh_installs_the_observer_on_kind_and_checks_the_pod_the_page_an
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert!(!steps.contains("FAIL"), "{steps}");
     passed(&steps, &OBSERVER_KIND_CHECKS);
-    for id in OBSERVER_KIND_SEEN {
-        assert!(
-            has_verdict(&steps, "SEEN", id),
-            "{id} records a result and judges none:\n{steps}"
-        );
-    }
+    seen(&steps, &OBSERVER_KIND_SEEN);
 
     let kubectl = observer_log(&stage, "kubectl.log");
     for call in [
@@ -14755,14 +14747,15 @@ fn observer_sh_runs_the_stages_in_order_and_each_check_passes() {
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert!(!steps.contains("FAIL"), "{steps}");
     assert_eq!(check_ids(&steps), OBSERVER_CHECKS, "{steps}");
-    for id in [
-        "requests-counted",
-        "requests-counted-drift",
-        "restart-first-load",
-        "no-repave",
-    ] {
-        assert!(has_verdict(&steps, "SEEN", id), "{id}:\n{steps}");
-    }
+    seen(
+        &steps,
+        &[
+            "requests-counted",
+            "requests-counted-drift",
+            "restart-first-load",
+            "no-repave",
+        ],
+    );
 }
 
 #[test]
@@ -15763,7 +15756,7 @@ fn observer_chart_sh_makes_a_registry_with_no_login_syncs_it_finds_the_chart_and
         "{steps}"
     );
     for id in ["registry-no-login", "sync-no-login", "chart-no-login"] {
-        assert!(has_verdict(&steps, "SEEN", id), "{id}:\n{steps}");
+        seen(&steps, &[id]);
         assert!(step_line(&steps, id).ends_with("got 0"), "{id}:\n{steps}");
     }
     passed(&steps, &["registry-gone"]);
@@ -16037,10 +16030,7 @@ fn observer_role_sh_stage_3_records_what_the_validate_route_of_the_create_answer
     let (o, steps) = stage.run("observer-role.sh", &["3"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     passed(&steps, &["preflight-control-validate"]);
-    assert!(
-        has_verdict(&steps, "SEEN", "preflight-role-validate"),
-        "{steps}"
-    );
+    seen(&steps, &["preflight-role-validate"]);
     let said = std::fs::read_to_string(stage.path("out/preflight-role-validate.out")).unwrap();
     for id in OBSERVER_ROLE_PREFLIGHT_RULES {
         assert!(
@@ -16085,10 +16075,7 @@ fn observer_role_sh_records_the_answer_of_each_request_to_the_key_of_the_role() 
             has_verdict(&steps, "PASS", &format!("control-{name}")),
             "control-{name} passes:\n{steps}"
         );
-        assert!(
-            has_verdict(&steps, "SEEN", &format!("role-{name}")),
-            "role-{name} is recorded:\n{steps}"
-        );
+        seen(&steps, &[&format!("role-{name}")]);
     }
     let said = |id: &str| std::fs::read_to_string(stage.path(&format!("out/{id}.out"))).unwrap();
     assert_eq!(
@@ -16109,17 +16096,15 @@ fn observer_role_sh_records_the_answer_of_each_request_to_the_key_of_the_role() 
             "command-control-cluster",
         ],
     );
-    for id in [
-        "command-role-verify",
-        "command-role-cluster",
-        "command-control-behind",
-        "command-role-behind",
-    ] {
-        assert!(
-            has_verdict(&steps, "SEEN", id),
-            "{id} is recorded:\n{steps}"
-        );
-    }
+    seen(
+        &steps,
+        &[
+            "command-role-verify",
+            "command-role-cluster",
+            "command-control-behind",
+            "command-role-behind",
+        ],
+    );
 }
 
 #[test]
@@ -16168,10 +16153,7 @@ fn observer_role_sh_sends_the_validate_request_with_the_body_of_the_record_with_
     let (o, steps) = stage.run("observer-role.sh", &[]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     passed(&steps, &["validate-body", "control-validate-packs"]);
-    assert!(
-        has_verdict(&steps, "SEEN", "role-validate-packs"),
-        "{steps}"
-    );
+    seen(&steps, &["role-validate-packs"]);
     // one POST for each key, and each carries the body that a record gives
     let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     let posts: Vec<&str> = curl.lines().filter(|l| l.starts_with("POST ")).collect();
@@ -16611,13 +16593,14 @@ fn export_sh_stage_4_reads_the_layout_of_the_download_and_the_archive_of_each_pa
             "download-accepts-json-no-file",
         ],
     );
-    for id in [
-        "download-top-folders",
-        "download-no-archive",
-        "download-limit",
-    ] {
-        assert!(has_verdict(&steps, "SEEN", id), "{id}:\n{steps}");
-    }
+    seen(
+        &steps,
+        &[
+            "download-top-folders",
+            "download-no-archive",
+            "download-limit",
+        ],
+    );
     let tops = std::fs::read_to_string(stage.path("out/download-top-folders.out")).unwrap();
     assert_eq!(
         tops,
@@ -16688,7 +16671,7 @@ echo end >> "$order"
     );
     let (o, steps) = stage.run("export.sh", &["4"]);
     assert_eq!(o.status.code(), Some(0), "{steps}");
-    assert!(has_verdict(&steps, "SEEN", "download-limit"), "{steps}");
+    seen(&steps, &["download-limit"]);
     let order = std::fs::read_to_string(stage.path(&format!("routes/{key}.order"))).unwrap();
     assert_eq!(
         order, "start\nend\nstart\nstart\nend\nend\n",

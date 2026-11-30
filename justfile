@@ -370,7 +370,7 @@ live-platform-images:
 live-platform-up: build
     examples/live/platform.sh up
 
-# The cases of wilma (#700): drift and diff where the profiles cross. CASE starts the run at that case. Needs live-platform-up.
+# The cases of wilma (#700): drift and diff where the profiles cross. CASE runs that case alone. Needs live-platform-up.
 [group('live checks')]
 live-platform case="": build
     examples/live/platform.sh {{case}}
