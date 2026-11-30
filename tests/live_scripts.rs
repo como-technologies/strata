@@ -163,7 +163,21 @@ fn tofu_install(dir: &Path, wrong_sum: bool) -> Output {
         .output_locked()
         .unwrap();
     assert!(o.status.success(), "{}", text(&o.stderr));
-    let bin = fake_bin(
+    let paths = [
+        ("BIN_DIR", dir.join("installed")),
+        ("CACHE_DIR", dir.join("cache")),
+        ("FAKE_ARCHIVE", archive),
+        ("FAKE_CURL_LOG", dir.join("curl.log")),
+    ]
+    .map(|(key, path)| (key, path.display().to_string()));
+    let mut env: Vec<(&str, &str)> = paths.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    env.push(("TOFU_VERSION", "1.12.6"));
+    if wrong_sum {
+        env.push(("FAKE_WRONG_SUM", "1"));
+    }
+    let mut c = live_command(&live_script("tofu-install.sh"), &[], dir, &env);
+    // the stand-ins of the release take the place of the curl of live_command
+    fake_bin(
         dir,
         &[
             ("curl", FAKE_RELEASE_CURL),
@@ -173,18 +187,6 @@ fn tofu_install(dir: &Path, wrong_sum: bool) -> Output {
             ),
         ],
     );
-    let mut c = Command::new("bash");
-    c.arg(live_script("tofu-install.sh"))
-        .env("PATH", path_with(&bin))
-        .env("HOME", dir)
-        .env("TOFU_VERSION", "1.12.6")
-        .env("BIN_DIR", dir.join("installed"))
-        .env("CACHE_DIR", dir.join("cache"))
-        .env("FAKE_ARCHIVE", &archive)
-        .env("FAKE_CURL_LOG", dir.join("curl.log"));
-    if wrong_sum {
-        c.env("FAKE_WRONG_SUM", "1");
-    }
     c.output_locked().unwrap()
 }
 
@@ -2461,7 +2463,7 @@ echo "$*" >> "$FAKE_AWS/calls.log"
 exit 0
 "#;
 
-fn aws_inventory(answers: &[(&str, &str)]) -> (Output, String) {
+fn aws_inventory(options: &[&str], answers: &[(&str, &str)]) -> (Output, String) {
     let root = tempfile::tempdir().unwrap();
     let bin = fake_bin(root.path(), &[("aws", FAKE_AWS)]);
     let fake = root.path().join("aws");
@@ -2472,6 +2474,7 @@ fn aws_inventory(answers: &[(&str, &str)]) -> (Output, String) {
     let o = Command::new("bash")
         .arg(live_script("aws-inventory.sh"))
         .args(["fred", "us-east-2"])
+        .args(options)
         .env("PATH", path_with(&bin))
         .env("FAKE_AWS", &fake)
         .output_locked()
@@ -2482,7 +2485,7 @@ fn aws_inventory(answers: &[(&str, &str)]) -> (Output, String) {
 
 #[test]
 fn aws_inventory_counts_what_a_cluster_deletion_removes_last() {
-    let (o, _) = aws_inventory(&[]);
+    let (o, _) = aws_inventory(&[], &[]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     for label in [
         "instances",
@@ -2504,14 +2507,17 @@ fn aws_inventory_counts_what_a_cluster_deletion_removes_last() {
     }
 
     // after the instances, NAT gateway, and load balancer are gone, the network is still there
-    let (o, calls) = aws_inventory(&[
-        ("describe-vpcs", "vpc-1\n"),
-        ("describe-security-groups", "sg-1\tsg-2\n"),
-        ("describe-subnets", "subnet-1\n"),
-        ("describe-route-tables", "rtb-1\n"),
-        ("describe-internet-gateways", "igw-1\n"),
-        ("describe-network-interfaces", "eni-1\n"),
-    ]);
+    let (o, calls) = aws_inventory(
+        &[],
+        &[
+            ("describe-vpcs", "vpc-1\n"),
+            ("describe-security-groups", "sg-1\tsg-2\n"),
+            ("describe-subnets", "subnet-1\n"),
+            ("describe-route-tables", "rtb-1\n"),
+            ("describe-internet-gateways", "igw-1\n"),
+            ("describe-network-interfaces", "eni-1\n"),
+        ],
+    );
     assert_eq!(
         o.status.code(),
         Some(1),
@@ -7419,7 +7425,6 @@ fn run_live_down(outputs: &str) -> (Output, String, String) {
 echo "$*" >> "$FAKE_TOFU_LOG"
 case "$*" in *"output -json"*) cat "$FAKE_OUTPUTS" ;; esac
 "#;
-    let bin = fake_bin(dir.path(), &[("tofu", tofu), ("curl", FAKE_API_CURL)]);
     let routes = dir.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     std::fs::write(
@@ -7431,22 +7436,18 @@ case "$*" in *"output -json"*) cat "$FAKE_OUTPUTS" ;; esac
     for file in ["tofu.log", "curl.log"] {
         std::fs::write(dir.path().join(file), "").unwrap();
     }
-    let o = Command::new("bash")
-        .args([
-            "--noprofile",
-            "--norc",
-            "-c",
-            &recipe("live-down").join("\n"),
-        ])
+    let script = dir.path().join("live-down");
+    std::fs::write(&script, recipe("live-down").join("\n") + "\n").unwrap();
+    let files = [
+        ("FAKE_OUTPUTS", dir.path().join("outputs.json")),
+        ("FAKE_TOFU_LOG", dir.path().join("tofu.log")),
+    ]
+    .map(|(key, path)| (key, path.display().to_string()));
+    let env: Vec<(&str, &str)> = files.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let mut c = live_command(&script, &[], dir.path(), &env);
+    fake_bin(dir.path(), &[("tofu", tofu)]);
+    let o = c
         .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .env("PATH", path_with(&bin))
-        .env("HOME", dir.path())
-        .env("PALETTE_API_KEY", "k")
-        .env("FAKE_OUTPUTS", dir.path().join("outputs.json"))
-        .env("FAKE_TOFU_LOG", dir.path().join("tofu.log"))
-        .env("FAKE_ROUTES", &routes)
-        .env("FAKE_LOG", dir.path().join("curl.log"))
-        .env_remove("PALETTE_PROJECT_UID")
         .output_locked()
         .unwrap();
     let read = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap();
@@ -7473,7 +7474,11 @@ fn live_down_deletes_no_profile_when_the_state_names_none() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     assert_eq!(
         curl,
-        format!("GET {PROFILE_LISTING}\nDELETE {}\n", profile_route("ad-1")),
+        format!(
+            "{} {PROFILE_LISTING}\nDELETE {}\n",
+            Method::Get.as_str(),
+            profile_route("ad-1")
+        ),
     );
 }
 
@@ -12152,7 +12157,7 @@ esac
 
 /// The `kubectl` of undeclared-variable.sh. It logs each call to `$FAKE_OBS/kubectl.log`, and answers
 /// only with the kubeconfig that the stand-in of Palette serves. Cluster A holds each `ConfigMap` of
-/// the manifest of the profile that it runs, with the value `$FAKE_OBS/value`.
+/// the manifest of the profile that it runs, with the value `$FAKE_OBS/config-value`.
 const FAKE_KUBECTL_UNDECLARED: &str = r##"#!/usr/bin/env bash
 obs=$FAKE_OBS
 echo "$*" >> "$obs/kubectl.log"
@@ -12165,7 +12170,7 @@ runs() {
 case "$*" in
   "get configmap "*)
     runs "$3" || { echo "Error from server (NotFound): configmaps \"$3\" not found" >&2; exit 1; }
-    case "$*" in *"{.data.value}"*) printf %s "$(cat "$obs/value")" ;; *) echo "$3" ;; esac ;;
+    case "$*" in *"{.data.value}"*) printf %s "$(cat "$obs/config-value")" ;; *) echo "$3" ;; esac ;;
   "delete configmap "*) ;;
   *) echo "kubectl: no stand-in for: $*" >&2; exit 1 ;;
 esac
@@ -12190,7 +12195,7 @@ fn undeclared_stage() -> Stage {
     for dir in [&obs, &bin] {
         std::fs::create_dir_all(dir).unwrap();
     }
-    std::fs::write(obs.join("value"), "a value of the stand-in").unwrap();
+    std::fs::write(obs.join("config-value"), "a value of the stand-in").unwrap();
     executable(&bin.join("kubectl"), FAKE_KUBECTL_UNDECLARED);
     stage.strata(
         "list profiles --json",
@@ -15101,15 +15106,15 @@ fn observer_sh_runs_the_stages_in_order_and_each_check_passes() {
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert!(!steps.contains("FAIL"), "{steps}");
     assert_eq!(check_ids(&steps), OBSERVER_CHECKS, "{steps}");
-    seen(
-        &steps,
-        &[
-            "requests-counted",
-            "requests-counted-drift",
-            "restart-first-load",
-            "no-repave",
-        ],
-    );
+    // the four checks that record a result
+    let recorded: Vec<String> = script_checks("observer.sh")
+        .into_iter()
+        .filter(|(_, want)| want == "?")
+        .map(|(id, _)| id)
+        .collect();
+    let recorded: Vec<&str> = recorded.iter().map(String::as_str).collect();
+    assert_eq!(recorded.len(), 4, "{recorded:?}");
+    seen(&steps, &recorded);
 }
 
 #[test]
@@ -16288,7 +16293,7 @@ const OBSERVER_ROLE_ROUTES: [(&str, &str); 16] = [
         "/v1/clusterprofiles/ad-1/packs/manifests",
     ),
     ("profile-variables", "/v1/clusterprofiles/ad-1/variables"),
-    ("audits", "/v1/audits"),
+    ("audits", AUDIT_LOG),
     ("registries", REGISTRY_LISTING),
     ("registry-pack-summary", "/v1/registries/pack/summary"),
     ("registry-helm-summary", "/v1/registries/helm/summary"),
@@ -16417,7 +16422,7 @@ fn observer_role_sh_records_the_answer_of_each_request_to_the_key_of_the_role() 
     let stage = observer_role_stage();
     // the second key lacks the permission of the audit log: Palette refuses the whole route
     stage.route_as(
-        "/v1/audits",
+        AUDIT_LOG,
         "role-k",
         403,
         &error_body(Denial::Route.as_str(), "no audit.list"),
@@ -17158,9 +17163,9 @@ echo "{{\"items\":[{{\"metadata\":{{\"uid\":\"c-a\"}},\"status\":{{\"state\":\"$
 echo "{\"variables\":[{\"name\":\"purpose\",\"value\":\"$value\"}]}"
 "#,
     );
-    let audits = Stage::route_key("/v1/audits");
+    let audits = Stage::route_key(AUDIT_LOG);
     script(
-        "/v1/audits",
+        AUDIT_LOG,
         &format!(
             r#"query=$(sed -n 's/^query=//p' "$FAKE_ROUTES/sent/GET_{audits}.request")
 offset=$(sed -n 's/.*continue=\([0-9]*\).*/\1/p' <<<"$query")
@@ -17217,7 +17222,7 @@ fn cluster_sh_finds_the_change_of_the_variables_among_the_new_entries_of_each_pa
         read("audit-says.out")[0]["spec"]["actionMsg"],
         CLUSTER_VARIABLES_AUDITED
     );
-    let query = last_request(&stage, Method::Get.as_str(), "/v1/audits");
+    let query = last_request(&stage, Method::Get.as_str(), AUDIT_LOG);
     assert!(
         query.contains("startTime=") && query.contains("&limit=50&continue=150"),
         "{query}"
@@ -18545,23 +18550,10 @@ fn tagged_after_destroy() -> String {
         .join("\t")
 }
 
-/// The line `kubernetes tags` of `aws-inventory.sh` for wilma, with the stand-in answers `answers`,
-/// and the exit of the script.
+/// The line `kubernetes tags` of `aws-inventory.sh` with `--kubernetes-tags`, with the stand-in
+/// answers `answers`, and the exit of the script.
 fn kubernetes_tags(answers: &[(&str, &str)]) -> (Option<i32>, String) {
-    let root = tempfile::tempdir().unwrap();
-    let bin = fake_bin(root.path(), &[("aws", FAKE_AWS)]);
-    let fake = root.path().join("aws");
-    std::fs::create_dir_all(&fake).unwrap();
-    for (op, ids) in answers {
-        std::fs::write(fake.join(op), ids).unwrap();
-    }
-    let o = Command::new("bash")
-        .arg(live_script("aws-inventory.sh"))
-        .args(["wilma", "us-east-2", "--kubernetes-tags"])
-        .env("PATH", path_with(&bin))
-        .env("FAKE_AWS", &fake)
-        .output_locked()
-        .unwrap();
+    let (o, _) = aws_inventory(&["--kubernetes-tags"], answers);
     let line = text(&o.stdout)
         .lines()
         .find(|l| l.starts_with("kubernetes tags"))
