@@ -3466,9 +3466,10 @@ fn the_pages_state_the_results_of_the_second_live_window_of_wave_18() {
 }
 
 /// The third live window of Wave 18 ran `platform-boundary.sh` (#701). Each row of the script gives
-/// its result, and so does the row of `pebbles` of `platform.sh`. The pages state what the run
-/// shows, and the teardown of both clusters. The blocks of the results, and the two sentences that
-/// the verify of PR #1015 found over 25 words, keep to the limits.
+/// its result, and so does the row of `pebbles` of `platform.sh`. A row of case 2 gives the result of
+/// the earlier form of the case, and waits for a run of its new form (#970). The pages state what
+/// the run shows, and the teardown of both clusters. The blocks of the results, and the two
+/// sentences that the verify of PR #1015 found over 25 words, keep to the limits.
 #[test]
 fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_of_wave_18() {
     // the result of each check with `?`, of the apply of case 2, and of the form of the refusal
@@ -3476,22 +3477,6 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
         (
             "| `consumers-role-key` |",
             "A live run gave 1: a consumer decides the exit, also when a project is not checked.",
-        ),
-        (
-            "| `vault-move` |",
-            "the check passed and shows only the end of the apply. The apply changed `wilma-security` in place, with the same uid",
-        ),
-        (
-            "| `vault-ready` |",
-            "A live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still runs the pin of vault.",
-        ),
-        (
-            "| `vault-wilma`, ",
-            "A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`.",
-        ),
-        (
-            "| `vault-workload-verify` |",
-            "A live run gave 0: the record of `pebbles` verifies.",
         ),
         (
             "| `set-requests` |",
@@ -3509,18 +3494,64 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     for (start, result) in others {
         rows_say(&[start], result);
     }
-    // each other row of the script passed, and so did the row of pebbles of platform.sh
+    // the result of each check of case 2 in its earlier form, and the check that is new (#970)
+    let earlier = [
+        (
+            "| `vault-move` |",
+            "In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid.",
+        ),
+        (
+            "| `vault-ready` |",
+            "In the earlier form, a live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still ran the pin of vault.",
+        ),
+        (
+            "| `vault-wilma`, ",
+            "In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`.",
+        ),
+        (
+            "| `vault-workload-verify` |",
+            "In the earlier form, a live run gave 0: the record of `pebbles` verifies.",
+        ),
+        (
+            "| `vault-back` |",
+            "In the earlier form, a live run passed.",
+        ),
+    ];
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
+    for (start, result) in earlier {
+        let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
+        assert!(
+            row.contains(result)
+                && row.contains("No result yet for this form of the check: no live window ran it."),
+            "{row}"
+        );
+    }
+    let new = "| `vault-runs` |";
+    let row = runs.lines().find(|l| l.starts_with(new)).unwrap();
+    assert!(
+        row.contains("No result yet: no live window ran the check."),
+        "{row}"
+    );
+    // each other row of the script passed, and so did the row of pebbles of platform.sh
     let section = section(&runs, "\n## platform-boundary.sh\n", Some("\n## "));
     let rows: Vec<&str> = section.lines().filter(|l| l.starts_with("| `")).collect();
     let passed: Vec<&str> = rows
         .iter()
         .map(|row| &row[..row[1..].find('|').unwrap() + 2])
-        .filter(|cell| !others.iter().any(|(start, _)| cell.starts_with(start)))
+        .filter(|cell| {
+            !others
+                .iter()
+                .chain(&earlier)
+                .any(|(start, _)| cell.starts_with(start))
+                && !cell.starts_with(new)
+        })
         .chain(["| `workload-packs-ready` |"])
         .collect();
     rows_say(&passed, LIVE_RUN_PASSED);
-    assert_eq!(rows.len() + 1, passed.len() + others.len());
+    assert_eq!(
+        rows.len() + 1,
+        passed.len() + others.len() + earlier.len() + 1
+    );
     let mut faults = Vec::new();
     for row in &rows {
         faults.extend(block_faults(LIVE_RUNS_PAGE, row));
@@ -3530,7 +3561,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
         (
             LIVE_RUNS_PAGE,
             &[
-                "So the case moved no Vault on `wilma`, and the two sides of each `compare` have the same root (#970).",
+                "So the case moved no Vault on `wilma`, and the two sides of each `compare` had the same root (#970).",
                 "A live run shows the teardown of `wilma` and `pebbles`.",
                 "and its destroy removes 17 resources. The second project stays.",
                 "EC2 finds no instance, no volume, and no network interface with the tag of either cluster.",
@@ -3564,7 +3595,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
             &[
                 "A live run shows the build of `pebbles` in the second project",
                 "Argo CD on `wilma` does not deploy to `pebbles`.",
-                "So the case moved no Vault, and the two sides of each `compare` have the same root (#970).",
+                "So that run moved no Vault, and the two sides of each `compare` had the same root (#970).",
                 "In a live run, a content cycle and a versions cycle of the set take 272 requests.",
                 "A live run shows the teardown of both clusters: the destroy removes 17 resources, and the second project stays.",
             ],
@@ -3602,7 +3633,8 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
         (
             LIVE_RUNS_PAGE,
             &[
-                "In the live run, the apply of case 2",
+                "In an earlier form of case 2, the apply",
+                "Now the case makes `wilma-security` 1.1.0 beside 1.0.0",
                 "A live run shows the teardown of `wilma`",
                 "After the cases, one",
             ][..],
@@ -3789,7 +3821,7 @@ fn the_pages_state_the_results_of_platform_sh_in_the_third_live_window_of_wave_1
             &[
                 "A live run shows it: a plan right after `just live-platform-up` finds no change.",
                 "So the images of `bitnamilegacy` work for each pack of the registry Bitnami.",
-                "the job of keycloak-config-cli can fail once",
+                "the job of keycloak-config-cli failed once",
                 "replace-status`: the uid of `wilma`, then the uid of the profile two times.",
             ],
             &[

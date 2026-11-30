@@ -20,8 +20,8 @@ locals {
   # The add-on profiles that pebbles runs, by key, for platform.sh. The profile of the tenant has the
   # key shared, as on wilma.
   workload_on_cluster = { for k, uid in merge(
-    { for p in spectrocloud_cluster_profile.workload_team : "apps" => p.id },
-    { for t, p in spectrocloud_cluster_profile.copy : t => p.id },
+    { for m in module.workload_team : "apps" => m.profile.id },
+    { for t, m in module.copy : t => m.profile.id },
     { for p in spectrocloud_cluster_profile.shared : "shared" => p.id },
   ) : k => uid if var.addons }
 }
@@ -98,106 +98,34 @@ resource "spectrocloud_cluster_profile" "workload_release" {
 }
 
 # The profile of the team of pebbles, and its glue.
-resource "spectrocloud_cluster_profile" "workload_team" {
-  count        = local.boundary ? 1 : 0
-  provider     = spectrocloud.second
-  name         = "${var.workload_name}-apps"
-  version      = "1.0.0"
-  description  = "strata live platform: the packs of the team of pebbles, and its glue"
-  cloud        = "all"
-  type         = "add-on"
-  skip_destroy = var.immutable_profiles
-
-  dynamic "pack" {
-    for_each = [for p in local.workload_packs : local.pins[p]]
-    content {
-      name         = pack.value.name
-      type         = pack.value.type
-      tag          = pack.value.tag
-      uid          = pack.value.uid
-      registry_uid = pack.value.registry_uid
-      values       = pack.value.values
-    }
-  }
-
-  pack {
-    name   = "${var.workload_name}-apps-glue"
-    type   = "manifest"
-    tag    = "1.0.0"
-    values = local.glue_values
-    manifest {
-      name    = "${var.workload_name}-apps-glue"
-      content = local.glue.workload
-    }
-  }
-
-  profile_variables {
-    variable {
-      name          = "domain"
-      display_name  = "Domain"
-      format        = "string"
-      description   = "The domain of the platform: the private zone of external-dns"
-      default_value = var.domain
-      required      = false
-    }
-    dynamic "variable" {
-      for_each = contains(local.workload_packs, "prometheus-operator") ? [local.grafana_password] : []
-      iterator = v
-      content {
-        name          = v.value.name
-        display_name  = v.value.display_name
-        format        = "string"
-        description   = v.value.description
-        default_value = v.value.default_value
-        required      = false
-        is_sensitive  = v.value.is_sensitive
-      }
-    }
-  }
-
-  lifecycle {
-    create_before_destroy = true
-  }
+module "workload_team" {
+  source          = "./profile"
+  count           = local.boundary ? 1 : 0
+  providers       = { spectrocloud = spectrocloud.second }
+  name            = "${var.workload_name}-apps"
+  profile_version = "1.0.0"
+  description     = "strata live platform: the packs of the team of pebbles, and its glue"
+  packs           = [for p in local.workload_packs : local.pins[p]]
+  glue            = local.glue.workload
+  glue_values     = local.glue_values
+  variables       = local.profile_variables.workload
+  skip_destroy    = var.immutable_profiles
 }
 
 # A copy of each profile of copied_teams in the second project. It is the profile of the team of
 # wilma: the same name, version, packs, values, and glue, in another project.
-resource "spectrocloud_cluster_profile" "copy" {
-  for_each     = toset(local.copied_teams)
-  provider     = spectrocloud.second
-  name         = "${var.cluster_name}-${each.key}"
-  version      = "1.0.0"
-  description  = "strata live platform: the packs of the team ${each.key}, and its glue"
-  cloud        = "all"
-  type         = "add-on"
-  skip_destroy = var.immutable_profiles
-
-  dynamic "pack" {
-    for_each = local.team_packs[each.key]
-    content {
-      name         = pack.value.name
-      type         = pack.value.type
-      tag          = pack.value.tag
-      uid          = pack.value.uid
-      registry_uid = pack.value.registry_uid
-      values       = pack.value.values
-    }
-  }
-
-  pack {
-    name   = "${var.cluster_name}-${each.key}-glue"
-    type   = "manifest"
-    tag    = "1.0.0"
-    values = local.glue_values
-    manifest {
-      name    = "${var.cluster_name}-${each.key}-glue"
-      content = local.glue[each.key]
-    }
-  }
-
-  lifecycle {
-    create_before_destroy = true
-  }
+module "copy" {
+  source          = "./profile"
+  for_each        = toset(local.copied_teams)
+  providers       = { spectrocloud = spectrocloud.second }
+  name            = "${var.cluster_name}-${each.key}"
+  profile_version = "1.0.0"
+  description     = "strata live platform: the packs of the team ${each.key}, and its glue"
+  packs           = local.team_packs[each.key]
+  glue            = local.glue[each.key]
+  glue_values     = local.glue_values
+  variables       = local.profile_variables[each.key]
+  skip_destroy    = var.immutable_profiles
 }
 
 resource "spectrocloud_cluster_aws" "workload" {

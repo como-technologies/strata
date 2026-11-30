@@ -16701,6 +16701,197 @@ echo end >> "$order"
     );
 }
 
+// ---- cluster.sh (#66) ---------------------------------------------------------------------------
+
+/// The message of the audit entry of a change of the cluster variables.
+const CLUSTER_VARIABLES_AUDITED: &str =
+    "fred@example.com updated the cluster variables on the cluster fred";
+
+/// A `strata` of `cluster.sh`. `consumers` gives cluster A with its state in the stand-in of
+/// Palette: Running, or Deleting after the delete. After the cluster is gone, it gives no consumer.
+/// Each other call goes to the answers that `strata` gave.
+const CLUSTER_STRATA: &str = r#"#!/usr/bin/env bash
+if [ "$1" = consumers ]; then
+  if [ -f "$FAKE_ROUTES/gone" ]; then echo '{"consumers":[]}'; exit 0; fi
+  state=Running
+  [ ! -f "$FAKE_ROUTES/deleting" ] || state=Deleting
+  echo "{\"consumers\":[{\"uid\":\"c-a\",\"state\":\"$state\"}]}"
+  exit 1
+fi
+exec fake-strata-rules "$@"
+"#;
+
+/// The audit log of the cluster for the stand-in, newest first: `old` reads of the kubeconfig. With
+/// `changed`, the change of the cluster variables is newer, and a read of the kubeconfig is newer
+/// still.
+fn cluster_audits(old: usize, changed: bool) -> serde_json::Value {
+    let entry = |uid: String, minute: usize, message: &str| {
+        serde_json::json!({"metadata": {"uid": uid, "creationTimestamp": format!("2026-11-30T10:{minute:02}:00Z")},
+            "spec": {"actionType": "update", "actionMsg": message}})
+    };
+    let mut items = Vec::new();
+    if changed {
+        items.push(entry(
+            "read-new".into(),
+            59,
+            "fred@example.com read the kubeconfig",
+        ));
+        items.push(entry("change".into(), 58, CLUSTER_VARIABLES_AUDITED));
+    }
+    items.extend((0..old).map(|i| {
+        entry(
+            format!("read-{i}"),
+            57 - i % 50,
+            "fred@example.com read the kubeconfig",
+        )
+    }));
+    serde_json::Value::Array(items)
+}
+
+/// A stage of `cluster.sh`: cluster A, its add-on profile, and the audit log of the cluster.
+/// The audit route pages its entries by `continue`, 100 on a page, as Palette does. After the apply
+/// of the change, it gives the log `audits.after`, and before it `audits.before`. After the delete,
+/// the first read of the listing gives the state Deleting. The next read of the cluster gives the
+/// state Deleted.
+fn cluster_stage(old_audits: usize) -> Stage {
+    let mut stage = Stage::new(serde_json::json!({
+        "cluster_uid": "c-a", "addon_profile_uid": "ad-1", "addon_profile_name": "strata-live-addon",
+        "project_uid": "p-1",
+    }));
+    stage.wrap_strata(CLUSTER_STRATA);
+    stage.strata(
+        "snapshot * -o copy-after.json",
+        0,
+        r#"{"source":{"cluster":{"variables":[{"name":"purpose","value":"changed"}]}}}"#,
+    );
+    stage.strata(
+        "verify record-before-delete.json",
+        1,
+        "DRIFT: cluster fred no longer exists: deleted 2026-11-30T11:00:00Z\n",
+    );
+    let routes = stage.path("routes");
+    let script = |path: &str, body: &str| {
+        executable(
+            &routes.join(format!("{}.sh", Stage::route_key(path))),
+            &format!("#!/usr/bin/env bash\n{body}"),
+        );
+    };
+    let deleted = format!(
+        "$FAKE_ROUTES/sent/DELETE_{}.request",
+        Stage::route_key(&cluster_route("c-a"))
+    );
+    script(
+        &cluster_route("c-a"),
+        r#"state=Running
+if [ -f "$FAKE_ROUTES/deleting" ]; then state=Deleted; touch "$FAKE_ROUTES/gone"; fi
+echo "{\"metadata\":{\"name\":\"fred\"},\"status\":{\"state\":\"$state\"}}"
+"#,
+    );
+    script(
+        CLUSTER_LISTING,
+        &format!(
+            r#"if [ -f "$FAKE_ROUTES/gone" ]; then echo '{{"items":[]}}'; exit 0; fi
+state=Running
+if [ -f "{deleted}" ]; then state=Deleting; touch "$FAKE_ROUTES/deleting"; fi
+echo "{{\"items\":[{{\"metadata\":{{\"uid\":\"c-a\"}},\"status\":{{\"state\":\"$state\"}}}}]}}"
+"#
+        ),
+    );
+    script(
+        &cluster_variables_route("c-a"),
+        r#"value=before
+! grep -q 'addon_purpose=changed' "$FAKE_TOFU_LOG" 2> /dev/null || value=changed
+echo "{\"variables\":[{\"name\":\"purpose\",\"value\":\"$value\"}]}"
+"#,
+    );
+    let audits = Stage::route_key("/v1/audits");
+    script(
+        "/v1/audits",
+        &format!(
+            r#"query=$(sed -n 's/^query=//p' "$FAKE_ROUTES/sent/GET_{audits}.request")
+offset=$(sed -n 's/.*continue=\([0-9]*\).*/\1/p' <<<"$query")
+log=before
+! grep -q 'addon_purpose=changed' "$FAKE_TOFU_LOG" 2> /dev/null || log=after
+jq --argjson o "${{offset:-0}}" '{{items: .[$o:$o + 100],
+  listmeta: {{continue: (if length - $o >= 100 then "\($o + 100)" else "" end)}}}}' "$FAKE_ROUTES/audits.$log"
+"#
+        ),
+    );
+    for (log, changed) in [("before", false), ("after", true)] {
+        std::fs::write(
+            routes.join(format!("audits.{log}")),
+            cluster_audits(old_audits, changed).to_string(),
+        )
+        .unwrap();
+    }
+    stage
+}
+
+/// #970: `cluster.sh` reads each page of the audit log of the cluster. The log holds more than 100
+/// entries, and a read of the kubeconfig is newer than the change of the variables. The new entries
+/// are those that the read before the change does not hold, and one of them names the change.
+#[test]
+fn cluster_sh_finds_the_change_of_the_variables_among_the_new_entries_of_each_page_of_the_audit_log()
+ {
+    let stage = cluster_stage(150);
+    let (o, steps) = stage.run("cluster.sh", &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    passed(
+        &steps,
+        &[
+            "audits-before",
+            "audits-after",
+            "audit-records-change",
+            "audit-says",
+            "listing-deleting",
+            "doc-after-deleted",
+            "state-has-no-cluster",
+        ],
+    );
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(stage.path(&format!("out/{file}"))).unwrap())
+            .unwrap()
+    };
+    assert_eq!(read("audits-before.out").as_array().unwrap().len(), 150);
+    assert_eq!(read("audits-after.out").as_array().unwrap().len(), 152);
+    assert_eq!(
+        std::fs::read_to_string(stage.path("out/audit-records-change.out")).unwrap(),
+        "2 new entries\n"
+    );
+    assert_eq!(
+        read("audit-says.out")[0]["spec"]["actionMsg"],
+        CLUSTER_VARIABLES_AUDITED
+    );
+    let query = last_request(&stage, Method::Get.as_str(), "/v1/audits");
+    assert!(
+        query.contains("startTime=") && query.contains("&continue=100"),
+        "{query}"
+    );
+}
+
+/// #970: with no entry of the change in the audit log, `audit-says` fails, also when other entries
+/// are new.
+#[test]
+fn cluster_sh_fails_audit_says_when_no_new_entry_names_the_change_of_the_variables() {
+    let stage = cluster_stage(150);
+    let after: Vec<serde_json::Value> = cluster_audits(150, true)
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["metadata"]["uid"] != "change")
+        .cloned()
+        .collect();
+    std::fs::write(
+        stage.path("routes/audits.after"),
+        serde_json::Value::Array(after).to_string(),
+    )
+    .unwrap();
+    let (o, steps) = stage.run("cluster.sh", &[]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    passed(&steps, &["audit-records-change"]);
+    failed(&steps, &["audit-says"]);
+}
+
 // ---- the platform cluster wilma (#700) --------------------------------------------------------
 
 /// The teams of the profiles of wilma, with the packs of each, from the local `teams` of
@@ -16738,6 +16929,64 @@ fn platform_domain_teams() -> Vec<String> {
         .find_map(|l| l.trim().strip_prefix("domain_teams = "))
         .expect("main.tf has the local domain_teams");
     serde_json::from_str(line).unwrap()
+}
+
+/// #970: the tests of `terraform-platform/` read each profile from the local `profiles` of
+/// `main.tf`. Its keys are each profile resource of the module, and each call of the module
+/// `profile/`. So the tests read a new one too.
+#[test]
+fn the_local_profiles_of_the_platform_names_each_profile_resource_and_each_call_of_its_module() {
+    let dir = live_script("terraform-platform");
+    let mut makers = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "tf") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if let Some(name) = line.strip_prefix("resource \"spectrocloud_cluster_profile\" \"") {
+                makers.push(format!(
+                    "spectrocloud_cluster_profile.{}",
+                    name.trim_end_matches("\" {")
+                ));
+            }
+            let module = line.strip_prefix("module \"");
+            let source = lines
+                .get(i + 1)
+                .is_some_and(|l| l.contains("\"./profile\""));
+            if let (Some(name), true) = (module, source) {
+                makers.push(format!("module.{}", name.trim_end_matches("\" {")));
+            }
+        }
+    }
+    let main = std::fs::read_to_string(dir.join("main.tf")).unwrap();
+    let block = main
+        .split("  profiles = {\n")
+        .nth(1)
+        .expect("main.tf has the local profiles")
+        .split("\n  }\n")
+        .next()
+        .unwrap();
+    let mut named: Vec<String> = block
+        .lines()
+        .map(|line| {
+            let (key, value) = line.split_once('=').unwrap();
+            let key = key.trim();
+            [
+                format!("spectrocloud_cluster_profile.{key}"),
+                format!("module.{key}"),
+            ]
+            .into_iter()
+            .find(|m| value.contains(m.as_str()))
+            .unwrap_or_else(|| panic!("the key {key} names no maker of its name: {line}"))
+        })
+        .collect();
+    makers.sort();
+    named.sort();
+    assert!(makers.len() >= 6, "{makers:?}");
+    assert_eq!(named, makers);
 }
 
 /// The packs that the tests of `platform.sh` give a registry of Bitnami. Each other pack is in
@@ -18668,11 +18917,11 @@ fn platform_boundary_sh_case_1_asks_each_command_with_the_key_of_the_lab_and_wit
     );
 }
 
-/// #701: case 2 records wilma, and pebbles in the second project. It moves wilma to the newest vault
-/// of the registry of its pin. It reads the answer of each cluster after the move, each in its
-/// project. Then it gives the platform its baseline again.
-#[test]
-fn platform_boundary_sh_case_2_moves_vault_on_wilma_and_reads_the_answer_of_each_cluster() {
+/// A stage of case 2 of `platform-boundary.sh`. The registry of the pin of vault holds 1.21.1, the
+/// newest version, and 1.0.0, the pin. The copy of wilma-security on wilma names vault 1.0.0. With
+/// `moves`, it names 1.21.1 after an apply with the variable `vault_version`, as a move of wilma to
+/// wilma-security 1.1.0 does. Without it, the copy keeps 1.0.0, as an edit in place does (#970).
+fn vault_stage(moves: bool) -> Stage {
     let mut stage = platform_boundary_stage();
     let listing = packs_answer(
         "vault",
@@ -18682,9 +18931,44 @@ fn platform_boundary_sh_case_2_moves_vault_on_wilma_and_reads_the_answer_of_each
         )],
     );
     stage.strata("packs vault *", 0, &listing);
+    let wilma = Stage::route_key(&cluster_route("w-1"));
+    std::fs::copy(
+        stage.path(&format!("routes/{wilma}")),
+        stage.path("routes/wilma.base"),
+    )
+    .unwrap();
+    let moved = if moves { "1.21.1" } else { "1.0.0" };
+    executable(
+        &stage.path(&format!("routes/{wilma}.sh")),
+        &format!(
+            r#"#!/usr/bin/env bash
+tag=1.0.0
+case "$(grep ' apply ' "$FAKE_TOFU_LOG" | tail -n 1)" in *vault_version=*) tag={moved} ;; esac
+jq --arg t "$tag" '.spec.clusterProfileTemplates |= map(if .uid == "t-security" then . + {{packs: [{{name: "vault", tag: $t}}]}} else . end)' \
+  "$FAKE_ROUTES/wilma.base"
+"#
+        ),
+    );
+    stage
+}
+
+/// #701: case 2 records wilma, and pebbles in the second project. It moves wilma to the newest vault
+/// of the registry of its pin. The copy of wilma names that vault, and then the case reads the
+/// answer of each cluster after the move, each in its project. Then it gives the platform its
+/// baseline again.
+#[test]
+fn platform_boundary_sh_case_2_moves_vault_on_wilma_and_reads_the_answer_of_each_cluster() {
+    let stage = vault_stage(true);
     let (o, steps) = stage.run("platform-boundary.sh", &["2"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
-    passed(&steps, &["move-records", "vault-move", "vault-back"]);
+    passed(
+        &steps,
+        &["move-records", "vault-move", "vault-runs", "vault-back"],
+    );
+    assert_eq!(
+        std::fs::read_to_string(stage.path("out/vault-runs.out")).unwrap(),
+        "[\"1.21.1\"]\n"
+    );
     seen(
         &steps,
         &[
@@ -18730,15 +19014,7 @@ fn platform_boundary_sh_case_2_moves_vault_on_wilma_and_reads_the_answer_of_each
 #[test]
 fn platform_boundary_sh_case_2_gives_the_baseline_again_after_a_refused_move() {
     for (refusals, applies) in [("1", 2), ("2", 3)] {
-        let mut stage = platform_boundary_stage();
-        let listing = packs_answer(
-            "vault",
-            &[(
-                "Public Repo",
-                &[("1.21.1", true, None), ("1.0.0", false, None)],
-            )],
-        );
-        stage.strata("packs vault *", 0, &listing);
+        let mut stage = vault_stage(true);
         stage.env("FAKE_APPLY_REFUSALS", refusals);
         let (o, steps) = stage.run("platform-boundary.sh", &["2"]);
         assert_eq!(o.status.code(), Some(1), "{refusals}: {steps}");
@@ -18750,6 +19026,7 @@ fn platform_boundary_sh_case_2_gives_the_baseline_again_after_a_refused_move() {
         }
         for check in [
             "vault-ready",
+            "vault-runs",
             "vault-wilma",
             "vault-workload",
             "vault-workload-verify",
@@ -18771,6 +19048,25 @@ fn platform_boundary_sh_case_2_gives_the_baseline_again_after_a_refused_move() {
             "{refusals}: the last apply takes the defaults: {applied:?}"
         );
     }
+}
+
+/// #970: when the copy of wilma keeps the pin of vault after the apply of the move, `vault-runs`
+/// fails, and case 2 runs no compare. `vault-back` gives the platform its baseline again.
+#[test]
+fn platform_boundary_sh_case_2_runs_no_compare_when_the_copy_of_wilma_keeps_the_pin_of_vault() {
+    let stage = vault_stage(false);
+    let (o, steps) = stage.run("platform-boundary.sh", &["2"]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    passed(&steps, &["move-records", "vault-move", "vault-back"]);
+    failed(&steps, &["vault-runs"]);
+    assert_eq!(
+        std::fs::read_to_string(stage.path("out/vault-runs.out")).unwrap(),
+        "[\"1.0.0\"]\n"
+    );
+    not_run(
+        &steps,
+        &["vault-wilma", "vault-workload", "vault-workload-verify"],
+    );
 }
 
 /// #701: case 3 runs the observer of the set on wilma with a key for each project. The rows name

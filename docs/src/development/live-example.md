@@ -153,7 +153,7 @@ its end.
 | `zarf/` | The Zarf package that `registry-kinds.sh` publishes. |
 | `terraform/registry-kinds.tf`, `terraform/registry-host.sh.tftpl` | The registry host of `registry-kinds.sh`: one EC2 instance that serves a Helm repository, one with credentials, an OCI registry with basic auth, and a Spectro pack registry, behind Caddy with a certificate for each `<service>.<IP>.sslip.io`; and a Palette registry over each. Off unless `registry_kinds` is set. |
 | `terraform-version/` | One version of an add-on profile in a state of its own, with no feature preview flag: `version-states.sh` applies it once for each version, each time in its own workspace. |
-| `terraform-platform/` | The platform cluster `wilma` (#700) in a state of its own: the seven profiles of the teams in `main.tf`, the glue of each team in `glue.tf`, the private zone, and the policy of the nodes. `terraform.tfvars.example` names the registry of each pack. `pebbles.tf` holds the workload cluster `pebbles` in a second project (#701). |
+| `terraform-platform/` | The platform cluster `wilma` (#700) in a state of its own: the seven profiles of the teams in `main.tf`, the glue of each team in `glue.tf`, the private zone, and the policy of the nodes. `profile/` is the module of the profile of a team: its packs, its glue, and its variables. `terraform.tfvars.example` names the registry of each pack. `pebbles.tf` holds the workload cluster `pebbles` in a second project (#701). |
 | `platform.sh` | The platform cluster test (#700): `pins`, `images`, `up`, the eight cases, `down`, and `inventory`. With a second project, `up` and `down` also build and remove `pebbles`. See [The platform cluster](#the-platform-cluster). |
 | `platform-boundary.sh` | The boundary of a project test (#701): the four cases of `wilma` and `pebbles` in two projects. See [The boundary of a project](#the-boundary-of-a-project). |
 | `platform-lib.sh` | What `platform.sh` and `platform-boundary.sh` share: the state of `terraform-platform/`, the second project, the outputs, the readiness of the packs, and the applies of the cases. |
@@ -468,6 +468,11 @@ declare the profile variable `domain`: `wilma-security`, `wilma-network`,
 `wilma-identity`, `wilma-gitops`, and `wilma-observability`. Each profile whose
 glue names `domain` declares it: `just live-platform-values` tests this.
 
+A `ServiceMonitor` selects the Service of the metrics of its pack. The values
+turn on no metrics of envoy-gateway, cloudnative-pg, and keycloak. So these
+three charts serve no metrics to their ServiceMonitors (#970). Strata compares
+the content of the glue, and not its health.
+
 The glue of `wilma-identity` has a `Certificate` of cert-manager, which makes
 the Secret `keycloak-tls`. The values of keycloak name that Secret in
 `tls.existingSecret`. They give `tls.usePemCerts` the value `true`, so Keycloak
@@ -536,22 +541,26 @@ and the images that its values name.
 
 `just live-platform-images` asks `crane digest` for each image that the values
 of the pins name. It reads the output `images` of a plan, so it makes no change.
-The output holds each entry of `pack.content.images`, and each map with a
-`repository` and a `tag`, five levels deep at most. A map with no `registry`
-takes the registry that the values give each image of the chart,
-`global.image.registry`, as the chart of kyverno does: most image maps of kyverno
-have a `registry` with no value. `just live-platform-up` runs
-the same check first. It stops before the apply, and names each image that does
-not resolve. Case 8 reads the images that the pods of each Bitnami pack run.
+`just live-platform-up` runs the same check first. It stops before the apply,
+and names each image that does not resolve. Case 8 reads the images that the
+pods of each Bitnami pack run.
+
+The output holds each text of a key `image`, as in `pack.content.images`. It
+also holds each map with a `repository` and a `tag` that holds no other map. It
+reads each level of the values, also in a list (#970). A map with no `registry`
+takes the registry that its chart gives each image, `global.image.registry`, as
+the chart of kyverno does. Most image maps of kyverno have a `registry` with no
+value. Each chart of a pack keeps its own registry.
 
 A chart of a Helm registry needs a namespace, and prometheus-operator needs a
 password of Grafana: see [The values that a pack
 requires](../internals/palette/packs.md#the-values-that-a-pack-requires).
 `terraform-platform/` gives each chart of a Helm registry a namespace: the
-default of its pack in `main.tf`, or the name of the pack. OpenTofu makes the password with `random_password` at the first
-apply, and keeps it in the state, so no file of the repository holds it. `just
-live-platform-values` tests these values with mock providers. It needs `tofu`,
-and it sends no request to Palette or AWS.
+default of its pack in `main.tf`, or the name of the pack. OpenTofu makes the
+password with `random_password` at the first apply, and keeps it in the state,
+so no file of the repository holds it. `just live-platform-values` tests these
+values with mock providers. It needs `tofu`, and it sends no request to Palette
+or AWS.
 
 The values of prometheus-operator are the text of the registry, with one
 change. The line `adminPassword: ""` names the profile variable
@@ -585,9 +594,10 @@ Bitnami. Each case of `platform.sh` runs, and each judged check passes: see
 
 The live run also shows two things that no check judges:
 
-- On a new `wilma`, the job of keycloak-config-cli can fail once, while
-  Keycloak starts with a new database. Palette then tries the chart again, and
-  the job passes (#970).
+- On a new `wilma`, the job of keycloak-config-cli failed once, while Keycloak
+  started with a new database. Palette then tried the chart again, and the job
+  passed. So the values of keycloak give the job a wait of 600 seconds for
+  Keycloak, and 3 more tries for its pod (#970). No live run shows this yet.
 - When an apply edits a version in place, and `wilma` runs that version, the
   change does not reach `wilma` by itself. The cluster keeps its copy, and the
   update waits: see
@@ -647,10 +657,11 @@ Both clusters have the tag `hub:wilma`, so the selector of the set is
 `tag:hub=wilma`. Each pack of `pebbles` is a pin of `wilma`, so `just
 live-platform-images` resolves its images too.
 
-The example builds two links from `pebbles` to `wilma`. The store of secrets of `pebbles` reads Vault on `wilma`,
-and its Grafana logs in through Keycloak on `wilma`. Argo CD on `wilma` does not
-deploy to `pebbles`. No case checks these links, and a link that does not work
-is a fact of the run. The private zone is in the VPC of `wilma` alone.
+The example builds two links from `pebbles` to `wilma`. The store of secrets of
+`pebbles` reads Vault on `wilma`, and its Grafana logs in through Keycloak on
+`wilma`. Argo CD on `wilma` does not deploy to `pebbles`. No case checks these
+links, and a link that does not work is a fact of the run. The private zone is
+in the VPC of `wilma` alone.
 
 [platform-boundary.sh](./live-runs.md#platform-boundarysh) runs four cases:
 
@@ -660,14 +671,16 @@ is a fact of the run. The private zone is in the VPC of `wilma` alone.
    live run, each command sees both clusters with the key of the lab. With the
    other key, `same-release` gives `project-not-found`, and `consumers` says
    that a project is not checked.
-2. **A change on `wilma` that `pebbles` needs.** Vault on `wilma` moves to a new
-   version in `wilma-security` 1.1.0. The case records the answer of each
-   cluster. Strata models no dependency between two clusters: see [The rules of
-   the scope](../boundary.md#the-rules-of-the-scope). In a live run, the apply
-   changed `wilma-security` 1.0.0 in place, and the change did not reach
-   `wilma` by itself: see [Cluster
-   copies](../internals/palette/clusters.md#cluster-copies). So the case moved
-   no Vault, and the two sides of each `compare` have the same root (#970).
+2. **A change on `wilma` that `pebbles` needs.** The case makes
+   `wilma-security` 1.1.0 beside 1.0.0, with a new version of Vault, and
+   `wilma` moves to it. A check makes sure that the copy of `wilma` names the
+   new Vault, and then the case records the answer of each cluster. Strata
+   models no dependency between two clusters: see [The rules of the
+   scope](../boundary.md#the-rules-of-the-scope). An earlier form of the case
+   changed `wilma-security` 1.0.0 in place. In a live run, that change did not
+   reach `wilma` by itself: see [Cluster
+   copies](../internals/palette/clusters.md#cluster-copies). So that run moved
+   no Vault, and the two sides of each `compare` had the same root (#970).
 3. **The observer of the set.** One cycle of the observer on `wilma`, with a key
    of Project Viewer for each project. Then the case deletes the key of the
    second project in Palette, and keeps it in the folder of the keys. In a live

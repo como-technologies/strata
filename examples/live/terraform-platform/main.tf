@@ -18,9 +18,6 @@ locals {
   set_tag = "hub:${var.cluster_name}"
   tags    = ["purpose:strata-live-platform", "managed-by:opentofu", local.set_tag]
 
-  # The pins, with the version of vault of case 2 of platform-boundary.sh when it has one.
-  packs = merge(var.packs, var.vault_version == "" ? {} : { vault = merge(var.packs.vault, { version = var.vault_version }) })
-
   # The packs of each profile, in the order of the profile. The table of #700 gives them.
   teams = {
     security      = ["cert-manager", "vault", "external-secrets-operator", "kyverno"]
@@ -62,23 +59,15 @@ data "spectrocloud_cluster_profile" "release" {
 }
 
 data "spectrocloud_registry" "this" {
-  for_each = toset([for p in values(local.packs) : p.registry])
+  for_each = toset([for p in values(var.packs) : p.registry])
   name     = each.value
 }
 
 data "spectrocloud_pack" "pin" {
-  for_each     = local.packs
-  name         = each.key
+  for_each     = local.pack_sources
+  name         = each.value.name
   version      = each.value.version
   registry_uid = data.spectrocloud_registry.this[each.value.registry].id
-}
-
-# The other version of cert-manager for case 2, from the registry of the pin.
-data "spectrocloud_pack" "other_cert_manager" {
-  count        = var.network_cert_manager == "" ? 0 : 1
-  name         = "cert-manager"
-  version      = var.network_cert_manager
-  registry_uid = data.spectrocloud_registry.this[local.packs["cert-manager"].registry].id
 }
 
 # ---- the values -----------------------------------------------------------------------------------
@@ -92,10 +81,20 @@ data "spectrocloud_pack" "other_cert_manager" {
 # YAML with no comments.
 
 locals {
+  # The packs whose values come from a registry, by key: each pin, with the name of its pack as its
+  # key. A case can add another version of a pack beside its pin, with the key <pack>-next. Case 2
+  # adds cert-manager, and case 2 of platform-boundary.sh adds vault. That version gets the changes
+  # of its pack, so its values change as the values of the pin do.
+  next_versions = { cert-manager = var.network_cert_manager, vault = var.vault_version }
+  pack_sources = merge(
+    { for k, p in var.packs : k => merge(p, { name = k }) },
+    { for k, v in local.next_versions : "${k}-next" => merge(var.packs[k], { name = k, version = v }) if v != "" },
+  )
+
   # Docker Hub no longer serves the images of docker.io/bitnami that the charts of the registry
   # Bitnami name. The repository bitnamilegacy holds each of them with the same tag. So each
   # repository bitnami/ of such a chart becomes bitnamilegacy/, at each level of its values.
-  bitnami       = [for k, p in local.packs : k if p.registry == "Bitnami"]
+  bitnami       = [for k, p in local.pack_sources : k if p.registry == "Bitnami"]
   source_values = { for k, d in data.spectrocloud_pack.pin : k => contains(local.bitnami, k) ? replace(d.values, "/(?m)^( *repository: *)bitnami//", "$${1}bitnamilegacy/") : d.values }
   # Some of these charts refuse an image that their list of images does not name, unless this
   # value is true.
@@ -153,7 +152,14 @@ locals {
         # and the route of the glue use the HTTP port.
         httpEnabled = true
       },
-      [for r in [local.sso_realm] : { keycloakConfigCli = { enabled = true, configuration = { "wilma.json" = jsonencode(r) } } } if var.sso]...
+      [for r in [local.sso_realm] : { keycloakConfigCli = {
+        enabled       = true
+        configuration = { "wilma.json" = jsonencode(r) }
+        # On a new database, Keycloak can start after the 120 seconds that the job waits by
+        # default, and the job fails (#970). The job waits 600 seconds, and its pod gets 3 more tries.
+        availabilityCheck = { enabled = true, timeout = "600s" }
+        backoffLimit      = 3
+      } } if var.sso]...
     )
     grafana = merge({}, [for s in [local.sso_secret.grafana] : {
       grafana = {
@@ -190,8 +196,10 @@ locals {
   # such chart gets the pack section below, with no patch. Each pack of the registry Bitnami also
   # gets insecure_images.
   helm_charts = [for k, d in data.spectrocloud_pack.pin : k if try(yamldecode(d.values).pack.namespace, null) == ""]
-  patched = { for k in setunion(local.helm_charts, local.bitnami, keys(local.patches)) : k => merge(
-    try(local.patches[k], {}),
+  # The key of each pack that a patch, the pack section, or insecure_images changes
+  patched_keys = setunion(local.helm_charts, local.bitnami, [for k, p in local.pack_sources : k if contains(keys(local.patches), p.name)])
+  patched = { for k in local.patched_keys : k => merge(
+    try(local.patches[local.pack_sources[k].name], {}),
     [for i in [local.insecure_images] : i if contains(local.bitnami, k)]...
   ) }
   # The pack section of a patched pack: the namespace when its values name none, and the priority.
@@ -199,11 +207,13 @@ locals {
   default_namespaces = { cert-manager = "cert-manager", vault = "vault", external-dns = "external-dns", keycloak = "keycloak", grafana = "grafana", argo-cd = "argocd" }
   pack_extra         = { keycloak = { "spectrocloud.com/install-priority" = local.keycloak_priority } }
 
-  decoded    = { for k in setunion(keys(local.default_namespaces), local.helm_charts, local.bitnami) : k => yamldecode(local.source_values[k]) }
+  # Each pack with a patch has a default namespace, so it is in decoded.
+  decoded = { for k in setunion(local.helm_charts, local.bitnami, [for k, p in local.pack_sources : k if contains(keys(local.default_namespaces), p.name)]) :
+  k => yamldecode(local.source_values[k]) }
   wrapped    = { for k, d in local.decoded : k => can(keys(d.charts)) }
   chart_key  = { for k, d in local.decoded : k => try(keys(d.charts)[0], "") }
   chart      = { for k, d in local.decoded : k => try(d.charts[local.chart_key[k]], d) }
-  namespaces = { for k, d in local.decoded : k => try(coalesce(d.pack.namespace), lookup(local.default_namespaces, k, k)) }
+  namespaces = { for k, d in local.decoded : k => try(coalesce(d.pack.namespace), lookup(local.default_namespaces, local.pack_sources[k].name, local.pack_sources[k].name)) }
 
   patched_chart = { for p, patch in local.patched : p => {
     for k, v in merge(local.chart[p], patch) : k => try(
@@ -214,7 +224,7 @@ locals {
     [local.decoded[p]],
     [for w in [local.wrapped[p]] : { charts = merge(local.decoded[p].charts, { (local.chart_key[p]) = c }) } if w],
     [for w in [local.wrapped[p]] : c if !w],
-    [{ pack = merge(try(local.decoded[p].pack, {}), { namespace = local.namespaces[p] }, try(local.pack_extra[p], {})) }],
+    [{ pack = merge(try(local.decoded[p].pack, {}), { namespace = local.namespaces[p] }, try(local.pack_extra[local.pack_sources[p].name], {})) }],
   )...)) }
   # The values of prometheus-operator are the text of the registry, with the profile variable
   # grafana_password in its one line `adminPassword: ""`. The password of Grafana goes through a
@@ -234,31 +244,32 @@ locals {
     is_sensitive  = true
   }
 
-  # The images that the values of each pin name, for `platform.sh images` before the apply. They are
-  # each image of pack.content.images, and each map with a repository and a tag in the first five
-  # levels. No patch names an image. The password of Grafana is not known before the first apply, so
-  # the images come from source_values, and not from pack_values.
+  # The images that the values of each pack name, for `platform.sh images` before the apply. No
+  # patch names an image. The password of Grafana is not known before the first apply, so the
+  # images come from source_values, and not from pack_values.
+  #
+  # The values of each chart are a scope of their own. A scope has the registry that its chart
+  # gives each of its images, global.image.registry, as the chart of kyverno does. A pack of
+  # Spectro Cloud has the values of each chart under charts.<chart>, and the rest of the pack is
+  # one more scope. A chart of a Helm registry is one scope.
   source_docs = { for k, v in local.source_values : k => yamldecode(v) }
-  maps_1      = { for k, d in local.source_docs : k => [for c in try(values(d), []) : c if can(keys(c))] }
-  maps_2      = { for k, l in local.maps_1 : k => flatten([for m in l : [for c in values(m) : c if can(keys(c))]]) }
-  maps_3      = { for k, l in local.maps_2 : k => flatten([for m in l : [for c in values(m) : c if can(keys(c))]]) }
-  maps_4      = { for k, l in local.maps_3 : k => flatten([for m in l : [for c in values(m) : c if can(keys(c))]]) }
-  maps_5      = { for k, l in local.maps_4 : k => flatten([for m in l : [for c in values(m) : c if can(keys(c))]]) }
-  # A map names its image as a chart of Bitnami does: registry/repository, then @digest, or :tag
-  # when the digest is empty. A map with no registry takes the registry that the values give each
-  # image of a chart, global.image.registry, as the chart of kyverno does. With no registry, the
-  # image has no host, and the container runtime asks Docker Hub.
-  global_registry = { for k, d in local.source_docs : k => try(coalesce(concat(
-    [try(tostring(d.global.image.registry), null)],
-    [for c in try(values(d.charts), []) : try(tostring(c.global.image.registry), null)],
-  )...), "") }
-  images = { for k, d in local.source_docs : k => sort(distinct(concat(
-    [for i in try(d.pack.content.images, []) : i.image if can(tostring(i.image))],
-    [for m in concat(local.maps_1[k], local.maps_2[k], local.maps_3[k], local.maps_4[k], local.maps_5[k]) : format("%s%s",
-      join("/", compact([try(coalesce(try(tostring(m.registry), null), local.global_registry[k]), ""), m.repository])),
+  image_scopes = { for k, d in local.source_docs : k => concat(
+    [for c in try(values(d.charts), []) : { json = jsonencode(c), registry = try(tostring(c.global.image.registry), "") }],
+    [{ json = jsonencode(try({ for key, v in d : key => v if key != "charts" }, {})), registry = try(tostring(d.global.image.registry), "") }],
+  ) }
+  # The JSON text of a scope gives each image at each level of the values, also in a list. An image
+  # is each text of a key image, as in pack.content.images, or each map with a repository and a tag.
+  # The read takes each map that holds no other map. A map names its image as a chart of Bitnami
+  # does: registry/repository, then @digest, or :tag when the digest is empty. A map with no registry
+  # takes the registry of its scope. With no registry, the image has no host, and the container
+  # runtime asks Docker Hub.
+  images = { for k, scopes in local.image_scopes : k => sort(distinct(flatten([for s in scopes : concat(
+    flatten(regexall("\"image\":\"([^\"]+)\"", s.json)),
+    [for m in [for o in regexall("\\{[^{}]*\\}", s.json) : try(jsondecode(o), {})] : format("%s%s",
+      join("/", compact([try(coalesce(try(tostring(m.registry), null), s.registry), ""), m.repository])),
       try(length(tostring(m.digest)) > 0, false) ? "@${m.digest}" : ":${m.tag}",
     ) if try(length(tostring(m.repository)) > 0 && length(tostring(m.tag)) > 0, false)],
-  ))) }
+  )]))) }
 }
 
 # The password of Grafana in prometheus-operator: the default of the variable grafana_password.
@@ -270,10 +281,13 @@ resource "random_password" "grafana" {
 }
 
 # ---- the profiles ---------------------------------------------------------------------------------
+#
+# profile/ is the module of the profile of a team: its packs, its layer of glue, and its variables.
+# Each profile of a team, here and in pebbles.tf, is a call of that module.
 
 locals {
   # One pack block for each pin of a team.
-  pins = { for k, p in local.packs : k => {
+  pins = { for k, p in var.packs : k => {
     name         = k
     type         = p.type
     tag          = p.version
@@ -281,217 +295,129 @@ locals {
     registry_uid = data.spectrocloud_registry.this[p.registry].id
     values       = local.pack_values[k]
   } }
+  # The pack block of the other version of a pack beside its pin, by the name of the pack: see
+  # pack_sources.
+  next_pins = { for k, v in local.next_versions : k => merge(local.pins[k], {
+    tag    = v
+    uid    = data.spectrocloud_pack.pin["${k}-next"].id
+    values = local.pack_values["${k}-next"]
+  }) if v != "" }
   # Case 2: cert-manager at another version, in place in wilma-network 1.0.0, and in 1.1.0.
-  other_cert_manager = [for d in data.spectrocloud_pack.other_cert_manager : merge(local.pins["cert-manager"], {
-    tag    = var.network_cert_manager
-    uid    = d.id
-    values = d.values
-  })]
+  other_cert_manager = [for k, p in local.next_pins : p if k == "cert-manager"]
   team_packs = { for team, packs in local.teams : team => concat(
     [for p in packs : local.pins[p]],
     [for p in local.other_cert_manager : p if team == "network" && var.network_cert_manager_in_place],
   ) }
-  # Case 3: wilma-observability 1.1.0 with no fluentbit, and wilma-logging with fluentbit alone.
-  moved_packs = {
-    observability = [for p in local.teams.observability : local.pins[p] if p != "fluentbit"]
-    logging       = [local.pins["fluentbit"]]
-  }
   glue_values = "pack:\n  spectrocloud.com/install-priority: \"${local.glue_priority}\"\n"
+
+  # The profiles that the cases make beside the profiles of the teams, by team. glue is the key of
+  # its layer of glue in glue_teams.
+  #   network        case 2: wilma-network 1.1.0 with cert-manager at another version. No cluster runs it.
+  #   security       case 2 of platform-boundary.sh: wilma-security 1.1.0 with vault at another
+  #                  version. An edit in place of a version that wilma runs does not reach wilma, so
+  #                  wilma moves to 1.1.0, and 1.0.0 stays.
+  #   observability  case 3: wilma-observability 1.1.0 with no fluentbit.
+  #   logging        case 3: wilma-logging 1.0.0 with fluentbit alone.
+  next_profiles = { for team, p in {
+    network = {
+      made    = var.network_cert_manager != ""
+      version = "1.1.0"
+      glue    = "network"
+      about   = "wilma-network with a second cert-manager; no cluster runs it"
+      packs   = concat([for p in local.teams.network : local.pins[p]], local.other_cert_manager)
+    }
+    security = {
+      made    = var.vault_version != ""
+      version = "1.1.0"
+      glue    = "security"
+      about   = "wilma-security with another vault"
+      packs   = [for p in local.teams.security : p == "vault" ? lookup(local.next_pins, p, local.pins[p]) : local.pins[p]]
+    }
+    observability = {
+      made    = var.move_fluentbit
+      version = "1.1.0"
+      glue    = "observability_moved"
+      about   = "observability after the move of fluentbit"
+      packs   = [for p in local.glue_teams.observability_moved : local.pins[p]]
+    }
+    logging = {
+      made    = var.move_fluentbit
+      version = "1.0.0"
+      glue    = "logging"
+      about   = "logging after the move of fluentbit"
+      packs   = [for p in local.glue_teams.logging : local.pins[p]]
+    }
+  } : team => p if p.made }
+
+  # The variable domain of the profiles. The glue and some values name it as local.domain.
+  domain_variable = {
+    name          = "domain"
+    display_name  = "Domain"
+    description   = "The domain of the platform: the private zone of external-dns"
+    default_value = var.domain
+    is_sensitive  = false
+  }
+  # The profile variables of each layer of glue, by its key in glue_teams. A profile declares each
+  # variable that its glue or the values of its packs name. Palette keeps the text of a variable
+  # that the profile does not declare (#701).
+  profile_variables = { for t, packs in local.glue_teams : t => [
+    for v in [local.domain_variable, local.grafana_password] : v
+    if strcontains(join("\n", concat([local.glue[t]], [for p in packs : local.pack_values[p]])), "{{.spectro.var.${v.name}}}")
+  ] }
 }
 
-resource "spectrocloud_cluster_profile" "team" {
-  for_each = local.team_packs
-  name     = "${var.cluster_name}-${each.key}"
-  # Case 2 of platform-boundary.sh: wilma-security 1.1.0 holds the other vault. A new version is a
-  # new profile, so wilma moves to it, and the apply then deletes 1.0.0.
-  version      = each.key == "security" && var.vault_version != "" ? "1.1.0" : "1.0.0"
-  description  = "strata live platform: the packs of the team ${each.key}, and its glue"
-  cloud        = "all"
-  type         = "add-on"
-  skip_destroy = var.immutable_profiles
-
-  dynamic "pack" {
-    for_each = each.value
-    content {
-      name         = pack.value.name
-      type         = pack.value.type
-      tag          = pack.value.tag
-      uid          = pack.value.uid
-      registry_uid = pack.value.registry_uid
-      values       = pack.value.values
-    }
-  }
-
-  pack {
-    name   = "${var.cluster_name}-${each.key}-glue"
-    type   = "manifest"
-    tag    = "1.0.0"
-    values = local.glue_values
-    manifest {
-      name    = "${var.cluster_name}-${each.key}-glue"
-      content = local.glue[each.key]
-    }
-  }
-
-  dynamic "profile_variables" {
-    for_each = contains(local.domain_teams, each.key) ? [1] : []
-    content {
-      variable {
-        name          = "domain"
-        display_name  = "Domain"
-        format        = "string"
-        description   = "The domain of the platform: the private zone of external-dns"
-        default_value = var.domain
-        required      = false
-      }
-      dynamic "variable" {
-        for_each = contains(each.value[*].name, "prometheus-operator") ? [local.grafana_password] : []
-        iterator = v
-        content {
-          name          = v.value.name
-          display_name  = v.value.display_name
-          format        = "string"
-          description   = v.value.description
-          default_value = v.value.default_value
-          required      = false
-          is_sensitive  = v.value.is_sensitive
-        }
-      }
-    }
-  }
-
-  lifecycle {
-    create_before_destroy = true
-  }
+module "team" {
+  source          = "./profile"
+  for_each        = local.team_packs
+  name            = "${var.cluster_name}-${each.key}"
+  profile_version = "1.0.0"
+  description     = "strata live platform: the packs of the team ${each.key}, and its glue"
+  packs           = each.value
+  glue            = local.glue[each.key]
+  glue_values     = local.glue_values
+  variables       = local.profile_variables[each.key]
+  skip_destroy    = var.immutable_profiles
 }
 
-# Case 2: a new version of wilma-network with cert-manager at another version. No cluster runs it.
-resource "spectrocloud_cluster_profile" "network_next" {
-  count        = var.network_cert_manager == "" ? 0 : 1
-  name         = "${var.cluster_name}-network"
-  version      = "1.1.0"
-  description  = "strata live platform: wilma-network with a second cert-manager; no cluster runs it"
-  cloud        = "all"
-  type         = "add-on"
-  skip_destroy = var.immutable_profiles
+# The profiles of the cases. Each one is a new version of the profile of a team, so it comes after
+# that profile.
+module "next" {
+  source          = "./profile"
+  for_each        = local.next_profiles
+  name            = "${var.cluster_name}-${each.key}"
+  profile_version = each.value.version
+  description     = "strata live platform: ${each.value.about}"
+  packs           = each.value.packs
+  glue            = local.glue[each.value.glue]
+  glue_values     = local.glue_values
+  variables       = local.profile_variables[each.value.glue]
+  skip_destroy    = var.immutable_profiles
 
-  dynamic "pack" {
-    for_each = concat([for p in local.teams.network : local.pins[p]], local.other_cert_manager)
-    content {
-      name         = pack.value.name
-      type         = pack.value.type
-      tag          = pack.value.tag
-      uid          = pack.value.uid
-      registry_uid = pack.value.registry_uid
-      values       = pack.value.values
-    }
-  }
-
-  pack {
-    name   = "${var.cluster_name}-network-glue"
-    type   = "manifest"
-    tag    = "1.0.0"
-    values = local.glue_values
-    manifest {
-      name    = "${var.cluster_name}-network-glue"
-      content = local.glue.network
-    }
-  }
-
-  profile_variables {
-    variable {
-      name          = "domain"
-      display_name  = "Domain"
-      format        = "string"
-      description   = "The domain of the platform: the private zone of external-dns"
-      default_value = var.domain
-      required      = false
-    }
-  }
-
-  depends_on = [spectrocloud_cluster_profile.team]
-
-  lifecycle {
-    create_before_destroy = true
-  }
+  depends_on = [module.team]
 }
 
-# Case 3: the profiles of the move. The content of fluentbit does not change.
-resource "spectrocloud_cluster_profile" "moved" {
-  for_each     = { for k, v in local.moved_packs : k => v if var.move_fluentbit }
-  name         = "${var.cluster_name}-${each.key}"
-  version      = each.key == "observability" ? "1.1.0" : "1.0.0"
-  description  = "strata live platform: ${each.key} after the move of fluentbit"
-  cloud        = "all"
-  type         = "add-on"
-  skip_destroy = var.immutable_profiles
-
-  dynamic "pack" {
-    for_each = each.value
-    content {
-      name         = pack.value.name
-      type         = pack.value.type
-      tag          = pack.value.tag
-      uid          = pack.value.uid
-      registry_uid = pack.value.registry_uid
-      values       = pack.value.values
-    }
-  }
-
-  pack {
-    name   = "${var.cluster_name}-${each.key}-glue"
-    type   = "manifest"
-    tag    = "1.0.0"
-    values = local.glue_values
-    manifest {
-      name    = "${var.cluster_name}-${each.key}-glue"
-      content = local.glue[each.key == "observability" ? "observability_moved" : "logging"]
-    }
-  }
-
-  dynamic "profile_variables" {
-    for_each = each.key == "observability" ? [1] : []
-    content {
-      variable {
-        name          = "domain"
-        display_name  = "Domain"
-        format        = "string"
-        description   = "The domain of the platform: the private zone of external-dns"
-        default_value = var.domain
-        required      = false
-      }
-      dynamic "variable" {
-        for_each = contains(each.value[*].name, "prometheus-operator") ? [local.grafana_password] : []
-        iterator = v
-        content {
-          name          = v.value.name
-          display_name  = v.value.display_name
-          format        = "string"
-          description   = v.value.description
-          default_value = v.value.default_value
-          required      = false
-          is_sensitive  = v.value.is_sensitive
-        }
-      }
-    }
-  }
-
-  depends_on = [spectrocloud_cluster_profile.team]
-
-  lifecycle {
-    create_before_destroy = true
+locals {
+  # Each profile of the state, by the resource or the module call that makes it. The tests read each
+  # profile from this map, so a new profile resource or module call joins it.
+  profiles = {
+    team             = [for m in values(module.team) : m.profile]
+    next             = [for m in values(module.next) : m.profile]
+    copy             = [for m in values(module.copy) : m.profile]
+    workload_team    = [for m in module.workload_team : m.profile]
+    shared           = spectrocloud_cluster_profile.shared
+    workload_release = spectrocloud_cluster_profile.workload_release
   }
 }
 
 # ---- the cluster ----------------------------------------------------------------------------------
 
 locals {
-  # The add-on profiles that wilma runs, by team, for the variables of the cases. The profile of the
+  # The add-on profiles that wilma runs, by team, for the variables of the cases. A profile of a case
+  # takes the place of the profile of its team, apart from wilma-network 1.1.0. The profile of the
   # tenant has the key shared.
   on_cluster = { for team, uid in merge(
-    { for team, p in spectrocloud_cluster_profile.team : team => p.id
-    if !(team == "data" && !var.data_profile) && !(team == "observability" && var.move_fluentbit) },
-    { for team, p in spectrocloud_cluster_profile.moved : team => p.id },
+    { for team, m in module.team : team => m.profile.id if !(team == "data" && !var.data_profile) },
+    { for team, m in module.next : team => m.profile.id if team != "network" },
     { for p in spectrocloud_cluster_profile.shared : "shared" => p.id },
   ) : team => uid if var.addons }
 }

@@ -428,13 +428,19 @@ deletes the cluster through the API and not the provider. Last, it updates the
 OpenTofu state to match. It ends with the cluster gone and the profiles in
 place.
 
+The audit checks read each page of the audit log of the cluster, from 10
+minutes before the run. A new entry is an entry whose uid the read before the
+change does not hold. In a live run, the log had the entry of the change. But
+the checks read one page of 100 entries, and a read of the kubeconfig was the
+newest entry, so both checks failed (#970).
+
 | Check | Expected exit | What it shows |
 |---|---|---|
 | `variables-before`, `copy-before`, `audits-before` | 0 | the cluster variables endpoint, a record of the cluster's copy of the add-on profile, and the audit entries of the cluster, before |
 | `variables-after`, `value-changed` | 0 | #66: after an apply that gives the variable the value `changed`, the endpoint gives that value |
 | `copy-after`, `copy-verify`, `copy-compare`, `copy-source-value` | 0 | #66: the record of the copy from before verifies, and the two records compare `IDENTICAL`. The record from after carries the value under `source.cluster.variables`, outside the root |
-| `audits-after`, `audit-records-change` | 0 | #66: the audit log has a new entry for the cluster |
-| `audit-says` | 0 | #66: that entry names who updated the cluster variables on the cluster |
+| `audits-after`, `audit-records-change` | 0 | #66: the audit log has a new entry for the cluster. No result yet for this form of the check: no live window read each page of the log (#970) |
+| `audit-says` | 0 | #66: a new entry names who updated the cluster variables on the cluster. A later read of the kubeconfig can be newer than that entry. No result yet for this form of the check: no live window read each page of the log (#970) |
 | `listing-before`, `listing-has-cluster`, `consumers-before`, `consumers-has-cluster` | 0, 0, 1, 0 | the listing holds the cluster, and `consumers` lists it under the add-on version, with exit 1: the version has a consumer |
 | `record-before-delete` | 0 | a record of the cluster's copy of the add-on profile, before the deletion |
 | `delete` | 0 | #66: `DELETE /v1/spectroclusters/<uid>` |
@@ -2104,12 +2110,17 @@ between two clusters: see [The rules of the scope](../boundary.md#the-rules-of-t
 So the checks of case 2 record what the answer of each cluster shows, and judge
 nothing.
 
-In the live run, the apply of case 2 changed the version of
-`wilma-security` from 1.0.0 to 1.1.0 in place, with the same uid. Such a change
-does not reach a cluster that runs the version by itself: the cluster keeps its
-copy, and the update waits. See [Cluster
-copies](../internals/palette/clusters.md#cluster-copies). So the case moved no
-Vault on `wilma`, and the two sides of each `compare` have the same root (#970).
+In an earlier form of case 2, the apply changed the version of `wilma-security`
+from 1.0.0 to 1.1.0 in place, with the same uid. In a live run, that change did
+not reach `wilma` by itself: the cluster keeps its copy, and the update waits.
+See [Cluster copies](../internals/palette/clusters.md#cluster-copies). So the
+case moved no Vault on `wilma`, and the two sides of each `compare` had the same
+root (#970).
+
+Now the case makes `wilma-security` 1.1.0 beside 1.0.0, and `wilma` moves to it.
+The provider sends that move as `examples/live/api.sh replace` does. Then
+`vault-runs` makes sure that the copy of `wilma` names the other vault, and the
+compares run only when it does.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
@@ -2119,11 +2130,12 @@ Vault on `wilma`, and the two sides of each `compare` have the same root (#970).
 | `consumers-role-key` | ? | #701: case 1. What `consumers` of the profile of the tenant says with the key of Project Viewer in the lab project. A live run gave 1: a consumer decides the exit, also when a project is not checked. |
 | `consumers-role-incomplete` | 0 | #701: case 1. That answer has `projectsRead.tenantError`: Palette refuses the cluster search at tenant scope to that key, so a project is not checked. A live run passed. |
 | `move-records` | 0 | #701: case 2. A record of `wilma`, and of `pebbles` in the second project, before the move. A live run passed. |
-| `vault-move` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.1.0, with the newest version of vault in the registry of its pin, in the order of strata. In a live run, the check passed and shows only the end of the apply. The apply changed `wilma-security` in place, with the same uid: its version from 1.0.0 to 1.1.0, and the tag of vault. The change did not reach `wilma` by itself. |
-| `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. A live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still runs the pin of vault. |
-| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. The line of vault on `wilma` says `unchanged`. |
-| `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. A live run gave 0: the record of `pebbles` verifies. |
-| `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. A live run passed. |
+| `vault-move` | 0 | #701: case 2. The apply makes `wilma-security` 1.1.0 beside 1.0.0, with the newest version of vault in the registry of its pin, in the order of strata. `wilma` moves to it (#970). No result yet for this form of the check: no live window ran it. In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid. That change did not reach `wilma` by itself. |
+| `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. No result yet for this form of the check: no live window ran it. In the earlier form, a live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still ran the pin of vault. |
+| `vault-runs` | 0 | #970: case 2. The copy of `wilma` names the other vault, and no other version of vault. A record of `cluster:wilma` reads that copy. The compares of the case run only when the check passes. No result yet: no live window ran the check. |
+| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. No result yet for this form of the check: no live window ran it. In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. |
+| `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. No result yet for this form of the check: no live window ran it. In the earlier form, a live run gave 0: the record of `pebbles` verifies. |
+| `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. The apply deletes `wilma-security` 1.1.0. No result yet for this form of the check: no live window ran it. In the earlier form, a live run passed. |
 | `set-records` | 0 | #701: cases 3 and 4. A record of each profile of `wilma` and of `pebbles`, each read in its project. The profile of the tenant is one record. A live run passed. |
 | `set-requests` | ? | #701: case 4. The requests of one content cycle and one versions cycle of the set, with two clusters and two keys. The routes that took most follow the count. Case 7 of [platform.sh](#platformsh) gives the counts of `wilma` alone. A live run gave 0: the two cycles of the set take 272 requests. |
 | `set-once` | 0 | #701: case 3. One cycle of the observer on `wilma`, with `--clusters tag:hub=wilma` and a key of Project Viewer for each project. A live run passed. |
