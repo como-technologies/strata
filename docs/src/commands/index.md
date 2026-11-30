@@ -45,7 +45,7 @@ flowchart LR
 | Record a profile version, a cluster, an edge host, a cluster group, an app profile, a pack version, or each cluster of a set | `strata snapshot` | [snapshot](./snapshot.md) |
 | Write a candidate file for a review | `strata candidate` | [candidate](./candidate.md) |
 | See what changed between two refs | `strata compare` | [compare](./compare.md) |
-| Make sure that records in several projects are one release | `strata same-release` | [same-release](./same-release.md) |
+| Make sure that records in several projects are one release, or find each label with two contents | `strata same-release` | [same-release](./same-release.md) |
 | Make sure that Palette still has what you recorded | `strata verify` | [verify](./verify.md) |
 | Find the clusters that use a version | `strata consumers` | [consumers](./consumers.md) |
 | Find the pack versions that records pin behind a newer one | `strata behind` | [behind](./behind.md) |
@@ -78,9 +78,9 @@ details.
 
 | Exit | `compare` | `same-release` | `verify` | `consumers` | `behind` |
 | --- | --- | --- | --- | --- | --- |
-| `0` | identical | each pair passes | each record unchanged | nothing the key can read uses it | no pin is behind |
-| `1` | different | a pair fails | a record drifted, or is unverified | a cluster or an edge host uses it | a pin is behind |
-| `2` | error | error | strata cannot check a record | nothing found, and a reading failed | strata cannot check a pin |
+| `0` | identical | each pair or label passes | each record unchanged | nothing the key can read uses it | no pin is behind |
+| `1` | different | a pair or a label fails | a record drifted, or is unverified | a cluster or an edge host uses it | a pin is behind |
+| `2` | error | error, or strata cannot read a project or a version of `--labels` | strata cannot check a record | nothing found, and a reading failed | strata cannot check a pin |
 
 `list`, `packs`, `snapshot`, `candidate`, `report`, and `schema` exit `0`, or `2` on an
 error.

@@ -808,6 +808,45 @@ fn the_verify_step_passes_allow_no_digest_and_who_when_the_inputs_are_on() {
     );
 }
 
+/// The step of the labels runs `same-release --labels` in the markdown form, and appends the report
+/// to the summary of the job. `shell: bash` sets `pipefail`, so the exit of strata is the status
+/// of the step. It runs only with the input `labels`, and also after a report that failed.
+#[test]
+fn the_labels_step_appends_the_report_to_the_summary_and_keeps_the_exit_status_of_strata() {
+    const STEP: &str = "find each label with two contents";
+    let doc = workflow("verify.yml");
+    let step = steps(&doc)
+        .find(|s| s["name"].as_str() == Some(STEP))
+        .unwrap();
+    assert_eq!(
+        step["shell"].as_str(),
+        Some("bash"),
+        "without pipefail the pipe hides the status of strata"
+    );
+    assert_eq!(
+        step["if"].as_str(),
+        Some("${{ !cancelled() && inputs.labels }}")
+    );
+    for (exit, summary) in [("0", "### the labels\n"), ("1", "### 1 label failed\n")] {
+        let run = run_step(
+            "verify.yml",
+            STEP,
+            &[
+                ("STRATA_BIN", ".strata/bin/strata"),
+                ("FAKE_OUT", summary),
+                ("FAKE_EXIT", exit),
+            ],
+            &[".strata/bin/strata"],
+        );
+        assert_eq!(run.output.status.code(), exit.parse::<i32>().ok());
+        assert_eq!(
+            run.calls(),
+            ["strata same-release --labels --format markdown"]
+        );
+        assert_eq!(run.summary(), summary);
+    }
+}
+
 #[test]
 fn the_upstream_step_passes_no_impact_and_save_when_the_inputs_are_on() {
     let tools = [".strata/scripts/ci/upstream-report.sh"];

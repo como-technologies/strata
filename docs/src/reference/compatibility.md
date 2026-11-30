@@ -388,6 +388,10 @@ with `same-release --allow renumber`. Each document has the new key `renumber`
 in `legend.status`, because the legend names each status. `strata-diff/1` has the new field
 `packs[].renumbered`, and `legend.impact.none` has a new text. The ids stay.
 
+After 0.36.0, `strata-chain/1` has the new fields `labels`, `projects`, and `unread`. Strata
+writes them only with `same-release --labels`, and the id stays. See
+[Release 0.37.0](#release-0370-changes-that-need-action).
+
 Four values change after 0.27.0 with no new id. A new id breaks each reader of the document
 for a case that is rare. [Release 0.28.0](#release-0280-changes-that-need-action) gives the
 action for each one.
@@ -877,6 +881,13 @@ report as a comment, in a second job. Only that workflow asks for
 After 0.24.0, the input `allow` of `promote-gate.yml` is a list, separated by
 spaces or new lines. A caller that gives one value runs as before.
 
+After 0.36.0, the reusable workflow `verify.yml` has the optional input `labels`.
+With `labels: true`, the job also runs `strata same-release --labels`, and it
+fails when the command exits `1` or `2`. The GitLab drop-in has the job
+`strata-labels`, which runs when `STRATA_LABELS` is `true`. Both are off by
+default, so a caller runs as before. See
+[Check each night](../loop.md#4-check-each-night).
+
 After 0.25.0, three refusals have a kind of their own. Before, each gave
 `usage`. The exit code `2` and the message stay. A script that reads
 `error.kind` must read the new kinds. The fields are in
@@ -1171,6 +1182,44 @@ field that it does not know. `scripts/ci/merge-gate.sh` reads `versionMove`, and
 it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
+
+## Release 0.37.0: changes that need action
+
+Release 0.37.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`same-release --labels` is a new output of `same-release`.** With no ref, it finds each
+  label `<name>@<version>` that two or more profile versions answer in the projects of the key.
+  It prints one line for each label, with each uid, its scope or its project, and `SAME`,
+  `DIFFERENT`, or `NOT CHECKED`. The last line is the verdict of the labels. See
+  [Find each label with two contents](../commands/same-release.md#find-each-label-with-two-contents).
+  - The exit is `0` when each label is one release, and `1` when the versions of a label are
+    not. It is `2` when strata could not read a project or a version, and the output then
+    names each one with its error.
+  - `--json` writes `strata-chain/1` with the new fields `labels`, `projects`, and `unread`.
+    `records` and `pairs` are empty, and `summary` counts the compares of the versions of each
+    label. A program that reads `records` or `pairs` must read `labels` when the document has
+    it. See [strata-chain/1](./documents.md#strata-chain1).
+- **`same-release` refuses a second `--project-name` with the error `usage` when it has refs.**
+  Before, the parse of the command line refused it. The exit stays `2`, and the message now names
+  `--labels`, which takes more than one `--project-name`.
+- **The usage line of `same-release --help` shows `[RECORDS]`.** The refs are optional, because
+  `--labels` takes none. With no ref and no `--labels`, the parse of the command line still
+  refuses the command with exit `2`.
+
+### For a user of the library of strata
+
+- `ops::Chain` has the new fields `labels`, `projects`, and `unread`. Code that builds a `Chain`
+  must give them. `Chain::exit_code` gives `2` when `Chain::unread_any` is true.
+- `ops::UnreadProject` moved to a module of its own. Its public path `strata::ops::UnreadProject`
+  stays.
+- The new `ops::same_release_labels` with `ops::LabelOptions` gives the document of
+  `same-release --labels`. The new `ops::one_project_name` refuses a second project name for
+  refs.
 
 ## Release 0.36.0: changes that need action
 

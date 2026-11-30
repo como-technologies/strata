@@ -8782,3 +8782,93 @@ fn the_use_case_of_one_label_with_two_contents_keeps_to_the_style_rules() {
     }
     assert_no_faults(&faults);
 }
+
+/// The criterion of #968: `same-release --labels` on the tenant of the playground `two-contents`
+/// finds `aws-stack@1.1.1` with two uids, and `DIFFERENT`. The two uids are the version of the
+/// tenant and the copy of prod, as the listing of prod names them. A tenant with no copy gives no
+/// label. The runner of the book makes sure of each exit: `1`, and `0` with no copy.
+#[test]
+fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_none_with_no_copy() {
+    let listing = read(&docs().join("output/two-contents-list.txt"));
+    let uid_of = |tenant: bool| -> String {
+        listing
+            .lines()
+            .filter(|l| l.starts_with("  aws-stack@1.1.1 "))
+            .find(|l| l.ends_with(" tenant") == tenant)
+            .and_then(|l| l.split_whitespace().nth(1))
+            .unwrap_or_else(|| panic!("{listing}"))
+            .to_string()
+    };
+    let found = read(&docs().join("output/two-contents-labels.txt"));
+    let labels: Vec<&str> = found
+        .lines()
+        .filter(|l| l.starts_with("aws-stack@"))
+        .collect();
+    let [line] = labels[..] else {
+        panic!("one label: {found}")
+    };
+    assert!(line.starts_with("aws-stack@1.1.1  "), "{line}");
+    let versions = format!(
+        "{} (tenant), {} (project prod)",
+        uid_of(true),
+        uid_of(false)
+    );
+    assert!(line.contains(&versions), "{line}");
+    assert!(
+        line.contains("  DIFFERENT: pack csi/csi-aws-ebs AUTHORED: "),
+        "{line}"
+    );
+    assert!(
+        found.contains("\nNOT THE SAME RELEASE: 1 of 1 label failed"),
+        "{found}"
+    );
+
+    let none = read(&docs().join("output/labels-none.txt"));
+    assert!(
+        none.lines().skip(1).all(|l| !l.contains('@')),
+        "no label: {none}"
+    );
+    assert!(
+        none.contains("\nSAME RELEASE: no label names two versions"),
+        "{none}"
+    );
+}
+
+/// The book of candidate 2 of #968: the section of the command page includes each output of
+/// `--labels`. "What to do" of the use case and "Check each night" of the loop name the command.
+#[test]
+fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in_the_loop() {
+    let page = read(&docs().join("commands/same-release.md"));
+    let labels = section(
+        &page,
+        "\n## Find each label with two contents\n",
+        Some("\n## "),
+    );
+    for output in [
+        "two-contents-labels",
+        "projects-labels",
+        "labels-none",
+        "labels-json",
+    ] {
+        let include = format!("{{{{#include ../output/{output}.txt}}}}");
+        assert!(
+            labels.contains(&include),
+            "the section does not include {output}"
+        );
+    }
+    let use_case = read(&docs().join(TWO_CONTENTS_PAGE));
+    let what = section(&use_case, "\n## What to do\n", Some("\n## "));
+    assert!(what.contains("`strata same-release --labels`"), "{what}");
+    assert!(
+        !use_case.contains("A script can find each label"),
+        "{use_case}"
+    );
+    let the_loop = read(&docs().join("loop.md"));
+    let night = section(&the_loop, "\n### 4. Check each night\n", Some("\n### "));
+    assert!(night.contains("strata same-release --labels"), "{night}");
+    assert!(night.contains("`labels: true`"), "{night}");
+    assert!(
+        the_loop.contains("{{#include output/loop-labels.txt}}"),
+        "{the_loop}"
+    );
+}

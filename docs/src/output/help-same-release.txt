@@ -1,5 +1,5 @@
 $ strata same-release --help
-Make sure that two or more records are one release
+Make sure that two or more records are one release, or find each label with two contents
 
 Usage: strata same-release [OPTIONS] [RECORDS] [RECORDS]...
 

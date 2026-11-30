@@ -6,6 +6,7 @@ name: strata verify report
 # The caller sets the schedule. It installs the strata release with
 # scripts/ci/install-strata.sh, which checks the signature of SHA256SUMS and the binary, and runs
 # scripts/ci/verify-report.sh from the same tag. Other CI systems run the script directly.
+# With labels, the job also runs strata same-release --labels, and writes its report to the summary.
 on:
   workflow_call:
     inputs:
@@ -23,6 +24,10 @@ on:
         type: boolean
       who:
         description: Add who changed a record that drifted, and when, from the audit log of Palette, to its issue
+        default: false
+        type: boolean
+      labels:
+        description: Also run strata same-release --labels, and fail the job when a label names two or more versions that are not one release in the projects of the key. The key must list the projects of the tenant
         default: false
         type: boolean
       palette-api:
@@ -84,3 +89,14 @@ jobs:
           set -f
           # shellcheck disable=SC2086
           .strata/scripts/ci/verify-report.sh $RECORDS --repo "$REPO" --label "$LABEL" $ALLOW_NO_DIGEST $WHO
+      # each label with two or more versions in the projects, also after a report that failed
+      - name: find each label with two contents
+        if: ${{ !cancelled() && inputs.labels }}
+        # shell: bash sets pipefail, so the status of strata is the status of the step
+        shell: bash
+        env:
+          STRATA_BIN: ${{ github.workspace }}/.strata/bin/strata
+          PALETTE_API_KEY: ${{ secrets.palette-api-key }}
+          PALETTE_API: ${{ inputs.palette-api }}
+        run: |
+          "$STRATA_BIN" same-release --labels --format markdown | tee -a "$GITHUB_STEP_SUMMARY"

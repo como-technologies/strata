@@ -96,11 +96,10 @@ struct Found {
     read_in: String,
 }
 
-/// Find each label `<name>@<version>` that two or more profile versions answer in the projects
-/// that the key can see, and compare the versions of each label. `generated_at` is the time of
-/// the report, in RFC 3339.
+/// Find each label that two or more profile versions answer in the projects of the key, and
+/// compare its versions.
 ///
-/// Strata reads the project listing of the tenant through `connect(Some(TENANT_SCOPE))`. In each
+/// `generated_at` is the time of the report, in RFC 3339. Strata reads the project listing of the tenant through `connect(Some(TENANT_SCOPE))`. In each
 /// project, it reads the profile versions with their scope, as `list profiles` does. A version
 /// of the tenant that each project lists is one version. Strata then records each version of a
 /// label with two or more versions in the first project that lists it, as `snapshot` does. It

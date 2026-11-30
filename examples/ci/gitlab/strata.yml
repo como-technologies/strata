@@ -49,6 +49,9 @@ variables:
   STRATA_ALLOW_NO_DIGEST: "false"
   # "true" adds who changed a record that drifted, and when, to its drift issue
   STRATA_WHO: "false"
+  # "true" runs the job strata-labels on the schedule: each label with two or more versions in the
+  # projects of the key must be one release. The key must list the projects of the tenant
+  STRATA_LABELS: "false"
   # "true" skips the comparison of each pin that is behind, and the question to Palette
   STRATA_NO_IMPACT: "false"
   # a file for the report of the upstream job; the job strata-upstream-save keeps it as an artifact.
@@ -174,6 +177,19 @@ strata-verify:
       who=""
       if [ "$STRATA_WHO" = "true" ]; then who=--who; fi
       .strata/verify-report.sh $STRATA_RECORDS --label "$STRATA_DRIFT_LABEL" $allow_no_digest $who
+
+# The same schedule, when STRATA_LABELS is "true": find each label that names two or more versions
+# in the projects of the key. The job fails when the versions of a label are not one release, and
+# its log holds the markdown report.
+strata-labels:
+  extends: .strata
+  stage: test
+  rules:
+    - if: $STRATA_LABELS != "true"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  script:
+    - '"$STRATA_BIN" same-release --labels --format markdown'
 
 # The same schedule: keep one issue open per pack that a record pins behind a newer version of its
 # registry. Behind is a decision and not an error, so it keeps its own issues and its own job.

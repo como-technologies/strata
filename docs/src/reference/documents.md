@@ -596,6 +596,28 @@ of the secret does not show, because the two sides hold the mask: see
     change `status`.
   - `macrosNotCompared`, only when it is not empty: when a record holds no
     digests, each macro that the content of either record uses.
+- `labels[]`, only with `--labels`: each label `<name>@<version>` that two or
+  more profile versions answer in the projects, by label. It is empty when each
+  label names one version. See
+  [Find each label with two contents](../commands/same-release.md#find-each-label-with-two-contents).
+  - `label`, and `same`: strata read each version, and each one is the same
+    release as the first.
+  - `versions[]`: `uid`, and `scope` when the profile search gives it. A version
+    of the tenant or of the system comes first. Then the versions of the
+    projects follow, by project name.
+  - `project` of a version: `name` and `uid`, only for a version of a project.
+  - `root` of a version, when strata read it. `status` and `reasons[]` give the
+    compare with the first version that strata read, as `pairs[]` gives them.
+    The first version has neither. `error`, when strata could not read the
+    version.
+- `projects[]`, only with `--labels`: `name` and `uid` of each project that
+  strata searched, by name.
+- `unread[]`, only with `--labels` and when it is not empty: each project whose
+  profile versions strata could not read. It has `uid`, `name`, `denied`, and
+  `error`, as `projectsRead.unread[]` of `strata-consumers/1`.
+- With `--labels`, `records[]` and `pairs[]` are empty. `summary` counts the
+  compares of the versions of the labels. `same` is true when each label passed,
+  and strata read each project and each version.
 
 ## strata-consumers/1
 

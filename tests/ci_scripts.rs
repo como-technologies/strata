@@ -381,7 +381,7 @@ const DRY_RUN: Left = Left {
     why: "it touches no host, so a person tries it at a terminal",
 };
 
-const WRAPPERS: [Wrapper; 9] = [
+const WRAPPERS: [Wrapper; 10] = [
     Wrapper {
         workflow: "comment.yml",
         job: "strata-comment",
@@ -467,6 +467,30 @@ const WRAPPERS: [Wrapper; 9] = [
         left: &[HOST, DRY_RUN],
     },
     Wrapper {
+        workflow: "verify.yml",
+        job: "strata-labels",
+        tool: Listed::Command("same-release"),
+        reaches: &[
+            reach("--labels", "labels", "STRATA_LABELS"),
+            reach("--format", "", ""),
+        ],
+        left: &[
+            Left {
+                flags: &["--json", "--color", "--no-color", "--compact", "--quiet"],
+                why: "the job writes the markdown report to its log or its summary, and its exit status is the verdict",
+            },
+            Left {
+                flags: &["--allow"],
+                why: "a label with two contents fails the night job, and a person reads its reason",
+            },
+            Left {
+                flags: &["--project", "--project-name"],
+                why: "the night job searches each project that the key can see",
+            },
+            SIDES,
+        ],
+    },
+    Wrapper {
         workflow: "upstream.yml",
         job: "strata-upstream",
         tool: Listed::Script("upstream-report.sh"),
@@ -483,7 +507,15 @@ const WRAPPERS: [Wrapper; 9] = [
         job: "strata-promote-gate",
         tool: Listed::Command("same-release"),
         reaches: &[reach("--allow", "allow", "STRATA_PROMOTE_ALLOW")],
-        left: &[PRINTING, PROJECT, SIDES],
+        left: &[
+            PRINTING,
+            PROJECT,
+            SIDES,
+            Left {
+                flags: &["--labels"],
+                why: "the gate compares the records of one promotion, and the night job finds each label",
+            },
+        ],
     },
     Wrapper {
         workflow: "observer-propose.yml",

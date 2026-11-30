@@ -117,17 +117,26 @@ impact. See [Pull request comments](./automation/pr-comments.md).
 
 A pull request shows the changes that go through a review. This job finds the
 others, such as an edit in place. Keep the job `verify` and the `schedule` in the
-same file.
+same file. Remove the comment mark from `labels: true` in the job `verify`. On
+GitLab, set `STRATA_LABELS` to `"true"`.
 
-To see the result first, run the script with `--dry-run`. It reads Palette and
-opens no issue:
+To see the result first, run the script with `--dry-run`, and then the command
+of the labels. Both read Palette, and they open no issue:
 
 ```bash
 scripts/ci/verify-report.sh 'releases/**/*.json' --dry-run
+strata same-release --labels      # each label with two or more versions in the projects
 ```
 
 The job keeps one open issue for each record that drifted. It closes the issue
 when the record passes again. See [Drift issues](./automation/drift-issues.md).
+
+With `labels: true`, the job also fails when one label holds two contents. Such
+a label names two or more versions in the projects, and they are not one
+release. An edit in place of one copy is such a case, and so is a copy of a
+version of the tenant in a project. The key must list the projects of the
+tenant. See
+[Find each label with two contents](./commands/same-release.md#find-each-label-with-two-contents).
 
 ### 5. Add the gates that you need
 
@@ -157,6 +166,13 @@ This morning, one record drifted:
 
 ```text
 {{#include output/loop-nightly.txt}}
+```
+
+The step of the labels fails too. Dev and prod each hold `aws-stack@1.1.0`, and
+now the two copies are not one release:
+
+```text
+{{#include output/loop-labels.txt}}
 ```
 
 Somebody edited `aws-stack@1.1.0` in `prod`, outside a review. Ask who:

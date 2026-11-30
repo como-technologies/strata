@@ -67,6 +67,18 @@ The copy keeps the volumes after a delete: `Retain` in place of `Delete`.
 Exit `1`: the cluster `payments` of prod runs the copy. So a delete of the copy
 must wait until each cluster of the copy runs another version.
 
+## 5. Which other labels hold two contents?
+
+```text
+{{#include ../output/two-contents-labels.txt}}
+```
+
+Exit `1`. `--labels` needs no ref: strata reads each project that the key can
+see. Each project lists the version of the tenant, and strata counts it one
+time. So the label `aws-stack@1.1.1` names two versions, and their roots differ.
+A job can run the command each night, and find each new copy in this way. See
+[Find each label with two contents](../commands/same-release.md#find-each-label-with-two-contents).
+
 ## The fix
 
 One label holds one content. Decide which content is the release:
@@ -113,8 +125,10 @@ prod names one version again. Strata deletes nothing. See
 - Run `strata same-release` with a ref in each project in the promotion gate.
   Then a label with two contents fails the gate: see
   [Promote a release to another project](./promote.md).
-- `strata list profiles --json` gives the ref, the uid, and the scope of each
-  version. A script can find each label with two scopes in it.
+- Run `strata same-release --labels` each night. It finds each label with two
+  or more versions in the projects. It fails when the versions of a label are
+  not one release. See
+  [Check each night](../loop.md#4-check-each-night).
 - A project lists the version of the tenant beside its own version, with one
   name and one version. [`scope.sh`](../development/live-runs.md#scopesh) shows
   it on a live tenant: see
