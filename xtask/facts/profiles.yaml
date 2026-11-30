@@ -1210,6 +1210,9 @@ facts:
   # layer of more than one minor version. The code of Palette shows HTTP 400 K8sUpgradeNotSupported
   # for it; no live run shows it yet. So behind and compare --validate check the move (#623, #919,
   # #1002).
+  #
+  # The PUT of a draft and the publish of a profile version that a cluster runs give the same code
+  # (#1010).
   - id: gap-kubernetes-minor-step
     kind: gap
     reads:

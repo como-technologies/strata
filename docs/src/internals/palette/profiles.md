@@ -696,7 +696,7 @@ no request:
 
 | Rule | Owner | Code |
 | --- | --- | --- |
-| One upgrade moves the pack of the `k8s` layer one minor version at most, and not to a higher major version. Strata compares the version of the move with the version of the pin, of the cluster, or of side A of `compare`. | Palette, at the update. The code of Palette shows it; no live run shows it yet. | `K8sUpgradeNotSupported`. The line names the rule and no code, because the upgrade window of a pack can refuse the move first. |
+| One upgrade moves the pack of the `k8s` layer one minor version at most, and not to a higher major version. Strata compares the version of the move with the version of the pin, of the cluster, or of side A of `compare`. | Palette, at the update. Palette also checks it at the `PUT` of a draft and at the publish, for a profile version that a cluster runs: see [Drafts](#drafts). The code of Palette shows it; no live run shows it yet. | `K8sUpgradeNotSupported`, with HTTP 400. The line names the rule and no code, because the upgrade window of a pack can refuse the move first. |
 | Each required variable has a value or a default value. The default value of a dropdown variable counts only when it is the label of an option. Palette also accepts a dropdown variable with a default option. Strata names each required variable with no such default that the move adds. | Palette, at the update | `InvalidVariable` |
 
 For a sensitive variable, the variables route gives `********` in place of a

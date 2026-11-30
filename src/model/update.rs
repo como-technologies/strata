@@ -23,8 +23,10 @@ use crate::text::{and_list, plural};
 /// names a move that skips a minor version: see [`MinorSkip`].
 const KUBERNETES_MINOR_STEP: u64 = 1;
 
-/// What strata checks about a move beside the answer of a validate route. It checks a rule that
-/// Palette checks only at the update, and the minor step of Kubernetes.
+/// What strata checks about a move beside the answer of a validate route.
+///
+/// It checks two rules that Palette checks only at the update: a value of each required variable,
+/// and the minor step of Kubernetes.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateChecks {
