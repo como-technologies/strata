@@ -8876,7 +8876,7 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
     let the_loop = read(&docs().join("loop.md"));
     let night = section(&the_loop, "\n### 4. Check each night\n", Some("\n### "));
     assert!(night.contains("strata same-release --labels"), "{night}");
-    assert!(night.contains("`labels: true`"), "{night}");
+    assert!(night.contains("`version-labels: true`"), "{night}");
     assert!(
         the_loop.contains("{{#include output/loop-labels.txt}}"),
         "{the_loop}"

@@ -153,14 +153,14 @@ jobs:
 | `label` | no | The label of the issues. Default `strata-drift`. |
 | `allow-no-digest` | no | Accept a pack with no upstream digest, for a registry that lists none. Default `false`. |
 | `who` | no | Add who changed a record that drifted. Default `false`. |
-| `labels` | no | Also run `strata same-release --labels`, and fail the job on a label with two contents. Its markdown report goes to the summary of the job. Default `false`. |
+| `version-labels` | no | Also run `strata same-release --labels`, and fail the job on a label with two contents. Its markdown report goes to the summary of the job. Default `false`. |
 | `palette-api` | no | The address of a self-hosted Palette. |
 
 The secret `palette-api-key` is required. Another scheduler runs the script
 directly. On GitLab, the variables `STRATA_ALLOW_NO_DIGEST` and `STRATA_WHO` set
 the two options: see [GitLab CI](./gitlab.md#the-variables).
 
-`labels: true` runs a second step after the report, also when the report
-failed. It needs a key that lists the projects of the tenant. On GitLab, the
-variable `STRATA_LABELS` runs the job `strata-labels`. See
+`version-labels: true` runs a second step after the report, also when the
+report failed. It needs a key that lists the projects of the tenant. On GitLab,
+the variable `STRATA_VERSION_LABELS` runs the job `strata-version-labels`. See
 [Find each label with two contents](../commands/same-release.md#find-each-label-with-two-contents).

@@ -826,7 +826,7 @@ fn the_labels_step_appends_the_report_to_the_summary_and_keeps_the_exit_status_o
     );
     assert_eq!(
         step["if"].as_str(),
-        Some("${{ !cancelled() && inputs.labels }}")
+        Some("${{ !cancelled() && inputs.version-labels }}")
     );
     for (exit, summary) in [("0", "### the labels\n"), ("1", "### 1 label failed\n")] {
         let run = run_step(

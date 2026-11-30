@@ -468,10 +468,10 @@ const WRAPPERS: [Wrapper; 10] = [
     },
     Wrapper {
         workflow: VERIFY_WORKFLOW,
-        job: "strata-labels",
+        job: "strata-version-labels",
         tool: Listed::Command("same-release"),
         reaches: &[
-            reach("--labels", "labels", "STRATA_LABELS"),
+            reach("--labels", "version-labels", "STRATA_VERSION_LABELS"),
             reach("--format", "", ""),
         ],
         left: &[

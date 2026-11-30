@@ -881,12 +881,12 @@ report as a comment, in a second job. Only that workflow asks for
 After 0.24.0, the input `allow` of `promote-gate.yml` is a list, separated by
 spaces or new lines. A caller that gives one value runs as before.
 
-After 0.36.0, the reusable workflow `verify.yml` has the optional input `labels`.
-With `labels: true`, the job also runs `strata same-release --labels`, and it
-fails when the command exits `1` or `2`. The GitLab drop-in has the job
-`strata-labels`, which runs when `STRATA_LABELS` is `true`. Both are off by
-default, so a caller runs as before. See
-[Check each night](../loop.md#4-check-each-night).
+After 0.36.0, the reusable workflow `verify.yml` has the optional input
+`version-labels`. With `version-labels: true`, the job also runs
+`strata same-release --labels`, and it fails when the command exits `1` or `2`.
+The GitLab drop-in has the job `strata-version-labels`, which runs when
+`STRATA_VERSION_LABELS` is `true`. Both are off by default, so a caller runs as
+before. See [Check each night](../loop.md#4-check-each-night).
 
 After 0.25.0, three refusals have a kind of their own. Before, each gave
 `usage`. The exit code `2` and the message stay. A script that reads
