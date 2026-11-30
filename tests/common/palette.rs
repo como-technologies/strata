@@ -36,9 +36,6 @@ pub const APP_PROFILE_LISTING: &str = "/v1/dashboard/appProfiles/metadata";
 /// The listing of the saved tag filters of the tenant, `GET /v1/filters/metadata?filterType=tag`.
 pub const TAG_FILTER_LISTING: &str = "/v1/filters/metadata?filterType=tag";
 
-/// The audit log of the tenant, `GET /v1/audits`. Its query names the resource, the time, and the page.
-pub const AUDIT_LOG: &str = "/v1/audits";
-
 /// The body of an error that Palette answers: its `code` and its `message`, as JSON text.
 pub fn error_body(code: &str, message: &str) -> String {
     json!({"code": code, "message": message}).to_string()

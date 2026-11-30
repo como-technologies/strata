@@ -16293,7 +16293,7 @@ const OBSERVER_ROLE_ROUTES: [(&str, &str); 16] = [
         "/v1/clusterprofiles/ad-1/packs/manifests",
     ),
     ("profile-variables", "/v1/clusterprofiles/ad-1/variables"),
-    ("audits", AUDIT_LOG),
+    ("audits", "/v1/audits"),
     ("registries", REGISTRY_LISTING),
     ("registry-pack-summary", "/v1/registries/pack/summary"),
     ("registry-helm-summary", "/v1/registries/helm/summary"),
@@ -16422,7 +16422,7 @@ fn observer_role_sh_records_the_answer_of_each_request_to_the_key_of_the_role() 
     let stage = observer_role_stage();
     // the second key lacks the permission of the audit log: Palette refuses the whole route
     stage.route_as(
-        AUDIT_LOG,
+        "/v1/audits",
         "role-k",
         403,
         &error_body(Denial::Route.as_str(), "no audit.list"),
@@ -17066,6 +17066,17 @@ echo end >> "$order"
 const CLUSTER_VARIABLES_AUDITED: &str =
     "fred@example.com updated the cluster variables on the cluster fred";
 
+/// The path of the audit log that `cluster.sh` reads, from the line of its request.
+fn cluster_audit_path() -> String {
+    let script = repo_file("examples/live/cluster.sh");
+    let request = script
+        .lines()
+        .find(|l| l.contains("resourceKind=spectrocluster"))
+        .expect("cluster.sh reads the audit log of the cluster");
+    let path = request.split("get \"").nth(1).unwrap().split('?').next();
+    path.unwrap().to_string()
+}
+
 /// A `strata` of `cluster.sh`. `consumers` gives cluster A with its state in the stand-in of
 /// Palette: Running, or Deleting after the delete. After the cluster is gone, it gives no consumer.
 /// Each other call goes to the answers that `strata` gave.
@@ -17163,9 +17174,10 @@ echo "{{\"items\":[{{\"metadata\":{{\"uid\":\"c-a\"}},\"status\":{{\"state\":\"$
 echo "{\"variables\":[{\"name\":\"purpose\",\"value\":\"$value\"}]}"
 "#,
     );
-    let audits = Stage::route_key(AUDIT_LOG);
+    let path = cluster_audit_path();
+    let audits = Stage::route_key(&path);
     script(
-        AUDIT_LOG,
+        &path,
         &format!(
             r#"query=$(sed -n 's/^query=//p' "$FAKE_ROUTES/sent/GET_{audits}.request")
 offset=$(sed -n 's/.*continue=\([0-9]*\).*/\1/p' <<<"$query")
@@ -17222,7 +17234,7 @@ fn cluster_sh_finds_the_change_of_the_variables_among_the_new_entries_of_each_pa
         read("audit-says.out")[0]["spec"]["actionMsg"],
         CLUSTER_VARIABLES_AUDITED
     );
-    let query = last_request(&stage, Method::Get.as_str(), AUDIT_LOG);
+    let query = last_request(&stage, Method::Get.as_str(), &cluster_audit_path());
     assert!(
         query.contains("startTime=") && query.contains("&limit=50&continue=150"),
         "{query}"
