@@ -428,13 +428,19 @@ deletes the cluster through the API and not the provider. Last, it updates the
 OpenTofu state to match. It ends with the cluster gone and the profiles in
 place.
 
+The audit checks read each page of the audit log of the cluster, from 10
+minutes before the run. A new entry is an entry whose uid the read before the
+change does not hold. In a live run, the log had the entry of the change. But
+the checks read one page of 100 entries, and a read of the kubeconfig was the
+newest entry, so both checks failed (#970).
+
 | Check | Expected exit | What it shows |
 |---|---|---|
 | `variables-before`, `copy-before`, `audits-before` | 0 | the cluster variables endpoint, a record of the cluster's copy of the add-on profile, and the audit entries of the cluster, before |
 | `variables-after`, `value-changed` | 0 | #66: after an apply that gives the variable the value `changed`, the endpoint gives that value |
 | `copy-after`, `copy-verify`, `copy-compare`, `copy-source-value` | 0 | #66: the record of the copy from before verifies, and the two records compare `IDENTICAL`. The record from after carries the value under `source.cluster.variables`, outside the root |
-| `audits-after`, `audit-records-change` | 0 | #66: the audit log has a new entry for the cluster |
-| `audit-says` | 0 | #66: that entry names who updated the cluster variables on the cluster |
+| `audits-after`, `audit-records-change` | 0 | #66: the audit log has a new entry for the cluster. No result yet for this form of the check: no live window read each page of the log (#970) |
+| `audit-says` | 0 | #66: a new entry names who updated the cluster variables on the cluster. A later read of the kubeconfig can be newer than that entry. No result yet for this form of the check: no live window read each page of the log (#970) |
 | `listing-before`, `listing-has-cluster`, `consumers-before`, `consumers-has-cluster` | 0, 0, 1, 0 | the listing holds the cluster, and `consumers` lists it under the add-on version, with exit 1: the version has a consumer |
 | `record-before-delete` | 0 | a record of the cluster's copy of the add-on profile, before the deletion |
 | `delete` | 0 | #66: `DELETE /v1/spectroclusters/<uid>` |
@@ -833,6 +839,33 @@ states what Palette does with a change and a delete with `kubectl`.
 | `events` | ? | #691: the reason and the message of each event of cluster A after the change with `kubectl`. A live run gave no event about the change or about the missing Deployment. |
 | `detach`, `deployment-gone` | 0 | `barney-config` leaves cluster A, and the Deployment goes within 20 minutes. [observer.sh](#observersh) shows that Palette deletes the Deployment of a layer that leaves the cluster. A live run passed. |
 | `profile-delete`, `clean`, `baseline` | 0 | Palette deletes `barney-config`. No Deployment and no profile of the run stay, and the example is at its baseline. A live run passed. |
+
+## undeclared-variable.sh
+
+Read-write. It needs the example at its baseline with cluster A, and `kubectl`.
+It asks Palette to create two add-on profiles. Each one has a manifest layer of
+two ConfigMaps. One ConfigMap names the profile variable `strata_undeclared`,
+and no profile declares it. In the profile `second`, that ConfigMap is the
+second document of the manifest, and in the profile `first`, the first.
+
+For each profile that Palette makes, cluster A runs it. The script reads each
+ConfigMap in the cluster, and then the profile leaves the cluster. Stage 4
+removes what the run makes, also after a failed check or a signal. A check with
+`?` records what Palette does, and judges nothing (#970).
+
+The run makes its profiles through the API, and no module of OpenTofu holds
+them. A live window checks that each profile of the modules declares each
+variable that it names. That check reads the profiles of the modules alone, so
+it does not read the profiles of this run.
+
+| Check | Expected exit | What it shows |
+|---|---|---|
+| `create-second`, `create-first` | ? | #970: what Palette answers to the create and the publish of each profile: the uid, or the request and the answer of the refusal. No result yet: no live window ran the script. |
+| `attach-second`, `attach-first` | ? | #970: what Palette answers when cluster A runs a profile that Palette makes. No result yet: no live window ran the script. |
+| `gets-second`, `gets-first` | ? | #970: the value of each ConfigMap of the profile in cluster A within 20 minutes, or `absent`, and the condition of the layer. No result yet: no live window ran the script. |
+| `detach-second`, `detach-first` | 0 | the profile leaves cluster A, and the cluster is `Running`. No result yet: no live window ran the script. |
+| `configs-delete`, `configs-gone` | 0 | `kubectl` deletes each ConfigMap of the run that stays, and no ConfigMap of the run is in cluster A. No result yet: no live window ran the script. |
+| `profile-delete`, `clean`, `baseline` | 0 | Palette deletes each profile of the run, no version of their names stays, and the example is at its baseline. No result yet: no live window ran the script. |
 
 ## masked-default.sh
 
@@ -2085,6 +2118,9 @@ reads the Resource Groups Tagging API, which still lists a deleted resource for
 a time (#970). EC2 finds no instance, no volume, and no network interface with
 the tag of either cluster.
 
+Now the line counts an object of EC2 only while EC2 finds it, and an instance
+only while it is not terminated. No live run shows the new count yet.
+
 ## platform-boundary.sh
 
 Read-write. It runs the four cases of [the boundary of a
@@ -2106,12 +2142,17 @@ between two clusters: see [The rules of the scope](../boundary.md#the-rules-of-t
 So the checks of case 2 record what the answer of each cluster shows, and judge
 nothing.
 
-In the live run, the apply of case 2 changed the version of
-`wilma-security` from 1.0.0 to 1.1.0 in place, with the same uid. Such a change
-does not reach a cluster that runs the version by itself: the cluster keeps its
-copy, and the update waits. See [Cluster
-copies](../internals/palette/clusters.md#cluster-copies). So the case moved no
-Vault on `wilma`, and the two sides of each `compare` have the same root (#970).
+In an earlier form of case 2, the apply changed the version of `wilma-security`
+from 1.0.0 to 1.1.0 in place, with the same uid. In a live run, that change did
+not reach `wilma` by itself: the cluster keeps its copy, and the update waits.
+See [Cluster copies](../internals/palette/clusters.md#cluster-copies). So the
+case moved no Vault on `wilma`, and the two sides of each `compare` had the same
+root (#970).
+
+Now the case makes `wilma-security` 1.1.0 beside 1.0.0, and `wilma` moves to it.
+The provider sends that move as `examples/live/api.sh replace` does. Then
+`vault-runs` makes sure that the copy of `wilma` names the other vault, and the
+compares run only when it does.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
@@ -2121,11 +2162,12 @@ Vault on `wilma`, and the two sides of each `compare` have the same root (#970).
 | `consumers-role-key` | ? | #701: case 1. What `consumers` of the profile of the tenant says with the key of Project Viewer in the lab project. A live run gave 1: a consumer decides the exit, also when a project is not checked. |
 | `consumers-role-incomplete` | 0 | #701: case 1. That answer has `projectsRead.tenantError`: Palette refuses the cluster search at tenant scope to that key, so a project is not checked. A live run passed. |
 | `move-records` | 0 | #701: case 2. A record of `wilma`, and of `pebbles` in the second project, before the move. A live run passed. |
-| `vault-move` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.1.0, with the newest version of vault in the registry of its pin, in the order of strata. In a live run, the check passed and shows only the end of the apply. The apply changed `wilma-security` in place, with the same uid: its version from 1.0.0 to 1.1.0, and the tag of vault. The change did not reach `wilma` by itself. |
-| `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. A live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still runs the pin of vault. |
-| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. The line of vault on `wilma` says `unchanged`. |
-| `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. A live run gave 0: the record of `pebbles` verifies. |
-| `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. A live run passed. |
+| `vault-move` | 0 | #701: case 2. The apply makes `wilma-security` 1.1.0 beside 1.0.0, with the newest version of vault in the registry of its pin, in the order of strata. `wilma` moves to it (#970). No result yet for this form of the check: no live window ran it. In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid. That change did not reach `wilma` by itself. |
+| `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. No result yet for this form of the check: no live window ran it. In the earlier form, a live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still ran the pin of vault. |
+| `vault-runs` | 0 | #970: case 2. The copy of `wilma` names the other vault, and no other version of vault. A record of `cluster:wilma` reads that copy. The compares of the case run only when the check passes. No result yet: no live window ran the check. |
+| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. No result yet for this form of the check: no live window ran it. In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. |
+| `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. No result yet for this form of the check: no live window ran it. In the earlier form, a live run gave 0: the record of `pebbles` verifies. |
+| `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. The apply deletes `wilma-security` 1.1.0. No result yet for this form of the check: no live window ran it. In the earlier form, a live run passed. |
 | `set-records` | 0 | #701: cases 3 and 4. A record of each profile of `wilma` and of `pebbles`, each read in its project. The profile of the tenant is one record. A live run passed. |
 | `set-requests` | ? | #701: case 4. The requests of one content cycle and one versions cycle of the set, with two clusters and two keys. The routes that took most follow the count. Case 7 of [platform.sh](#platformsh) gives the counts of `wilma` alone. A live run gave 0: the two cycles of the set take 272 requests. |
 | `set-once` | 0 | #701: case 3. One cycle of the observer on `wilma`, with `--clusters tag:hub=wilma` and a key of Project Viewer for each project. A live run passed. |
@@ -2769,9 +2811,13 @@ create itself breaks it. The two new rules find the risk before the create. See
 ## The release of the provider
 
 The live example pins the Spectro Cloud provider at 0.30.7. A live window ran
-the example and the scripts of the facts below on 0.30.7, on AWS alone. No fact
-of Palette changed on this release. After the window, the inventory found no
-object of the example.
+the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`,
+`version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`,
+`template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and
+`contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970).
+
+No fact of Palette changed on this release. After the window, the inventory
+found no object of the example.
 [What to do with a new release](./facts.md#what-to-do-with-a-new-release)
 says how to add the facts of a release to this table.
 

@@ -183,6 +183,11 @@ pub fn cluster_events_route(uid: &str) -> String {
     format!("/v1/events/components/spectrocluster/{uid}?limit=50")
 }
 
+/// The notifications of the cluster `uid`: the updates that wait for it.
+pub fn cluster_notifications_route(uid: &str) -> String {
+    format!("/v1/notifications/spectrocluster/{uid}")
+}
+
 /// The cloud config `uid` of the cloud type `kind`, `GET /v1/cloudconfigs/{kind}/{uid}`.
 pub fn cloud_config_route(kind: &str, uid: &str) -> String {
     format!("/v1/cloudconfigs/{kind}/{uid}")

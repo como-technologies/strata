@@ -23,7 +23,12 @@ locals {
     workload            = "${var.workload_name}-apps"
   })
 
-  # The label and the port of the metrics of each pack. Vault in dev mode serves none.
+  # The label and the port of the metrics of each pack. Vault in dev mode serves none. The values turn
+  # on no metrics, so three of these ServiceMonitors get no metrics (#970). The Bitnami charts of
+  # envoy-gateway and cloudnative-pg make the port http-metrics only when metrics.enabled, or
+  # operator.metrics.enabled, is true. Both are false by default, so these two select nothing.
+  # Keycloak serves metrics only when metrics.enabled is true, and then on its management port. So
+  # the ServiceMonitor of keycloak reads the port http, where Keycloak serves no metrics.
   monitors = {
     cert-manager              = { app = "cert-manager", port = "tcp-prometheus-servicemonitor" }
     external-secrets-operator = { app = "external-secrets", port = "metrics" }

@@ -7,8 +7,8 @@
 #
 #   1  one profile in two projects: same-release of a ref in each project, and consumers of the
 #      profile of the tenant, with the key of the lab and with the key of one project
-#   2  a change on wilma that pebbles needs: Vault on wilma moves to another version, and the answer
-#      of each cluster after the move
+#   2  a change on wilma that pebbles needs: Vault on wilma moves to another version, in a new version
+#      of wilma-security beside 1.0.0, and the answer of each cluster after the move
 #   3  the observer of the set on wilma: each cluster in its project, and the profile of the tenant on
 #      2 clusters in 2 projects. Then the key of the second project goes from Palette
 #   4  the requests of one cycle of the observer of the set, with two clusters and two keys
@@ -126,15 +126,27 @@ boundary_records() {
     && "$strata" snapshot "cluster:$W" -o records/wilma.json -q \
     && in_second "$strata" snapshot "cluster:$P" -o records/pebbles.json -q
 }
+# vault_on_wilma VERSION: the copy of wilma names vault at VERSION alone. A record of cluster:wilma
+# reads that copy, and so does the compare. The output is each tag of vault in the copy.
+vault_on_wilma() {
+  "$live/api.sh" get "/v1/spectroclusters/$W" > vault-cluster.json || return 1
+  jq -c '[.spec.clusterProfileTemplates[]?.packs[]? | select(.name == "vault") | .tag]' vault-cluster.json
+  jq -e --arg v "$1" '[.spec.clusterProfileTemplates[]?.packs[]? | select(.name == "vault") | .tag] == [$v]' vault-cluster.json > /dev/null
+}
 
 if case_stage 2 "a change on wilma that pebbles needs"; then
   check move-records 0 "#701: a record of $name, and of $workload in the second project, before the move" -- boundary_records
   other=$(other_version vault)
   [ -n "$other" ] || die "the registry of vault gives no second version"
   failed_before=$failures
-  check vault-move 0 "#701: $name runs $name-security 1.1.0, with vault $other" -- apply_case -var "vault_version=$other"
+  check vault-move 0 "#701: $name runs $name-security 1.1.0 beside 1.0.0, with vault $other" -- apply_case -var "vault_version=$other"
   if [ "$failures" = "$failed_before" ]; then
     check vault-ready ? "#701: each pack of $name after the move, with its condition" -- wait_ready
+    # An edit in place of a version that wilma runs does not reach wilma, so each compare had the same
+    # roots (#970). The compares run only when the copy of wilma names the other vault.
+    check vault-runs 0 "#970: the copy of $name names vault $other before the compare" -- vault_on_wilma "$other"
+  fi
+  if [ "$failures" = "$failed_before" ]; then
     check vault-wilma ? "#701: compare of the record of $name before the move with cluster:$name" -- \
       "$strata" compare records/wilma.json "cluster:$W"
     check vault-workload ? "#701: compare of the record of $workload before the move with cluster:$workload" -- \

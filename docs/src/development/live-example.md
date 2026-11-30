@@ -34,6 +34,7 @@ show.
 | `masked-default.sh` | What Palette takes at a move of cluster A to a version with a required sensitive variable with a default value, and what the cluster then holds (#997). The variables route gives a mask in place of that default value. It needs cluster A. |
 | `image-digest.sh` | What cluster A pulls when a digest sits in the image list of a pack alone, and when it sits in the manifest that the workload reads (#630). It needs cluster A. |
 | `hand-edit.sh` | What Palette does with the Deployment of a manifest layer when `kubectl` changes it, and then deletes it, on cluster A (#691). It needs cluster A and `kubectl`, and it removes the profile and the Deployment that it makes. |
+| `undeclared-variable.sh` | What Palette does with a manifest that names a profile variable that its profile does not declare (#970): at the create of the profile, and on cluster A. It needs cluster A and `kubectl`, and it removes the profiles and the ConfigMaps that it makes. |
 | `macro-repave.sh` | Whether a new macro value in an infrastructure layer replaces the nodes of a cluster (#72). It needs cluster A, and it leaves a repave that waits for approval: run `just live-down` after it. |
 | `repave.sh` | `compare --repave`: the answer of Palette beside the level of the impact table (#73), and `compare --validate` (#134). Stage 8 asks about a profile variable in a repave key of a version that the cluster does not run (#132). It needs cluster A. Stage 9 reads the console address that Palette can save at `validate/repave` for the VM Orchestrator pack (#717). It needs `VMO_CLUSTER`. |
 | `registry-move-nodes.sh` | Whether a move of the OS pack to another registry, at the same version, replaces the nodes of a cluster, and what the impact table and Palette say (#135). It needs cluster A, and it can repave it two times. |
@@ -124,7 +125,7 @@ its end.
 | `contract.sh` | The contract run (#390). It asks a real tenant the requests of the facts of Palette, and compares each answer with the stand-in. It sends GET requests and the read-only calls of the clouds, and builds nothing. `just live-contract` runs it, and the weekly timer runs it too. See [The weekly contract run](./facts.md#the-weekly-contract-run). |
 | `contract-report.sh` | The issues of a contract run (#390): one for each fact that differs, one for each unknown value, and one for each new release. `just contract-report` runs it. It needs a `gh` login, and `--dry-run` calls no host. See [The issues](./facts.md#the-issues). |
 | `report-send.sh` | The send of the report (#397). Strata posts the report of one unknown value to the endpoint, and the script checks that one issue of the label `unknown-value` holds it. `just live-report-send` runs it. It reads no tenant. See [The endpoint of the report](./report-endpoint.md). |
-| `common.sh` | The functions `die` and `usage`. `lib.sh`, `contract.sh`, `contract-profiles.sh`, `api.sh`, `tenant.sh`, and `tofu-install.sh` source it. So do `timer.sh` and `deploy.sh` of `deploy/`. It runs nothing and checks nothing, so a script that does not run strata can source it alone. |
+| `common.sh` | The functions `die`, `usage`, and `pages`. `pages` reads each page of a list route of Palette by `listmeta.continue`, up to a limit of pages, and gives the items as one JSON list. `cluster.sh`, `macro-repave.sh`, and `tenant.sh` read their pages with it. `lib.sh`, `contract.sh`, `contract-profiles.sh`, `api.sh`, `tenant.sh`, and `tofu-install.sh` source it. So do `timer.sh` and `deploy.sh` of `deploy/`. It runs nothing and checks nothing, so a script that does not run strata can source it alone. |
 | `palette-curl.sh` | The function `palette_curl`, which runs `curl` with the header `ApiKey` from `KEY`. The header goes to `curl` as a config on standard input (`--config -`). So the key reaches no argument, and `/proc/<pid>/cmdline` does not show it. It also holds `registry_base`, which gives the path of a registry for each kind of registry. `api.sh`, `tenant.sh`, and `examples/fetch-examples.sh` source it. A test makes sure that no other script names the header or builds the path of a registry. |
 | `github.sh` | What the scripts read about GitHub. `remote_repo` gives the project of the `origin` remote of a checkout. The jq function `first_line` gives the first line of the body of an issue, which holds its marker. `contract-report.sh`, `upstream.sh`, `drift-report.sh`, and `report-send.sh` source it. The scripts in `scripts/ci/` stand alone, so they do not. |
 | `lib.sh` | What the scripts share: the heading of a stage, the checks and their summary, the edits of the lab, and the cycles of the observer. It also holds the reads of `terraform.tfvars`, the applies, the wait for a cluster, and the baseline. For the observer, it holds kubectl in cluster A or in the kubeconfig that `KUBE_FILE` names, the waits, the port-forward, and the page. It also holds the image, the overlay, the key, the ConfigMap, and the checks of the pull Secret and of a pod that cannot connect. It stops on a binary of strata or of strata-preflight that is older than the sources. With a `jq` older than 1.7, it makes `jq -e` exit with `4` on an empty input, so a check on a failed command fails. |
@@ -153,7 +154,7 @@ its end.
 | `zarf/` | The Zarf package that `registry-kinds.sh` publishes. |
 | `terraform/registry-kinds.tf`, `terraform/registry-host.sh.tftpl` | The registry host of `registry-kinds.sh`: one EC2 instance that serves a Helm repository, one with credentials, an OCI registry with basic auth, and a Spectro pack registry, behind Caddy with a certificate for each `<service>.<IP>.sslip.io`; and a Palette registry over each. Off unless `registry_kinds` is set. |
 | `terraform-version/` | One version of an add-on profile in a state of its own, with no feature preview flag: `version-states.sh` applies it once for each version, each time in its own workspace. |
-| `terraform-platform/` | The platform cluster `wilma` (#700) in a state of its own: the seven profiles of the teams in `main.tf`, the glue of each team in `glue.tf`, the private zone, and the policy of the nodes. `terraform.tfvars.example` names the registry of each pack. `pebbles.tf` holds the workload cluster `pebbles` in a second project (#701). |
+| `terraform-platform/` | The platform cluster `wilma` (#700) in a state of its own: the seven profiles of the teams in `main.tf`, the glue of each team in `glue.tf`, the private zone, and the policy of the nodes. `profile/` is the module of the profile of a team: its packs, its glue, and its variables. `terraform.tfvars.example` names the registry of each pack. `pebbles.tf` holds the workload cluster `pebbles` in a second project (#701). |
 | `platform.sh` | The platform cluster test (#700): `pins`, `images`, `up`, the eight cases, `down`, and `inventory`. With a second project, `up` and `down` also build and remove `pebbles`. See [The platform cluster](#the-platform-cluster). |
 | `platform-boundary.sh` | The boundary of a project test (#701): the four cases of `wilma` and `pebbles` in two projects. See [The boundary of a project](#the-boundary-of-a-project). |
 | `platform-lib.sh` | What `platform.sh` and `platform-boundary.sh` share: the state of `terraform-platform/`, the second project, the outputs, the readiness of the packs, and the applies of the cases. |
@@ -167,6 +168,7 @@ its end.
 | `masked-default.sh` | The masked default test (#997): a version of the add-on profile with a required sensitive variable with a default value, the move of cluster A to it, and what the cluster then holds. |
 | `image-digest.sh` | The image digest test (#630): a digest in the image list of a pack alone, and a digest in the manifest that the workload reads, and the image that cluster A runs for each. |
 | `hand-edit.sh` | The hand edit test (#691): the add-on profile `barney-config` with a Deployment in a manifest layer on cluster A, a change and a delete of the Deployment with `kubectl`, and a read each 5 minutes for 70 minutes after each. |
+| `undeclared-variable.sh` | The undeclared variable test (#970): two add-on profiles with a manifest of two ConfigMaps. One ConfigMap names a variable that the profile does not declare, in the second document, and then in the first. |
 | `macro-repave.sh` | The macro repave test (#72): a macro in a field that repaves cluster A, and what a change of its value alone does. It ends with a repave that waits for approval; `live-down` follows it. |
 | `repave.sh` | The repave test (#73): `compare --repave` asks Palette if a change repaves cluster A, and prints its answer beside the impact level. `compare --validate` asks Palette if it accepts the packs (#134). Stage 9 moves the console address of the VM Orchestrator pack of `VMO_CLUSTER` to a mark, and back (#717). |
 | `registry-move-nodes.sh` | The registry move of a running cluster (#135): the OS pack of the release version from `move_registry_name`, and what cluster A does when it takes it. |
@@ -207,6 +209,7 @@ Its stage 4 makes one profile, and deletes it.
 `macros.sh` does the same, and deletes the macro it makes.
 `image-digest.sh` checks the baseline before it starts, and puts each change back.
 `hand-edit.sh` checks the baseline before it starts, and removes the profile and the Deployment that it makes.
+`undeclared-variable.sh` checks the baseline before it starts, and removes the profiles and the ConfigMaps that it makes.
 `masked-default.sh` checks the baseline before it starts, moves cluster A back, and deletes the version that it makes.
 `repave.sh` checks the baseline before it starts, puts each change back, and takes no update on cluster A.
 Its stage 9 moves the console address of `VMO_CLUSTER` to a mark, and back.
@@ -245,6 +248,7 @@ gone, and stages 1 to 3 of `order.sh` leave two versions edited: run
 | `macros.sh` | a project macro, and the manifest of the add-on version that reads it; the update that cluster A accepts; all put back | the clusters, the flag (off), the baseline |
 | `image-digest.sh` | the values and the manifest of the add-on version, in place and put back; a Deployment of one pod, and the updates that cluster A accepts | the clusters, the flag (off), the baseline |
 | `hand-edit.sh` | an add-on profile with a Deployment of one replica on cluster A; the replicas of the Deployment, and then the Deployment, with `kubectl`; it removes the profile and the Deployment | the content of the profile, the clusters, the baseline |
+| `undeclared-variable.sh` | two add-on profiles with a manifest layer of two ConfigMaps on cluster A, one at a time; it removes the profiles and the ConfigMaps | the variable, which no profile declares, the clusters, the baseline |
 | `masked-default.sh` | a new version of the add-on profile with a required sensitive variable, through the API; the move of cluster A to it, and back; it deletes the version | the add-on version, the flag (off), the baseline |
 | `macro-repave.sh` | a project macro in the Kubernetes pack of the release version, and then its value alone; it leaves a repave that waits for approval | the flag (off); it ends with the removal of the example |
 | `repave.sh` | the Kubernetes pack of the release version, and a manifest of the add-on version, each in place and put back; a profile variable on version 1.0.1, through OpenTofu, and back; no update is accepted. Stage 9: the address that the console of the VM Orchestrator pack of `VMO_CLUSTER` forwards to, moved to a mark and back | the clusters, the flag (off), the baseline |
@@ -318,8 +322,9 @@ back to false with the default variables (`apply_baseline`).
 - For `tiers.sh 10` only: the key of a second user in `STRATA_LIVE_SECOND_KEY`. That user is active, and has a role in the project that gives `cluster.get`, such as Project Viewer. Cluster A must have a role binding of the system. For this, cluster A needs a setting of its own, beside a setting of the tenant (#915). Put `k8s_identity_provider = "palette"` in `terraform.tfvars` before `just live-up`, and change it only after `just live-down`. The script never prints the key.
 - For `projects.sh` only: the name of a second project of the tenant in `STRATA_LIVE_SECOND_PROJECT`. The script makes one profile there, and deletes it at its end.
 - For `observer-role.sh` only: the key of a user with the role under test in `OBSERVER_ROLE_KEY`, and the name of the role in `OBSERVER_ROLE`. The script never prints the key.
-- `tofu` 1.6 or later (`just tofu-install` installs 1.12.6), `jq`, `just`,
-  `curl`, `helm`, `crane`, and a Rust toolchain.
+- `tofu` 1.6 or later, `jq`, `just`, `curl`, `helm`, `crane`, and a Rust
+  toolchain. `just tofu-install` installs `tofu` 1.12.6 from the `.tar.gz` of
+  the release, so it needs `curl` and `tar`, and no `unzip` (#970).
 - Read access to an OCI pack registry in the tenant, and a login to it that
   `crane` can use (`crane auth login` or `docker login`). The Helm registry must
   serve charts with no credentials. `Bitnami` does. For an ECR registry:
@@ -468,6 +473,11 @@ declare the profile variable `domain`: `wilma-security`, `wilma-network`,
 `wilma-identity`, `wilma-gitops`, and `wilma-observability`. Each profile whose
 glue names `domain` declares it: `just live-platform-values` tests this.
 
+A `ServiceMonitor` selects the Service of the metrics of its pack. The values
+turn on no metrics of envoy-gateway, cloudnative-pg, and keycloak. So these
+three charts serve no metrics to their ServiceMonitors (#970). Strata compares
+the content of the glue, and not its health.
+
 The glue of `wilma-identity` has a `Certificate` of cert-manager, which makes
 the Secret `keycloak-tls`. The values of keycloak name that Secret in
 `tls.existingSecret`. They give `tls.usePemCerts` the value `true`, so Keycloak
@@ -536,22 +546,26 @@ and the images that its values name.
 
 `just live-platform-images` asks `crane digest` for each image that the values
 of the pins name. It reads the output `images` of a plan, so it makes no change.
-The output holds each entry of `pack.content.images`, and each map with a
-`repository` and a `tag`, five levels deep at most. A map with no `registry`
-takes the registry that the values give each image of the chart,
-`global.image.registry`, as the chart of kyverno does: most image maps of kyverno
-have a `registry` with no value. `just live-platform-up` runs
-the same check first. It stops before the apply, and names each image that does
-not resolve. Case 8 reads the images that the pods of each Bitnami pack run.
+`just live-platform-up` runs the same check first. It stops before the apply,
+and names each image that does not resolve. Case 8 reads the images that the
+pods of each Bitnami pack run.
+
+The output holds each text of a key `image`, as in `pack.content.images`. It
+also holds each map with a `repository` and a `tag` that holds no other map. It
+reads each level of the values, also in a list (#970). A map with no `registry`
+takes the registry that its chart gives each image, `global.image.registry`, as
+the chart of kyverno does. Most image maps of kyverno have a `registry` with no
+value. Each chart of a pack keeps its own registry.
 
 A chart of a Helm registry needs a namespace, and prometheus-operator needs a
 password of Grafana: see [The values that a pack
 requires](../internals/palette/packs.md#the-values-that-a-pack-requires).
 `terraform-platform/` gives each chart of a Helm registry a namespace: the
-default of its pack in `main.tf`, or the name of the pack. OpenTofu makes the password with `random_password` at the first
-apply, and keeps it in the state, so no file of the repository holds it. `just
-live-platform-values` tests these values with mock providers. It needs `tofu`,
-and it sends no request to Palette or AWS.
+default of its pack in `main.tf`, or the name of the pack. OpenTofu makes the
+password with `random_password` at the first apply, and keeps it in the state,
+so no file of the repository holds it. `just live-platform-values` tests these
+values with mock providers. It needs `tofu`, and it sends no request to Palette
+or AWS.
 
 The values of prometheus-operator are the text of the registry, with one
 change. The line `adminPassword: ""` names the profile variable
@@ -585,9 +599,10 @@ Bitnami. Each case of `platform.sh` runs, and each judged check passes: see
 
 The live run also shows two things that no check judges:
 
-- On a new `wilma`, the job of keycloak-config-cli can fail once, while
-  Keycloak starts with a new database. Palette then tries the chart again, and
-  the job passes (#970).
+- On a new `wilma`, the job of keycloak-config-cli failed once, while Keycloak
+  started with a new database. Palette then tried the chart again, and the job
+  passed. So the values of keycloak give the job a wait of 600 seconds for
+  Keycloak, and 3 more tries for its pod (#970). No live run shows this yet.
 - When an apply edits a version in place, and `wilma` runs that version, the
   change does not reach `wilma` by itself. The cluster keeps its copy, and the
   update waits: see
@@ -611,7 +626,8 @@ that the state holds, and the inventory finds nothing of `wilma` in AWS.
 driver made has no tag of its cluster, so the inventory counts each such volume
 in the region. It also counts each object with the tag
 `kubernetes.io/cluster/wilma` or `kubernetes.io/cluster/pebbles`, the zone, and
-the policy.
+the policy. An object of EC2 with the tag counts only while EC2 finds it, and an
+instance only while it is not terminated (#970).
 
 A live run shows the teardown of both clusters: the destroy removes 17
 resources, and the second project stays. The inventory then gives 0 on each line
@@ -647,10 +663,11 @@ Both clusters have the tag `hub:wilma`, so the selector of the set is
 `tag:hub=wilma`. Each pack of `pebbles` is a pin of `wilma`, so `just
 live-platform-images` resolves its images too.
 
-The example builds two links from `pebbles` to `wilma`. The store of secrets of `pebbles` reads Vault on `wilma`,
-and its Grafana logs in through Keycloak on `wilma`. Argo CD on `wilma` does not
-deploy to `pebbles`. No case checks these links, and a link that does not work
-is a fact of the run. The private zone is in the VPC of `wilma` alone.
+The example builds two links from `pebbles` to `wilma`. The store of secrets of
+`pebbles` reads Vault on `wilma`, and its Grafana logs in through Keycloak on
+`wilma`. Argo CD on `wilma` does not deploy to `pebbles`. No case checks these
+links, and a link that does not work is a fact of the run. The private zone is
+in the VPC of `wilma` alone.
 
 [platform-boundary.sh](./live-runs.md#platform-boundarysh) runs four cases:
 
@@ -660,14 +677,16 @@ is a fact of the run. The private zone is in the VPC of `wilma` alone.
    live run, each command sees both clusters with the key of the lab. With the
    other key, `same-release` gives `project-not-found`, and `consumers` says
    that a project is not checked.
-2. **A change on `wilma` that `pebbles` needs.** Vault on `wilma` moves to a new
-   version in `wilma-security` 1.1.0. The case records the answer of each
-   cluster. Strata models no dependency between two clusters: see [The rules of
-   the scope](../boundary.md#the-rules-of-the-scope). In a live run, the apply
-   changed `wilma-security` 1.0.0 in place, and the change did not reach
-   `wilma` by itself: see [Cluster
-   copies](../internals/palette/clusters.md#cluster-copies). So the case moved
-   no Vault, and the two sides of each `compare` have the same root (#970).
+2. **A change on `wilma` that `pebbles` needs.** The case makes
+   `wilma-security` 1.1.0 beside 1.0.0, with a new version of Vault, and
+   `wilma` moves to it. A check makes sure that the copy of `wilma` names the
+   new Vault, and then the case records the answer of each cluster. Strata
+   models no dependency between two clusters: see [The rules of the
+   scope](../boundary.md#the-rules-of-the-scope). An earlier form of the case
+   changed `wilma-security` 1.0.0 in place. In a live run, that change did not
+   reach `wilma` by itself: see [Cluster
+   copies](../internals/palette/clusters.md#cluster-copies). So that run moved
+   no Vault, and the two sides of each `compare` had the same root (#970).
 3. **The observer of the set.** One cycle of the observer on `wilma`, with a key
    of Project Viewer for each project. Then the case deletes the key of the
    second project in Palette, and keeps it in the folder of the keys. In a live
@@ -708,16 +727,22 @@ fault the lab can make without a build, such as a GKE pool of 4, one zone on
 EKS, a GKE cluster with no release channel, or one worker of four cores, and
 `strata preflight --rule ID` must fail on it. In the second, the clean entity
 runs through every tier, and each rule of severity `fail` that ran must pass.
-The script appends the run to the ledger, `crates/strata-preflight/evidence/runs.yaml`, as
-`caught`, `missed`, `passed`, or `false-fail` for each rule, and
-`strata preflight --promotion` reads it. `--build` adds the build of cluster A
-through the provider, with the watch on it from the moment Palette lists it,
-until it is `Running` or a stuck state; then `strata preflight cluster:UID` on
-the cluster as Palette holds it, which is the entity the provider sent, and on
-a change of the instance type of its worker pool, which the rules on a change
-must fail. `--build --down` tears the example down after, and reads the
-inventory of the cloud; without `--down` the cluster stays, and `just
-live-down` follows. The watch of the build streams to the terminal.
+The script appends the run to the ledger,
+`crates/strata-preflight/evidence/runs.yaml`, as `caught`, `missed`, `passed`,
+or `false-fail` for each rule, and `strata preflight --promotion` reads it.
+
+`--build` adds the build of cluster A through the provider, with the watch on
+it from the moment Palette lists it, until it is `Running` or a stuck state;
+then `strata preflight cluster:UID` on the cluster as Palette holds it, which is
+the entity the provider sent, and on a change of the instance type of its worker
+pool, which the rules on a change must fail. `--build --down` tears the example
+down after, and reads the inventory of the cloud; without `--down` the cluster
+stays, and `just live-down` follows. The watch of the build streams to the
+terminal.
+
+After `--build --down`, the state holds no output, so it names no profile. A
+`just live-down` after it then destroys the empty state, deletes no profile,
+and exits `0` (#970).
 
 **`watch.sh`** is the watch a person sees. `just live-watch --build --down`
 makes cluster B beside cluster A, and from the moment Palette lists it runs
@@ -883,6 +908,7 @@ just live-pending                                                              #
 just live-macros                                                               # #72, needs just live-up
 just live-image-digest                                                         # #630, needs just live-up, kubectl, and crane
 just live-hand-edit                                                            # #691, needs just live-up and kubectl; about 2.5 hours; removes the profile and the Deployment it makes
+just live-undeclared-variable                                                  # #970, needs just live-up and kubectl; removes the profiles and the ConfigMaps it makes
 just live-masked-default                                                       # #997, needs just live-up and kubectl
 just live-macro-repave                                                         # #72, needs just live-up; leaves a repave that waits, so live-down follows
 just live-repave                                                               # #73, needs just live-up

@@ -16,10 +16,10 @@ output "release_profile_uid" {
   value = data.spectrocloud_cluster_profile.release.id
 }
 
-# The uid of the version of each profile of a team, by team: 1.0.0, or 1.1.0 of security while
-# case 2 of platform-boundary.sh moves Vault.
+# The uid of the profile of each team, by team: version 1.0.0. A profile of a case is in on_cluster
+# while wilma runs it.
 output "profile_uids" {
-  value = { for team, p in spectrocloud_cluster_profile.team : team => p.id }
+  value = { for team, m in module.team : team => m.profile.id }
 }
 
 # The add-on profiles that wilma runs now, by team.
@@ -36,16 +36,16 @@ output "domain" {
 }
 
 output "network_next_uid" {
-  value = try(spectrocloud_cluster_profile.network_next[0].id, "")
+  value = try(module.next["network"].profile.id, "")
 }
 
 output "moved_uids" {
-  value = { for team, p in spectrocloud_cluster_profile.moved : team => p.id }
+  value = { for team, m in module.next : team => m.profile.id if contains(["observability", "logging"], team) }
 }
 
 # The pins, by pack name: the registry, the version, and the type.
 output "packs" {
-  value = local.packs
+  value = var.packs
 }
 
 # The images that the values of each pin name, by pack name. A plan gives them before the apply,
@@ -113,11 +113,11 @@ output "workload_on_cluster" {
 # The profiles of wilma that pebbles runs as a copy, by team. Each has the name, the version, the uid
 # of the copy, and the uid on wilma.
 output "copies" {
-  value = { for t, p in spectrocloud_cluster_profile.copy : t => {
-    name      = p.name
-    version   = p.version
-    uid       = p.id
-    wilma_uid = spectrocloud_cluster_profile.team[t].id
+  value = { for t, m in module.copy : t => {
+    name      = m.profile.name
+    version   = m.profile.version
+    uid       = m.profile.id
+    wilma_uid = module.team[t].profile.id
   } }
 }
 

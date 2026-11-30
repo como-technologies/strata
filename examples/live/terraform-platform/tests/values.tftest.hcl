@@ -15,10 +15,41 @@
 # keycloak takes the Secret of the Certificate of its glue, and makes no Secret of that name (#700).
 #
 # The next three runs test pebbles in a second project (#701), and wilma with no second project.
-# They also test the move of Vault of case 2 of platform-boundary.sh. The last run tests that each
-# profile whose glue names the variable domain declares it.
+# They also test the move of Vault of case 2 of platform-boundary.sh. The next run tests that each
+# profile whose glue names the variable domain declares it. The last three runs test the output
+# images at each level of the values and with two charts, and the job of keycloak-config-cli (#970).
 
-mock_provider "spectrocloud" {}
+# Unless a run gives other values, the mock gives each pin the values of prometheus-operator in the
+# registry. The text has comments, the line of the presets, quotes, and lists with an indent. The
+# third and the fourth runs read it.
+mock_provider "spectrocloud" {
+  mock_data "spectrocloud_pack" {
+    defaults = {
+      values = <<-EOT
+        # spectrocloud.com/enabled-presets: Email Alerts:disable-email-alert
+        pack:
+          namespace: "monitoring"
+        charts:
+          kube-prometheus-stack:
+            alertmanager:
+              config:
+                inhibit_rules:
+                  - source_matchers:
+                      - 'severity = critical'
+                    equal:
+                      - 'namespace'
+                route:
+                  group_by: ['namespace']
+            grafana:
+              # adminPassword: strongpassword
+              adminPassword: ""
+            prometheus:
+              prometheusSpec:
+                retention: 10d
+      EOT
+    }
+  }
+}
 mock_provider "spectrocloud" {
   alias = "second"
 }
@@ -98,7 +129,7 @@ run "prometheus_operator_gets_a_password_of_grafana" {
     error_message = "prometheus-operator gives Grafana no password"
   }
   assert {
-    condition = [for v in spectrocloud_cluster_profile.team["observability"].profile_variables[0].variable : length(v.default_value)
+    condition = [for v in module.team["observability"].profile.profile_variables[0].variable : length(v.default_value)
     if v.name == "grafana_password"] == [24]
     error_message = "the variable grafana_password of wilma-observability gives no password of 24 characters"
   }
@@ -119,34 +150,6 @@ run "prometheus_operator_keeps_the_text_of_its_registry_with_a_variable_for_the_
     second_project = "second"
   }
 
-  override_data {
-    target = data.spectrocloud_pack.pin
-    values = {
-      values = <<-EOT
-        # spectrocloud.com/enabled-presets: Email Alerts:disable-email-alert
-        pack:
-          namespace: "monitoring"
-        charts:
-          kube-prometheus-stack:
-            alertmanager:
-              config:
-                inhibit_rules:
-                  - source_matchers:
-                      - 'severity = critical'
-                    equal:
-                      - 'namespace'
-                route:
-                  group_by: ['namespace']
-            grafana:
-              # adminPassword: strongpassword
-              adminPassword: ""
-            prometheus:
-              prometheusSpec:
-                retention: 10d
-      EOT
-    }
-  }
-
   assert {
     condition = [for i, l in split("\n", local.pack_values["prometheus-operator"]) : l
     if l != try(split("\n", data.spectrocloud_pack.pin["prometheus-operator"].values)[i], null)] == ["      adminPassword: \"{{.spectro.var.grafana_password}}\""]
@@ -157,12 +160,12 @@ run "prometheus_operator_keeps_the_text_of_its_registry_with_a_variable_for_the_
     error_message = "the values of prometheus-operator add or remove a line of the registry"
   }
   assert {
-    condition = alltrue([for p in concat(spectrocloud_cluster_profile.team["observability"].pack, spectrocloud_cluster_profile.workload_team[0].pack) :
+    condition = alltrue([for p in concat(module.team["observability"].profile.pack, module.workload_team[0].profile.pack) :
     p.values == local.pack_values["prometheus-operator"] if p.name == "prometheus-operator"])
     error_message = "a profile does not send the values of prometheus-operator"
   }
   assert {
-    condition = [for v in flatten([for p in [spectrocloud_cluster_profile.team["observability"], spectrocloud_cluster_profile.workload_team[0]] : p.profile_variables[0].variable]) :
+    condition = [for v in flatten([for p in [module.team["observability"].profile, module.workload_team[0].profile] : p.profile_variables[0].variable]) :
     { default = v.default_value, sensitive = v.is_sensitive } if v.name == "grafana_password"] == [for i in [1, 2] : { default = random_password.grafana.result, sensitive = true }]
     error_message = "a profile with prometheus-operator does not declare the sensitive variable grafana_password with the password"
   }
@@ -177,42 +180,14 @@ run "a_plan_after_the_apply_gives_prometheus_operator_the_same_values" {
     second_project = "second"
   }
 
-  override_data {
-    target = data.spectrocloud_pack.pin
-    values = {
-      values = <<-EOT
-        # spectrocloud.com/enabled-presets: Email Alerts:disable-email-alert
-        pack:
-          namespace: "monitoring"
-        charts:
-          kube-prometheus-stack:
-            alertmanager:
-              config:
-                inhibit_rules:
-                  - source_matchers:
-                      - 'severity = critical'
-                    equal:
-                      - 'namespace'
-                route:
-                  group_by: ['namespace']
-            grafana:
-              # adminPassword: strongpassword
-              adminPassword: ""
-            prometheus:
-              prometheusSpec:
-                retention: 10d
-      EOT
-    }
-  }
-
   assert {
-    condition = [for p in concat(spectrocloud_cluster_profile.team["observability"].pack, spectrocloud_cluster_profile.workload_team[0].pack) :
+    condition = [for p in concat(module.team["observability"].profile.pack, module.workload_team[0].profile.pack) :
       p.values == replace(data.spectrocloud_pack.pin["prometheus-operator"].values, "adminPassword: \"\"", "adminPassword: \"{{.spectro.var.grafana_password}}\"")
     if p.name == "prometheus-operator"] == [true, true]
     error_message = "the plan changes the values of prometheus-operator"
   }
   assert {
-    condition = [for v in flatten([for p in [spectrocloud_cluster_profile.team["observability"], spectrocloud_cluster_profile.workload_team[0]] : p.profile_variables[0].variable]) :
+    condition = [for v in flatten([for p in [module.team["observability"].profile, module.workload_team[0].profile] : p.profile_variables[0].variable]) :
     v.default_value if v.name == "grafana_password"] == [for i in [1, 2] : random_password.grafana.result]
     error_message = "the plan changes the password of Grafana"
   }
@@ -415,9 +390,9 @@ run "pebbles_runs_a_copy_of_two_profiles_of_wilma_and_the_profile_of_the_tenant"
     error_message = "the state holds no pebbles"
   }
   assert {
-    condition = alltrue([for t in ["data", "control"] : spectrocloud_cluster_profile.copy[t].name == spectrocloud_cluster_profile.team[t].name
-      && spectrocloud_cluster_profile.copy[t].version == spectrocloud_cluster_profile.team[t].version
-    && jsonencode(spectrocloud_cluster_profile.copy[t].pack) == jsonencode(spectrocloud_cluster_profile.team[t].pack)])
+    condition = alltrue([for t in ["data", "control"] : module.copy[t].profile.name == module.team[t].profile.name
+      && module.copy[t].profile.version == module.team[t].profile.version
+    && jsonencode(module.copy[t].profile.pack) == jsonencode(module.team[t].profile.pack)])
     error_message = "a copy differs from its profile on wilma"
   }
   assert {
@@ -431,8 +406,8 @@ run "pebbles_runs_a_copy_of_two_profiles_of_wilma_and_the_profile_of_the_tenant"
   }
   assert {
     condition = toset([for p in spectrocloud_cluster_aws.workload[0].cluster_profile : p.id]) == toset(concat(
-      [spectrocloud_cluster_profile.workload_release[0].id, spectrocloud_cluster_profile.workload_team[0].id, spectrocloud_cluster_profile.shared[0].id],
-      [for t in ["data", "control"] : spectrocloud_cluster_profile.copy[t].id],
+      [spectrocloud_cluster_profile.workload_release[0].id, module.workload_team[0].profile.id, spectrocloud_cluster_profile.shared[0].id],
+      [for t in ["data", "control"] : module.copy[t].profile.id],
     ))
     error_message = "pebbles does not run its five profiles"
   }
@@ -453,7 +428,7 @@ run "pebbles_runs_a_copy_of_two_profiles_of_wilma_and_the_profile_of_the_tenant"
     error_message = "wilma has no route to Vault"
   }
   assert {
-    condition     = spectrocloud_cluster_profile.workload_team[0].profile_variables[0].variable[0].default_value == "wilma.strata-live.internal"
+    condition     = module.workload_team[0].profile.profile_variables[0].variable[0].default_value == "wilma.strata-live.internal"
     error_message = "the profile of the team of pebbles does not give Grafana the domain of wilma"
   }
   assert {
@@ -472,7 +447,7 @@ run "with_no_second_project_the_state_holds_wilma_alone" {
   }
 
   assert {
-    condition     = length(spectrocloud_cluster_aws.workload) == 0 && length(spectrocloud_cluster_profile.shared) == 0 && length(spectrocloud_cluster_profile.copy) == 0
+    condition     = length(spectrocloud_cluster_aws.workload) == 0 && length(spectrocloud_cluster_profile.shared) == 0 && length(module.copy) == 0
     error_message = "the state holds a part of pebbles"
   }
   assert {
@@ -485,9 +460,10 @@ run "with_no_second_project_the_state_holds_wilma_alone" {
   }
 }
 
-# Case 2 of platform-boundary.sh: wilma-security 1.1.0 holds the other vault, and each other pin and
-# profile stays.
-run "case_2_of_the_boundary_moves_vault_to_wilma_security_1_1_0" {
+# Case 2 of platform-boundary.sh: wilma-security 1.1.0 holds the other vault, beside 1.0.0, and wilma
+# runs 1.1.0. The other vault gets the values of vault: a server in dev mode. Each other profile, pin,
+# and version stays (#970).
+run "case_2_of_the_boundary_makes_wilma_security_1_1_0_beside_1_0_0_and_wilma_runs_it" {
   command = apply
 
   variables {
@@ -496,20 +472,36 @@ run "case_2_of_the_boundary_moves_vault_to_wilma_security_1_1_0" {
 
   override_data {
     target = data.spectrocloud_pack.pin
-    values = { values = "pack:\n  namespace: \"monitoring\"\n" }
+    values = { values = "pack:\n  namespace: \"vault\"\ncharts:\n  vault:\n    server:\n      dev:\n        enabled: false\n" }
+  }
+  # The mock gives each profile the same uid, so the profiles of the cases get one of their own.
+  override_resource {
+    target = module.next.spectrocloud_cluster_profile.this
+    values = { id = "next-1" }
   }
 
   assert {
-    condition     = spectrocloud_cluster_profile.team["security"].version == "1.1.0" && alltrue([for t, p in spectrocloud_cluster_profile.team : p.version == "1.0.0" if t != "security"])
-    error_message = "the move of Vault changes the version of another profile, or not of wilma-security"
+    condition     = keys(module.next) == ["security"] && module.next["security"].profile.name == "wilma-security" && module.next["security"].profile.version == "1.1.0"
+    error_message = "the move of Vault makes no wilma-security 1.1.0, or makes another profile"
   }
   assert {
-    condition     = [for p in spectrocloud_cluster_profile.team["security"].pack : p.tag if p.name == "vault"] == ["2.0.0"] && output.packs["cert-manager"].version == "1.0.0"
-    error_message = "wilma-security 1.1.0 does not hold vault 2.0.0, or another pin changes"
+    condition     = alltrue([for t, m in module.team : m.profile.version == "1.0.0"]) && [for p in module.team["security"].profile.pack : p.tag if p.name == "vault"] == ["1.0.0"]
+    error_message = "the move of Vault changes the profile of a team, so the change is in place"
   }
   assert {
-    condition     = contains([for p in spectrocloud_cluster_aws.wilma.cluster_profile : p.id], spectrocloud_cluster_profile.team["security"].id)
-    error_message = "wilma does not run wilma-security 1.1.0"
+    condition = [for p in module.next["security"].profile.pack : "${p.name} ${p.tag}"] == [
+      "cert-manager 1.0.0", "vault 2.0.0", "external-secrets-operator 1.0.0", "kyverno 1.0.0", "wilma-security-glue 1.0.0",
+      ] && jsonencode([for p in module.next["security"].profile.pack : [p.values, p.manifest[*].content] if p.name != "vault"]) == jsonencode(
+    [for p in module.team["security"].profile.pack : [p.values, p.manifest[*].content] if p.name != "vault"]) && output.packs["vault"].version == "1.0.0"
+    error_message = "wilma-security 1.1.0 does not hold vault 2.0.0 and the other packs of 1.0.0, or a pin changes"
+  }
+  assert {
+    condition     = yamldecode([for p in module.next["security"].profile.pack : p.values if p.name == "vault"][0]).charts.vault.server.dev == { enabled = true, devRootToken = local.vault_token }
+    error_message = "the other vault does not run a server in dev mode"
+  }
+  assert {
+    condition     = local.on_cluster["security"] == "next-1" && contains([for p in spectrocloud_cluster_aws.wilma.cluster_profile : p.id], "next-1")
+    error_message = "wilma does not run wilma-security 1.1.0 in place of 1.0.0"
   }
 }
 
@@ -517,13 +509,15 @@ run "case_2_of_the_boundary_moves_vault_to_wilma_security_1_1_0" {
 # profile that declares the variable. In a profile with no variable domain, the glue keeps the text
 # {{.spectro.var.domain}}. So wilma refused the route of Vault of wilma-security, and wilma stayed
 # Provisioning (#701). Each variable that the values of a pack name is a variable of its profile too:
-# the values of prometheus-operator name grafana_password (#700).
+# the values of prometheus-operator name grafana_password (#700). The run reads each profile from the
+# local profiles of the module (#970).
 run "each_glue_that_names_the_variable_domain_is_in_a_profile_that_declares_it" {
   command = apply
 
   variables {
     second_project       = "second"
     network_cert_manager = "2.0.0"
+    vault_version        = "2.0.0"
     move_fluentbit       = true
   }
 
@@ -533,37 +527,144 @@ run "each_glue_that_names_the_variable_domain_is_in_a_profile_that_declares_it" 
   }
 
   assert {
-    condition = alltrue([for c in [
-      spectrocloud_cluster_profile.team, spectrocloud_cluster_profile.network_next, spectrocloud_cluster_profile.moved,
-      spectrocloud_cluster_profile.copy, spectrocloud_cluster_profile.workload_team, spectrocloud_cluster_profile.shared,
-      spectrocloud_cluster_profile.workload_release,
-    ] : length(c) > 0])
+    condition     = [for k, c in local.profiles : k if length(c) == 0] == []
     error_message = "the run does not make each profile of each case"
   }
   assert {
-    condition = alltrue([for p in concat(
-      values(spectrocloud_cluster_profile.team), spectrocloud_cluster_profile.network_next, values(spectrocloud_cluster_profile.moved),
-      values(spectrocloud_cluster_profile.copy), spectrocloud_cluster_profile.workload_team, spectrocloud_cluster_profile.shared,
-      spectrocloud_cluster_profile.workload_release,
-      ) : contains(flatten([for v in p.profile_variables : v.variable[*].name]), "domain")
+    condition = alltrue([for p in flatten(values(local.profiles)) : contains(flatten([for v in p.profile_variables : v.variable[*].name]), "domain")
     if strcontains(join("", flatten([for k in p.pack : k.manifest[*].content])), local.domain)])
     error_message = "a layer of glue names ${local.domain} in a profile that declares no variable domain"
   }
   assert {
-    condition = flatten([for p in concat(
-      values(spectrocloud_cluster_profile.team), spectrocloud_cluster_profile.network_next, values(spectrocloud_cluster_profile.moved),
-      values(spectrocloud_cluster_profile.copy), spectrocloud_cluster_profile.workload_team, spectrocloud_cluster_profile.shared,
-      spectrocloud_cluster_profile.workload_release,
-      ) : [for n in distinct(flatten(regexall("{{\\.spectro\\.var\\.([a-z_]+)}}", join("", p.pack[*].values)))) : "${p.name}@${p.version}: ${n}"
+    condition = flatten([for p in flatten(values(local.profiles)) : [for n in distinct(flatten(regexall("{{\\.spectro\\.var\\.([a-z_]+)}}", join("", p.pack[*].values)))) : "${p.name}@${p.version}: ${n}"
     if !contains(flatten([for v in p.profile_variables : v.variable[*].name]), n)]]) == []
     error_message = "the values of a pack name a variable that its profile does not declare"
   }
   assert {
-    condition = [for p in concat(
-      values(spectrocloud_cluster_profile.team), spectrocloud_cluster_profile.network_next, values(spectrocloud_cluster_profile.moved),
-      values(spectrocloud_cluster_profile.copy), spectrocloud_cluster_profile.workload_team, spectrocloud_cluster_profile.shared,
-      spectrocloud_cluster_profile.workload_release,
-    ) : "${p.name}@${p.version}" if strcontains(join("", p.pack[*].values), "{{.spectro.var.grafana_password}}")] == ["wilma-observability@1.0.0", "wilma-observability@1.1.0", "pebbles-apps@1.0.0"]
+    condition = sort([for p in flatten(values(local.profiles)) : "${p.name}@${p.version}"
+    if strcontains(join("", p.pack[*].values), "{{.spectro.var.grafana_password}}")]) == tolist(["pebbles-apps@1.0.0", "wilma-observability@1.0.0", "wilma-observability@1.1.0"])
     error_message = "the values of prometheus-operator do not name the variable grafana_password in each profile with prometheus-operator"
+  }
+  assert {
+    condition     = sort([for t, m in module.team : t if contains(flatten([for v in m.profile.profile_variables : v.variable[*].name]), "domain")]) == sort(local.domain_teams)
+    error_message = "the teams whose profiles declare the variable domain are not domain_teams"
+  }
+}
+
+# Each pin has the values of a pack of Spectro Cloud. Its chart names an image in a list, an image
+# seven levels deep, and an image as the text of a key image. The chart gives the registry of its
+# images (#970).
+run "the_output_images_reads_an_image_in_a_list_in_a_deep_map_and_as_a_text" {
+  command = apply
+
+  override_data {
+    target = data.spectrocloud_pack.pin
+    values = {
+      values = <<-EOT
+        pack:
+          namespace: "tools"
+        charts:
+          tools:
+            global:
+              image:
+                registry: registry.example.com
+            initContainers:
+              - name: wait
+                image:
+                  repository: team/wait
+                  tag: "1.0"
+            a:
+              b:
+                c:
+                  d:
+                    e:
+                      image:
+                        registry: quay.io
+                        repository: team/deep
+                        tag: v7
+            hook:
+              image: ghcr.io/team/hook:v2
+      EOT
+    }
+  }
+
+  assert {
+    condition = output.images["crossplane"] == tolist([
+      "ghcr.io/team/hook:v2",
+      "quay.io/team/deep:v7",
+      "registry.example.com/team/wait:1.0",
+    ])
+    error_message = "the images of the values: ${jsonencode(output.images["crossplane"])}"
+  }
+}
+
+# Each pin has the values of a pack of Spectro Cloud with two charts. The first chart gives the
+# registry of its images, and the second chart gives none. Each image map of the second chart has no
+# registry, so its image has no host (#970).
+run "each_chart_of_a_pack_keeps_its_own_registry" {
+  command = apply
+
+  override_data {
+    target = data.spectrocloud_pack.pin
+    values = {
+      values = <<-EOT
+        pack:
+          namespace: "tools"
+        charts:
+          first:
+            global:
+              image:
+                registry: first.example.com
+            image:
+              repository: team/first
+              tag: v1
+          second:
+            image:
+              repository: team/second
+              tag: v2
+      EOT
+    }
+  }
+
+  assert {
+    condition     = output.images["crossplane"] == tolist(["first.example.com/team/first:v1", "team/second:v2"])
+    error_message = "a chart takes the registry of another chart: ${jsonencode(output.images["crossplane"])}"
+  }
+}
+
+# Each pin has the values of keycloak-config-cli of the chart of keycloak 25.2.0. The job waits 120
+# seconds for Keycloak by default, and its pod gets 1 more try. On a new database, Keycloak can start
+# later, and the job fails (#970).
+run "the_job_of_keycloak_config_cli_waits_600_seconds_and_gets_3_more_tries" {
+  command = apply
+
+  override_data {
+    target = data.spectrocloud_pack.pin
+    values = {
+      values = <<-EOT
+        pack:
+          namespace: ""
+        keycloakConfigCli:
+          enabled: false
+          backoffLimit: 1
+          availabilityCheck:
+            enabled: true
+            timeout: ""
+          configuration: {}
+      EOT
+    }
+  }
+
+  assert {
+    condition     = yamldecode(local.pack_values["keycloak"]).keycloakConfigCli.availabilityCheck == { enabled = true, timeout = "600s" }
+    error_message = "the job of keycloak-config-cli does not wait 600 seconds for Keycloak"
+  }
+  assert {
+    condition     = yamldecode(local.pack_values["keycloak"]).keycloakConfigCli.backoffLimit == 3
+    error_message = "the pod of the job of keycloak-config-cli does not get 3 more tries"
+  }
+  assert {
+    condition     = yamldecode(local.pack_values["keycloak"]).keycloakConfigCli.enabled && keys(yamldecode(local.pack_values["keycloak"]).keycloakConfigCli.configuration) == ["wilma.json"]
+    error_message = "the job of keycloak-config-cli does not run, or loses the realm"
   }
 }

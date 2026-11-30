@@ -370,7 +370,7 @@ live-platform-images:
 live-platform-up: build
     examples/live/platform.sh up
 
-# The cases of wilma (#700): drift and diff where the profiles cross. CASE starts the run at that case. Needs live-platform-up.
+# The cases of wilma (#700): drift and diff where the profiles cross. CASE runs that case alone. Needs live-platform-up.
 [group('live checks')]
 live-platform case="": build
     examples/live/platform.sh {{case}}
@@ -689,6 +689,11 @@ live-image-digest: build
 live-hand-edit: build
     examples/live/hand-edit.sh
 
+# The undeclared variable test (#970): what Palette does with a manifest that names a variable that its profile does not declare. Needs live-up and kubectl; removes the profiles and the ConfigMaps that it makes.
+[group('live checks')]
+live-undeclared-variable: build
+    examples/live/undeclared-variable.sh
+
 # The macro repave test: a macro in a field that repaves cluster A, and what a change of its value alone does (#72). Needs live-up; ends with a repave that waits for approval, so live-down follows it.
 [group('live checks')]
 live-macro-repave: build
@@ -776,12 +781,13 @@ live-down:
     #!/usr/bin/env bash
     set -uo pipefail
     outputs=$(examples/live/tf.sh output -json) || { echo "live-down: no tofu outputs" >&2; exit 1; }
-    export PALETTE_PROJECT_UID=$(jq -r '.project_uid.value' <<<"$outputs")
-    names=$(jq -r '.profile_names.value[]' <<<"$outputs")
+    # After a full `--down` of preflight-plan.sh, the state holds no output, and so names no profile.
+    export PALETTE_PROJECT_UID=$(jq -r '.project_uid.value // empty' <<<"$outputs")
+    names=$(jq -r '.profile_names.value[]?' <<<"$outputs")
     # Palette now and then refuses one read of a profile with OperationForbidden, and the next
     # read passes: a destroy that fails gets one more try before the diagnostics.
     examples/live/tf.sh destroy || examples/live/tf.sh destroy || { examples/live/diagnose.sh; exit 1; }
-    examples/live/api.sh delete-named $names
+    [ -z "$names" ] || examples/live/api.sh delete-named $names
 
 # ---- release --------------------------------------------------------------------------------
 

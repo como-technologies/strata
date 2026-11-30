@@ -24,7 +24,8 @@
 # pins the newest version in the order of strata, or the version before it for a pack with the mark.
 # images reads the output images from a plan, and asks crane for the digest of each image. It stops
 # before the apply with the name of each image that does not resolve, and it changes nothing.
-# up and down show their plans and ask before they change anything. Each case gives wilma its
+# up shows its plan and asks before the apply. down asks only before the destroy: its first step
+# removes the add-on profiles from wilma and pebbles with no question. Each case gives wilma its
 # baseline again at its end, also after a failed check: the defaults of terraform-platform/.
 # KEEP=1 skips that undo, for a person who reads the state of wilma after a failed check.
 #

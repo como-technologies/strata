@@ -46,7 +46,7 @@ if [ "$(installed)" = "$version" ]; then
 fi
 
 command -v curl >/dev/null || die "curl is not installed"
-command -v unzip >/dev/null || die "unzip is not installed"
+command -v tar >/dev/null || die "tar is not installed"
 
 case "$(uname -s)" in
   Linux) os=linux ;;
@@ -60,7 +60,8 @@ case "$(uname -m)" in
 esac
 
 base=https://github.com/opentofu/opentofu/releases/download/v$version
-archive=tofu_${version}_${os}_${arch}.zip
+# Each release also ships a .zip, which needs unzip. The .tar.gz needs only tar, as in a container.
+archive=tofu_${version}_${os}_${arch}.tar.gz
 sums=tofu_${version}_SHA256SUMS
 
 mkdir -p "$cache" "$bin"
@@ -78,10 +79,10 @@ else
 fi
 [ "$want" = "$got" ] || die "$archive does not match the published checksum"
 
-# Unzip into a temporary directory, so a failed extraction puts no partial binary on PATH.
+# Extract into a temporary directory, so a failed extraction puts no partial binary on PATH.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-unzip -q -o "$cache/$archive" tofu -d "$tmp"
+tar -xzf "$cache/$archive" -C "$tmp" tofu || die "$archive holds no tofu"
 install -m 0755 "$tmp/tofu" "$dest"
 
 [ "$(installed)" = "$version" ] || die "$dest does not report version $version"

@@ -66,13 +66,11 @@ resolved() {
 state() { "$live/tenant.sh" cluster "$C" 2>&1 | sed 's/^[^:]*: //'; }
 # audits_since TIME: every audit entry since TIME, any resource, up to five pages, one line each
 audits_since() {
-  local page next="" i
-  for i in 1 2 3 4 5; do
-    page=$("$live/api.sh" get "/v1/audits?startTime=$1&limit=100${next:+&continue=$next}") || return 1
-    jq -r '.items[]? | [.metadata.creationTimestamp, .spec.actor.actorType, (.spec.actor.serviceName // .spec.actor.user.emailId // "-"), .spec.actionType, .spec.resource.kind, (.spec.resource.name // "-"), (.spec.actionMsg // "")] | @tsv' <<<"$page"
-    next=$(jq -r '.listmeta.continue // ""' <<<"$page")
-    [ -n "$next" ] || return 0
-  done
+  local items status
+  items=$(pages 5 "/v1/audits?startTime=$1&limit=100" "$live/api.sh" get)
+  status=$?
+  jq -r '.[] | [.metadata.creationTimestamp, .spec.actor.actorType, (.spec.actor.serviceName // .spec.actor.user.emailId // "-"), .spec.actionType, .spec.resource.kind, (.spec.resource.name // "-"), (.spec.actionMsg // "")] | @tsv' <<<"$items"
+  [ "$status" != 1 ]
 }
 # hold LABEL MINUTES: log every minute the state and the instances, until the instances stay the
 # same and the state stays Running for MINUTES in a row. Stops the script after two hours.

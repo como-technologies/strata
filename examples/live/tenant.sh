@@ -294,16 +294,14 @@ diagnose() {
   ( cluster "$uid" ) > "$dir/state.txt" 2>&1
   : > "$dir/errors.txt"
   # Events, newest first, 100 a page (Palette answers 500 for more), up to 1000.
-  local page=1 cont=""
-  while :; do
-    status=$(get "/v1/events/components/spectrocluster/$uid?limit=100${cont:+&continue=$cont}" "$tmp/events-$page")
-    [ "$status" = 200 ] || { echo "events page $page: HTTP $status" >> "$dir/errors.txt"; break; }
-    cont=$(jq -r '.listmeta.continue // empty' "$tmp/events-$page")
-    [ -n "$cont" ] && [ "$page" -lt 10 ] || break
-    page=$((page + 1))
-  done
-  jq -s '{items: [.[].items // [] | .[]]}' "$tmp"/events-* > "$dir/events.json" 2>/dev/null \
-    || echo '{"items":[]}' > "$dir/events.json"
+  # events_page PATH: one page of the events, or exit 1 with the HTTP status in errors.txt
+  events_page() {
+    local status
+    status=$(get "$1" "$tmp/events")
+    [ "$status" = 200 ] || { echo "events: HTTP $status" >> "$dir/errors.txt"; return 1; }
+    cat "$tmp/events"
+  }
+  pages 10 "/v1/events/components/spectrocluster/$uid?limit=100" events_page | jq '{items: .}' > "$dir/events.json"
   # Asked for JSON, Palette answers {"Reader":{}}; the kubeconfig comes with any other Accept.
   status=$(get "/v1/spectroclusters/$uid/assets/kubeconfig" "$tmp/kubeconfig" '*/*')
   if [ "$status" != 200 ]; then

@@ -39,12 +39,21 @@ summary() {
 }
 trap summary EXIT
 
-# audits: the audit entries of the cluster
-audits() { "$live/api.sh" get "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&limit=100"; }
-# audit_count FILE: how many entries an audits answer holds
-audit_count() { jq '.items | length' "$1"; }
-# newest_audit FILE: the newest entry of an audits answer
-newest_audit() { jq '.items | sort_by(.metadata.creationTimestamp) | last' "$1"; }
+# since: the start of each read of the audit log, 10 minutes before the run starts. The margin covers
+# a clock of this machine that is ahead of the clock of Palette. An entry is new when the read before
+# the change does not hold its uid, so the margin adds no new entry.
+since=$(jq -nr 'now - 600 | strftime("%Y-%m-%dT%H:%M:%SZ")')
+# audits: each audit entry of the cluster since $since, as one JSON list. It reads up to 50 pages
+# of 50 entries, and fails when there are more. Each read of the kubeconfig of the cluster adds
+# entries, so the entries can fill more than one page (#970).
+audits() {
+  pages 50 "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&startTime=$since&limit=50" "$live/api.sh" get
+}
+# new_audits: the entries of audits-after.out whose uid audits-before.out does not hold
+new_audits() {
+  jq -c --slurpfile before audits-before.out \
+    '[$before[0][].metadata.uid] as $old | [.[] | select(.metadata.uid as $u | $old | index($u) | not)]' audits-after.out
+}
 # value_of FILE: the value the cluster variables endpoint gives the variable purpose
 value_of() { jq -r '[.. | objects | select(.name? == "purpose")] | first | .value // ""' "$1"; }
 # listing: the cluster listing strata reads for consumers. It answers an array at the top level,
@@ -98,14 +107,21 @@ check copy-compare 0 "the two records of the copy compare IDENTICAL" -- "$strata
 check copy-source-value 0 "#66: the record from after carries the value under source.cluster.variables, outside the root" -- \
   jq -e '[.source.cluster.variables[] | select(.name == "purpose") | .value] == ["changed"]' copy-after.json
 check audits-after 0 "the audit entries of the cluster, after" -- audits
-check audit-records-change 0 "#66: the audit log has a new entry for the cluster" -- \
-  test "$(audit_count audits-after.out)" -gt "$(audit_count audits-before.out)"
-# audit_says: the newest entry, and exit 0 when it says who updated the cluster variables
-audit_says() {
-  newest_audit audits-after.out
-  newest_audit audits-after.out | jq -e '.spec.actionMsg | test("updated the cluster variables on the cluster")' > /dev/null
+# audit_new: the count of the new entries, and exit 0 when the log has one or more
+audit_new() {
+  local n
+  n=$(new_audits | jq length) || return 1
+  echo "$n new entries"
+  [ "$n" -gt 0 ]
 }
-check audit-says 0 "#66: the newest entry names who updated the cluster variables on the cluster" -- audit_says
+check audit-records-change 0 "#66: the audit log has a new entry for the cluster" -- audit_new
+# audit_says: the new entries that say who updated the cluster variables, and exit 0 when one does.
+# A later entry, such as a read of the kubeconfig, can be newer than that entry.
+audit_says() {
+  new_audits | jq -e '[.[] | select(.spec.actionMsg // "" | test("updated the cluster variables on the cluster"))]
+    | if length > 0 then . else empty end'
+}
+check audit-says 0 "#66: a new entry names who updated the cluster variables on the cluster" -- audit_says
 
 # ---- 2. the cluster is deleted through the API --------------------------------------------------
 

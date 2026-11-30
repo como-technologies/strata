@@ -1,7 +1,8 @@
-# The two functions that the scripts of examples/live/ and deploy/ share: `die` and `usage`.
-# Source it after you set `script` to the name of the script. It runs nothing and checks nothing, so
-# a script that does not run strata can source it alone. lib.sh adds a check for a stale binary, which
-# such a script does not need. The scripts of scripts/ci/ stand alone, so they do not source it.
+# The three functions that the scripts of examples/live/ and deploy/ share: `die`, `usage`, and
+# `pages`. Source it after you set `script` to the name of the script. It runs nothing and checks
+# nothing, so a script that does not run strata can source it alone. lib.sh adds a check for a stale
+# binary, which such a script does not need. The scripts of scripts/ci/ stand alone, so they do not
+# source it.
 
 # die MESSAGE: print the message with the name of the script, and stop with exit code 2
 die() { echo "$script: $*" >&2; exit 2; }
@@ -10,3 +11,27 @@ die() { echo "$script: $*" >&2; exit 2; }
 # `set -uo pipefail`, without the leading `# `. The script sources this file before it checks its
 # arguments.
 usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
+
+# pages MAX ROUTE COMMAND...: the items of the pages of the list route ROUTE of Palette, as one JSON
+# list. ROUTE has a query, such as its limit. `COMMAND... PATH` prints one page. PATH is ROUTE, and
+# after the first page also the token of listmeta.continue of the page before. It prints the items
+# of each page that it read, also when it stops early. Exit 0 after the last page, 1 when COMMAND
+# fails or a page is not JSON, and 3 when page MAX names a next page.
+pages() {
+  local max=$1 route=$2 items page next="" n=0 status=3
+  shift 2
+  items=$(mktemp) || return 1
+  while [ "$n" -lt "$max" ]; do
+    n=$((n + 1))
+    if ! page=$("$@" "$route${next:+&continue=$next}") || ! jq -c '.items // []' <<<"$page" >> "$items"; then
+      status=1
+      break
+    fi
+    next=$(jq -r '.listmeta.continue // "" | @uri' <<<"$page")
+    [ -n "$next" ] || { status=0; break; }
+  done
+  jq -cs 'add // []' "$items"
+  rm -f "$items"
+  [ "$status" != 3 ] || echo "$script: page $max of $route names a next page" >&2
+  return "$status"
+}
