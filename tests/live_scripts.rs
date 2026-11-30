@@ -12134,7 +12134,7 @@ case "$1" in
   delete-named) shift; for name in "$@"; do rm -f "$obs/$name.yaml"; echo "$name: no versions"; done ;;
   manifest-profile)
     case " ${FAKE_REFUSED-} " in
-      *" $2 "*) echo "api.sh: POST /v1/clusterprofiles answered HTTP 404: {\"code\":\"AnyCode\"}" >&2; exit 2 ;;
+      *" $2 "*) echo "api.sh: POST /v1/clusterprofiles answered HTTP 400: {\"code\":\"AnyCode\"}" >&2; exit 2 ;;
     esac
     cp "$4" "$obs/$2.yaml"; echo "u-$2" ;;
   attach) echo "$3" > "$obs/attached" ;;
@@ -12277,7 +12277,7 @@ fn undeclared_variable_sh_reads_cluster_a_only_for_a_profile_that_palette_makes(
     );
     assert_eq!(
         std::fs::read_to_string(stage.path("out/create-first.out")).unwrap(),
-        "POST /v1/clusterprofiles answered HTTP 404: {\"code\":\"AnyCode\"}\n"
+        "POST /v1/clusterprofiles answered HTTP 400: {\"code\":\"AnyCode\"}\n"
     );
     not_run(&steps, &["attach-first", "gets-first", "detach-first"]);
     passed(
@@ -17103,7 +17103,7 @@ fn cluster_audits(old: usize, changed: bool) -> serde_json::Value {
 }
 
 /// A stage of `cluster.sh`: cluster A, its add-on profile, and the audit log of the cluster.
-/// The audit route pages its entries by `continue`, 100 on a page, as Palette does. After the apply
+/// The audit route pages its entries by `continue`, with the `limit` of the query. After the apply
 /// of the change, it gives the log `audits.after`, and before it `audits.before`. After the delete,
 /// the first read of the listing gives the state Deleting. The next read of the cluster gives the
 /// state Deleted.
@@ -17164,10 +17164,11 @@ echo "{\"variables\":[{\"name\":\"purpose\",\"value\":\"$value\"}]}"
         &format!(
             r#"query=$(sed -n 's/^query=//p' "$FAKE_ROUTES/sent/GET_{audits}.request")
 offset=$(sed -n 's/.*continue=\([0-9]*\).*/\1/p' <<<"$query")
+limit=$(sed -n 's/.*limit=\([0-9]*\).*/\1/p' <<<"$query")
 log=before
 ! grep -q 'addon_purpose=changed' "$FAKE_TOFU_LOG" 2> /dev/null || log=after
-jq --argjson o "${{offset:-0}}" '{{items: .[$o:$o + 100],
-  listmeta: {{continue: (if length - $o >= 100 then "\($o + 100)" else "" end)}}}}' "$FAKE_ROUTES/audits.$log"
+jq --argjson o "${{offset:-0}}" --argjson l "$limit" '{{items: .[$o:$o + $l],
+  listmeta: {{continue: (if length - $o >= $l then "\($o + $l)" else "" end)}}}}' "$FAKE_ROUTES/audits.$log"
 "#
         ),
     );
@@ -17218,7 +17219,7 @@ fn cluster_sh_finds_the_change_of_the_variables_among_the_new_entries_of_each_pa
     );
     let query = last_request(&stage, Method::Get.as_str(), "/v1/audits");
     assert!(
-        query.contains("startTime=") && query.contains("&continue=100"),
+        query.contains("startTime=") && query.contains("&limit=50&continue=150"),
         "{query}"
     );
 }

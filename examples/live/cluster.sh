@@ -44,13 +44,13 @@ trap summary EXIT
 # the change does not hold its uid, so the margin adds no new entry.
 since=$(jq -nr 'now - 600 | strftime("%Y-%m-%dT%H:%M:%SZ")')
 # audits: each audit entry of the cluster since $since, as one JSON list. Palette lists the entries
-# newest first, 100 on a page, and listmeta.continue names the next page. A long window holds more
-# than 100 entries of the cluster, because each read of its kubeconfig adds entries (#970).
+# newest first, a page at a time, and listmeta.continue names the next page. Each read of the
+# kubeconfig of the cluster adds entries, so the entries can fill more than one page (#970).
 audits() {
   local page next="" pages _
   pages=$(mktemp) || return 1
   for _ in $(seq 1 50); do
-    page=$("$live/api.sh" get "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&startTime=$since&limit=100${next:+&continue=$next}") \
+    page=$("$live/api.sh" get "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&startTime=$since&limit=50${next:+&continue=$next}") \
       && jq -c '.items // []' <<<"$page" >> "$pages" || { rm -f "$pages"; return 1; }
     next=$(jq -r '.listmeta.continue // "" | @uri' <<<"$page")
     if [ -z "$next" ]; then
