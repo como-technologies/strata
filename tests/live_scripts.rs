@@ -7302,6 +7302,73 @@ fn contract_profiles_down_destroys_what_up_made_with_the_same_variables_and_the_
     );
 }
 
+/// Run the lines of the recipe `live-down` in the root of the repository. The stand-in `tofu` gives
+/// `outputs` to `output -json`, and the stand-in of Palette lists the profile `strata-live-addon`.
+/// Gives the output, each command of OpenTofu, and each request to Palette.
+fn run_live_down(outputs: &str) -> (Output, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let tofu = r#"#!/usr/bin/env bash
+echo "$*" >> "$FAKE_TOFU_LOG"
+case "$*" in *"output -json"*) cat "$FAKE_OUTPUTS" ;; esac
+"#;
+    let bin = fake_bin(dir.path(), &[("tofu", tofu), ("curl", FAKE_API_CURL)]);
+    let routes = dir.path().join("routes");
+    std::fs::create_dir_all(&routes).unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(PROFILE_LISTING)),
+        r#"{"items":[{"metadata":{"name":"strata-live-addon","uid":"ad-1"}}]}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("outputs.json"), outputs).unwrap();
+    for file in ["tofu.log", "curl.log"] {
+        std::fs::write(dir.path().join(file), "").unwrap();
+    }
+    let o = Command::new("bash")
+        .args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            &recipe("live-down").join("\n"),
+        ])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env("PATH", path_with(&bin))
+        .env("HOME", dir.path())
+        .env("PALETTE_API_KEY", "k")
+        .env("FAKE_OUTPUTS", dir.path().join("outputs.json"))
+        .env("FAKE_TOFU_LOG", dir.path().join("tofu.log"))
+        .env("FAKE_ROUTES", &routes)
+        .env("FAKE_LOG", dir.path().join("curl.log"))
+        .env_remove("PALETTE_PROJECT_UID")
+        .output_locked()
+        .unwrap();
+    let read = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap();
+    (o, read("tofu.log"), read("curl.log"))
+}
+
+/// #970: after a full `--down`, the state holds no output. `just live-down` then destroys the empty
+/// state, deletes no profile, and exits 0. With the outputs of the example, it deletes each version
+/// of each profile name that the state names, in the project of the state.
+#[test]
+fn live_down_deletes_no_profile_when_the_state_names_none() {
+    let (o, tofu, curl) = run_live_down("{}");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert!(
+        tofu.lines().any(|l| l.contains(" destroy ")),
+        "the destroy runs: {tofu}"
+    );
+    assert_eq!(curl, "", "no request to Palette");
+
+    let outputs = tofu_output_json(&serde_json::json!({
+        "project_uid": "p-1", "profile_names": ["strata-live-addon"],
+    }));
+    let (o, _, curl) = run_live_down(&outputs);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(
+        curl,
+        format!("GET {PROFILE_LISTING}\nDELETE {}\n", profile_route("ad-1")),
+    );
+}
+
 #[test]
 fn contract_profiles_status_lists_the_state_and_exits_1_while_the_set_holds_no_resource() {
     let set = StandingSet::new();

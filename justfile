@@ -776,12 +776,13 @@ live-down:
     #!/usr/bin/env bash
     set -uo pipefail
     outputs=$(examples/live/tf.sh output -json) || { echo "live-down: no tofu outputs" >&2; exit 1; }
-    export PALETTE_PROJECT_UID=$(jq -r '.project_uid.value' <<<"$outputs")
-    names=$(jq -r '.profile_names.value[]' <<<"$outputs")
+    # After a full `--down` of preflight-plan.sh, the state holds no output, and so names no profile.
+    export PALETTE_PROJECT_UID=$(jq -r '.project_uid.value // empty' <<<"$outputs")
+    names=$(jq -r '.profile_names.value[]?' <<<"$outputs")
     # Palette now and then refuses one read of a profile with OperationForbidden, and the next
     # read passes: a destroy that fails gets one more try before the diagnostics.
     examples/live/tf.sh destroy || examples/live/tf.sh destroy || { examples/live/diagnose.sh; exit 1; }
-    examples/live/api.sh delete-named $names
+    [ -z "$names" ] || examples/live/api.sh delete-named $names
 
 # ---- release --------------------------------------------------------------------------------
 

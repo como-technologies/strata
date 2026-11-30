@@ -732,6 +732,10 @@ must fail. `--build --down` tears the example down after, and reads the
 inventory of the cloud; without `--down` the cluster stays, and `just
 live-down` follows. The watch of the build streams to the terminal.
 
+After `--build --down`, the state holds no output, so it names no profile. A
+`just live-down` after it then destroys the empty state, deletes no profile,
+and exits `0` (#970).
+
 **`watch.sh`** is the watch a person sees. `just live-watch --build --down`
 makes cluster B beside cluster A, and from the moment Palette lists it runs
 `strata preflight cluster:UID --watch --verbose` on the terminal: one line for
