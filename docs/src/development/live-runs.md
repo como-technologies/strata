@@ -2089,6 +2089,9 @@ reads the Resource Groups Tagging API, which still lists a deleted resource for
 a time (#970). EC2 finds no instance, no volume, and no network interface with
 the tag of either cluster.
 
+Now the line counts an object of EC2 only while EC2 finds it, and an instance
+only while it is not terminated. No live run shows the new count yet.
+
 ## platform-boundary.sh
 
 Read-write. It runs the four cases of [the boundary of a

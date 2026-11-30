@@ -18353,6 +18353,75 @@ fn aws_inventory_counts_the_objects_of_each_option() {
     assert_eq!(o.status.code(), Some(2));
 }
 
+/// The ARNs that the Resource Groups Tagging API lists for wilma after a destroy in the live window.
+/// They are 4 instances, 4 volumes, and 4 network interfaces.
+fn tagged_after_destroy() -> String {
+    ["instance/i-", "volume/vol-", "network-interface/eni-"]
+        .iter()
+        .flat_map(|kind| {
+            (1..=4).map(move |i| format!("arn:aws:ec2:us-east-2:123456789012:{kind}{i}"))
+        })
+        .collect::<Vec<_>>()
+        .join("\t")
+}
+
+/// The line `kubernetes tags` of `aws-inventory.sh` for wilma, with the stand-in answers `answers`,
+/// and the exit of the script.
+fn kubernetes_tags(answers: &[(&str, &str)]) -> (Option<i32>, String) {
+    let root = tempfile::tempdir().unwrap();
+    let bin = fake_bin(root.path(), &[("aws", FAKE_AWS)]);
+    let fake = root.path().join("aws");
+    std::fs::create_dir_all(&fake).unwrap();
+    for (op, ids) in answers {
+        std::fs::write(fake.join(op), ids).unwrap();
+    }
+    let o = Command::new("bash")
+        .arg(live_script("aws-inventory.sh"))
+        .args(["wilma", "us-east-2", "--kubernetes-tags"])
+        .env("PATH", path_with(&bin))
+        .env("FAKE_AWS", &fake)
+        .output_locked()
+        .unwrap();
+    let line = text(&o.stdout)
+        .lines()
+        .find(|l| l.starts_with("kubernetes tags"))
+        .unwrap_or_else(|| panic!("no line kubernetes tags: {}", text(&o.stdout)))
+        .to_string();
+    (o.status.code(), line)
+}
+
+/// #970: after a destroy, the Resource Groups Tagging API still lists 12 resources of wilma. EC2
+/// finds no volume and no network interface of them, and each instance is terminated. So the line
+/// `kubernetes tags` counts 0, and the inventory exits 0. A volume that EC2 still finds counts, and
+/// so does a load balancer, which is not a resource of EC2.
+#[test]
+fn aws_inventory_counts_no_tagged_resource_that_ec2_no_longer_finds() {
+    let terminated = "i-1\ti-2\ti-3\ti-4\n";
+    let (code, line) = kubernetes_tags(&[
+        ("get-resources", &tagged_after_destroy()),
+        ("describe-tags", terminated),
+    ]);
+    assert_eq!(
+        (code, line.split_whitespace().last()),
+        (Some(0), Some("0")),
+        "{line}"
+    );
+
+    let balancer = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/net/a/1";
+    let (code, line) = kubernetes_tags(&[
+        (
+            "get-resources",
+            &format!("{}\t{balancer}", tagged_after_destroy()),
+        ),
+        ("describe-tags", &format!("vol-2\t{terminated}")),
+    ]);
+    assert_eq!(
+        (code, line.split_whitespace().last()),
+        (Some(1), Some("2")),
+        "{line}"
+    );
+}
+
 /// #700: the section of `platform.sh` in `live-runs.md` names each check of the script, and no
 /// other check.
 #[test]

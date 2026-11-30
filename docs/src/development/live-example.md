@@ -622,7 +622,8 @@ that the state holds, and the inventory finds nothing of `wilma` in AWS.
 driver made has no tag of its cluster, so the inventory counts each such volume
 in the region. It also counts each object with the tag
 `kubernetes.io/cluster/wilma` or `kubernetes.io/cluster/pebbles`, the zone, and
-the policy.
+the policy. An object of EC2 with the tag counts only while EC2 finds it, and an
+instance only while it is not terminated (#970).
 
 A live run shows the teardown of both clusters: the destroy removes 17
 resources, and the second project stays. The inventory then gives 0 on each line
