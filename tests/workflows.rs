@@ -7,9 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
 use crate::common::{
-    CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, code_spans, executable, git,
-    isolate_git, just_dry_run, on_path, one_line, recipe, repo_file, runs_of, script, steps,
-    strings, table_rows, text, toml_value, walk, workflow, workflow_files, workflow_text,
+    CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, code_spans,
+    executable, git, isolate_git, just_dry_run, on_path, one_line, recipe, repo_file, runs_of,
+    script, steps, strings, table_rows, text, toml_value, walk, workflow, workflow_files,
+    workflow_text,
 };
 
 #[test]
@@ -791,14 +792,14 @@ fn the_verify_step_passes_allow_no_digest_and_who_when_the_inputs_are_on() {
         ("LABEL", "strata-drift"),
         ("REPO", "o/r"),
     ];
-    let off = run_step("verify.yml", "verify and report", &env, &tools);
+    let off = run_step(VERIFY_WORKFLOW, "verify and report", &env, &tools);
     assert_eq!(
         off.calls(),
         ["verify-report.sh releases/*.json --repo o/r --label strata-drift"]
     );
     let mut on_env = env.to_vec();
     on_env.extend([("ALLOW_NO_DIGEST", "--allow-no-digest"), ("WHO", "--who")]);
-    let on = run_step("verify.yml", "verify and report", &on_env, &tools);
+    let on = run_step(VERIFY_WORKFLOW, "verify and report", &on_env, &tools);
     assert!(on.output.status.success(), "{}", text(&on.output.stderr));
     assert_eq!(
         on.calls(),
@@ -814,7 +815,7 @@ fn the_verify_step_passes_allow_no_digest_and_who_when_the_inputs_are_on() {
 #[test]
 fn the_labels_step_appends_the_report_to_the_summary_and_keeps_the_exit_status_of_strata() {
     const STEP: &str = "find each label with two contents";
-    let doc = workflow("verify.yml");
+    let doc = workflow(VERIFY_WORKFLOW);
     let step = steps(&doc)
         .find(|s| s["name"].as_str() == Some(STEP))
         .unwrap();
@@ -829,7 +830,7 @@ fn the_labels_step_appends_the_report_to_the_summary_and_keeps_the_exit_status_o
     );
     for (exit, summary) in [("0", "### the labels\n"), ("1", "### 1 label failed\n")] {
         let run = run_step(
-            "verify.yml",
+            VERIFY_WORKFLOW,
             STEP,
             &[
                 ("STRATA_BIN", ".strata/bin/strata"),

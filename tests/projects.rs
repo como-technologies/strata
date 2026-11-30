@@ -705,7 +705,10 @@ fn same_release_labels_compares_the_two_versions_of_a_label_and_exits_0_when_the
     assert_eq!(uids, [UID_A, UID_B]);
     // the first project that lists a version reads it, and each project lists both
     assert_eq!(label["versions"][1]["project"]["name"], "dev");
-    assert_eq!(label["versions"][1]["status"], "identical");
+    assert_eq!(
+        label["versions"][1]["status"],
+        ops::PairStatus::Identical.as_str()
+    );
     // the listing of the tenant names the projects, and each project lists its versions
     let asked = stand.asked();
     assert_eq!(asked[0], (PROJECT_LISTING.to_string(), None), "{asked:?}");
@@ -803,7 +806,12 @@ fn same_release_labels_searches_only_the_projects_of_project_name() {
         "--json",
     ]);
     assert_eq!(r.code, 2);
-    assert_eq!(error_of(&r)["kind"], "project-not-found");
+    let not_found = Error::ProjectNotFound {
+        name: "staging".into(),
+        by: Identifier::Name,
+        available: vec!["dev".into(), "prod".into()],
+    };
+    assert_eq!(error_of(&r), not_found.to_json());
 }
 
 #[test]
@@ -812,7 +820,8 @@ fn the_refs_of_same_release_take_one_project_name_and_labels_takes_no_ref() {
     let two = ["--project-name", "dev", "--project-name", "prod", "--json"];
     let r = stand.run(&[&["same-release", UID_A, UID_B][..], &two].concat());
     assert_eq!(r.code, 2);
-    assert_eq!(error_of(&r)["kind"], "usage");
+    let refused = ops::one_project_name(&["dev".into(), "prod".into()]).unwrap_err();
+    assert_eq!(error_of(&r), refused.to_json());
     assert!(stand.asked().is_empty(), "{:?}", stand.asked());
     let r = stand.run(&["same-release", "--labels", UID_A, UID_B]);
     assert_eq!(r.code, 2);

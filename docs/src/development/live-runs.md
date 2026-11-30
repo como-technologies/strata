@@ -1621,8 +1621,8 @@ needs the example at its baseline with cluster A.
 | `preflight-key-pair` | 0 | #433: the rule that reads the key pair of the body passes. On AWS it is `iaas-pod-identity`, which sends the key pair to the property route. On EKS it is `ssh-key-pair`. A body on GCP or GKE has no key pair, and the check does not run. |
 | `preflight-fault` | 1 | #385: a body with a cloud account that the project lacks fails the gate `--strict`. |
 | `nightly` | 0 | #81: `verify-report.sh` finds every record unchanged |
-| `labels` | ? | #968: the step of the labels of the nightly job, `same-release --labels --json`. It reads each project of the key and writes nothing, so it keeps the baseline and needs no clean state. It runs with the other checks that keep the baseline. The check records the exit and judges none. No result yet. |
-| `labels-says` | 0 | #968: the document holds `labels[]`, and `projects[]` names each project that strata searched. No result yet. |
+| `nightly-labels` | ? | #968: the step of the labels of the nightly job, `same-release --labels --json`. It reads each project of the key and writes nothing, so it keeps the baseline and needs no clean state. It runs with the other checks that keep the baseline. The check records the exit and judges none. No result yet. |
+| `nightly-labels-says` | 0 | #968: the document holds `labels[]`, and `projects[]` names each project that strata searched. No result yet. |
 | `fleet`, `fleet-has-a` | 0 | #81: the fleet of a label holds cluster A |
 | `upstream` | 1 | #81: `upstream-report.sh` finds pins that the registry has passed |
 | `upstream-asks`, `upstream-asks-says` | 1, 0 | #166: `upstream-report.sh` with the impact asks Palette about the bump of each pin that is behind. The bump column of an issue holds the answer. |

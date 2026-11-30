@@ -451,7 +451,7 @@ const WRAPPERS: [Wrapper; 10] = [
         ],
     },
     Wrapper {
-        workflow: "verify.yml",
+        workflow: VERIFY_WORKFLOW,
         job: "strata-verify",
         tool: Listed::Script("verify-report.sh"),
         reaches: &[
@@ -467,7 +467,7 @@ const WRAPPERS: [Wrapper; 10] = [
         left: &[HOST, DRY_RUN],
     },
     Wrapper {
-        workflow: "verify.yml",
+        workflow: VERIFY_WORKFLOW,
         job: "strata-labels",
         tool: Listed::Command("same-release"),
         reaches: &[

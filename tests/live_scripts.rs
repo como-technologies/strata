@@ -10532,9 +10532,9 @@ fn loop_sh_stage_5_asks_palette_about_the_bump_of_each_pin_that_the_nightly_job_
     assert!(!quick.contains("palette"), "{quick}");
 }
 
-/// The step of the labels of the nightly job (#968): `labels` records the exit of
-/// `same-release --labels --json` and judges none. `labels-says` reads its document: it passes
-/// when the document holds `labels[]` and a project, and fails when strata searched no project.
+/// The step of the labels of the nightly job (#968): `nightly-labels` records the exit of
+/// `same-release --labels --json` and judges none. `nightly-labels-says` reads its document. It
+/// passes when the document holds `labels[]` and a project, and fails with no project.
 #[test]
 fn loop_sh_stage_5_records_the_step_of_the_labels_and_reads_its_document() {
     let document = |projects: serde_json::Value| {
@@ -10549,8 +10549,8 @@ fn loop_sh_stage_5_records_the_step_of_the_labels_and_reads_its_document() {
     let lab = serde_json::json!([{"name": "lab", "uid": "p-1"}]);
     stage.strata("same-release --labels --json", 1, &document(lab));
     let (_, steps) = stage.run("loop.sh", &["5"]);
-    seen_with(&steps, "labels", 1);
-    passed(&steps, &["labels-says"]);
+    seen_with(&steps, "nightly-labels", 1);
+    passed(&steps, &["nightly-labels-says"]);
     let calls = std::fs::read_to_string(stage.path("strata/calls")).unwrap();
     assert!(
         calls.lines().any(|c| c == "same-release --labels --json"),
@@ -10564,8 +10564,8 @@ fn loop_sh_stage_5_records_the_step_of_the_labels_and_reads_its_document() {
         &document(serde_json::json!([])),
     );
     let (_, steps) = stage.run("loop.sh", &["5"]);
-    seen_with(&steps, "labels", 0);
-    failed(&steps, &["labels-says"]);
+    seen_with(&steps, "nightly-labels", 0);
+    failed(&steps, &["nightly-labels-says"]);
 }
 
 /// The checks of the nightly job run the script of CI, so `nightly-names` reads the words of its

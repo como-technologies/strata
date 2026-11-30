@@ -23,6 +23,8 @@ use strata::api::codes::{
     ValidateRoute,
 };
 use strata::content::canonical_json;
+use strata::diff::ChangeFlag;
+use strata::model::scope::ProfileScope;
 use strata::ops::ConsumerKind;
 use strata::reference::version::compare;
 use strata::reference::{
@@ -1130,7 +1132,7 @@ const WAVE_8_PAGES: [&str; 31] = [
     "commands/behind.md",
     "commands/consumers.md",
     "commands/packs.md",
-    "commands/same-release.md",
+    SAME_RELEASE_PAGE,
     "commands/snapshot.md",
     "commands/snapshot/cluster.md",
     "commands/snapshot/profile-version.md",
@@ -1974,6 +1976,9 @@ fn files_of_tests_common_that_another_package_includes() -> BTreeSet<String> {
 
 /// The page of the rules of the Rust code and of the Go code.
 const CODE_PAGE: &str = "development/code.md";
+
+/// The page of the command `same-release`.
+const SAME_RELEASE_PAGE: &str = "commands/same-release.md";
 
 /// The page of the version rules of strata and of the changes of each release.
 const COMPATIBILITY_PAGE: &str = "reference/compatibility.md";
@@ -7933,7 +7938,7 @@ const RENUMBER_TEXT: [(&str, &str, Option<&str>); 4] = [
         None,
     ),
     (
-        "commands/same-release.md",
+        SAME_RELEASE_PAGE,
         "## A release under new version numbers",
         Some("\n## "),
     ),
@@ -8789,12 +8794,13 @@ fn the_use_case_of_one_label_with_two_contents_keeps_to_the_style_rules() {
 /// label. The runner of the book makes sure of each exit: `1`, and `0` with no copy.
 #[test]
 fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_none_with_no_copy() {
+    let tenant_mark = format!(" {}", ProfileScope::Tenant);
     let listing = read(&docs().join("output/two-contents-list.txt"));
     let uid_of = |tenant: bool| -> String {
         listing
             .lines()
             .filter(|l| l.starts_with("  aws-stack@1.1.1 "))
-            .find(|l| l.ends_with(" tenant") == tenant)
+            .find(|l| l.ends_with(&tenant_mark) == tenant)
             .and_then(|l| l.split_whitespace().nth(1))
             .unwrap_or_else(|| panic!("{listing}"))
             .to_string()
@@ -8809,13 +8815,17 @@ fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_n
     };
     assert!(line.starts_with("aws-stack@1.1.1  "), "{line}");
     let versions = format!(
-        "{} (tenant), {} (project prod)",
+        "{} ({}), {} (project prod)",
         uid_of(true),
+        ProfileScope::Tenant,
         uid_of(false)
     );
     assert!(line.contains(&versions), "{line}");
     assert!(
-        line.contains("  DIFFERENT: pack csi/csi-aws-ebs AUTHORED: "),
+        line.contains(&format!(
+            "  DIFFERENT: pack csi/csi-aws-ebs {}: ",
+            ChangeFlag::Authored
+        )),
         "{line}"
     );
     assert!(
@@ -8838,7 +8848,7 @@ fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_n
 /// `--labels`. "What to do" of the use case and "Check each night" of the loop name the command.
 #[test]
 fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in_the_loop() {
-    let page = read(&docs().join("commands/same-release.md"));
+    let page = read(&docs().join(SAME_RELEASE_PAGE));
     let labels = section(
         &page,
         "\n## Find each label with two contents\n",
