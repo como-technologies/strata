@@ -11,7 +11,7 @@ import (
 
 // cyclePath gives the route of the click "Check now" on the cycle name.
 func cyclePath(name string) string {
-	return strings.Replace(patternCycle, "{cycle}", name, 1)
+	return strings.Replace(PatternCycle, "{cycle}", name, 1)
 }
 
 // pathCycle is the click "Check now" on the content cycle.

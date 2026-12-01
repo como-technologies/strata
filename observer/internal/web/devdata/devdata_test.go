@@ -174,33 +174,39 @@ func TestEachSetGivesItsPageAndConsistentCounts(t *testing.T) {
 		if s.Cluster.Page != pages[state] {
 			t.Errorf("%s: page %q, want %q", state, s.Cluster.Page, pages[state])
 		}
-		n := s.Cluster.Counts
-		var drift, packs, here int
-		for _, p := range s.Profiles.Profiles {
-			if p.Status == model.StatusDrift {
-				drift++
-			}
-			if p.Status != model.StatusNotOnThisCluster {
-				here++
-			}
-			if p.ClusterCopy == nil || p.ClusterCopy.Status != model.CopyNotOnThisCluster {
-				packs += len(p.Packs)
-			}
+		countsAgree(t, string(state), s)
+	}
+}
+
+// countsAgree fails when a count of the set s disagrees with its lists. what names the set in a failure.
+func countsAgree(t *testing.T, what string, s *Set) {
+	t.Helper()
+	n := s.Cluster.Counts
+	var drift, packs, here int
+	for _, p := range s.Profiles.Profiles {
+		if p.Status == model.StatusDrift {
+			drift++
 		}
-		profiles := map[string]bool{}
-		for _, r := range s.Newer.Newer {
-			for _, p := range r.Profiles {
-				profiles[p] = true
-			}
+		if p.Status != model.StatusNotOnThisCluster {
+			here++
 		}
-		for what, got := range map[string][2]int{
-			"findings": {n.Findings, len(s.Findings.Findings)}, "profiles": {n.Profiles, here}, "drift": {n.Drift, drift},
-			"newer": {n.Newer, len(s.Newer.Newer)}, "newerProfiles": {n.NewerProfiles, len(profiles)},
-			"notChecked": {n.NotChecked, len(s.NotChecked.NotChecked)}, "packs": {n.Packs, packs},
-		} {
-			if got[0] != got[1] {
-				t.Errorf("%s: counts.%s is %d, and the lists give %d", state, what, got[0], got[1])
-			}
+		if p.ClusterCopy == nil || p.ClusterCopy.Status != model.CopyNotOnThisCluster {
+			packs += len(p.Packs)
+		}
+	}
+	profiles := map[string]bool{}
+	for _, r := range s.Newer.Newer {
+		for _, p := range r.Profiles {
+			profiles[p] = true
+		}
+	}
+	for count, got := range map[string][2]int{
+		"findings": {n.Findings, len(s.Findings.Findings)}, "profiles": {n.Profiles, here}, "drift": {n.Drift, drift},
+		"newer": {n.Newer, len(s.Newer.Newer)}, "newerProfiles": {n.NewerProfiles, len(profiles)},
+		"notChecked": {n.NotChecked, len(s.NotChecked.NotChecked)}, "packs": {n.Packs, packs},
+	} {
+		if got[0] != got[1] {
+			t.Errorf("%s: counts.%s is %d, and the lists give %d", what, count, got[0], got[1])
 		}
 	}
 }
@@ -507,23 +513,28 @@ func TestEachFindingOfAnImageNamesAnImageOfTheDocumentAndHasItsEvent(t *testing.
 func TestEachProfileListsTheFindingsThatNameIt(t *testing.T) {
 	for _, state := range States {
 		t.Run(string(state), func(t *testing.T) {
-			s := load(t, state)
-			for _, p := range s.Profiles.Profiles {
-				subject := model.Subject(p.Name, p.Version)
-				var want, got []string
-				for _, f := range s.Findings.Findings {
-					if f.Profile == subject {
-						want = append(want, f.ID)
-					}
-				}
-				for _, f := range p.Findings {
-					got = append(got, f.ID)
-				}
-				if !slices.Equal(got, want) {
-					t.Errorf("%s lists the findings %v, and findings.json gives %v", subject, got, want)
-				}
-			}
+			profilesListTheirFindings(t, load(t, state))
 		})
+	}
+}
+
+// profilesListTheirFindings fails when a profile of the set s does not list the findings of findings.json that name it.
+func profilesListTheirFindings(t *testing.T, s *Set) {
+	t.Helper()
+	for _, p := range s.Profiles.Profiles {
+		subject := model.Subject(p.Name, p.Version)
+		var want, got []string
+		for _, f := range s.Findings.Findings {
+			if f.Profile == subject {
+				want = append(want, f.ID)
+			}
+		}
+		for _, f := range p.Findings {
+			got = append(got, f.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s lists the findings %v, and findings.json gives %v", subject, got, want)
+		}
 	}
 }
 

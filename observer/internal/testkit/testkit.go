@@ -286,6 +286,13 @@ func Get(h http.Handler, path string) *httptest.ResponseRecorder {
 	return Serve(h, http.MethodGet, path, LoopbackHost, "")
 }
 
+// MemberPath gives the route of one cluster of a set for the route path of one cluster, such as the route of its
+// profiles. The route is under the uid of the cluster. testkit cannot import internal/api, so a test of api holds the
+// route against the patterns of the server.
+func MemberPath(uid, path string) string {
+	return "/v1/clusters/" + uid + strings.TrimPrefix(path, "/v1")
+}
+
 // packRoute gives the route of the pack key of the profile. The routes of its question and of its diff start with it.
 func packRoute(profile, key string) string {
 	return "/v1/packs/" + profile + "/" + key
@@ -300,11 +307,12 @@ func AskPath(profile, key string) string {
 const DiffSide = "/diff?side="
 
 // DiffPath gives the route of the diff of the pack key of the profile on the side, such as cluster. An empty side gives
-// the route with no side.
+// the route with no side. The cut is at the last "?", the start of the query of DiffSide, so a profile or a key that
+// holds "?" keeps it.
 func DiffPath(profile, key, side string) string {
 	path := packRoute(profile, key) + DiffSide + side
 	if side == "" {
-		path, _, _ = strings.Cut(path, "?")
+		path = path[:strings.LastIndex(path, "?")]
 	}
 	return path
 }

@@ -12,7 +12,7 @@
     "startedAt": "2026-10-25T12:00:00Z"
   },
   "content": {
-    "checkedAt": "2026-11-03T11:54:00Z",
+    "checkedAt": "2026-11-03T11:53:00Z",
     "every": "15m",
     "failedRuns": 0,
     "lastError": null
@@ -24,8 +24,8 @@
     "lastError": null
   },
   "counts": {
-    "findings": 0,
-    "drift": 0,
+    "findings": 1,
+    "drift": 1,
     "newer": 0,
     "newerProfiles": 0,
     "newerProfileVersions": 0,

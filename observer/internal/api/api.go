@@ -108,7 +108,7 @@ const (
 	patternPackDiff   = "/v1/packs/{profile}/{layer}/{name}/diff"
 	patternAsks       = "/v1/asks"
 	patternAsk        = "/v1/packs/{profile}/{layer}/{name}/ask"
-	patternCycle      = "/v1/cycles/{cycle}"
+	PatternCycle      = "/v1/cycles/{cycle}"
 	// The routes of a set of clusters. Each route of one cluster, but the health, is also under patternMember.
 	PatternClusters = "/v1/clusters"
 	PatternShared   = "/v1/shared"
@@ -158,7 +158,7 @@ func clusterTable() []clusterEntry {
 		{Route{patternPackDiff, http.MethodGet, TierDetail}, (*Server).packDiff},
 		{Route{patternAsks, http.MethodGet, TierDetail}, (*Server).asks},
 		{Route{patternAsk, http.MethodPost, TierDetail}, (*Server).ask},
-		{Route{patternCycle, http.MethodPost, TierCycle}, (*Server).startCycle},
+		{Route{PatternCycle, http.MethodPost, TierCycle}, (*Server).startCycle},
 	}
 }
 
@@ -178,7 +178,7 @@ func (s *Server) table() []entry {
 		entry{Route{PatternClusters, http.MethodGet, TierSummary}, s.clusters},
 		entry{Route{PatternShared, http.MethodGet, TierSummary}, s.shared},
 		entry{Route{PatternAlerts, http.MethodGet, TierSummary}, top.alerts},
-		entry{Route{patternCycle, http.MethodPost, TierCycle}, top.startCycle})
+		entry{Route{PatternCycle, http.MethodPost, TierCycle}, top.startCycle})
 	for _, e := range clusterTable() {
 		route := e.Route
 		route.Pattern = patternMember + strings.TrimPrefix(e.Pattern, routePrefix)

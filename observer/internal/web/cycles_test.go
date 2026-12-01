@@ -1,8 +1,10 @@
 package web
 
 import (
+	"path"
 	"testing"
 
+	"github.com/como-technologies/strata/observer/internal/api"
 	"github.com/como-technologies/strata/observer/internal/baseline"
 	"github.com/como-technologies/strata/observer/internal/testkit"
 	"github.com/como-technologies/strata/observer/internal/web/devdata"
@@ -85,7 +87,7 @@ func TestTheButtonIsOffWhileItsCycleRuns(t *testing.T) {
 // A click asks once, also when the person clicks twice, and the pill shows the cycle at once.
 func TestAClickOnTheButtonSendsOnePostAndThePillShowsTheCycleAtOnce(t *testing.T) {
 	got := click(t, devdata.StateOK, "#overview", "0", `{"now":"versions"}`)
-	if len(got.Posts) != 1 || got.Posts[0].Path != "/v1/cycles/versions" {
+	if len(got.Posts) != 1 || got.Posts[0].Path != path.Join(path.Dir(api.PatternCycle), "versions") {
 		t.Fatalf("posts %+v", got.Posts)
 	}
 	mustHold(t, "before", got.Before, `data-open="cycle-versions`+chipSummary+` title=`)

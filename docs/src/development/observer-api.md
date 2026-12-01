@@ -662,8 +662,11 @@ the page are those of the data.
 - The set `fleet` is the page of a set of three clusters in two projects. It holds
   `clusters.json`, `shared.json`, and the rules of the alerts. Each cluster has a set in
   `members/`, under its uid, that names a set of one cluster in a file `base`. `quarry-1`
-  runs the observer and holds the finding of `ok`. `ledger` is quiet, and the key of the
-  project of `search` is refused. One selector selects no cluster.
+  runs the observer and holds the finding of `ok`. The copy of `wilma-gateway@3.1.2` on
+  `ledger` differs from its record, so the row of `ledger` is `differs`. The key of the
+  project of `search` is refused, and one selector selects no cluster.
+- A test makes sure that each row of `fleet` is the row that the model gives for its
+  cluster. The counts of `fleet` are the counts of the model too.
 - The sets `images`, `images-split`, `images-off`, and `images-unread` differ in
   `images.json`, the document `strata-observed/1`. `images` holds one moved tag, and
   `images-split` holds one tag with two digests. `images-off` has the state `off`.

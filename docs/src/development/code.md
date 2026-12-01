@@ -637,6 +637,9 @@ the Rust code, and these rules are for the Go code.
 - `testkit.AskPath` and `testkit.DiffPath` build the routes of a pack. A test
   does not build them by hand. A test that finds the diffs in a list of requests
   reads `testkit.DiffSide`, the end of the route of a diff before its side.
+- `testkit.MemberPath` builds the route of one cluster of a set. A test does not
+  build it by hand. `internal/testkit` cannot import `internal/api`, so a test of
+  `api` holds it against the patterns of the server.
 
 `just lint` runs `gofmt` and `go vet` on `observer/`, and `just test` runs
 `go test` there.

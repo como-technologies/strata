@@ -150,14 +150,14 @@
       "version": "3.1.2",
       "type": "add-on",
       "scope": "project",
-      "status": "ok",
+      "status": "drift",
       "published": {
         "status": "unchanged",
         "rootRecorded": "a8d6c903afc03807d74d0139a89aa23b1d177807f2ee98379b0fc65b46495069"
       },
       "clusterCopy": {
-        "status": "same",
-        "rootB": "a8d6c903afc03807d74d0139a89aa23b1d177807f2ee98379b0fc65b46495069"
+        "status": "differs",
+        "rootB": "5d0e8b2c41f7a9e36b1c0d4f8a2e7b95c3d6f1a0e4b8c2d7f9a3e5b1c6d0f2a4"
       },
       "packs": [
         {
@@ -178,13 +178,20 @@
           "name": "traefik",
           "layer": "addon",
           "version": "38.0.1",
-          "status": "ok",
+          "status": "drift",
           "registry": "quarry-charts",
           "kind": "OCI, helm",
           "upstream": "sha256:fcdaebed8e9d6a6bde2f7726cd736999560ed76817a50645298560a79a7f9ef0",
           "upstreamSource": "packSummary.digest",
           "images": 1,
-          "flags": []
+          "flags": [
+            "AUTHORED"
+          ],
+          "fold": {
+            "settings": 1,
+            "followsTheVersion": 0,
+            "repeatsTheLists": 0
+          }
         },
         {
           "key": "addon/aws-application-loadbalancer",
@@ -200,7 +207,23 @@
           "flags": []
         }
       ],
-      "findings": [],
+      "findings": [
+        {
+          "id": "4e2726c6865d7581",
+          "kind": "cluster-differs",
+          "profile": "wilma-gateway@3.1.2",
+          "packs": [
+            "addon/traefik"
+          ],
+          "impact": "in-place",
+          "alsoOnCluster": false,
+          "reBaselineNeeded": false,
+          "firstSeen": "2026-11-03T09:23:00Z",
+          "lastSeen": "2026-11-03T11:53:00Z",
+          "who": [],
+          "whoUnread": false
+        }
+      ],
       "who": []
     },
     {

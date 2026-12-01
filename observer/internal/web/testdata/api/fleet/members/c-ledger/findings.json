@@ -1,0 +1,5 @@
+{
+  "findings": [
+    {"id":"4e2726c6865d7581","kind":"cluster-differs","profile":"wilma-gateway@3.1.2","packs":["addon/traefik"],"impact":"in-place","alsoOnCluster":false,"reBaselineNeeded":false,"firstSeen":"2026-11-03T09:23:00Z","lastSeen":"2026-11-03T11:53:00Z","who":[],"whoUnread":false}
+  ]
+}
