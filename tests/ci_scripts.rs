@@ -3187,16 +3187,14 @@ fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_sc
         let r = release();
         let d = r.path();
         fake_bin(d, &[("git", "#!/bin/sh\n")]);
-        let project = d.join("project");
         // the shell finds this record for `releases/**/*.json`
-        std::fs::create_dir_all(project.join("releases/prod")).unwrap();
-        std::fs::write(project.join("releases/prod/eks.json"), "{}").unwrap();
-        std::fs::create_dir(project.join(".strata")).unwrap();
+        let prod = d.join("project/releases/prod");
+        std::fs::create_dir_all(&prod).unwrap();
+        std::fs::write(prod.join("eks.json"), "{}").unwrap();
+        let scripts = d.join("project/.strata");
+        std::fs::create_dir(&scripts).unwrap();
         for name in SHIPPED {
-            executable(
-                &project.join(".strata").join(name),
-                "#!/bin/sh\necho \"$*\"\n",
-            );
+            executable(&scripts.join(name), "#!/bin/sh\necho \"$*\"\n");
         }
         let o = gitlab_run(
             d,
