@@ -18214,17 +18214,14 @@ fn platform_sh_case_3_moves_fluentbit_and_gives_the_root_of_each_record() {
 fn platform_sh_names_the_packs_that_leave_with_packs_from_oci_and_skips_case_3() {
     let left = platform_left_out();
     assert!(left.iter().any(|p| p == "fluentbit"), "{left:?}");
-    let note = format!(
-        "packs_from_oci: {} leave the platform, and no check reads them",
-        left.join(" and ")
-    );
     let stage = platform_stage();
     let mut outputs = platform_outputs();
     outputs["left_out"] = serde_json::json!(left);
     std::fs::write(stage.path("outputs.json"), tofu_output_json(&outputs)).unwrap();
     let (o, steps) = stage.run("platform.sh", &["3"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
-    assert!(steps.contains(&format!("== {note}\n")), "{steps}");
+    let note = left_out_note(&steps);
+    assert!(note.starts_with("== "), "{note}");
     assert!(
         steps.contains("== case 3 skipped: packs_from_oci omits fluentbit from the platform\n"),
         "{steps}"
@@ -18245,7 +18242,25 @@ fn platform_sh_names_the_packs_that_leave_with_packs_from_oci_and_skips_case_3()
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     passed(&steps, &["images"]);
     let out = std::fs::read_to_string(stage.path("out/images.out")).unwrap();
-    assert!(out.contains(&note), "{out}");
+    assert_eq!(format!("== {}", left_out_note(&out)), note);
+}
+
+/// The line of `text` that names the packs that leave the platform with `packs_from_oci`, as
+/// `left_out_line` of `platform-lib.sh` writes it. The line names each pack of
+/// [`platform_left_out`].
+fn left_out_note(text: &str) -> &str {
+    let note = text
+        .lines()
+        .find(|l| l.contains("packs_from_oci: "))
+        .unwrap_or_else(|| panic!("no line names the packs that leave:\n{text}"));
+    assert!(
+        platform_left_out()
+            .iter()
+            .all(|p| note.contains(p.as_str()))
+            && note.ends_with(" leave the platform, and no check reads them"),
+        "{note}"
+    );
+    note
 }
 
 /// #700: case 4 gives the variable `domain` another value on wilma, through OpenTofu. The
@@ -18868,7 +18883,7 @@ fn platform_sh_down_with_no_vpc_of_wilma_waits_for_no_add_on_and_deletes_no_clai
     );
     assert!(
         steps.contains("== wilma has no VPC")
-            && steps.contains("== the add-on profiles stay on pebbles")
+            && steps.contains(" stay on pebbles, and its workloads keep their claims: ")
             && steps.contains("== the destroy, with no refresh"),
         "{steps}"
     );
@@ -19763,13 +19778,7 @@ fn platform_boundary_sh_names_the_packs_that_leave_with_packs_from_oci() {
     std::fs::write(stage.path("outputs.json"), tofu_output_json(&outputs)).unwrap();
     let (o, steps) = stage.run("platform-boundary.sh", &["1"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
-    assert!(
-        steps.contains(&format!(
-            "== packs_from_oci: {} leave the platform, and no check reads them\n",
-            left.join(" and ")
-        )),
-        "{steps}"
-    );
+    assert!(left_out_note(&steps).starts_with("== "), "{steps}");
     passed(&steps, &["same-release-lab-key", "same-release-sides"]);
 }
 
