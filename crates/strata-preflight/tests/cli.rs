@@ -1,6 +1,12 @@
 //! The binary, end to end: a custom probes file, the static tier offline, the exit codes, and the
 //! JSON document. No network.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};

@@ -151,8 +151,17 @@ where each module goes. The Go code of the observer follows
   `error/`. The build of the tests fails until the list of samples holds one of
   the new variant. A test fails until its kind is a row of the table in
   `errors.md`.
-- Do not use `unwrap`, `expect`, or a slice index that can panic on input from
-  a user or from Palette. Slice text at a `char` boundary only.
+- Do not use `unwrap` or `expect`. The lints `clippy::unwrap_used` and
+  `clippy::expect_used` refuse them in strata, strata-preflight, and
+  strata-report-endpoint, so `just lint` fails. When a call cannot fail, put
+  `#[expect(clippy::expect_used, reason = "...")]` on the function and give the
+  reason.
+- A test can use `unwrap` and `expect`, because a panic fails the test.
+  `clippy.toml` lets each test function use them. The root of each test crate
+  lets its helpers use them. The tools of the development (xtask, fuzz, and
+  benches) do not refuse them: a panic stops the tool and shows its message.
+- Do not use a slice index that can panic on input from a user or from Palette.
+  Slice text at a `char` boundary only.
 - Do not discard an error. `unwrap_or_default()`, `.ok()`, and `let _ =` are
   correct only when the empty value is the correct answer. A comment says why.
   An error must never become an empty value that strata records or hashes.

@@ -1,6 +1,12 @@
 //! The endpoint end to end. The send of strata posts to the real service, and the service writes
 //! to a stand-in of GitHub on this machine. The stand-in keeps the issues and records each call.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 

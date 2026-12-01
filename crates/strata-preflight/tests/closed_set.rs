@@ -4,6 +4,12 @@
 //! Schema, and `ClosedSet::as_str` give one text for each value. The checks are the ones of
 //! `tests/closed_set.rs` of the root package, in `tests/common/closed_set.rs`.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use std::path::Path;
 
 use serde_json::Value;

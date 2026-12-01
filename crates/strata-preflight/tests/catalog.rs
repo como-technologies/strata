@@ -3,6 +3,12 @@
 //! so a guard cannot hide a check that never runs. Each fixture file under rules/fixtures/ belongs
 //! to a rule, and each fixture a rule names exists.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;

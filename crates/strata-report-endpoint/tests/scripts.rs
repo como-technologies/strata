@@ -2,6 +2,12 @@
 //! milestone that they share. A script is shell, so it holds its own copy of the text. These
 //! tests make sure that the copy is the one that the service reads or writes.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use serde_json::json;
 use strata::closed_set::unknown::report::{Report, SCHEMA};
 use strata_report_endpoint::merge::{DONE_WHEN, merge};

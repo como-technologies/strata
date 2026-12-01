@@ -2,6 +2,12 @@
 //! are in the entity, and the validate route of Palette gets them. The reports hide each value that
 //! Palette quotes in a refusal.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use serde_json::json;
 use strata::api::codes::{
     CLUSTER_CREATE_FORBIDDEN_CODES, CLUSTER_CREATE_LIMIT_CODES, Denial, INVALID_VARIABLE_CODE,

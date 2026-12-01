@@ -1,6 +1,12 @@
 //! The page of the book about the endpoint states what the code does: the settings that the
 //! service reads, and the limits that it keeps.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 use strata_report_endpoint::merge::DONE_WHEN;
 use strata_report_endpoint::server::{
     MOST_AT_ONCE, NEW_ISSUES_PER_HOUR, REQUESTS_PER_HOUR, WRITES_PER_HOUR,

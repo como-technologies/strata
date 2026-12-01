@@ -3,3 +3,8 @@
 # text, which clap reads from a doc comment, so these names stay as plain text. The ".." keeps the
 # names that clippy knows.
 doc-valid-idents = ["OpenTofu", "OpenStack", "CloudStack", "CodeQL", "NO_COLOR", "CLICOLOR_FORCE", ".."]
+
+# A test function and a `#[cfg(test)]` module can use `unwrap` and `expect`: a panic fails the
+# test and shows its message. The root of each test crate allows them for its helpers too.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

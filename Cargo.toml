@@ -99,6 +99,10 @@ missing_errors_doc = "deny"
 missing_panics_doc = "deny"
 too_long_first_doc_paragraph = "deny"
 doc_markdown = "deny"
+# These two lints keep the first rule of "Errors" in docs/src/development/code.md: no `unwrap`
+# and no `expect`. clippy.toml and the root of each test crate let a test use them.
+unwrap_used = "deny"
+expect_used = "deny"
 
 [profile.release]
 strip = true

@@ -219,6 +219,10 @@ impl Variable {
     /// is not a dropdown. The variables route of a cluster gives the mask also for an empty
     /// default. The variables route of a profile gives it only for a default that is not empty.
     /// So a copy on a cluster keeps the variables hash of its profile.
+    #[expect(
+        clippy::expect_used,
+        reason = "a variable holds text, flags, and a list of those, so it always serializes"
+    )]
     pub(crate) fn to_value(&self) -> Value {
         let masked_default =
             self.is_sensitive && !self.is_dropdown() && self.default_value == MASKED;
@@ -238,7 +242,6 @@ impl Variable {
                 .collect(),
             ..self.clone()
         };
-        // a variable holds text, flags, and a list of those, so it always serializes
         serde_json::to_value(hashed).expect("a variable serializes")
     }
 

@@ -33,6 +33,10 @@ pub fn canonical_json(v: &Value) -> String {
 }
 
 /// Write `s` as a JSON string, with `\uXXXX` for each character that [`needs_escape`] names.
+#[expect(
+    clippy::expect_used,
+    reason = "serde_json writes each str as a JSON string"
+)]
 fn write_string(s: &str, out: &mut String) {
     let json = serde_json::to_string(s).expect("string serializes");
     for c in json.chars() {
@@ -121,11 +125,11 @@ pub fn canon_yaml(text: &str) -> Canon {
             Err(e) => return Canon::Unparseable(first_line(&e.to_string())),
         }
     }
-    match docs.len() {
-        0 => Canon::Parsed(Value::Null),
-        1 => Canon::Parsed(docs.pop().expect("one document")),
-        _ => Canon::Parsed(Value::Array(docs)),
+    if docs.len() > 1 {
+        return Canon::Parsed(Value::Array(docs));
     }
+    // text with no document is null, as empty text is
+    Canon::Parsed(docs.pop().unwrap_or(Value::Null))
 }
 
 /// Hash YAML text canonically; unparseable text is hashed as trimmed text and the error is returned.

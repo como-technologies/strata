@@ -4,6 +4,12 @@
 //! warns as dead code. `cargo test NAME` runs the test `NAME`; `cargo test verify::` runs the
 //! tests of `tests/verify.rs`.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
 mod common;
 
 mod behind;
