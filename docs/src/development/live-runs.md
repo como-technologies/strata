@@ -2125,8 +2125,12 @@ instance that is not terminated. In a later teardown, it gave 8 for `wilma`: 4
 volumes and 4 network interfaces. It gave 6 volumes and network interfaces for
 `pebbles`. EC2 answers `NotFound` for each of them, but `describe-tags` still
 lists its tags. Now the line asks `describe-volumes` and
-`describe-network-interfaces` for these two types (#970). No live run shows the
-new count yet.
+`describe-network-interfaces` for these two types (#970).
+
+A live run reads the tags that the teardown left with both forms of the line.
+The new form gives 0 for each cluster, and the earlier form gives 7 for `wilma`
+and 1 for `pebbles`. `describe-tags` still lists the deleted volumes and network
+interfaces, and the describe calls find none of them.
 
 ## platform-boundary.sh
 

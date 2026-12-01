@@ -632,7 +632,8 @@ the policy. An object of EC2 with the tag counts only while EC2 finds it, and an
 instance only while it is not terminated (#970). `describe-tags` still lists
 the tags of a deleted volume or network interface. So the inventory finds each
 volume and network interface with `describe-volumes` and
-`describe-network-interfaces`.
+`describe-network-interfaces`, and a live run shows that it counts no deleted
+one.
 
 A live run shows the teardown of both clusters: the destroy removes 17
 resources, and the second project stays. The inventory then gives 0 on each line

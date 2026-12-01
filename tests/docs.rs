@@ -3647,8 +3647,8 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
 
 /// The live window of Wave 19 ran `undeclared-variable.sh` and case 2 of `platform-boundary.sh` in
 /// its new form (#970). It also ran the step of the labels of `loop.sh` (#968), and the teardown.
-/// The row of each check gives its result, and the pages state what the run shows. The count of
-/// the inventory waits for a run of its new form. The blocks of the results keep to the limits.
+/// The row of each check gives its result, and the pages state what the run shows. A later run of
+/// the inventory gives its new count. The blocks of the results keep to the limits.
 #[test]
 fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
     let undeclared = [
@@ -3722,10 +3722,12 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
                 "In a live run, `wilma` runs vault 0.34.1 before the compares, and the root of `wilma` changes.",
                 "Vault moved from 0.34.0 to 0.34.1, and `wilma-security-glue` has the identity of version 1.1.0.",
                 "In a later teardown, it gave 8 for `wilma`: 4 volumes and 4 network interfaces.",
-                "Now the line asks `describe-volumes` and `describe-network-interfaces` for these two types (#970). No live run shows the new count yet.",
+                "Now the line asks `describe-volumes` and `describe-network-interfaces` for these two types (#970).",
+                "The new form gives 0 for each cluster, and the earlier form gives 7 for `wilma` and 1 for `pebbles`.",
             ],
             &[
                 "No result yet: no live window ran the script.",
+                "No live run shows the new count yet.",
                 "no run has read the labels of the lab tenant",
             ],
         ),
@@ -3734,6 +3736,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             &[
                 "In a live run, `wilma` runs Vault 0.34.1 before the compares, and its root changes.",
                 "So strata answers each cluster alone.",
+                "`describe-network-interfaces`, and a live run shows that it counts no deleted one.",
             ],
             &[],
         ),
@@ -3757,6 +3760,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             LIVE_RUNS_PAGE,
             &[
                 "Then the line counted each object of EC2",
+                "A live run reads the tags that the teardown left",
                 "In that run, `compare` finds 2 changed packs",
                 "A live run shows what Palette does with each profile",
             ][..],
