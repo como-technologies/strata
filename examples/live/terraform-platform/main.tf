@@ -315,9 +315,11 @@ locals {
     [for p in packs : local.pins[p]],
     [for p in local.other_cert_manager : p if team == "network" && var.network_cert_manager_in_place],
   ) }
-  # The description of the profile of each team. A copy of a profile in pebbles.tf has the same text.
-  team_descriptions = { for team in keys(local.teams) : team => "strata live platform: the packs of the team ${team}, and its glue" }
-  glue_values       = "pack:\n  spectrocloud.com/install-priority: \"${local.glue_priority}\"\n"
+  # The description of the profile of each team. Its copy in pebbles.tf has the same text.
+  team_descriptions = {
+    for team in keys(local.teams) : team => "strata live platform: the packs of the team ${team}, and its glue"
+  }
+  glue_values = "pack:\n  spectrocloud.com/install-priority: \"${local.glue_priority}\"\n"
 
   # The profiles that the cases make beside the profiles of the teams, by team. glue is the key of
   # its layer of glue in glue_teams.

@@ -871,6 +871,23 @@ values are the published values of 1.0.1, so the two bodies ask about the same
 profile version. Stage 8 of [repave.sh](../../development/live-runs.md#repavesh)
 asks with each body: `examples/live/repave.sh 8`.
 
+## A variable that the profile does not declare
+
+A manifest can name a profile variable, `{{.spectro.var.NAME}}`, that its
+profile does not declare. A live run asks Palette to create two add-on profiles
+of this kind. Each profile has a manifest layer of two ConfigMaps, and one
+ConfigMap names the variable `strata_undeclared`:
+
+| The document that names the variable | The create | Cluster A |
+| --- | --- | --- |
+| The first document | HTTP `404` with the code `PackManifestVariablesUndefined`. Palette makes no profile. | It gets nothing, because no profile is there. |
+| The second document alone | Palette makes the profile. | The layer is ready, with `PackServicesReady`. The ConfigMap of the second document holds the text `{{.spectro.var.strata_undeclared}}` as it is. The ConfigMap of the first document holds its plain value. |
+
+So the create can take a manifest that names a variable that the profile does
+not declare. Then a cluster that runs the profile gets the text of the
+variable, and not a value. The checks are in
+[undeclared-variable.sh](../../development/live-runs.md#undeclared-variablesh).
+
 ## Macros
 
 A macro is a name and a value, with no version, no history, and no digest

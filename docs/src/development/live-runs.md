@@ -851,7 +851,9 @@ second document of the manifest, and in the profile `first`, the first.
 For each profile that Palette makes, cluster A runs it. The script reads each
 ConfigMap in the cluster, and then the profile leaves the cluster. Stage 4
 removes what the run makes, also after a failed check or a signal. A check with
-`?` records what Palette does, and judges nothing (#970).
+`?` records what Palette does, and judges nothing (#970). A live run shows what
+Palette does with each profile: see [A variable that the profile does not
+declare](../internals/palette/profiles.md#a-variable-that-the-profile-does-not-declare).
 
 The run makes its profiles through the API, and no module of OpenTofu holds
 them. A live window checks that each profile of the modules declares each
@@ -860,12 +862,12 @@ it does not read the profiles of this run.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
-| `create-second`, `create-first` | ? | #970: what Palette answers to the create and the publish of each profile: the uid, or the request and the answer of the refusal. No result yet: no live window ran the script. |
-| `attach-second`, `attach-first` | ? | #970: what Palette answers when cluster A runs a profile that Palette makes. No result yet: no live window ran the script. |
-| `gets-second`, `gets-first` | ? | #970: the value of each ConfigMap of the profile in cluster A within 20 minutes, or `absent`, and the condition of the layer. No result yet: no live window ran the script. |
-| `detach-second`, `detach-first` | 0 | the profile leaves cluster A, and the cluster is `Running`. No result yet: no live window ran the script. |
-| `configs-delete`, `configs-gone` | 0 | `kubectl` deletes each ConfigMap of the run that stays, and no ConfigMap of the run is in cluster A. No result yet: no live window ran the script. |
-| `profile-delete`, `clean`, `baseline` | 0 | Palette deletes each profile of the run, no version of their names stays, and the example is at its baseline. No result yet: no live window ran the script. |
+| `create-second`, `create-first` | ? | #970: what Palette answers to the create and the publish of each profile: the uid, or the request and the answer of the refusal. A live run gave 0 for `create-second`: Palette makes the profile. It gave 1 for `create-first`: the create answers HTTP 404 with the code `PackManifestVariablesUndefined`, and Palette makes no profile. |
+| `attach-second`, `attach-first` | ? | #970: what Palette answers when cluster A runs a profile that Palette makes. A live run gave 0 for `attach-second`: cluster A runs the profile. `attach-first` did not run, because Palette made no profile `first`. |
+| `gets-second`, `gets-first` | ? | #970: the value of each ConfigMap of the profile in cluster A within 20 minutes, or `absent`, and the condition of the layer. A live run gave 0 for `gets-second`. The ConfigMap of the second document holds the text `{{.spectro.var.strata_undeclared}}` as it is, and the ConfigMap of the first document holds its plain value. The layer is ready, with `PackServicesReady`. `gets-first` did not run. |
+| `detach-second`, `detach-first` | 0 | the profile leaves cluster A, and the cluster is `Running`. A live run passed for `detach-second`. `detach-first` did not run. |
+| `configs-delete`, `configs-gone` | 0 | `kubectl` deletes each ConfigMap of the run that stays, and no ConfigMap of the run is in cluster A. A live run passed. |
+| `profile-delete`, `clean`, `baseline` | 0 | Palette deletes each profile of the run, no version of their names stays, and the example is at its baseline. A live run passed. |
 
 ## masked-default.sh
 
@@ -1654,8 +1656,8 @@ needs the example at its baseline with cluster A.
 | `preflight-key-pair` | 0 | #433: the rule that reads the key pair of the body passes. On AWS it is `iaas-pod-identity`, which sends the key pair to the property route. On EKS it is `ssh-key-pair`. A body on GCP or GKE has no key pair, and the check does not run. |
 | `preflight-fault` | 1 | #385: a body with a cloud account that the project lacks fails the gate `--strict`. |
 | `nightly` | 0 | #81: `verify-report.sh` finds every record unchanged |
-| `nightly-labels` | ? | #968: the step of the labels of the nightly job, `same-release --labels --json`. It reads each project of the key and writes nothing, so it keeps the baseline and needs no clean state. It runs with the other checks that keep the baseline. The check records the exit and judges none. No result yet: no run has read the labels of the lab tenant. |
-| `nightly-labels-says` | 0 | #968: the document holds `labels[]`, and `projects[]` names each project that strata searched. No result yet: no run has read the labels of the lab tenant. |
+| `nightly-labels` | ? | #968: the step of the labels of the nightly job, `same-release --labels --json`. It reads each project of the key and writes nothing, so it keeps the baseline and needs no clean state. It runs with the other checks that keep the baseline. The check records the exit and judges none. A live run gave 0 and no label: no label of the projects of the key names two or more versions. |
+| `nightly-labels-says` | 0 | #968: the document holds `labels[]`, and `projects[]` names each project that strata searched. A live run passed. |
 | `fleet`, `fleet-has-a` | 0 | #81: the fleet of a label holds cluster A |
 | `upstream` | 1 | #81: `upstream-report.sh` finds pins that the registry has passed |
 | `upstream-asks`, `upstream-asks-says` | 1, 0 | #166: `upstream-report.sh` with the impact asks Palette about the bump of each pin that is behind. The bump column of an issue holds the answer. |
@@ -2118,8 +2120,13 @@ reads the Resource Groups Tagging API, which still lists a deleted resource for
 a time (#970). EC2 finds no instance, no volume, and no network interface with
 the tag of either cluster.
 
-Now the line counts an object of EC2 only while EC2 finds it, and an instance
-only while it is not terminated. No live run shows the new count yet.
+Then the line counted each object of EC2 that `describe-tags` lists, and each
+instance that is not terminated. In a later teardown, it gave 8 for `wilma`: 4
+volumes and 4 network interfaces. It gave 6 volumes and network interfaces for
+`pebbles`. EC2 answers `NotFound` for each of them, but `describe-tags` still
+lists its tags. Now the line asks `describe-volumes` and
+`describe-network-interfaces` for these two types (#970). No live run shows the
+new count yet.
 
 ## platform-boundary.sh
 
@@ -2152,7 +2159,9 @@ root (#970).
 Now the case makes `wilma-security` 1.1.0 beside 1.0.0, and `wilma` moves to it.
 The provider sends that move as `examples/live/api.sh replace` does. Then
 `vault-runs` makes sure that the copy of `wilma` names the other vault, and the
-compares run only when it does.
+compares run only when it does. In a live run, `wilma` runs vault 0.34.1 before
+the compares, and the root of `wilma` changes. The compare of `pebbles` with its
+record is `IDENTICAL`.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
@@ -2162,12 +2171,12 @@ compares run only when it does.
 | `consumers-role-key` | ? | #701: case 1. What `consumers` of the profile of the tenant says with the key of Project Viewer in the lab project. A live run gave 1: a consumer decides the exit, also when a project is not checked. |
 | `consumers-role-incomplete` | 0 | #701: case 1. That answer has `projectsRead.tenantError`: Palette refuses the cluster search at tenant scope to that key, so a project is not checked. A live run passed. |
 | `move-records` | 0 | #701: case 2. A record of `wilma`, and of `pebbles` in the second project, before the move. A live run passed. |
-| `vault-move` | 0 | #701: case 2. The apply makes `wilma-security` 1.1.0 beside 1.0.0, with the newest version of vault in the registry of its pin, in the order of strata. `wilma` moves to it (#970). No result yet for this form of the check: no live window ran it. In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid. That change did not reach `wilma` by itself. |
-| `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. No result yet for this form of the check: no live window ran it. In the earlier form, a live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still ran the pin of vault. |
-| `vault-runs` | 0 | #970: case 2. The copy of `wilma` names the other vault, and no other version of vault. A record of `cluster:wilma` reads that copy. The compares of the case run only when the check passes. No result yet: no live window ran the check. |
-| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. No result yet for this form of the check: no live window ran it. In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. |
-| `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. No result yet for this form of the check: no live window ran it. In the earlier form, a live run gave 0: the record of `pebbles` verifies. |
-| `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. The apply deletes `wilma-security` 1.1.0. No result yet for this form of the check: no live window ran it. In the earlier form, a live run passed. |
+| `vault-move` | 0 | #701: case 2. The apply makes `wilma-security` 1.1.0 beside 1.0.0, with the newest version of vault in the registry of its pin, in the order of strata. `wilma` moves to it (#970). A live run passed. In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid. That change did not reach `wilma` by itself. |
+| `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. A live run gave 0: each of the 22 packs of `wilma` is ready, with `PackServicesReady`. In the earlier form, a live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still ran the pin of vault. |
+| `vault-runs` | 0 | #970: case 2. The copy of `wilma` names the other vault, and no other version of vault. A record of `cluster:wilma` reads that copy. The compares of the case run only when the check passes. A live run passed: the copy of `wilma` names vault 0.34.1 alone, on `wilma-security` 1.1.0. |
+| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. A live run gave 1 for `vault-wilma`: the root changed, and the line `images` says `3 images, 1 chart changed in 1 pack`. Of 26 packs, 2 changed: vault moved from 0.34.0 to 0.34.1, and `wilma-security-glue` has the identity of version 1.1.0. In the running tier, the five packs of `wilma-security` name the profile uid of 1.1.0 in place of 1.0.0, and `applied.spcHash` changed. It gave 0 for `vault-workload`: `IDENTICAL`, and no pack of 13 changed. In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. |
+| `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. A live run gave 0: `OK`, the record of `pebbles` is unchanged. So strata answers each cluster alone. In the earlier form, a live run gave 0: the record of `pebbles` verifies. |
+| `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. The apply deletes `wilma-security` 1.1.0. A live run passed. In the earlier form, a live run passed. |
 | `set-records` | 0 | #701: cases 3 and 4. A record of each profile of `wilma` and of `pebbles`, each read in its project. The profile of the tenant is one record. A live run passed. |
 | `set-requests` | ? | #701: case 4. The requests of one content cycle and one versions cycle of the set, with two clusters and two keys. The routes that took most follow the count. Case 7 of [platform.sh](#platformsh) gives the counts of `wilma` alone. A live run gave 0: the two cycles of the set take 272 requests. |
 | `set-once` | 0 | #701: case 3. One cycle of the observer on `wilma`, with `--clusters tag:hub=wilma` and a key of Project Viewer for each project. A live run passed. |

@@ -10,8 +10,8 @@
 locals {
   boundary = var.second_project != ""
   # The profiles of wilma that pebbles also runs: a copy of each in the second project, with the same
-  # name, version, packs, values, and glue. Their glue needs the CRDs of prometheus-operator, which
-  # the profile of the team of pebbles holds.
+  # name, version, description, packs, values, and glue. Their glue needs the CRDs of
+  # prometheus-operator, which the profile of the team of pebbles holds.
   copied_teams = local.boundary ? ["data", "control"] : []
   # The packs of the team of pebbles: its metrics, its dashboards, and its secrets. Each is a pin of
   # wilma, so `platform.sh images` resolves its images. Grafana logs in through Keycloak on wilma,
