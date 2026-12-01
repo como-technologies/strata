@@ -4866,9 +4866,7 @@ fn verify_report_opens_the_issue_of_a_drifted_record_when_palette_refuses_the_au
     let recorded = strata::ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let denied = format!(r#"{{"code":"{}"}}"#, Denial::Route.as_str());
     let api = serve_fixture(strata::api::MemoryApi::new(), dir.path(), "b", UID_A).failing(
-        format!(
-            "/v1/audits?resourceKind=clusterprofile&resourceUid={UID_A}&startTime=t0&limit=100"
-        ),
+        profile_audits_route(UID_A, "t0"),
         403,
         denied.as_str(),
     );

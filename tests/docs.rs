@@ -3471,8 +3471,8 @@ fn the_pages_state_the_results_of_the_second_live_window_of_wave_18() {
 }
 
 /// The third live window of Wave 18 ran `platform-boundary.sh` (#701). Each row of the script gives
-/// its result, and so does the row of `pebbles` of `platform.sh`. A row of case 2 gives the result of
-/// the earlier form of the case, and waits for a run of its new form (#970). The pages state what
+/// its result, and so does the row of `pebbles` of `platform.sh`. A row of case 2 also gives the
+/// result of the earlier form of the case (#970). The pages state what
 /// the run shows, and the teardown of both clusters. The blocks of the results, and the two
 /// sentences that the verify of PR #1015 found over 25 words, keep to the limits.
 #[test]
@@ -3499,7 +3499,8 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     for (start, result) in others {
         rows_say(&[start], result);
     }
-    // the result of each check of case 2 in its earlier form, and the check that is new (#970)
+    // the result of each check of case 2 in its earlier form. The live window of Wave 19 ran its new
+    // form, and the check that is new (#970)
     let earlier = [
         (
             "| `vault-move` |",
@@ -3525,18 +3526,9 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
     for (start, result) in earlier {
         let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
-        assert!(
-            row.contains(result)
-                && row.contains("No result yet for this form of the check: no live window ran it."),
-            "{row}"
-        );
+        assert!(row.contains(result), "{row}");
     }
     let new = "| `vault-runs` |";
-    let row = runs.lines().find(|l| l.starts_with(new)).unwrap();
-    assert!(
-        row.contains("No result yet: no live window ran the check."),
-        "{row}"
-    );
     // each other row of the script passed, and so did the row of pebbles of platform.sh
     let section = section(&runs, "\n## platform-boundary.sh\n", Some("\n## "));
     let rows: Vec<&str> = section.lines().filter(|l| l.starts_with("| `")).collect();
@@ -3643,6 +3635,139 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
                 "A live run shows the teardown of `wilma`",
                 "After the cases, one",
             ][..],
+        ),
+    ] {
+        let text = read(&docs().join(page));
+        for anchor in anchors {
+            faults.extend(block_faults(page, &block(&text, anchor)));
+        }
+    }
+    assert_no_faults(&faults);
+}
+
+/// The live window of Wave 19 ran `undeclared-variable.sh` and case 2 of `platform-boundary.sh` in
+/// its new form (#970). It also ran the step of the labels of `loop.sh` (#968), and the teardown.
+/// The row of each check gives its result, and the pages state what the run shows. A later run of
+/// the inventory gives its new count. The blocks of the results keep to the limits.
+#[test]
+fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
+    let undeclared = [
+        (
+            "| `create-second`, ",
+            "It gave 1 for `create-first`: the create answers HTTP 404 with the code `PackManifestVariablesUndefined`, and Palette makes no profile.",
+        ),
+        (
+            "| `attach-second`, ",
+            "A live run gave 0 for `attach-second`: cluster A runs the profile.",
+        ),
+        (
+            "| `gets-second`, ",
+            "The ConfigMap of the second document holds the text `{{.spectro.var.strata_undeclared}}` as it is",
+        ),
+        ("| `detach-second`, ", LIVE_RUN_PASSED),
+        ("| `detach-second`, ", "`detach-first` did not run."),
+        ("| `configs-delete`, ", LIVE_RUN_PASSED),
+        (
+            "| `profile-delete`, `clean`, `baseline` | 0 | Palette deletes each profile of the run",
+            LIVE_RUN_PASSED,
+        ),
+    ];
+    let case_2 = [
+        ("| `vault-move` |", LIVE_RUN_PASSED),
+        (
+            "| `vault-ready` |",
+            "A live run gave 0: each of the 22 packs of `wilma` is ready, with `PackServicesReady`.",
+        ),
+        ("| `vault-runs` |", LIVE_RUN_PASSED),
+        (
+            "| `vault-runs` |",
+            "the copy of `wilma` names vault 0.34.1 alone, on `wilma-security` 1.1.0.",
+        ),
+        (
+            "| `vault-wilma`, ",
+            "A live run gave 1 for `vault-wilma`: the root changed",
+        ),
+        (
+            "| `vault-wilma`, ",
+            "It gave 0 for `vault-workload`: `IDENTICAL`, and no pack of 13 changed.",
+        ),
+        (
+            "| `vault-workload-verify` |",
+            "A live run gave 0: `OK`, the record of `pebbles` is unchanged.",
+        ),
+        ("| `vault-back` |", LIVE_RUN_PASSED),
+    ];
+    let labels = [
+        (
+            "| `nightly-labels` |",
+            "A live run gave 0 and no label: no label of the projects of the key names two or more versions.",
+        ),
+        ("| `nightly-labels-says` |", LIVE_RUN_PASSED),
+    ];
+    for (start, result) in undeclared.iter().chain(&case_2).chain(&labels) {
+        rows_say(&[start], result);
+    }
+    let pages: [(&str, &[&str], &[&str]); 3] = [
+        (
+            PALETTE_PROFILES_PAGE,
+            &[
+                "| The first document | HTTP `404` with the code `PackManifestVariablesUndefined`. Palette makes no profile. |",
+                "The ConfigMap of the second document holds the text `{{.spectro.var.strata_undeclared}}` as it is.",
+            ],
+            &[],
+        ),
+        (
+            LIVE_RUNS_PAGE,
+            &[
+                "In a live run, `wilma` runs vault 0.34.1 before the compares, and the root of `wilma` changes.",
+                "Vault moved from 0.34.0 to 0.34.1, and `wilma-security-glue` has the identity of version 1.1.0.",
+                "In a later teardown, it gave 8 for `wilma`: 4 volumes and 4 network interfaces.",
+                "Now the line asks `describe-volumes` and `describe-network-interfaces` for these two types (#970).",
+                "The new form gives 0 for each cluster, and the earlier form gives 7 for `wilma` and 1 for `pebbles`.",
+            ],
+            &[
+                "No result yet: no live window ran the script.",
+                "No live run shows the new count yet.",
+                "no run has read the labels of the lab tenant",
+            ],
+        ),
+        (
+            LIVE_EXAMPLE_PAGE,
+            &[
+                "In a live run, `wilma` runs Vault 0.34.1 before the compares, and its root changes.",
+                "So strata answers each cluster alone.",
+                "`describe-network-interfaces`, and a live run shows that it counts no deleted one.",
+            ],
+            &[],
+        ),
+    ];
+    pages_say(&pages);
+    let runs = read(&docs().join(LIVE_RUNS_PAGE));
+    let mut faults = Vec::new();
+    for (start, _) in undeclared.iter().chain(&case_2).chain(&labels) {
+        let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
+        faults.extend(block_faults(LIVE_RUNS_PAGE, row));
+    }
+    for (page, anchors) in [
+        (
+            PALETTE_PROFILES_PAGE,
+            &[
+                "A manifest can name a profile variable",
+                "So the create can take a manifest",
+            ][..],
+        ),
+        (
+            LIVE_RUNS_PAGE,
+            &[
+                "Then the line counted each object of EC2",
+                "A live run reads the tags that the teardown left",
+                "In that run, `compare` finds 2 changed packs",
+                "A live run shows what Palette does with each profile",
+            ][..],
+        ),
+        (
+            LIVE_EXAMPLE_PAGE,
+            &["`describe-tags` still lists the tags of a deleted volume"][..],
         ),
     ] {
         let text = read(&docs().join(page));
@@ -8599,10 +8724,14 @@ fn answer_faults(run: &StrataRun) -> Option<String> {
     }
     let args: Vec<&str> = run.args.iter().map(String::as_str).collect();
     let (palette, accepts) = (palette_line(""), palette_line("accepts "));
+    let (same, not_same) = (
+        Verdict::SameRelease.line(""),
+        Verdict::NotSameRelease.line(""),
+    );
     let answers: Vec<&str> = match args.as_slice() {
         ["verify", ..] if run.many_records() => vec![" record: ", " records: "],
         ["verify", ..] => vec!["OK: ", "DRIFT: ", "UNVERIFIED: "],
-        ["same-release", ..] => vec!["SAME RELEASE: ", "NOT THE SAME RELEASE: "],
+        ["same-release", ..] => vec![&same, &not_same],
         ["compare", ..] if run.has("--validate") || run.has("--repave") => vec![&palette],
         ["snapshot", ..] if run.has("--validate") => vec![&accepts],
         _ => return None,

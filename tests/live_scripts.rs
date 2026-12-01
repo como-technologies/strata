@@ -18,6 +18,7 @@ use strata::model::cloud::Cloud;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
 use strata::model::profile_type::ProfileType;
+use strata::model::registry_kind::RegistryKind;
 use strata::model::update::MinorSkip;
 use strata::model::validation::{PaletteRefusal, answer_lines};
 use strata::reference::{CLUSTER_PREFIX, PROJECT_PREFIX, TAG_PREFIX};
@@ -3875,8 +3876,10 @@ impl Stage {
         to
     }
 
-    /// The name of the route file of `path`: the path without its first `/`, with `_` for each other.
+    /// The name of the route file of `path`: the path without its first `/` and its query, with `_`
+    /// for each other `/`. The `curl` of the stand-in finds the file of a request by the same name.
     fn route_key(path: &str) -> String {
+        let path = path.split('?').next().unwrap_or_default();
         path.trim_start_matches('/').replace('/', "_")
     }
 
@@ -5797,7 +5800,7 @@ fn packs_listing(registries: &[(&str, &str)], line: &str, json: &str) -> String 
         "csi_version": "1.65.0", "cloud": "aws",
     }));
     stage.route(
-        "/v1/registries/helm/summary",
+        &registry_summary_route(RegistryKind::Helm),
         &format!(r#"{{"items":[{}]}}"#, items.join(",")),
     );
     stage.strata(
@@ -16396,34 +16399,43 @@ fn observer_role_preflight(verdict: &str, message: Option<&str>) -> String {
     serde_json::json!({"schema": "strata-preflight/1", "checks": checks}).to_string()
 }
 
-/// The requests of the cycles that `observer-role.sh` sends, with the paths of the baseline stage.
-const OBSERVER_ROLE_ROUTES: [(&str, &str); 16] = [
-    ("cluster", "/v1/spectroclusters/c-a"),
-    (
-        "cluster-manifests",
-        "/v1/spectroclusters/c-a/profiles/packs/manifests",
-    ),
-    ("cluster-variables", "/v1/spectroclusters/c-a/variables"),
-    ("cluster-rbacs", "/v1/spectroclusters/c-a/config/rbacs"),
-    (
-        "cluster-namespaces",
-        "/v1/spectroclusters/c-a/config/namespaces",
-    ),
-    ("notifications", "/v1/notifications/spectrocluster/c-a"),
-    ("profile", "/v1/clusterprofiles/ad-1"),
-    (
-        "profile-manifests",
-        "/v1/clusterprofiles/ad-1/packs/manifests",
-    ),
-    ("profile-variables", "/v1/clusterprofiles/ad-1/variables"),
-    ("audits", "/v1/audits"),
-    ("registries", REGISTRY_LISTING),
-    ("registry-pack-summary", "/v1/registries/pack/summary"),
-    ("registry-helm-summary", "/v1/registries/helm/summary"),
-    ("registry-oci-summary", OCI_REGISTRY_SUMMARY),
-    ("packs", "/v1/packs"),
-    ("pack-tags", "/v1/packs/cert-manager/registries/reg-1"),
-];
+/// The requests of the cycles that `observer-role.sh` sends, by their names in the script. They
+/// read cluster A, the add-on version `ad-1`, and the pack of its record.
+fn observer_role_routes() -> [(&'static str, String); 16] {
+    let record = observer_role_record();
+    let pack = &record["packs"][0];
+    let (name, registry) = (
+        pack["name"].as_str().unwrap(),
+        pack["registryUid"].as_str().unwrap(),
+    );
+    [
+        ("cluster", cluster_route("c-a")),
+        ("cluster-manifests", cluster_manifests_route("c-a")),
+        ("cluster-variables", cluster_variables_route("c-a")),
+        ("cluster-rbacs", cluster_rbacs_route("c-a")),
+        ("cluster-namespaces", cluster_namespaces_route("c-a")),
+        ("notifications", cluster_notifications_route("c-a")),
+        ("profile", profile_route("ad-1")),
+        ("profile-manifests", manifests_route("ad-1")),
+        ("profile-variables", variables_route("ad-1")),
+        (
+            "audits",
+            profile_audits_route("ad-1", "2020-01-01T00:00:00Z"),
+        ),
+        ("registries", REGISTRY_LISTING.to_string()),
+        (
+            "registry-pack-summary",
+            registry_summary_route(RegistryKind::Pack),
+        ),
+        (
+            "registry-helm-summary",
+            registry_summary_route(RegistryKind::Helm),
+        ),
+        ("registry-oci-summary", OCI_REGISTRY_SUMMARY.to_string()),
+        ("packs", pack_listing_route(name)),
+        ("pack-tags", pack_entity_route(name, registry)),
+    ]
+}
 
 /// The path of the validate request that `observer-role.sh` sends, for the add-on version `ad-1`.
 fn observer_role_validate_route() -> String {
@@ -16465,8 +16477,8 @@ fn observer_role_validate_body() -> serde_json::Value {
 fn observer_role_stage() -> Stage {
     let mut stage = baseline_stage();
     stage.wrap_strata(FAKE_STRATA_ROLE);
-    for (_, path) in OBSERVER_ROLE_ROUTES {
-        stage.route(path, "{}");
+    for (_, path) in observer_role_routes() {
+        stage.route(&path, "{}");
     }
     stage.route(
         &observer_role_validate_route(),
@@ -16543,21 +16555,30 @@ fn observer_role_sh_stage_3_records_what_the_validate_route_of_the_create_answer
 #[test]
 fn observer_role_sh_records_the_answer_of_each_request_to_the_key_of_the_role() {
     let stage = observer_role_stage();
+    let routes = observer_role_routes();
+    let (_, audits) = routes.iter().find(|(name, _)| *name == "audits").unwrap();
     // the second key lacks the permission of the audit log: Palette refuses the whole route
     stage.route_as(
-        "/v1/audits",
+        audits,
         "role-k",
         403,
         &error_body(Denial::Route.as_str(), "no audit.list"),
     );
     let (o, steps) = stage.run("observer-role.sh", &[]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
-    for (name, _) in OBSERVER_ROLE_ROUTES {
+    for (name, path) in routes {
         assert!(
             has_verdict(&steps, "PASS", &format!("control-{name}")),
             "control-{name} passes:\n{steps}"
         );
         seen(&steps, &[&format!("role-{name}")]);
+        // the request has the query of the route helper too
+        let query = path.split_once('?').map_or("", |(_, q)| q);
+        let request = last_request(&stage, Method::Get.as_str(), &path);
+        assert!(
+            request.starts_with(&format!("query={query}\n")),
+            "{name}: {request}"
+        );
     }
     let said = |id: &str| std::fs::read_to_string(stage.path(&format!("out/{id}.out"))).unwrap();
     assert_eq!(
@@ -18746,34 +18767,37 @@ fn kubernetes_tags(answers: &[(&str, &str)]) -> (Option<i32>, String) {
     (o.status.code(), line)
 }
 
-/// #970: after a destroy, the Resource Groups Tagging API still lists 12 resources of wilma. EC2
-/// finds no volume and no network interface of them, and each instance is terminated. So the line
-/// `kubernetes tags` counts 0, and the inventory exits 0. A volume that EC2 still finds counts, and
-/// so does a load balancer, which is not a resource of EC2.
+/// #970: after a destroy, the Resource Groups Tagging API still lists 12 resources of wilma, and
+/// `describe-tags` of EC2 still lists the id of each. The describe call of each type finds no
+/// volume and no network interface of them, and each instance is terminated. So the line
+/// `kubernetes tags` counts 0, and the inventory exits 0. A volume that `describe-volumes` still
+/// finds counts. A security group that `describe-tags` lists counts, and so does a load balancer,
+/// which is not a resource of EC2.
 #[test]
 fn aws_inventory_counts_no_tagged_resource_that_ec2_no_longer_finds() {
-    let terminated = "i-1\ti-2\ti-3\ti-4\n";
-    let (code, line) = kubernetes_tags(&[
-        ("get-resources", &tagged_after_destroy()),
-        ("describe-tags", terminated),
-    ]);
+    let tagged = tagged_after_destroy();
+    let ids: Vec<&str> = tagged
+        .split('\t')
+        .filter_map(|arn| arn.rsplit('/').next())
+        .collect();
+    let deleted = ids.join("\t");
+    let (code, line) = kubernetes_tags(&[("get-resources", &tagged), ("describe-tags", &deleted)]);
     assert_eq!(
         (code, line.split_whitespace().last()),
         (Some(0), Some("0")),
         "{line}"
     );
 
+    let group = "arn:aws:ec2:us-east-2:123456789012:security-group/sg-1";
     let balancer = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/net/a/1";
     let (code, line) = kubernetes_tags(&[
-        (
-            "get-resources",
-            &format!("{}\t{balancer}", tagged_after_destroy()),
-        ),
-        ("describe-tags", &format!("vol-2\t{terminated}")),
+        ("get-resources", &format!("{tagged}\t{group}\t{balancer}")),
+        ("describe-tags", &format!("{deleted}\tsg-1")),
+        ("describe-volumes", "vol-2\n"),
     ]);
     assert_eq!(
         (code, line.split_whitespace().last()),
-        (Some(1), Some("2")),
+        (Some(1), Some("3")),
         "{line}"
     );
 }

@@ -9,9 +9,9 @@
 
 locals {
   boundary = var.second_project != ""
-  # The profiles of wilma that pebbles also runs: a copy of each in the second project, with the same
-  # name, version, packs, values, and glue. Their glue needs the CRDs of prometheus-operator, which
-  # the profile of the team of pebbles holds.
+  # The profiles of wilma that pebbles also runs: a copy of each in the second project. A copy has
+  # the same name, version, description, packs, values, and glue. Their glue needs the CRDs of
+  # prometheus-operator, which the profile of the team of pebbles holds.
   copied_teams = local.boundary ? ["data", "control"] : []
   # The packs of the team of pebbles: its metrics, its dashboards, and its secrets. Each is a pin of
   # wilma, so `platform.sh images` resolves its images. Grafana logs in through Keycloak on wilma,
@@ -113,14 +113,14 @@ module "workload_team" {
 }
 
 # A copy of each profile of copied_teams in the second project. It is the profile of the team of
-# wilma: the same name, version, packs, values, and glue, in another project.
+# wilma: the same name, version, description, packs, values, and glue, in another project.
 module "copy" {
   source          = "./profile"
   for_each        = toset(local.copied_teams)
   providers       = { spectrocloud = spectrocloud.second }
   name            = "${var.cluster_name}-${each.key}"
   profile_version = "1.0.0"
-  description     = "strata live platform: the packs of the team ${each.key}, and its glue"
+  description     = local.team_descriptions[each.key]
   packs           = local.team_packs[each.key]
   glue            = local.glue[each.key]
   glue_values     = local.glue_values

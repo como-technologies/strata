@@ -392,6 +392,7 @@ run "pebbles_runs_a_copy_of_two_profiles_of_wilma_and_the_profile_of_the_tenant"
   assert {
     condition = alltrue([for t in ["data", "control"] : module.copy[t].profile.name == module.team[t].profile.name
       && module.copy[t].profile.version == module.team[t].profile.version
+      && module.copy[t].profile.description == module.team[t].profile.description
     && jsonencode(module.copy[t].profile.pack) == jsonencode(module.team[t].profile.pack)])
     error_message = "a copy differs from its profile on wilma"
   }

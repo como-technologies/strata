@@ -629,7 +629,11 @@ driver made has no tag of its cluster, so the inventory counts each such volume
 in the region. It also counts each object with the tag
 `kubernetes.io/cluster/wilma` or `kubernetes.io/cluster/pebbles`, the zone, and
 the policy. An object of EC2 with the tag counts only while EC2 finds it, and an
-instance only while it is not terminated (#970).
+instance only while it is not terminated (#970). `describe-tags` still lists
+the tags of a deleted volume or network interface. So the inventory finds each
+volume and network interface with `describe-volumes` and
+`describe-network-interfaces`, and a live run shows that it counts no deleted
+one.
 
 A live run shows the teardown of both clusters: the destroy removes 17
 resources, and the second project stays. The inventory then gives 0 on each line
@@ -658,7 +662,7 @@ add-on profiles is ready.
 | profile `wilma-shared` 1.0.0 | A profile of the tenant, with one manifest layer that names the platform. Both clusters run it. |
 | profile `pebbles-release` 1.0.0 | The cluster profile of `pebbles`: the packs of the release profile of the lab, with their values. |
 | profile `pebbles-apps` 1.0.0 | prometheus-operator, grafana, and external-secrets-operator. The glue: a `ClusterSecretStore` that reads Vault at its route on `wilma`. Grafana has the SSO through Keycloak on `wilma`. |
-| profiles `wilma-data` and `wilma-control` 1.0.0 | A copy of each profile of `wilma` in the second project: the same name, version, packs, values, and glue. |
+| profiles `wilma-data` and `wilma-control` 1.0.0 | A copy of each profile of `wilma` in the second project: the same name, version, description, packs, values, and glue. |
 | cluster `pebbles` | One control plane node and two workers, `t3.xlarge`, in the zone of the lab. |
 
 Both clusters have the tag `hub:wilma`, so the selector of the set is
@@ -684,9 +688,13 @@ in the VPC of `wilma` alone.
    `wilma` moves to it. A check makes sure that the copy of `wilma` names the
    new Vault, and then the case records the answer of each cluster. Strata
    models no dependency between two clusters: see [The rules of the
-   scope](../boundary.md#the-rules-of-the-scope). An earlier form of the case
-   changed `wilma-security` 1.0.0 in place. In a live run, that change did not
-   reach `wilma` by itself: see [Cluster
+   scope](../boundary.md#the-rules-of-the-scope). In a live run, `wilma` runs
+   Vault 0.34.1 before the compares, and its root changes. The record of
+   `pebbles` compares `IDENTICAL` with the cluster, and it verifies. So strata
+   answers each cluster alone.
+
+   An earlier form of the case changed `wilma-security` 1.0.0 in place. In a
+   live run, that change did not reach `wilma` by itself: see [Cluster
    copies](../internals/palette/clusters.md#cluster-copies). So that run moved
    no Vault, and the two sides of each `compare` had the same root (#970).
 3. **The observer of the set.** One cycle of the observer on `wilma`, with a key
