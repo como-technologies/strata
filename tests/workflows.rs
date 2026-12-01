@@ -873,6 +873,61 @@ fn the_upstream_step_passes_no_impact_and_save_when_the_inputs_are_on() {
     );
 }
 
+/// The reusable workflows that give the input `records` to a script of `scripts/ci/`: the merge
+/// gate and the two reports.
+fn records_workflows() -> Vec<&'static str> {
+    let files: Vec<&str> = INSTALLING_WORKFLOWS
+        .into_iter()
+        .filter(|file| {
+            steps(&workflow(file)).any(|s| {
+                s["run"].as_str().is_some_and(|r| {
+                    r.lines()
+                        .any(|l| l.contains(".strata/scripts/ci/") && l.contains(" $RECORDS "))
+                })
+            })
+        })
+        .collect();
+    assert_eq!(files.len(), 3, "{files:?}");
+    files
+}
+
+/// The input `records` is required, but a call can give it an empty value. Then the script gets no
+/// pattern. The first step of each workflow of the records runs with no pattern in the input. It
+/// stops the job with exit 2, and its message names the input and a value of the right form.
+#[test]
+fn a_workflow_of_the_records_with_no_records_stops_before_the_install_and_names_the_input() {
+    const CHECK: &str = "check the input records";
+    for file in records_workflows() {
+        let doc = workflow(file);
+        assert_eq!(
+            steps(&doc).next().and_then(|s| s["name"].as_str()),
+            Some(CHECK),
+            "{file}: the check of the input is not the first step"
+        );
+        for records in ["", " \n "] {
+            let run = run_step(file, CHECK, &[("RECORDS", records)], &[]);
+            let out = text(&run.output.stdout);
+            assert_eq!(
+                run.output.status.code(),
+                Some(2),
+                "{file} with {records:?}: {out}"
+            );
+            assert!(
+                out.starts_with("::error::")
+                    && out.contains("The input records")
+                    && out.contains(r#""releases/**/*.json""#),
+                "{file} with {records:?}: {out}"
+            );
+        }
+        let run = run_step(file, CHECK, &[("RECORDS", "releases/**/*.json")], &[]);
+        assert!(
+            run.output.status.success(),
+            "{file}: {}",
+            text(&run.output.stdout)
+        );
+    }
+}
+
 #[test]
 fn the_promote_gate_step_gives_each_allowed_difference_its_own_option() {
     let tools = [".strata/bin/strata"];

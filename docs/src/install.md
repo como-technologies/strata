@@ -139,6 +139,13 @@ the job stops with `unknown option`. An organization that limits the actions of
 its repositories must allow `actions/checkout` and `sigstore/cosign-installer`.
 `preflight-comment.yml` installs no binary: it runs one script from the tag.
 
+`merge-gate.yml`, `upstream.yml`, and `verify.yml` take the records to check in
+the input `records`. A call must give the input, but GitHub accepts an empty
+value. So the first step of these three workflows checks the input. When it is
+empty, or holds only spaces and new lines, the job stops with exit `2` before
+the install. The log and an annotation of the run name the input `records` and
+the form of its value, such as `releases/**/*.json`.
+
 ## Check an install
 
 `install-strata.sh` gives the two binaries short names: `strata` and

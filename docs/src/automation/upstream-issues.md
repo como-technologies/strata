@@ -124,6 +124,8 @@ The host functions are the ones of `verify-report.sh`: see
 | `--save FILE` | `save` | `STRATA_SAVE` |
 
 The other inputs of the workflow are `records`, `strata-version`, and
-`palette-api`. With `save`, the workflow uploads the file as the artifact
-`strata-behind`, also when a pin is behind and the job fails.
+`palette-api`. An empty `records` stops the job: see
+[The reusable workflows](../install.md#the-reusable-workflows). With `save`, the
+workflow uploads the file as the artifact `strata-behind`, also when a pin is
+behind and the job fails.
 [GitLab CI](./gitlab.md#the-variables) says what the job does with `STRATA_SAVE`.
