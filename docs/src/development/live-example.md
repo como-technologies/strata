@@ -631,9 +631,13 @@ that the state holds, and the inventory finds nothing of `wilma` in AWS.
 When `just live-platform-up` stops before Palette makes the VPC of `wilma`, the
 first step fails: tofu finds no VPC of `wilma`. For example, the cluster stays
 in `Provisioning` with no machine. A cluster with no VPC has no machine, so it
-has no claim. Then `just live-platform-down` says that `wilma` has no VPC, and
-skips the claims of `wilma`. The destroy does no refresh, because a refresh
-reads the VPC again, and it removes each resource of the state.
+has no claim. Then `just live-platform-down` says that `wilma` has no VPC.
+
+On that path, `just live-platform-down` skips the wait for the add-ons and the
+delete of the claims, on `wilma` and on `pebbles` (#1053). The failed step
+leaves the add-on profiles on `pebbles`, so its workloads keep their claims. The
+inventory counts each volume that stays. The destroy does no refresh, because a
+refresh reads the VPC again, and it removes each resource of the state.
 
 `just live-platform-inventory` reads the inventory again. A volume that the
 driver made has no tag of its cluster, so the inventory counts each such volume

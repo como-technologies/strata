@@ -426,7 +426,8 @@ no_vpc='no matching EC2 VPC found'
 # each profile name in each project, and read the inventory. When the state has no wilma, as after an
 # up that stopped before the cluster, the destroy removes what the state holds. When the add-on step
 # finds no VPC of wilma, wilma has no machine and no claim. Then the destroy does no refresh, because
-# a refresh reads that VPC.
+# a refresh reads that VPC. The add-on profiles then stay on pebbles too, and its workloads keep their
+# claims. So down waits for no add-on and deletes no claim of either cluster (#1053).
 down() {
   local names workload_names no_refresh=
   load_outputs
@@ -436,17 +437,19 @@ down() {
   if [ -n "$(out cluster_uid)" ]; then
     platform_outputs
     echo "== the add-on profiles leave $name${P:+ and $workload}" | tee -a steps.log
-    if ! EXPECTED_FAILURE=$no_vpc tf_apply false -var addons=false; then
+    if EXPECTED_FAILURE=$no_vpc tf_apply false -var addons=false; then
+      poll 120 no_addon_left "$W" "$R" \
+        || echo "packs of an add-on profile are still on $name; the destroy continues" | tee -a steps.log
+      [ -z "$P" ] || in_second poll 120 no_addon_left "$P" "$(out workload_release_uid)" \
+        || echo "packs of an add-on profile are still on $workload; the destroy continues" | tee -a steps.log
+      echo "== each claim of a volume goes, while the CSI driver runs" | tee -a steps.log
+      free_volumes "$W" "$name"
+      [ -z "$P" ] || in_second free_volumes "$P" "$workload"
+    else
       no_refresh=-refresh=false
       echo "== $name has no VPC, so it has no machine and no claim: the destroy does no refresh" | tee -a steps.log
+      [ -z "$P" ] || echo "== the add-on profiles stay on $workload, and its workloads keep their claims: no wait for the add-ons, and no delete of a claim" | tee -a steps.log
     fi
-    [ -n "$no_refresh" ] || poll 120 no_addon_left "$W" "$R" \
-      || echo "packs of an add-on profile are still on $name; the destroy continues" | tee -a steps.log
-    [ -z "$P" ] || in_second poll 120 no_addon_left "$P" "$(out workload_release_uid)" \
-      || echo "packs of an add-on profile are still on $workload; the destroy continues" | tee -a steps.log
-    echo "== each claim of a volume goes, while the CSI driver runs" | tee -a steps.log
-    [ -n "$no_refresh" ] || free_volumes "$W" "$name"
-    [ -z "$P" ] || in_second free_volumes "$P" "$workload"
   else
     PALETTE_PROJECT_UID=$(out project_uid)
     export PALETTE_PROJECT_UID

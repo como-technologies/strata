@@ -7093,7 +7093,8 @@ fn both_modules_give_packs_from_oci_and_its_registry_one_default() {
 
 #[test]
 fn a_cluster_in_the_cluster_template_gets_a_time_zone_because_palette_refuses_it_without_one() {
-    let default = variable_default("terraform", "cluster_timezone").expect("cluster_timezone has a default");
+    let default =
+        variable_default("terraform", "cluster_timezone").expect("cluster_timezone has a default");
     let default = default.as_str();
     assert!(
         !default.is_empty() && !default.contains(' '),
@@ -18840,6 +18841,50 @@ fn platform_sh_down_destroys_with_no_refresh_when_the_read_of_the_vpc_fails_and_
         calls.contains("-var addons=false") && !calls.contains(" destroy "),
         "{calls}"
     );
+}
+
+/// #1053: `platform.sh down` with pebbles in the state and a `tofu` that fails the read of the VPC
+/// of wilma. The failed add-on step leaves the add-on profiles on pebbles, and `down` says so. It
+/// reads neither cluster for its add-ons, runs no `kubectl`, and each destroy has no refresh. It
+/// deletes each profile name of pebbles in the second project.
+#[test]
+fn platform_sh_down_with_no_vpc_of_wilma_waits_for_no_add_on_and_deletes_no_claim_of_pebbles() {
+    let mut stage = boundary_stage();
+    stage.route(
+        PROFILE_LISTING,
+        r#"{"items":[{"metadata":{"name":"pebbles-apps","uid":"pa-1"}}]}"#,
+    );
+    stage.command("aws", FAKE_AWS);
+    let log = stage.path("tofu.log");
+    stage.env("FAKE_KUBECTL_LOG", log.to_str().unwrap());
+    stage.env("FAKE_NO_VPC", "1");
+    let (o, steps) = stage.run("platform.sh", &["down"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{steps}\n{}\n{}",
+        text(&o.stdout),
+        text(&o.stderr)
+    );
+    assert!(
+        steps.contains("== wilma has no VPC")
+            && steps.contains("== the add-on profiles stay on pebbles")
+            && steps.contains("== the destroy, with no refresh"),
+        "{steps}"
+    );
+    assert!(!steps.contains("still on"), "{steps}");
+    let calls = stage.tofu_calls();
+    assert!(!calls.contains("kubectl"), "{calls}");
+    let destroys: Vec<&str> = calls.lines().filter(|l| l.contains(" destroy ")).collect();
+    assert!(
+        !destroys.is_empty() && destroys.iter().all(|l| l.contains(" -refresh=false")),
+        "{calls}"
+    );
+    let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
+    for uid in ["w-1", PEBBLES_UID] {
+        assert!(!curl.contains(&cluster_route(uid)), "{uid}:\n{curl}");
+    }
+    assert!(curl.contains("DELETE /v1/clusterprofiles/pa-1"), "{curl}");
 }
 
 /// #700: the options of `aws-inventory.sh` count what a cluster with workloads leaves. Each count
