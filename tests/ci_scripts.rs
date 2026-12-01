@@ -3135,27 +3135,21 @@ fn gitlab_lines(gitlab: &serde_yaml::Value, job: &str, key: &str) -> Vec<String>
         .collect()
 }
 
-/// The jobs of the GitLab drop-in `gitlab` that read the variable `name` in a line that they run.
-/// A hidden job, such as `.strata`, is a template and not a job.
-fn gitlab_jobs_that_read(gitlab: &serde_yaml::Value, name: &str) -> Vec<String> {
-    gitlab
+/// The jobs of the GitLab drop-in `gitlab` that read `STRATA_RECORDS` in a line that they run: the
+/// merge gate, the two reports, and `strata-upstream-save`, which extends the upstream report. A
+/// hidden job, such as `.strata`, is a template and not a job.
+fn records_jobs(gitlab: &serde_yaml::Value) -> Vec<&str> {
+    let jobs: Vec<&str> = gitlab
         .as_mapping()
         .unwrap()
         .keys()
         .map(|job| job.as_str().unwrap())
-        .filter(|job| !job.starts_with('.') && gitlab[*job].is_mapping())
-        .filter(|job| reads_variable(&gitlab_job_lines(gitlab, job).join("\n"), name))
-        .map(str::to_string)
-        .collect()
+        .filter(|job| !job.starts_with('.'))
+        .filter(|job| reads_variable(&gitlab_job_lines(gitlab, job).join("\n"), RECORDS_VARIABLE))
+        .collect();
+    assert_eq!(jobs.len(), 4, "{jobs:?}");
+    jobs
 }
-
-/// The jobs of the GitLab drop-in that give `STRATA_RECORDS` to a script.
-const RECORDS_JOBS: [&str; 4] = [
-    "strata-merge-gate",
-    "strata-verify",
-    "strata-upstream",
-    "strata-upstream-save",
-];
 
 /// `STRATA_RECORDS` has no default. Each job that reads it runs as GitLab runs it, with the
 /// variable unset and with it empty. The job stops with exit 2 before the install, and its message
@@ -3163,13 +3157,9 @@ const RECORDS_JOBS: [&str; 4] = [
 #[test]
 fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_variable() {
     let gitlab = gitlab_drop_in();
-    assert_eq!(
-        gitlab_jobs_that_read(&gitlab, RECORDS_VARIABLE),
-        RECORDS_JOBS
-    );
     let r = release();
     let d = r.path();
-    for job in RECORDS_JOBS {
+    for job in records_jobs(&gitlab) {
         let script = gitlab_job_lines(&gitlab, job).join("\n");
         for envs in [&[][..], &[(RECORDS_VARIABLE, "")]] {
             let o = gitlab_run(d, &script, envs);
@@ -3193,7 +3183,7 @@ fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_va
 #[test]
 fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_script() {
     let gitlab = gitlab_drop_in();
-    for job in RECORDS_JOBS {
+    for job in records_jobs(&gitlab) {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
         git(d, &["init", "--quiet"]);
@@ -3201,7 +3191,7 @@ fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_sc
         std::fs::create_dir_all(d.join("releases/prod")).unwrap();
         std::fs::write(d.join("releases/prod/eks.json"), "{}").unwrap();
         std::fs::create_dir(d.join(".strata")).unwrap();
-        for name in ["merge-gate.sh", "verify-report.sh", "upstream-report.sh"] {
+        for name in SHIPPED {
             executable(&d.join(".strata").join(name), LOGGING_TOOL);
         }
         let log = d.join("calls.log");
@@ -3216,11 +3206,15 @@ fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_sc
             .env("FAKE_LOG", &log);
         let o = c.output_locked().unwrap();
         assert!(o.status.success(), "{job}: {}", text(&o.stderr));
+        // one call, and its first two arguments
         let calls = std::fs::read_to_string(&log).unwrap();
-        let patterns: Vec<&str> = calls.split_whitespace().skip(1).take(2).collect();
+        let patterns: Vec<Vec<&str>> = calls
+            .lines()
+            .map(|call| call.split_whitespace().skip(1).take(2).collect())
+            .collect();
         assert_eq!(
             patterns,
-            ["releases/**/*.json", "other/*.json"],
+            [["releases/**/*.json", "other/*.json"]],
             "{job}: {calls}"
         );
     }
@@ -3735,6 +3729,48 @@ fn merge_gate_needs_a_target_branch_and_a_record() {
         "{}",
         text(&o.stderr)
     );
+}
+
+/// A record directly in `releases/` and a record in `releases/prod/` each move a pin back. The gate
+/// runs with a pattern with `**`, a pattern with `*`, and a path, and each run names the records
+/// that it finds.
+#[test]
+fn merge_gate_finds_the_records_that_strata_finds_for_a_pattern() {
+    let (_, branch, main_side) = gate_records();
+    let g = Gate::new(&main_side, &branch, &main_side);
+    let d = g.dir.path();
+    git(d, &["checkout", "-q", "main"]);
+    std::fs::create_dir(d.join("releases/prod")).unwrap();
+    std::fs::write(d.join("releases/prod/eu.json"), &main_side).unwrap();
+    git(d, &["add", "."]);
+    git(d, &["commit", "-q", "-m", "prod pins the later version"]);
+    git(d, &["checkout", "-q", "work"]);
+    git(d, &["merge", "-q", "--no-edit", "main"]);
+    std::fs::write(d.join("releases/prod/eu.json"), &branch).unwrap();
+    git(d, &["commit", "-qam", "the branch moves prod back"]);
+
+    let behind = |pattern: &str| -> Vec<String> {
+        let o = g.run(&[pattern, "--base", "main", "--no-verify"]);
+        let out = text(&o.stdout);
+        assert_eq!(
+            o.status.code(),
+            Some(1),
+            "{pattern}: {out}{}",
+            text(&o.stderr)
+        );
+        out.lines()
+            .filter_map(|l| l.strip_prefix("BEHIND: "))
+            .filter_map(|l| l.split_whitespace().next())
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(
+        behind("releases/**/*.json"),
+        ["releases/dev.json", "releases/prod/eu.json"]
+    );
+    assert_eq!(behind("releases/*.json"), ["releases/dev.json"]);
+    assert_eq!(behind("releases/prod/*.json"), ["releases/prod/eu.json"]);
+    assert_eq!(behind("releases/dev.json"), ["releases/dev.json"]);
 }
 
 #[test]

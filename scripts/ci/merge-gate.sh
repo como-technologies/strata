@@ -4,6 +4,9 @@
 #   scripts/ci/merge-gate.sh <record or pattern>... [--base BRANCH] [--remote NAME]
 #                         [--no-verify] [--allow-rollback] [--allow-no-digest]
 #
+# A pattern finds the records that strata finds for it. So releases/**/*.json finds
+# releases/dev.json and releases/prod/eu.json, and releases/*.json finds only releases/dev.json.
+#
 # A branch that sat for a day compares against a base that moved. This script merges the target
 # branch into the checkout first, so every answer is about the merge result: what the records are
 # after the merge button, not what they were when the branch started. Run it as the check that
@@ -121,7 +124,9 @@ git rev-parse --verify --quiet "$target" > /dev/null || die "$remote has no bran
 
 records_matching() { # the paths of the index that match the patterns
   local p
-  for p in "${patterns[@]}"; do git ls-files -- "$p"; done
+  # With the magic glob, ** is zero or more folders, and * stops at a slash, as in strata. Without
+  # it, git reads releases/**/*.json as releases/*/*.json, and finds no record directly in releases/.
+  for p in "${patterns[@]}"; do git ls-files -- ":(glob)$p"; done
 }
 
 if git merge-base --is-ancestor "$target" HEAD; then
