@@ -3057,30 +3057,173 @@ fn install_strata_requires_a_bundle_in_the_release_when_asked_to() {
 const FAKE_UNAME: &str = "#!/bin/sh\ncase \"$1\" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n";
 
 /// Run the lines of the template `.strata` of the GitLab drop-in, then `"$STRATA_BIN" --version`,
-/// as a job of the drop-in runs them. The job gets each variable of the drop-in, then `envs`, and
-/// no token. Its project folder is `project` in the release `d`. `apt-get` is a stand-in.
+/// as a job of the drop-in runs them. See [`gitlab_run`] for `d` and `envs`.
 fn gitlab_install(d: &Path, envs: &[(&str, &str)]) -> Output {
     let gitlab = gitlab_drop_in();
     let mut lines = strings(&gitlab[".strata"]["before_script"]);
     lines.push(r#""$STRATA_BIN" --version"#);
+    gitlab_run(d, &lines.join("\n"), envs)
+}
+
+/// Run `script` as a job of the GitLab drop-in runs it. The job gets each variable of the drop-in,
+/// then `envs`, and no token. It gets no `STRATA_RECORDS`, which has no default. Its project folder
+/// is `project` in the release `d`. `apt-get` is a stand-in.
+fn gitlab_run(d: &Path, script: &str, envs: &[(&str, &str)]) -> Output {
     fake_bin(d, &[("apt-get", "#!/bin/sh\n"), ("uname", FAKE_UNAME)]);
     let project = d.join("project");
     std::fs::create_dir_all(&project).unwrap();
     let mut c = bash_for_install(d);
     c.args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
-        .arg(lines.join("\n"))
+        .arg(script)
         .current_dir(&project)
         .env("CI_PROJECT_DIR", &project)
-        .env_remove("STRATA_API");
-    for name in gitlab["variables"]
+        .env_remove("STRATA_API")
+        .env_remove(RECORDS_VARIABLE)
+        .envs(gitlab_drop_in_variables(&gitlab_drop_in()));
+    c.envs(envs.iter().copied()).output_locked().unwrap()
+}
+
+/// Each variable of the GitLab drop-in `gitlab`, with the value that the drop-in gives it.
+fn gitlab_drop_in_variables(gitlab: &serde_yaml::Value) -> Vec<(&str, &str)> {
+    gitlab["variables"]
         .as_mapping()
         .expect("the drop-in has variables")
         .keys()
-    {
-        let name = name.as_str().unwrap();
-        c.env(name, gitlab_drop_in_variable(&gitlab, name));
+        .map(|name| name.as_str().unwrap())
+        .map(|name| (name, gitlab_drop_in_variable(gitlab, name)))
+        .collect()
+}
+
+/// The variable of the GitLab drop-in that names the records of the merge gate and of the two
+/// reports. The drop-in gives it no default.
+const RECORDS_VARIABLE: &str = "STRATA_RECORDS";
+
+/// The lines that GitLab runs for `job` of the drop-in `gitlab`: its `before_script`, then its
+/// `script`.
+fn gitlab_job_lines(gitlab: &serde_yaml::Value, job: &str) -> Vec<String> {
+    ["before_script", "script"]
+        .into_iter()
+        .flat_map(|key| gitlab_lines(gitlab, job, key))
+        .collect()
+}
+
+/// The lines of `key` of `job`, such as `script`. A job with no such key takes it from the job
+/// that it extends. A `!reference [job, key]` gives the lines of that key.
+fn gitlab_lines(gitlab: &serde_yaml::Value, job: &str, key: &str) -> Vec<String> {
+    let body = &gitlab[job];
+    if body[key].is_null() {
+        return body["extends"]
+            .as_str()
+            .map(|parent| gitlab_lines(gitlab, parent, key))
+            .unwrap_or_default();
     }
-    c.envs(envs.iter().copied()).output_locked().unwrap()
+    body[key]
+        .as_sequence()
+        .unwrap_or_else(|| panic!("{key} of {job} is not a list"))
+        .iter()
+        .flat_map(|line| match line {
+            serde_yaml::Value::Tagged(tagged) if tagged.tag == "reference" => {
+                let at = strings(&tagged.value);
+                gitlab_lines(gitlab, at[0], at[1])
+            }
+            line => vec![
+                line.as_str()
+                    .unwrap_or_else(|| panic!("a line of {job} is not text: {line:?}"))
+                    .to_string(),
+            ],
+        })
+        .collect()
+}
+
+/// The jobs of the GitLab drop-in `gitlab` that read the variable `name` in a line that they run.
+/// A hidden job, such as `.strata`, is a template and not a job.
+fn gitlab_jobs_that_read(gitlab: &serde_yaml::Value, name: &str) -> Vec<String> {
+    gitlab
+        .as_mapping()
+        .unwrap()
+        .keys()
+        .map(|job| job.as_str().unwrap())
+        .filter(|job| !job.starts_with('.') && gitlab[*job].is_mapping())
+        .filter(|job| reads_variable(&gitlab_job_lines(gitlab, job).join("\n"), name))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The jobs of the GitLab drop-in that give `STRATA_RECORDS` to a script.
+const RECORDS_JOBS: [&str; 4] = [
+    "strata-merge-gate",
+    "strata-verify",
+    "strata-upstream",
+    "strata-upstream-save",
+];
+
+/// `STRATA_RECORDS` has no default. Each job that reads it runs as GitLab runs it, with the
+/// variable unset and with it empty. The job stops with exit 2 before the install, and its message
+/// names the variable and a value of the right form.
+#[test]
+fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_variable() {
+    let gitlab = gitlab_drop_in();
+    assert_eq!(
+        gitlab_jobs_that_read(&gitlab, RECORDS_VARIABLE),
+        RECORDS_JOBS
+    );
+    let r = release();
+    let d = r.path();
+    for job in RECORDS_JOBS {
+        let script = gitlab_job_lines(&gitlab, job).join("\n");
+        for envs in [&[][..], &[(RECORDS_VARIABLE, "")]] {
+            let o = gitlab_run(d, &script, envs);
+            let err = text(&o.stderr);
+            assert_eq!(o.status.code(), Some(2), "{job} with {envs:?}: {err}");
+            assert!(
+                err.contains(RECORDS_VARIABLE) && err.contains(r#""releases/**/*.json""#),
+                "{job} with {envs:?}: {err}"
+            );
+            assert!(
+                !d.join("curl.log").exists(),
+                "{job} with {envs:?} downloaded strata before the check"
+            );
+        }
+    }
+}
+
+/// A shell with no `globstar` reads `releases/**/*.json` as `releases/*/*.json`. Each job that reads
+/// `STRATA_RECORDS` runs its script lines with the variable set to two patterns. Each script is a
+/// stand-in that logs its arguments, and it gets the two patterns.
+#[test]
+fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_script() {
+    let gitlab = gitlab_drop_in();
+    for job in RECORDS_JOBS {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        git(d, &["init", "--quiet"]);
+        // the shell finds this record for `releases/**/*.json`
+        std::fs::create_dir_all(d.join("releases/prod")).unwrap();
+        std::fs::write(d.join("releases/prod/eks.json"), "{}").unwrap();
+        std::fs::create_dir(d.join(".strata")).unwrap();
+        for name in ["merge-gate.sh", "verify-report.sh", "upstream-report.sh"] {
+            executable(&d.join(".strata").join(name), LOGGING_TOOL);
+        }
+        let log = d.join("calls.log");
+        let mut c = Command::new("bash");
+        isolate_git(&mut c)
+            .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
+            .arg(gitlab_lines(&gitlab, job, "script").join("\n"))
+            .current_dir(d)
+            .envs(gitlab_drop_in_variables(&gitlab))
+            .env(RECORDS_VARIABLE, "releases/**/*.json other/*.json")
+            .env("CI_SERVER_HOST", "gitlab.example")
+            .env("FAKE_LOG", &log);
+        let o = c.output_locked().unwrap();
+        assert!(o.status.success(), "{job}: {}", text(&o.stderr));
+        let calls = std::fs::read_to_string(&log).unwrap();
+        let patterns: Vec<&str> = calls.split_whitespace().skip(1).take(2).collect();
+        assert_eq!(
+            patterns,
+            ["releases/**/*.json", "other/*.json"],
+            "{job}: {calls}"
+        );
+    }
 }
 
 /// The repository is public, so a job of the GitLab drop-in installs strata with no token of strata

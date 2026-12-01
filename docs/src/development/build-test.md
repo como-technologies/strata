@@ -232,7 +232,8 @@ container. The expressions of GitHub (`${{ ... }}`) do not run there.
 
 `tests/ci_scripts.rs` also runs the install lines of the GitLab drop-in, as a
 job runs them. A stand-in `curl` serves the release, and the test gives no
-token.
+token. It also runs each job that reads `STRATA_RECORDS`, with no value and
+with a pattern.
 
 The development tooling is the `xtask` crate. A `just` recipe wraps each command
 that the book and the examples need, and `cargo xtask <command>` runs the same

@@ -1218,6 +1218,21 @@ field, a value, an input, or an option is in the sections above.
   `--labels` takes none. With no ref and no `--labels`, the parse of the command line still
   refuses the command with exit `2`.
 
+### For a user of the CI drop-ins
+
+- **A GitLab job with no `STRATA_RECORDS` stops before the install, and names the variable.**
+  `strata-merge-gate`, `strata-verify`, and `strata-upstream` stop with exit `2`. The message
+  names `STRATA_RECORDS` and the form of its value, such as `releases/**/*.json`. Before, the job
+  installed strata first. With the variable not set, it stopped with exit `1` and
+  `STRATA_RECORDS: unbound variable`. With an empty value, the script stopped with exit `2` and
+  only its usage line. See [GitLab CI](../automation/gitlab.md#the-pipeline).
+- **The GitLab jobs give each pattern of `STRATA_RECORDS` to the script, as the reusable
+  workflows do.** Before, the shell of the job expanded a pattern that found a file. That shell
+  has no `globstar`, so it read `releases/**/*.json` as `releases/*/*.json`. Now strata expands
+  the pattern for `strata-verify` and `strata-upstream`, and it also finds the records directly
+  under `releases/`. Git expands it for `strata-merge-gate`, as on GitHub. A record that a job
+  did not check before can now make it fail.
+
 ### For a user of the library of strata
 
 - `ops::Chain` has the new fields `labels`, `projects`, and `unread`. Code that builds a `Chain`
