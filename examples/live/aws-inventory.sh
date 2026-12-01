@@ -38,11 +38,14 @@ done
 tag="sigs.k8s.io/cluster-api-provider-aws/cluster/$name"
 # the states of an instance that is still there: each state but terminated
 present="Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down"
+# the query of the ids of each kind of object that two lines count
+instance_ids='Reservations[].Instances[].InstanceId' volume_ids='Volumes[].VolumeId'
+interface_ids='NetworkInterfaces[].NetworkInterfaceId'
 total=0
 
-# ask LABEL COMMAND...: the answer of the AWS CLI command COMMAND in the region, as text. When AWS
-# cannot answer, it prints the error with LABEL and fails with exit code 2.
-ask() {
+# aws_text LABEL COMMAND...: the answer of the AWS CLI command COMMAND in the region, as text.
+# When AWS cannot answer, it prints the error with LABEL and fails with exit code 2.
+aws_text() {
   local label=$1 out
   shift
   out=$("$@" --region "$region" --output text 2>&1) || { echo "aws-inventory: $label: $out" >&2; return 2; }
@@ -51,7 +54,7 @@ ask() {
 count() { # label command...
   local label=$1 out n
   shift
-  out=$(ask "$label" "$@") || exit 2
+  out=$(aws_text "$label" "$@") || exit 2
   n=$(wc -w <<<"$out")
   printf '%-22s %s\n' "$label" "$n"
   total=$((total + n))
@@ -66,16 +69,17 @@ ids() { tr -s '[:space:]' '\n' <<<"$1" | grep -qxF "$2"; }
 # find a volume or a network interface. describe-tags finds each other resource of EC2.
 live_tagged() {
   local key="kubernetes.io/cluster/$name" label="kubernetes tags" arns tagged running volumes interfaces arn
-  arns=$(ask "$label" aws resourcegroupstaggingapi get-resources --tag-filters "Key=$key" \
+  local filter="Name=tag-key,Values=$key"
+  arns=$(aws_text "$label" aws resourcegroupstaggingapi get-resources --tag-filters "Key=$key" \
     --query 'ResourceTagMappingList[].ResourceARN') || return 2
-  tagged=$(ask "$label" aws ec2 describe-tags --filters "Name=key,Values=$key" \
+  tagged=$(aws_text "$label" aws ec2 describe-tags --filters "Name=key,Values=$key" \
     --query 'Tags[].ResourceId') || return 2
-  running=$(ask "$label" aws ec2 describe-instances --filters "Name=tag-key,Values=$key" "$present" \
-    --query 'Reservations[].Instances[].InstanceId') || return 2
-  volumes=$(ask "$label" aws ec2 describe-volumes --filters "Name=tag-key,Values=$key" \
-    --query 'Volumes[].VolumeId') || return 2
-  interfaces=$(ask "$label" aws ec2 describe-network-interfaces --filters "Name=tag-key,Values=$key" \
-    --query 'NetworkInterfaces[].NetworkInterfaceId') || return 2
+  running=$(aws_text "$label" aws ec2 describe-instances --filters "$filter" "$present" \
+    --query "$instance_ids") || return 2
+  volumes=$(aws_text "$label" aws ec2 describe-volumes --filters "$filter" \
+    --query "$volume_ids") || return 2
+  interfaces=$(aws_text "$label" aws ec2 describe-network-interfaces --filters "$filter" \
+    --query "$interface_ids") || return 2
   for arn in $arns; do
     case "$arn" in
       arn:*:ec2:*:instance/*) ids "$running" "${arn##*/}" || continue ;;
@@ -89,11 +93,11 @@ live_tagged() {
 
 count instances aws ec2 describe-instances \
   --filters "Name=tag-key,Values=$tag" "$present" \
-  --query 'Reservations[].Instances[].InstanceId'
+  --query "$instance_ids"
 count "nat gateways" aws ec2 describe-nat-gateways \
   --filter "Name=tag-key,Values=$tag" "Name=state,Values=pending,available,deleting" --query 'NatGateways[].NatGatewayId'
 count "elastic ips" aws ec2 describe-addresses --filters "Name=tag-key,Values=$tag" --query 'Addresses[].AllocationId'
-count volumes aws ec2 describe-volumes --filters "Name=tag-key,Values=$tag" --query 'Volumes[].VolumeId'
+count volumes aws ec2 describe-volumes --filters "Name=tag-key,Values=$tag" --query "$volume_ids"
 count "load balancers" aws elb describe-load-balancers \
   --query "LoadBalancerDescriptions[?LoadBalancerName=='$name-apiserver'].LoadBalancerName"
 count "security groups" aws ec2 describe-security-groups --filters "Name=tag-key,Values=$tag" --query 'SecurityGroups[].GroupId'
@@ -101,11 +105,11 @@ count subnets aws ec2 describe-subnets --filters "Name=tag-key,Values=$tag" --qu
 count "route tables" aws ec2 describe-route-tables --filters "Name=tag-key,Values=$tag" --query 'RouteTables[].RouteTableId'
 count "internet gateways" aws ec2 describe-internet-gateways --filters "Name=tag-key,Values=$tag" \
   --query 'InternetGateways[].InternetGatewayId'
-vpcs=$(ask vpcs aws ec2 describe-vpcs --filters "Name=tag-key,Values=$tag" --query 'Vpcs[].VpcId') || exit 2
+vpcs=$(aws_text vpcs aws ec2 describe-vpcs --filters "Name=tag-key,Values=$tag" --query 'Vpcs[].VpcId') || exit 2
 if [ -n "$(tr -d '[:space:]' <<<"$vpcs")" ]; then
   count "network interfaces" aws ec2 describe-network-interfaces \
     --filters "Name=vpc-id,Values=$(tr -s '[:space:]' ',' <<<"$vpcs" | sed 's/^,//; s/,$//')" \
-    --query 'NetworkInterfaces[].NetworkInterfaceId'
+    --query "$interface_ids"
 else
   printf '%-22s %s\n' "network interfaces" 0
 fi
@@ -121,7 +125,7 @@ if [ -n "$k8s_tags" ]; then
   total=$((total + n))
 fi
 [ -z "$csi_volumes" ] || count "csi volumes" aws ec2 describe-volumes \
-  --filters "Name=tag-key,Values=ebs.csi.aws.com/cluster" --query 'Volumes[].VolumeId'
+  --filters "Name=tag-key,Values=ebs.csi.aws.com/cluster" --query "$volume_ids"
 [ -z "$zone" ] || count "hosted zones" aws route53 list-hosted-zones-by-name --dns-name "$zone" \
   --query "HostedZones[?Name == '$zone.'].Id"
 [ -z "$role_policy" ] || count "role policies" aws iam list-role-policies --role-name "${role_policy%%:*}" \
