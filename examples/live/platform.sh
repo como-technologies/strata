@@ -560,7 +560,7 @@ if case_stage 2 "one pack in two profiles"; then
   check network-next-gone 0 "#700: $name-network 1.1.0 goes" -- apply_defaults
 fi
 
-if case_stage 3 "a pack that moves to another profile" && needs 3 fluentbit; then
+if case_stage 3 "a pack that moves to another profile" && case_needs 3 fluentbit; then
   records_ready
   failed_before=$failures
   check move-fluentbit 0 "#700: $name runs $name-observability 1.1.0 with no fluentbit, and $name-logging with fluentbit alone" -- \

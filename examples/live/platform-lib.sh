@@ -135,10 +135,10 @@ case_stage() { [ "$1" -le "$to" ] && stage "$@"; }
 left_out_line='select(length > 0) | "packs_from_oci: \(join(" and ")) leave the platform, and no check reads them"'
 # left_out_note: steps.log names the packs that leave the platform
 left_out_note() { out left_out | jq -r "$left_out_line" | sed 's/^/== /' | tee -a steps.log; }
-# needs CASE PACK: the case CASE needs PACK. When PACK leaves the platform, steps.log says that the
-# case does not run.
-needs() {
-  out left_out | jq -r '.[]?' | grep -qxF "$2" || return 0
+# case_needs CASE PACK: the case CASE needs PACK. When PACK leaves the platform, steps.log says that
+# the case does not run.
+case_needs() {
+  out left_out | jq -e --arg p "$2" 'any(.[]; . == $p)' > /dev/null || return 0
   echo "== case $1 skipped: packs_from_oci omits $2 from the platform" | tee -a steps.log
   return 1
 }
