@@ -8599,10 +8599,14 @@ fn answer_faults(run: &StrataRun) -> Option<String> {
     }
     let args: Vec<&str> = run.args.iter().map(String::as_str).collect();
     let (palette, accepts) = (palette_line(""), palette_line("accepts "));
+    let (same, not_same) = (
+        Verdict::SameRelease.line(""),
+        Verdict::NotSameRelease.line(""),
+    );
     let answers: Vec<&str> = match args.as_slice() {
         ["verify", ..] if run.many_records() => vec![" record: ", " records: "],
         ["verify", ..] => vec!["OK: ", "DRIFT: ", "UNVERIFIED: "],
-        ["same-release", ..] => vec!["SAME RELEASE: ", "NOT THE SAME RELEASE: "],
+        ["same-release", ..] => vec![&same, &not_same],
         ["compare", ..] if run.has("--validate") || run.has("--repave") => vec![&palette],
         ["snapshot", ..] if run.has("--validate") => vec![&accepts],
         _ => return None,

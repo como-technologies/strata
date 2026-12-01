@@ -39,16 +39,17 @@ pub(super) fn run(r: &mut Runner) {
         r.tenant(|t| t.cluster_field(DEV, uid, "/metadata/labels", json!({"env": "prod"})));
     }
     r.tenant(|t| t.tag_filter("production", PRODUCTION, "env", "prod"));
-    // a user and a service account of the team edit the namespace apps of payments
+    // a user and a service account of the team edit the namespace apps of payments. The binding of
+    // the cluster and its group have no key namespace, and the subject of the user has an empty one
     r.tenant(|t| {
         t.cluster_field(
             DEV,
             PAYMENTS,
             "/rbacs/items/0/spec/bindings",
             json!([
-                {"type": "ClusterRoleBinding", "namespace": "",
+                {"type": "ClusterRoleBinding",
                     "role": {"kind": "ClusterRole", "name": "view"},
-                    "subjects": [{"type": "Group", "name": "platform", "namespace": ""}]},
+                    "subjects": [{"type": "Group", "name": "platform"}]},
                 {"type": "RoleBinding", "namespace": "apps",
                     "role": {"kind": "ClusterRole", "name": "edit"},
                     "subjects": [{"type": "User", "name": "fred@example.com", "namespace": ""},
@@ -99,14 +100,14 @@ fn questions(r: &mut Runner) {
         0,
         false,
         &format!(
-            r#"jq -r '.packs[] | select(.name == "cert-manager") | .images[]' {RELEASE_RECORD}"#
+            r#"jq -r '.packs[] | .name as $pack | .images[]? | "\($pack)  \(.)"' {RELEASE_RECORD}"#
         ),
     );
     r.step(
         "questions-bindings",
         0,
         false,
-        r#"jq -c '.source.cluster.tiers.policy.fields.rbacs[] | {type, namespace, role: .role.name, subjects: [.subjects[] | "\(.type) \(.name)"]}' fleet/payments.json"#,
+        r#"jq -c '.source.cluster.tiers.policy.fields.rbacs[] | {type, namespace: (.namespace // ""), role: .role.name, subjects: [.subjects[] | "\(.type) \(.name)"]}' fleet/payments.json"#,
     );
     r.step(
         "questions-variables",

@@ -54,7 +54,7 @@ Each line gives the pack, the path of the key in
 {{#include ../output/questions-images.txt}}
 ```
 
-These are the images that the values of `cert-manager` declare, in
+Each line is a pack and one image that its values declare, from
 [`packs[].images`](documents.md#strata-snapshot1).
 
 ## Who is bound on this cluster?
@@ -64,8 +64,8 @@ These are the images that the values of `cert-manager` declare, in
 ```
 
 Each line is a role binding of
-[`rbacs`](../commands/snapshot/cluster.md#the-policy-tier) in the policy tier,
-with its namespace, its role, and its subjects.
+[`rbacs`](../commands/snapshot/cluster.md#the-policy-tier) in the policy tier:
+its namespace, empty when it has none, its role, and its subjects.
 
 ## Which variables does the version declare, and which ones are sensitive?
 
