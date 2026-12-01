@@ -3664,10 +3664,8 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             "| `gets-second`, ",
             "The ConfigMap of the second document holds the text `{{.spectro.var.strata_undeclared}}` as it is",
         ),
-        (
-            "| `detach-second`, ",
-            "A live run passed for `detach-second`.",
-        ),
+        ("| `detach-second`, ", LIVE_RUN_PASSED),
+        ("| `detach-second`, ", "`detach-first` did not run."),
         ("| `configs-delete`, ", LIVE_RUN_PASSED),
         (
             "| `profile-delete`, `clean`, `baseline` | 0 | Palette deletes each profile of the run",
@@ -3680,9 +3678,10 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             "| `vault-ready` |",
             "A live run gave 0: each of the 22 packs of `wilma` is ready, with `PackServicesReady`.",
         ),
+        ("| `vault-runs` |", LIVE_RUN_PASSED),
         (
             "| `vault-runs` |",
-            "A live run passed: the copy of `wilma` names vault 0.34.1 alone, on `wilma-security` 1.1.0.",
+            "the copy of `wilma` names vault 0.34.1 alone, on `wilma-security` 1.1.0.",
         ),
         (
             "| `vault-wilma`, ",

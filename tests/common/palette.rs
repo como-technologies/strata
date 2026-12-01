@@ -396,11 +396,13 @@ pub const REGISTRY_LISTING: &str = "/v1/registries/metadata";
 /// The summary of the OCI registries, `GET /v1/registries/oci/summary`.
 pub const OCI_REGISTRY_SUMMARY: &str = "/v1/registries/oci/summary";
 
-/// The summary listing of the pack registries, which gives the sync of each registry.
-pub const PACK_REGISTRY_SUMMARY: &str = "/v1/registries/pack/summary";
-
-/// The summary of the Helm registries, `GET /v1/registries/helm/summary`.
-pub const HELM_REGISTRY_SUMMARY: &str = "/v1/registries/helm/summary";
+/// The summary listing of the registries of the kind `kind`, `GET /v1/registries/{kind}/summary`.
+/// It gives the sync of each registry. [`OCI_REGISTRY_SUMMARY`] is the same route for the kind
+/// `oci`, as the log of the unknown values names it.
+pub fn registry_summary_route(kind: strata::model::registry_kind::RegistryKind) -> String {
+    use strata::closed_set::ClosedSet;
+    format!("/v1/registries/{}/summary", kind.as_str())
+}
 
 /// The audit log of the profile version `uid` from the time `since`, as `verify --who` reads it.
 pub fn profile_audits_route(uid: &str, since: &str) -> String {

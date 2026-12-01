@@ -23,6 +23,7 @@ use strata::json::str_at;
 use strata::model::cloud::{CLOUD_ALL, CLOUD_CUSTOM};
 use strata::model::layer::Layer;
 use strata::model::profile_type::ProfileType;
+use strata::model::registry_kind::RegistryKind;
 use strata::model::update::MinorSkip;
 use strata::ops;
 use strata::reference::{CLUSTER_PREFIX, PROJECT_PREFIX, Ref};
@@ -31,21 +32,21 @@ use strata::term::progress::Progress;
 use common::CommandExt;
 use common::{
     APP_PROFILE_LISTING, CLUSTER_LISTING, CLUSTER_SEARCH, CLUSTER_SEARCH_SCHEMA, CLUSTER_UID,
-    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, OCI_REGISTRY_SUMMARY, PACK_REGISTRY_SUMMARY,
-    PROFILE_LISTING, PROFILE_SEARCH, PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture,
-    REGISTRY_LISTING, SECRET_VALUE, TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT,
-    access_denied_message, app_profile_route, app_tiers_route, behind_of, candidate_snapshot,
-    cluster_manifests_route, cluster_namespaces_route, cluster_notifications_route,
-    cluster_rbacs_route, cluster_ref, cluster_repave_route, cluster_resolved_values_route,
-    cluster_route, cluster_validate_packs_route, cluster_validate_repave_route,
-    cluster_variables_route, clusters_denied, edge_host_route, error_body, fetch_examples,
-    filters_denied, group_resolved_values_route, group_route, layer_entity_answer, listing,
-    manifest_route, manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message,
-    no_template, no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
+    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, OCI_REGISTRY_SUMMARY, PROFILE_LISTING,
+    PROFILE_SEARCH, PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING,
+    SECRET_VALUE, TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
+    app_profile_route, app_tiers_route, behind_of, candidate_snapshot, cluster_manifests_route,
+    cluster_namespaces_route, cluster_notifications_route, cluster_rbacs_route, cluster_ref,
+    cluster_repave_route, cluster_resolved_values_route, cluster_route,
+    cluster_validate_packs_route, cluster_validate_repave_route, cluster_variables_route,
+    clusters_denied, edge_host_route, error_body, fetch_examples, filters_denied,
+    group_resolved_values_route, group_route, layer_entity_answer, listing, manifest_route,
+    manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message, no_template,
+    no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
     pack_listing_route, pin_bump, post, profile_audits_route, profile_document, profile_route,
-    project_listing, rbacs_answer, read_json, resolved_values_route, serve_cluster, serve_fixture,
-    serve_pack_listing, serve_profile, serve_registry_pack, snapshot_of, snapshot_of_at,
-    snapshot_of_ref, strata_command, system_rbacs, tag_row, template,
+    project_listing, rbacs_answer, read_json, registry_summary_route, resolved_values_route,
+    serve_cluster, serve_fixture, serve_pack_listing, serve_profile, serve_registry_pack,
+    snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command, system_rbacs, tag_row, template,
     template_validate_repave_route, update_validate_packs_route, validate_name_route,
     variables_route, with_parent_tags, write_record, write_yaml,
 };
@@ -8151,7 +8152,10 @@ fn verify_pack_with_sync(sync: Option<Value>) -> (String, Value) {
     let api = serve_registry(vec![], &[("reg-public", public_entity())]);
     let recorded = snapshot_of(&api, "pack:csi-aws-ebs@1.65.0").unwrap();
     let api = match sync {
-        Some(s) => api.with(PACK_REGISTRY_SUMMARY, public_repo_summary(s)),
+        Some(s) => api.with(
+            registry_summary_route(RegistryKind::Pack),
+            public_repo_summary(s),
+        ),
         None => api,
     };
     let v = ops::verify(&recorded, &Palette::new(api), "t1", &Progress::silent()).unwrap();
@@ -8257,7 +8261,7 @@ struct SyncDropped(MemoryApi);
 
 impl PaletteApi for SyncDropped {
     fn get_json(&self, path: &str) -> strata::Result<Value> {
-        if path == PACK_REGISTRY_SUMMARY {
+        if path == registry_summary_route(RegistryKind::Pack) {
             return Err(Error::Transport {
                 method: Method::Get,
                 path: path.to_string(),
@@ -8272,7 +8276,11 @@ impl PaletteApi for SyncDropped {
 fn verify_of_a_pack_record_gives_the_verdict_when_the_registry_summary_answers_500() {
     let api = serve_registry(vec![], &[("reg-public", public_entity())]);
     let recorded = snapshot_of(&api, "pack:csi-aws-ebs@1.65.0").unwrap();
-    let api = api.failing(PACK_REGISTRY_SUMMARY, 500, r#"{"code":"InternalError"}"#);
+    let api = api.failing(
+        registry_summary_route(RegistryKind::Pack),
+        500,
+        r#"{"code":"InternalError"}"#,
+    );
     let (verdict, json) = verify_pack_on(&recorded, api);
     assert_eq!(
         verdict,
@@ -8292,7 +8300,11 @@ fn verify_keeps_no_newline_of_the_body_in_the_reason_of_a_sync_that_it_could_not
     // unread part of a cluster record has none (#321)
     let api = serve_registry(vec![], &[("reg-public", public_entity())]);
     let recorded = snapshot_of(&api, "pack:csi-aws-ebs@1.65.0").unwrap();
-    let api = api.failing(PACK_REGISTRY_SUMMARY, 500, "{\"code\":\"InternalError\"}\n");
+    let api = api.failing(
+        registry_summary_route(RegistryKind::Pack),
+        500,
+        "{\"code\":\"InternalError\"}\n",
+    );
     let (_, json) = verify_pack_on(&recorded, api);
     assert_eq!(
         json["verify"]["registrySyncError"],
@@ -8973,10 +8985,18 @@ fn a_record_and_a_verdict_keep_the_reason_of_a_read_that_failed_with_the_body_of
     let recorded = snapshot_of(&api, "pack:csi-aws-ebs@1.65.0").unwrap();
     let (_, json) = verify_pack_on(
         &recorded,
-        api.failing(PACK_REGISTRY_SUMMARY, 500, sent.as_str()),
+        api.failing(
+            registry_summary_route(RegistryKind::Pack),
+            500,
+            sent.as_str(),
+        ),
     );
     assert_eq!(json["verify"]["registrySyncError"], reason.as_str());
-    let api = serve_behind().failing(PACK_REGISTRY_SUMMARY, 500, sent.as_str());
+    let api = serve_behind().failing(
+        registry_summary_route(RegistryKind::Pack),
+        500,
+        sent.as_str(),
+    );
     let json = serde_json::to_value(behind_current_on(&api).0).unwrap();
     assert_eq!(json["pins"][0]["registrySyncError"], reason.as_str());
 }
@@ -14765,7 +14785,7 @@ fn packs_a_record_and_behind_agree_on_the_type_of_a_listing_entry_with_no_type()
         &[("reg-public", public_entity())],
     )
     .with(
-        PACK_REGISTRY_SUMMARY,
+        registry_summary_route(RegistryKind::Pack),
         public_repo_summary(serde_json::json!({
             "isSyncSupported": true, "status": "Failed", "message": "registry gone",
         })),
@@ -14818,7 +14838,7 @@ fn a_pin_that_is_current_names_the_last_sync_of_its_registry_when_that_sync_did_
     // the last sync failed: the copy of the registry in Palette is the copy of the last
     // complete sync, and the pin is current against that copy
     let api = serve_behind().with(
-        PACK_REGISTRY_SUMMARY,
+        registry_summary_route(RegistryKind::Pack),
         public_repo_summary(serde_json::json!({
             "isSyncSupported": true, "lastSyncedTime": "2025-10-16T08:00:00.000Z",
             "lastRunTime": "2026-10-05T00:00:08.683Z", "status": "Failed",
@@ -14861,7 +14881,7 @@ fn a_pin_that_is_current_names_the_last_sync_of_its_registry_when_that_sync_did_
 
     // a sync runs now, after a sync that stopped: the copy is the copy of the last complete sync
     let api = serve_behind().with(
-        PACK_REGISTRY_SUMMARY,
+        registry_summary_route(RegistryKind::Pack),
         public_repo_summary(serde_json::json!({
             "isSyncSupported": true, "lastRunTime": "2026-10-05T18:04:27.776Z",
             "lastSyncedTime": "2026-08-29T00:00:11.032Z", "status": "InProgress",
@@ -14899,7 +14919,10 @@ fn a_pin_has_no_sync_note_when_the_last_sync_completed_when_palette_gives_no_syn
         "lastRunTime": "0001-01-01T00:00:00.000Z",
     });
     for sync in [completed, unsynced] {
-        let api = serve_behind().with(PACK_REGISTRY_SUMMARY, public_repo_summary(sync));
+        let api = serve_behind().with(
+            registry_summary_route(RegistryKind::Pack),
+            public_repo_summary(sync),
+        );
         let (r, text) = behind_current_on(&api);
         assert!(r.pins[0].registry_sync.is_none() && r.pins[0].registry_sync_error.is_none());
         assert!(text.contains("csi-aws-ebs@1.65.0'  current\n"), "{text}");
@@ -14914,7 +14937,11 @@ fn a_pin_has_no_sync_note_when_the_last_sync_completed_when_palette_gives_no_syn
 
     // Palette answers the summary listing with a 5xx: the pin stays current, and the report
     // names the reason
-    let api = serve_behind().failing(PACK_REGISTRY_SUMMARY, 500, r#"{"code":"InternalError"}"#);
+    let api = serve_behind().failing(
+        registry_summary_route(RegistryKind::Pack),
+        500,
+        r#"{"code":"InternalError"}"#,
+    );
     let (r, text) = behind_current_on(&api);
     assert!(!r.pins[0].behind && r.pins[0].registry_sync.is_none());
     assert_eq!(
@@ -14934,7 +14961,10 @@ fn a_pin_has_no_sync_note_when_the_last_sync_completed_when_palette_gives_no_syn
         "isSyncSupported": true, "lastSyncedTime": "2025-10-16T08:00:00.000Z",
         "status": "Failed", "message": "invalid helm registry http status 404",
     });
-    let api = serve_behind().with(PACK_REGISTRY_SUMMARY, public_repo_summary(failed));
+    let api = serve_behind().with(
+        registry_summary_route(RegistryKind::Pack),
+        public_repo_summary(failed),
+    );
     let dir = tempfile::tempdir().unwrap();
     let old = snapshot_of(&api, "pack:csi-aws-ebs@1.63.1").unwrap();
     let path = dir.path().join("old.json");

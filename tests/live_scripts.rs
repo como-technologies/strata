@@ -18,6 +18,7 @@ use strata::model::cloud::Cloud;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
 use strata::model::profile_type::ProfileType;
+use strata::model::registry_kind::RegistryKind;
 use strata::model::update::MinorSkip;
 use strata::model::validation::{PaletteRefusal, answer_lines};
 use strata::reference::{CLUSTER_PREFIX, PROJECT_PREFIX, TAG_PREFIX};
@@ -5799,7 +5800,7 @@ fn packs_listing(registries: &[(&str, &str)], line: &str, json: &str) -> String 
         "csi_version": "1.65.0", "cloud": "aws",
     }));
     stage.route(
-        HELM_REGISTRY_SUMMARY,
+        &registry_summary_route(RegistryKind::Helm),
         &format!(r#"{{"items":[{}]}}"#, items.join(",")),
     );
     stage.strata(
@@ -16399,8 +16400,14 @@ fn observer_role_preflight(verdict: &str, message: Option<&str>) -> String {
 }
 
 /// The requests of the cycles that `observer-role.sh` sends, by their names in the script, for
-/// cluster A, the add-on version `ad-1`, and its pack cert-manager.
+/// cluster A, the add-on version `ad-1`, and the pack of its record.
 fn observer_role_routes() -> [(&'static str, String); 16] {
+    let record = observer_role_record();
+    let pack = &record["packs"][0];
+    let (name, registry) = (
+        pack["name"].as_str().unwrap(),
+        pack["registryUid"].as_str().unwrap(),
+    );
     [
         ("cluster", cluster_route("c-a")),
         ("cluster-manifests", cluster_manifests_route("c-a")),
@@ -16416,11 +16423,17 @@ fn observer_role_routes() -> [(&'static str, String); 16] {
             profile_audits_route("ad-1", "2020-01-01T00:00:00Z"),
         ),
         ("registries", REGISTRY_LISTING.to_string()),
-        ("registry-pack-summary", PACK_REGISTRY_SUMMARY.to_string()),
-        ("registry-helm-summary", HELM_REGISTRY_SUMMARY.to_string()),
+        (
+            "registry-pack-summary",
+            registry_summary_route(RegistryKind::Pack),
+        ),
+        (
+            "registry-helm-summary",
+            registry_summary_route(RegistryKind::Helm),
+        ),
         ("registry-oci-summary", OCI_REGISTRY_SUMMARY.to_string()),
-        ("packs", pack_listing_route("cert-manager")),
-        ("pack-tags", pack_entity_route("cert-manager", "reg-1")),
+        ("packs", pack_listing_route(name)),
+        ("pack-tags", pack_entity_route(name, registry)),
     ]
 }
 
@@ -16561,7 +16574,7 @@ fn observer_role_sh_records_the_answer_of_each_request_to_the_key_of_the_role() 
         seen(&steps, &[&format!("role-{name}")]);
         // the request has the query of the route helper too
         let query = path.split_once('?').map_or("", |(_, q)| q);
-        let request = last_request(&stage, "GET", &path);
+        let request = last_request(&stage, Method::Get.as_str(), &path);
         assert!(
             request.starts_with(&format!("query={query}\n")),
             "{name}: {request}"
