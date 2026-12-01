@@ -30,7 +30,9 @@ type found struct {
 }
 
 // RunContent runs one content cycle of the set, and hands it to the alerts. A cycle fails only when no check of a
-// cluster ended well. A refused key leaves its clusters not checked, and the checks of the other projects go on.
+// cluster ended well. A refused key leaves the clusters of the last good search of its project not checked, with
+// their state and their alerts. After a restart, the state of each member names them. With no such state, the
+// project gets the error and no cluster. The checks of the other projects go on.
 func (s *Set) RunContent(ctx context.Context) error {
 	c := setCycle{held: map[string]bool{}, failed: map[string]bool{}}
 	err := s.runCycle(ctx, cycleContent, s.contentSlot, &s.state.Content,
@@ -209,9 +211,9 @@ func (s *Set) check(ctx context.Context, keys []runner.Key, records baseline.Set
 }
 
 // reconcile makes the members of this cycle from the answers of the searches. A project whose search failed keeps
-// the clusters of its last good search, and they are not checked. A cluster that leaves the set leaves the page, with
-// its findings: see leave. The cluster where the observer runs is always in the set, in the project of api-key when
-// no search names it.
+// the clusters of its last good search, and they are not checked. After a restart, these are the clusters that the
+// state of the members names: see NewSet. A cluster that leaves the set leaves the page, with its findings: see
+// leave. The cluster where the observer runs is always in the set, in the project of api-key when no search names it.
 func (s *Set) reconcile(keys []runner.Key, finds map[string]found, checked map[string]error, meta baseline.Meta, strata string) []setMember {
 	s.mu.Lock()
 	defer s.mu.Unlock()

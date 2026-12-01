@@ -17,9 +17,9 @@ const stateFile = "state.json"
 
 // State is what the observer keeps between two runs. It holds each finding with its two sights, the
 // counts of each move, and the failed runs of each timer. It also holds the first digest of each image, the
-// open alerts with the messages that did not go, and the name of the cluster.
-// It holds no value of a variable, no old value, and no new value, so a copy of the file shows
-// nothing of the cluster.
+// open alerts with the messages that did not go, and the name of the cluster. The state of a member of a set
+// also holds the name of its cluster from the search, and its project. So a copy of the file names the cluster,
+// its project, its profiles, and their packs. It holds no value of a variable, no old value, and no new value.
 type State struct {
 	StartedAt time.Time                    `json:"startedAt"`
 	Findings  map[string]model.KeptFinding `json:"findings"`
@@ -32,7 +32,7 @@ type State struct {
 	// the cluster, and not only its uid. It is absent before the first good content cycle.
 	ClusterName string `json:"clusterName,omitempty"`
 	// Member names the cluster of a member of a set, with its project. So a restart lists the clusters of the set
-	// before its first search. It is absent with no --clusters.
+	// before its first search, and a search that fails keeps them. It is absent with no --clusters.
 	Member *MemberState `json:"member,omitempty"`
 }
 

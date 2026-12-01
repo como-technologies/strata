@@ -178,6 +178,16 @@ func (o *Observer) memberRecord(subject string) string {
 	return r.Doc.Source.UID
 }
 
+// keptName gives the name of the cluster that the state keeps. That is the name of the last good content cycle. With no
+// such name, it is the name of the last search of a set. So the row of a cluster whose read never ended well names the
+// cluster. The caller holds the lock.
+func (o *Observer) keptName() string {
+	if o.state.ClusterName == "" && o.state.Member != nil {
+		return o.state.Member.Name
+	}
+	return o.state.ClusterName
+}
+
 // nameMember keeps the name and the project of the cluster of a member in its state. So a restart lists the cluster
 // before its first search.
 func (o *Observer) nameMember(name string, project model.ProjectRef) {

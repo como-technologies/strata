@@ -71,7 +71,8 @@ type setMember struct {
 }
 
 // setProject is one project with a key. clusters holds the clusters of the last good search, by uid, with their
-// names: a search that fails keeps them. versions holds the last good versions of its records.
+// names: a search that fails keeps them. At a start, the state of each member gives them. versions holds the last good
+// versions of its records.
 type setProject struct {
 	name      string
 	lastError *model.ErrorRef
@@ -81,8 +82,9 @@ type setProject struct {
 }
 
 // NewSet makes the observer of a set of clusters. It reads the state of the set, and the state of each member that
-// a run before this one left. So a restart lists the clusters before the first search ends. pods reads the pods of
-// the cluster where the observer runs, and it is nil when the observer reads no pod.
+// a run before this one left. So a restart lists the clusters before the first search ends. The state of a member
+// also gives its cluster to its project, so a search that fails after a restart keeps that cluster. pods reads the
+// pods of the cluster where the observer runs, and it is nil when the observer reads no pod.
 func NewSet(cfg SetConfig, strata Strata, pods Pods, log *slog.Logger) *Set {
 	return newSet(cfg, strata, pods, log, time.Now)
 }
@@ -103,6 +105,8 @@ func newSet(cfg SetConfig, strata Strata, pods Pods, log *slog.Logger, now func(
 		m := &setMember{uid: e.Name(), obs: s.newMember(e.Name())}
 		if st := m.obs.state.Member; st != nil {
 			m.name, m.project = st.Name, st.Project
+			p := s.project(st.Project.UID)
+			p.name, p.clusters[m.uid] = cmp.Or(p.name, st.Project.Name), st.Name
 		}
 		s.members[m.uid] = m
 	}

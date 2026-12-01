@@ -127,6 +127,11 @@ func selectorOf(args []string) string {
 	return tagPrefix + strings.Join(labels, labelJoin)
 }
 
+// projectName gives the name of a project in the answer of a search of the fake.
+func projectName(uid string) string {
+	return "name-of-" + uid
+}
+
 // list answers the search of one selector in one project, as Palette answers the search of one project.
 func (f *fleet) list(args []string) (runner.Result, error) {
 	project := after(args, runner.FlagProject)
@@ -135,7 +140,7 @@ func (f *fleet) list(args []string) (runner.Result, error) {
 	defer f.mu.Unlock()
 	for _, uid := range f.selected[selectorOf(args)] {
 		if c := f.clusters[uid]; c.project == project {
-			list.Clusters = append(list.Clusters, docs.ListedCluster{UID: uid, Name: c.name, ProjectUID: c.project, ProjectName: "name-of-" + c.project})
+			list.Clusters = append(list.Clusters, docs.ListedCluster{UID: uid, Name: c.name, ProjectUID: c.project, ProjectName: projectName(c.project)})
 		}
 	}
 	return doc(list, 0)

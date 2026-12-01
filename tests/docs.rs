@@ -3491,17 +3491,18 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
             "| `set-refused` |",
             "A live run gave 0: Palette refused the key at the first cycle, and the row of `wilma` is `ok`, with no error.",
         ),
-        (
-            "| `set-refused-rows` |",
-            "The second project has a `lastError` with HTTP 401, the row of `wilma` stays checked, and no row is in the second project.",
-        ),
     ];
     for (start, result) in others {
         rows_say(&[start], result);
     }
     // the result of each check of case 2 in its earlier form. The live window of Wave 19 ran its new
-    // form, and the check that is new (#970)
+    // form, and the check that is new (#970). The check of the refusal has a new form too, with no
+    // result yet (#1022)
     let earlier = [
+        (
+            "| `set-refused-rows` |",
+            "No result yet: no live window ran the check in this form. In the earlier form, a live run found no row in the second project.",
+        ),
         (
             "| `vault-move` |",
             "In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid.",
@@ -3580,11 +3581,12 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
         (
             OBSERVER_CLUSTERS_PAGE,
             &[
-                "so after a restart, and in a cycle of `strata-observer once`, those clusters have no row (#1022).",
+                "So a refused key at the first cycle of the new process keeps the clusters of its project, with their findings.",
                 "its project has the status 401, and the other project stays checked.",
             ],
             &[
                 "leaves the clusters of its project `not-checked`, with the status. The checks of the other projects continue.",
+                "so after a restart, and in a cycle of `strata-observer once`, those clusters have no row (#1022).",
             ],
         ),
         (
