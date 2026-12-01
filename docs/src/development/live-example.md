@@ -550,9 +550,11 @@ of the pins name. It reads the output `images` of a plan, so it makes no change.
 and names each image that does not resolve. Case 8 reads the images that the
 pods of each Bitnami pack run.
 
-The output holds each text of a key `image`, as in `pack.content.images`. It
-also holds each map with a `repository` and a `tag` that holds no other map. It
-reads each level of the values, also in a list (#970). A map with no `registry`
+The output holds each text of a key `image`, as in `pack.content.images`. A
+text with no tag and no digest takes the key `tag` of its map, as the exporter
+of the chart redis-ha in argo-cd gives it. The output also holds each map with a
+`repository` and a `tag` that holds no other map. It reads each level of the
+values, also in a list (#970). A map with no `registry`
 takes the registry that its chart gives each image, `global.image.registry`, as
 the chart of kyverno does. Most image maps of kyverno have a `registry` with no
 value. Each chart of a pack keeps its own registry.

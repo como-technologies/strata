@@ -262,14 +262,21 @@ locals {
   # The read takes each map that holds no other map. A map names its image as a chart of Bitnami
   # does: registry/repository, then @digest, or :tag when the digest is empty. A map with no registry
   # takes the registry of its scope. With no registry, the image has no host, and the container
-  # runtime asks Docker Hub.
-  images = { for k, scopes in local.image_scopes : k => sort(distinct(flatten([for s in scopes : concat(
-    flatten(regexall("\"image\":\"([^\"]+)\"", s.json)),
-    [for m in [for o in regexall("\\{[^{}]*\\}", s.json) : try(jsondecode(o), {})] : format("%s%s",
-      join("/", compact([try(coalesce(try(tostring(m.registry), null), s.registry), ""), m.repository])),
-      try(length(tostring(m.digest)) > 0, false) ? "@${m.digest}" : ":${m.tag}",
-    ) if try(length(tostring(m.repository)) > 0 && length(tostring(m.tag)) > 0, false)],
-  )]))) }
+  # runtime asks Docker Hub. A text with no tag and no digest takes the key tag of its map. The
+  # exporter of the chart redis-ha of argo-cd has such a map: image is the repository, and tag is
+  # beside it.
+  images = { for k, scopes in local.image_scopes : k => sort(distinct(flatten([for s in scopes : [
+    for maps in [[for o in regexall("\\{[^{}]*\\}", s.json) : try(jsondecode(o), {})]] : [
+      for tagged in [[for m in maps : m if try(length(tostring(m.image)) > 0 && length(tostring(m.tag)) > 0 && !can(regex("@|:[^/]*$", tostring(m.image))), false)]] : concat(
+        [for t in flatten(regexall("\"image\":\"([^\"]+)\"", s.json)) : t if !contains([for m in tagged : m.image], t)],
+        [for m in tagged : "${m.image}:${m.tag}"],
+        [for m in maps : format("%s%s",
+          join("/", compact([try(coalesce(try(tostring(m.registry), null), s.registry), ""), m.repository])),
+          try(length(tostring(m.digest)) > 0, false) ? "@${m.digest}" : ":${m.tag}",
+        ) if try(length(tostring(m.repository)) > 0 && length(tostring(m.tag)) > 0, false)],
+      )
+    ]
+  ]]))) }
 }
 
 # The password of Grafana in prometheus-operator: the default of the variable grafana_password.

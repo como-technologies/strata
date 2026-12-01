@@ -552,8 +552,8 @@ run "each_glue_that_names_the_variable_domain_is_in_a_profile_that_declares_it" 
 }
 
 # Each pin has the values of a pack of Spectro Cloud. Its chart names an image in a list, an image
-# seven levels deep, and an image as the text of a key image. The chart gives the registry of its
-# images (#970).
+# seven levels deep, and an image as the text of a key image. One more text has its tag beside it.
+# The chart gives the registry of its images (#970).
 run "the_output_images_reads_an_image_in_a_list_in_a_deep_map_and_as_a_text" {
   command = apply
 
@@ -584,12 +584,17 @@ run "the_output_images_reads_an_image_in_a_list_in_a_deep_map_and_as_a_text" {
                         tag: v7
             hook:
               image: ghcr.io/team/hook:v2
+            exporter:
+              enabled: false
+              image: ghcr.io/team/exporter
+              tag: v3
       EOT
     }
   }
 
   assert {
     condition = output.images["crossplane"] == tolist([
+      "ghcr.io/team/exporter:v3",
       "ghcr.io/team/hook:v2",
       "quay.io/team/deep:v7",
       "registry.example.com/team/wait:1.0",
