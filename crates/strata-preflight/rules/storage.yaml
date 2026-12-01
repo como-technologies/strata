@@ -149,9 +149,9 @@ rules:
               + [ if ($k.KeyUsage // "ENCRYPT_DECRYPT") != "ENCRYPT_DECRYPT" then "KMS key \($k.KeyId // $arn) has KeyUsage \($k.KeyUsage), not ENCRYPT_DECRYPT" else empty end ]
           end
     reproduce:
-      - "aws kms describe-key --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider }} --region {{ .entity.spec.cloudConfig.region }} --query 'KeyMetadata.[KeyState,KeyUsage,KeyManager]' --output text"
-      - "aws kms get-key-policy --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider }} --policy-name default --region {{ .entity.spec.cloudConfig.region }} --output text"
-      - "{{ palette_curl }} -o /dev/null -w '%{http_code}\\n' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/clouds/aws/regions/{{ .entity.spec.cloudConfig.region }}/kmskeys/validate?cloudAccountUid={{ .entity.spec.cloudAccountUid }}&keyArn={{ .entity.spec.cloudConfig.encryptionConfig.provider }}\""
+      - "aws kms describe-key --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }} --region {{ .entity.spec.cloudConfig.region }} --query 'KeyMetadata.[KeyState,KeyUsage,KeyManager]' --output text"
+      - "aws kms get-key-policy --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }} --policy-name default --region {{ .entity.spec.cloudConfig.region }} --output text"
+      - "{{ palette_curl }} -o /dev/null -w '%{http_code}\\n' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/clouds/aws/regions/{{ .entity.spec.cloudConfig.region }}/kmskeys/validate?cloudAccountUid={{ .entity.spec.cloudAccountUid }}&keyArn={{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }}\""
     fix:
       owner: palette
       text: Read the state of the key and the kms:CreateGrant permission in the validate route, not only the list of keys, and answer with a 4xx, not 500, when the role has no kms:ListKeys.

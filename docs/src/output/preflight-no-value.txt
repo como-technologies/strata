@@ -1,0 +1,3 @@
+$ strata preflight cluster.json --cloud aws --offline --json --quiet --rule kms --rule static-subnets | jq -r '.checks[].reproduce[0]'
+# no value in the world: aws ec2 describe-subnets --region us-east-2 --subnet-ids {{ [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique | join(" ") }} --query 'Subnets[].[SubnetId,VpcId,AvailabilityZone]' --output table
+aws kms describe-key --key-id <kms key arn> --region us-east-2 --query 'KeyMetadata.[KeyState,KeyUsage,KeyManager]' --output text

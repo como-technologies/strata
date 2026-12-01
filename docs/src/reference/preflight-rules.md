@@ -132,6 +132,35 @@ header `ProjectUid`, and the line gives the address as
 `"${PALETTE_API:-https://api.spectrocloud.com}/v1/..."`. Run the line in bash or
 zsh, which have `[[ ]]` and `<( )`.
 
+### A value that is empty or not there
+
+The report fills each `{{ jq }}` of a line from the world. It reads an empty
+text of the world as no value, as it reads a field that is not there. A program
+gives no value when its output is `null` or an empty text, when it gives no
+output, or when it fails. The report never fills a line with an empty text,
+because the line then runs another check, or fails.
+
+A program that can give no value names a placeholder after `//`, as
+`{{ .entity.spec.cloudConfig.vpcId // "<vpc id>" }}` does. The placeholder fills
+a `vpcId` that is empty and a `vpcId` that is not there. When the provider makes
+the VPC, read its id after the build, and put it in place of the placeholder. A
+list with no item gives no output before the `//`:
+`(select(length > 0) | join(" ")) // "<host resource group arn>"`.
+
+When a program gives no value and names no placeholder, the line becomes words.
+The words start with `# no value in the world:`, and the program stays in the
+line as the rule writes it. The entity of this run names no KMS key and no
+subnet:
+
+```text
+{{#include ../output/preflight-no-value.txt}}
+```
+
+An empty text that is a correct value goes in one program with the text after
+it. An account with no `namePrefix` gives the names of the CAPA stack with no
+prefix, so a line writes
+`{{ (.account.spec.namePrefix // "") + "nodes.cluster-api-provider-aws.sigs.k8s.io" }}`.
+
 ## The checks
 
 Each kind runs a jq program over the [world document](#the-world-document), and

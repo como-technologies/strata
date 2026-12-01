@@ -57,7 +57,7 @@ rules:
         else [ (.exec.stdout.EvaluationResults // [])[] | select(allowed | not)
                | "\(.EvalActionName) is \(.EvalDecision) for the role on each resource of the build (\(per_resource)); the simulator has no request context, so read this as a warning: the role of #89 builds clusters and gets implicitDeny on eks:CreateCluster" ] end
     reproduce:
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names eks:CreateCluster eks:CreateNodegroup eks:DescribeCluster iam:PassRole --resource-arns arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(\":\") | .[4] }}:cluster/{{ .entity.metadata.name }} arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ .account.spec.namePrefix // \"\" }}nodes.cluster-api-provider-aws.sigs.k8s.io --query 'EvaluationResults[].[EvalActionName,EvalDecision,ResourceSpecificResults[].EvalResourceDecision]' --output json"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names eks:CreateCluster eks:CreateNodegroup eks:DescribeCluster iam:PassRole --resource-arns arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(\":\") | .[4] }}:cluster/{{ .entity.metadata.name }} arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalDecision,ResourceSpecificResults[].EvalResourceDecision]' --output json"
       - "aws iam list-attached-role-policies --role-name {{ (.account.spec.sts.arn // \"\") | split(\"/\") | .[-1] }} --query 'AttachedPolicies[].PolicyName' --output text   # the EKS policy of Palette must be among them"
     fix:
       owner: palette
@@ -142,7 +142,7 @@ rules:
                  | "\(.EvalActionName) is \(.EvalDecision) for the role on the resource *, and this build calls it; the simulator has no request context, so read this as a warning" ] end
     reproduce:
       - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names ec2:RunInstances ec2:CreateVpc ec2:CreateSecurityGroup ec2:CreateNatGateway cloudformation:DescribeStacks --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output table"
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names iam:PassRole --resource-arns arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ .account.spec.namePrefix // \"\" }}control-plane.cluster-api-provider-aws.sigs.k8s.io arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ .account.spec.namePrefix // \"\" }}nodes.cluster-api-provider-aws.sigs.k8s.io arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ .account.spec.namePrefix // \"\" }}controllers.cluster-api-provider-aws.sigs.k8s.io --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]' --output table"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names iam:PassRole --resource-arns arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"control-plane.cluster-api-provider-aws.sigs.k8s.io\" }} arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]' --output table"
     fix:
       owner: palette
       text: A permission check for each cloud type (SimulatePrincipalPolicy) in the validate route, with the actions of the documented policies and the resources of the build.
@@ -335,7 +335,7 @@ rules:
           end
     reproduce:
       - "aws cloudformation describe-stacks --stack-name cluster-api-provider-aws-sigs-k8s-io --region {{ .entity.spec.cloudConfig.region }} --query 'Stacks[].[StackStatus,DriftInformation.StackDriftStatus]' --output table"
-      - "aws iam get-role --role-name {{ (.account.spec.namePrefix // \"\") }}controllers.cluster-api-provider-aws.sigs.k8s.io --query Role.Arn --output text"
+      - "aws iam get-role --role-name {{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query Role.Arn --output text"
     fix:
       owner: palette
       text: Describe the stack and the three CAPA roles in the cluster validate route.
@@ -388,8 +388,8 @@ rules:
                   else empty end ]
           end
     reproduce:
-      - "aws iam get-instance-profile --instance-profile-name {{ (.account.spec.namePrefix // \"\") }}nodes.cluster-api-provider-aws.sigs.k8s.io --query 'InstanceProfile.Roles[].RoleName' --output text"
-      - "aws iam get-role --role-name {{ (.account.spec.namePrefix // \"\") }}eks-nodegroup.cluster-api-provider-aws.sigs.k8s.io --query Role.Arn --output text"
+      - "aws iam get-instance-profile --instance-profile-name {{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'InstanceProfile.Roles[].RoleName' --output text"
+      - "aws iam get-role --role-name {{ (.account.spec.namePrefix // \"\") + \"eks-nodegroup.cluster-api-provider-aws.sigs.k8s.io\" }} --query Role.Arn --output text"
     fix:
       owner: palette
       text: Test the roles and the instance profiles in the validate route, in manual mode too.
@@ -484,7 +484,7 @@ rules:
                  end ]
         end
     reproduce:
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names iam:UpdateAssumeRolePolicy iam:DetachRolePolicy iam:AttachRolePolicy iam:TagRole --resource-arns arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ .account.spec.namePrefix // \"\" }}controllers.cluster-api-provider-aws.sigs.k8s.io --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names iam:UpdateAssumeRolePolicy iam:DetachRolePolicy iam:AttachRolePolicy iam:TagRole --resource-arns arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text"
       - "aws cloudformation describe-stack-events --stack-name cluster-api-provider-aws-sigs-k8s-io --region {{ .entity.spec.cloudConfig.region }} --query 'StackEvents[?contains(ResourceStatus, `FAILED`)].[Timestamp,LogicalResourceId,ResourceStatusReason]' --output text   # after a failed update: the action that AWS refused"
     fix:
       owner: palette
@@ -545,7 +545,7 @@ rules:
             end
         end
     reproduce:
-      - "aws iam list-role-tags --role-name {{ .account.spec.namePrefix // \"\" }}controllers.cluster-api-provider-aws.sigs.k8s.io --query \"Tags[?Key=='palette-version'].Value\" --output text"
+      - "aws iam list-role-tags --role-name {{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query \"Tags[?Key=='palette-version'].Value\" --output text"
     fix:
       owner: none
       text: A fact. The next create updates the stack; check `capa-stack-update-denied` first.
@@ -594,7 +594,7 @@ rules:
                 | "policy \(.) of the cloud account is not on the nodes role: Palette logs a failed attach and continues, and the pods that need the policy fail later" ]
           end
     reproduce:
-      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.namePrefix // \"\") }}nodes.cluster-api-provider-aws.sigs.k8s.io --query 'AttachedPolicies[].PolicyArn' --output text"
+      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'AttachedPolicies[].PolicyArn' --output text"
       - "kubectl -n kube-system get pods -l app=ebs-csi-controller"
     fix:
       owner: palette
@@ -664,7 +664,7 @@ rules:
               else [] end
           end
     reproduce:
-      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.namePrefix // \"\") }}nodes.cluster-api-provider-aws.sigs.k8s.io --query 'length(AttachedPolicies)'"
+      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'length(AttachedPolicies)'"
       - "aws service-quotas get-service-quota --service-code iam --quota-code L-0DA4ABF3 --region us-east-1 --query Quota.Value"
     fix:
       owner: palette
@@ -721,7 +721,7 @@ rules:
               else ["\(ebs) is not on the nodes role, and the policyARNs of the cloud account do not name it: ebs-csi-controller crash-loops with UnauthorizedOperation on ec2:DescribeAvailabilityZones, and Palette says Running"] end
           end
     reproduce:
-      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.namePrefix // \"\") }}nodes.cluster-api-provider-aws.sigs.k8s.io --query 'AttachedPolicies[].PolicyName' --output text"
+      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'AttachedPolicies[].PolicyName' --output text"
       - "kubectl -n kube-system logs -l app=ebs-csi-controller -c ebs-plugin --tail 20"
     fix:
       owner: palette

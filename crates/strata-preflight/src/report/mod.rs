@@ -34,7 +34,7 @@ pub use scorecard::scorecard;
 pub use terminal::terminal;
 
 use label::LabelKind;
-use reproduce::auto_reproduce;
+use reproduce::{auto_reproduce, empty_texts_as_null, rule_lines};
 use scorecard::summarize;
 
 /// The schema id of the report.
@@ -588,16 +588,11 @@ pub(crate) fn is_counted(level: Level, severity: Severity, strict: bool) -> bool
 /// can quote a value in a refusal. The mark names the variable, such as `[value of pod_cidr]`.
 pub fn assemble(a: Assembly<'_>, jq: &Jq) -> Report {
     let mask = Mask::of(a.world);
+    let line_world = empty_texts_as_null(a.world);
     let mut checks = Vec::with_capacity(a.outcomes.len());
     for (rule, outcome) in &a.outcomes {
         let counts_as_failure = counts_as_failure(rule, outcome.verdict, a.options.strict);
-        let mut reproduce: Vec<String> = Vec::new();
-        for line in rule.reproduce.for_engine(&a.subject.cloud) {
-            reproduce.push(
-                jq.render(&rule.id, &line, a.world, None)
-                    .unwrap_or_else(|_| line.clone()),
-            );
-        }
+        let mut reproduce = rule_lines(rule, &a.subject.cloud, &line_world, jq);
         if matches!(
             outcome.verdict,
             Verdict::Failed | Verdict::Passed | Verdict::Error
