@@ -19,7 +19,7 @@ locals {
   tags    = ["purpose:strata-live-platform", "managed-by:opentofu", local.set_tag]
 
   # The packs of each profile, in the order of the profile. The table of #700 gives them.
-  teams = {
+  all_teams = {
     security      = ["cert-manager", "vault", "external-secrets-operator", "kyverno"]
     network       = ["envoy-gateway", "external-dns"]
     data          = ["cloudnative-pg"]
@@ -27,6 +27,21 @@ locals {
     gitops        = ["argo-cd"]
     observability = ["prometheus-operator", "grafana", "loki", "fluentbit"]
     control       = ["crossplane"]
+  }
+  # With packs_from_oci, the packs of Public Repo that move_registry_name holds come from it, at the
+  # version of their pin. That registry does not hold fluentbit and crossplane, so these two leave
+  # the platform (#1053).
+  oci_pins = ["cert-manager", "external-secrets-operator", "kyverno", "argo-cd", "prometheus-operator"]
+  left_out = var.packs_from_oci ? ["fluentbit", "crossplane"] : []
+  # The packs of each profile of the platform. A pack that leaves goes from its team, and a team with
+  # no pack left goes too, with its glue: wilma-control goes with crossplane.
+  teams = { for team, packs in {
+    for team, packs in local.all_teams : team => [for p in packs : p if !contains(local.left_out, p)]
+  } : team => packs if length(packs) > 0 }
+  # The pin of each pack of the platform: the pin of terraform.tfvars, or its OCI form.
+  packs = {
+    for k, p in var.packs : k => (var.packs_from_oci && contains(local.oci_pins, k) ? merge(p, { registry = var.move_registry_name, type = "oci" }) : p)
+    if !contains(local.left_out, k)
   }
   # The profiles that declare the profile variable domain: each profile whose glue names it, as
   # tests/values.tftest.hcl shows.
@@ -59,7 +74,7 @@ data "spectrocloud_cluster_profile" "release" {
 }
 
 data "spectrocloud_registry" "this" {
-  for_each = toset([for p in values(var.packs) : p.registry])
+  for_each = toset([for p in values(local.packs) : p.registry])
   name     = each.value
 }
 
@@ -87,8 +102,8 @@ locals {
   # of its pack, so its values change as the values of the pin do.
   next_versions = { cert-manager = var.network_cert_manager, vault = var.vault_version }
   pack_sources = merge(
-    { for k, p in var.packs : k => merge(p, { name = k }) },
-    { for k, v in local.next_versions : "${k}-next" => merge(var.packs[k], { name = k, version = v }) if v != "" },
+    { for k, p in local.packs : k => merge(p, { name = k }) },
+    { for k, v in local.next_versions : "${k}-next" => merge(local.packs[k], { name = k, version = v }) if v != "" },
   )
 
   # Docker Hub no longer serves the images of docker.io/bitnami that the charts of the registry
@@ -294,7 +309,7 @@ resource "random_password" "grafana" {
 
 locals {
   # One pack block for each pin of a team.
-  pins = { for k, p in var.packs : k => {
+  pins = { for k, p in local.packs : k => {
     name         = k
     type         = p.type
     tag          = p.version
@@ -474,6 +489,13 @@ resource "spectrocloud_cluster_aws" "wilma" {
   timeouts {
     create = "60m"
     delete = "45m"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !(var.move_fluentbit && var.packs_from_oci)
+      error_message = "move_fluentbit moves fluentbit, and packs_from_oci leaves fluentbit out of the platform: case 3 does not run with packs_from_oci."
+    }
   }
 }
 

@@ -11,10 +11,10 @@
 
 locals {
   # The packs of each layer of glue: a team, the two profiles of the move of case 3, and the team of
-  # pebbles.
+  # pebbles. With packs_from_oci, logging has no pack, because fluentbit leaves the platform.
   glue_teams = merge(local.teams, {
     observability_moved = [for p in local.teams.observability : p if p != "fluentbit"]
-    logging             = ["fluentbit"]
+    logging             = [for p in local.teams.observability : p if p == "fluentbit"]
     workload            = local.workload_packs
   })
   glue_namespaces = merge({ for t in keys(local.teams) : t => "${var.cluster_name}-${t}" }, {

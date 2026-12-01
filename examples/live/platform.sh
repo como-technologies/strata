@@ -33,6 +33,10 @@
 # cluster pebbles in that project (#701). platform-boundary.sh runs its cases. platform-lib.sh holds
 # what the two scripts share.
 #
+# With packs_from_oci = true in terraform/terraform.tfvars, the five packs of oci_pins in
+# terraform-platform/main.tf come from an OCI registry, and fluentbit and crossplane leave the platform
+# (#1053). images and steps.log name the packs that leave. Case 3 moves fluentbit, so it does not run.
+#
 # Needs `just live-profiles` or `just live-up` first, for the release profile of the lab. Needs
 # tofu, jq, curl, crane, kubectl, go, the AWS CLI, and the key of Palette in PALETTE_API_KEY or
 # ~/.palette.env. Case 4 and case 7 install the observer with observer-up.sh, which needs gh or
@@ -338,15 +342,18 @@ bitnami_images() {
 images_jq='.planned_values.outputs.images.value // {} | to_entries[] | .key as $p | .value[] | "\($p) \(.)"'
 # images_listed: images.txt holds the lines of images_jq, from a plan of terraform-platform/. The
 # plan can hold the password of Grafana, so a temporary file keeps it, and the function removes it.
+# The output names the packs that leave the platform with packs_from_oci: the plan has no image of
+# them.
 images_listed() {
-  local plan rc
+  local plan shown rc
   plan=$(mktemp) || return 2
   "$live/tf.sh" plan -input=false -no-color -out="$plan" > images-plan.txt 2>&1 \
-    && "$live/tf.sh" show -json "$plan" | jq -r "$images_jq" > images.txt
+    && shown=$("$live/tf.sh" show -json "$plan") && jq -r "$images_jq" <<<"$shown" > images.txt
   rc=$?
   rm -f "$plan"
   [ "$rc" = 0 ] || { tail -n 20 images-plan.txt; return 2; }
   [ -s images.txt ] || { echo "the plan gives no image; see images-plan.txt"; return 2; }
+  jq -r ".planned_values.outputs.left_out.value // [] | $left_out_line" <<<"$shown"
 }
 # images_resolve: crane gives the digest of each image of the plan. Each line names the pack and the
 # image, with the digest, or with the last line of the answer of crane. That line is the error, after
@@ -509,6 +516,7 @@ finish() {
 trap finish EXIT
 
 require_platform
+left_out_note
 
 if case_stage 1 "an edit in one profile"; then
   records_ready
@@ -549,7 +557,7 @@ if case_stage 2 "one pack in two profiles"; then
   check network-next-gone 0 "#700: $name-network 1.1.0 goes" -- apply_defaults
 fi
 
-if case_stage 3 "a pack that moves to another profile"; then
+if case_stage 3 "a pack that moves to another profile" && needs 3 fluentbit; then
   records_ready
   failed_before=$failures
   check move-fluentbit 0 "#700: $name runs $name-observability 1.1.0 with no fluentbit, and $name-logging with fluentbit alone" -- \

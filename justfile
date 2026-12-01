@@ -340,7 +340,7 @@ live-profiles: build
     examples/live/tf.sh init -input=false || exit 1
     examples/live/tf.sh apply -var cluster=false
 
-# Test the values of the Kubernetes pack that k8s_identity_provider gives, with mock providers: no request, and no cost (#915)
+# Test the packs of the versions of the release, with mock providers: the values that k8s_identity_provider gives, and the registries of packs_from_oci. No request, and no cost (#915, #1053)
 [group('live checks')]
 live-values:
     tofu -chdir=examples/live/terraform init -input=false
@@ -350,13 +350,15 @@ live-values:
 # runs the release profile of the lab, so live-profiles or live-up comes first, and live-down after
 # live-platform-down. With STRATA_LIVE_SECOND_PROJECT, the state also holds the workload cluster
 # pebbles in that project (#701). See "The platform cluster" in docs/src/development/live-example.md.
+# packs_from_oci in terraform/terraform.tfvars gives both states their packs from an OCI registry: see
+# "Packs from an OCI registry" there (#1053).
 
 # Write the pins of wilma from the tenant: the newest version of each pack, or the version before it for some (#700)
 [group('live')]
 live-platform-pins: build
     examples/live/platform.sh pins
 
-# Test the values that Palette requires of the packs of wilma, with mock providers: no request, and no cost (#1004)
+# Test the values of the packs of wilma that Palette requires, and packs_from_oci, with mock providers: no request, and no cost (#1004, #1053)
 [group('live checks')]
 live-platform-values:
     tofu -chdir=examples/live/terraform-platform init -input=false

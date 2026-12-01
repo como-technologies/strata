@@ -17,6 +17,9 @@
 # before case 3. Strata answers each question for each cluster alone, and it models no dependency
 # between two clusters. So the checks of case 2 record what each answer shows, and judge nothing.
 #
+# With packs_from_oci (#1053), crossplane leaves the platform, and wilma-control with it. So pebbles
+# runs no copy of wilma-control, and no case needs that copy. steps.log names the packs that leave.
+#
 # The key of the lab, in PALETTE_API_KEY or ~/.palette.env, reads both projects. OBSERVER_ROLE_KEY is
 # the key of a user whose one role is Project Viewer in the project of the lab, as for
 # observer-clusters.sh. OBSERVER_SECOND_KEY is the key of a user whose one role is Project Viewer in
@@ -83,6 +86,7 @@ finish() {
 trap finish EXIT
 
 require_platform
+left_out_note
 
 # ---- case 1 ---------------------------------------------------------------------------------------
 

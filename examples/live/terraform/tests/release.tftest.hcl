@@ -1,10 +1,15 @@
-# The variable k8s_identity_provider of the cluster of stage 10 of tiers.sh (#915). The providers
-# are mocks, so the test sends no request. `just live-values` runs it.
+# The variables of the packs of the versions of the release: k8s_identity_provider of the cluster of
+# stage 10 of tiers.sh (#915), and packs_from_oci (#1053). The providers are mocks, so the test sends
+# no request. `just live-values` runs it.
 #
 # The values of the Kubernetes pack have the form of the registry. They hold a line of presets, the
 # line "pack:", and the kubeadm command of next_variable_in_values. With the default, 1.0.0 and
 # 1.0.1 keep the values of each pack. With the variable, the Kubernetes pack gets the four lines of
 # the identity provider under "pack:", and no other line changes.
+#
+# The last three runs read the registry of each base pack. With the default, each comes from
+# registry_name. With packs_from_oci, each comes from move_registry_name. A move of one pack takes
+# that pack alone from move_registry_name.
 
 # The run "values_with_no_line_pack_stop_the_plan" gives other values to the Kubernetes pack.
 mock_provider "spectrocloud" {
@@ -51,6 +56,7 @@ variables {
   k8s_identity_provider   = ""
   next_variable           = false
   next_variable_in_values = false
+  packs_from_oci          = false
 }
 
 # With the default, the plan gives each pack of 1.0.0, and the Kubernetes pack of 1.0.1, the values
@@ -166,4 +172,100 @@ run "a_name_with_a_capital_letter_is_refused" {
   }
 
   expect_failures = [var.k8s_identity_provider]
+}
+
+# With the default, each pack of 1.0.0 and 1.0.1 has the uid of its pack in registry_name. It has no
+# type and no registry, so the provider gives the type spectro. The plan reads nothing of
+# move_registry_name. So a plan of the lab with the default changes nothing (#1053).
+run "the_default_takes_each_base_pack_from_registry_name" {
+  command = plan
+
+  assert {
+    condition = alltrue([for v in [spectrocloud_cluster_profile.release, spectrocloud_cluster_profile.next] :
+      [for p in v.pack : p.uid] == [for d in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] : d.id]
+    ])
+    error_message = "a version of the release does not take the uid of each pack in registry_name"
+  }
+  assert {
+    condition = alltrue([for v in [spectrocloud_cluster_profile.release, spectrocloud_cluster_profile.next] :
+    alltrue([for p in v.pack : coalesce(p.type, "spectro") == "spectro" && p.registry_uid == null])])
+    error_message = "a pack of a version of the release names the type oci or a registry"
+  }
+  assert {
+    condition     = length(data.spectrocloud_registry.move) == 0 && length(data.spectrocloud_pack.moved) == 0
+    error_message = "the plan reads move_registry_name"
+  }
+}
+
+# With packs_from_oci, each pack of 1.0.0 and 1.0.1 comes from move_registry_name, with the type oci.
+# It has the uid of its pack there, at the same version, with the values of registry_name (#1053).
+run "packs_from_oci_takes_each_base_pack_from_the_oci_registry_at_the_same_version_and_values" {
+  command = plan
+
+  variables {
+    packs_from_oci = true
+  }
+
+  assert {
+    condition     = data.spectrocloud_registry.move[0].name == var.move_registry_name && data.spectrocloud_registry.move[0].id != data.spectrocloud_registry.packs.id
+    error_message = "the plan does not read the registry move_registry_name"
+  }
+  assert {
+    condition = jsonencode({ for k, d in data.spectrocloud_pack.moved : k => [d.version, d.registry_uid] }) == jsonencode({
+      for d in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] : d.name => [d.version, data.spectrocloud_registry.move[0].id]
+    })
+    error_message = "the plan does not read each base pack in move_registry_name at its version"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.release.pack : [p.name, p.tag, p.uid, p.type, p.registry_uid]]) == jsonencode([
+      for d in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] :
+      [d.name, d.version, data.spectrocloud_pack.moved[d.name].id, "oci", data.spectrocloud_registry.move[0].id]
+    ])
+    error_message = "a pack of 1.0.0 does not come from move_registry_name at its version, with the type oci"
+  }
+  assert {
+    condition = jsonencode({ for p in spectrocloud_cluster_profile.release.pack : p.name => p.values }) == jsonencode({
+      for d in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] : d.name => d.values
+    })
+    error_message = "a pack of 1.0.0 does not keep the values of its pack in registry_name"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.next.pack : [p.name, p.tag, p.uid, p.type, p.registry_uid]]) == jsonencode(
+    [for p in spectrocloud_cluster_profile.release.pack : [p.name, p.tag, p.uid, p.type, p.registry_uid]])
+    error_message = "a pack of 1.0.1 does not come from the registry of the same pack of 1.0.0"
+  }
+}
+
+# registry-move-nodes.sh takes the OS pack of 1.0.0 from move_registry_name (#135). registry-move.sh
+# takes the CSI pack of the profile of the registry move from it (#24). Each other pack stays in
+# registry_name, and 1.0.1 keeps the OS pack of registry_name.
+run "a_move_of_one_pack_takes_that_pack_alone_from_the_oci_registry" {
+  command = plan
+
+  variables {
+    move_os_registry = true
+    registry_move    = true
+    move_csi_to_oci  = true
+  }
+
+  assert {
+    condition     = sort(keys(data.spectrocloud_pack.moved)) == sort([data.spectrocloud_pack.os.name, data.spectrocloud_pack.csi.name])
+    error_message = "the plan reads another pack than the OS pack and the CSI pack in move_registry_name"
+  }
+  assert {
+    condition = [for p in spectrocloud_cluster_profile.release.pack : [p.name, p.uid, p.registry_uid] if p.type == "oci"] == [
+    [data.spectrocloud_pack.os.name, data.spectrocloud_pack.moved[data.spectrocloud_pack.os.name].id, data.spectrocloud_registry.move[0].id]]
+    error_message = "1.0.0 does not take the OS pack alone from move_registry_name"
+  }
+  assert {
+    condition     = [for p in spectrocloud_cluster_profile.next.pack : p.uid] == [for d in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] : d.id]
+    error_message = "1.0.1 does not keep each pack of registry_name"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.move[0].pack : [p.name, p.uid, p.type, p.registry_uid]]) == jsonencode(concat(
+      [for d in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni] : [d.name, d.id, "spectro", data.spectrocloud_registry.packs.id]],
+      [[data.spectrocloud_pack.csi.name, data.spectrocloud_pack.moved[data.spectrocloud_pack.csi.name].id, "oci", data.spectrocloud_registry.move[0].id]],
+    ))
+    error_message = "the profile of the registry move does not take the CSI pack alone from move_registry_name"
+  }
 }

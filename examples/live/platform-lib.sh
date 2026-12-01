@@ -127,3 +127,18 @@ require_platform() {
 
 # case_stage N TITLE: the heading of case N, when the run holds case N
 case_stage() { [ "$1" -le "$to" ] && stage "$@"; }
+
+# ---- packs_from_oci (#1053) -----------------------------------------------------------------------
+
+# With packs_from_oci in terraform/terraform.tfvars, some packs leave the platform, and the output
+# left_out lists them. This jq gives a line that names them, from that list, or nothing.
+left_out_line='select(length > 0) | "packs_from_oci: \(join(" and ")) leave the platform, and no check reads them"'
+# left_out_note: steps.log names the packs that leave the platform
+left_out_note() { out left_out | jq -r "$left_out_line" | sed 's/^/== /' | tee -a steps.log; }
+# needs CASE PACK: the case CASE needs PACK. When PACK leaves the platform, steps.log says that the
+# case does not run.
+needs() {
+  out left_out | jq -r '.[]?' | grep -qxF "$2" || return 0
+  echo "== case $1 skipped: packs_from_oci leaves $2 out of the platform" | tee -a steps.log
+  return 1
+}
