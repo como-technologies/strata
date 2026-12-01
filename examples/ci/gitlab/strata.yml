@@ -7,8 +7,8 @@
 #     - local: .gitlab/strata.yml      # or a remote: URL, or a component
 #   variables:
 #     STRATA_VERSION: vX.Y.Z          # a release that carries the eight scripts
-#     STRATA_A: releases/dev.json      # the record the target branch has
-#     STRATA_B: candidate.yaml         # what this merge request proposes
+#     STRATA_A: releases/dev.json      # no default: the record the target branch has
+#     STRATA_B: candidate.yaml         # no default: what this merge request proposes
 #     # STRATA_REPAVE: "true"       # a cluster against a version: the answer of Palette decides the label
 #     STRATA_RECORDS: "releases/**/*.json"  # no default: the merge gate and the two reports stop without it
 #
@@ -105,17 +105,27 @@ variables:
       bash install-strata.sh --version "$STRATA_VERSION" --dir "$CI_PROJECT_DIR/.strata"
     - export STRATA_BIN="$CI_PROJECT_DIR/.strata/strata"
 
-# The template of the jobs that read STRATA_RECORDS: the merge gate and the two reports. The
-# drop-in gives it no default, so a job without it stops with exit 2 before the install. Its log
-# names the variable.
+# The check of a variable that the drop-in gives no default. `need NAME FORM` stops the job with
+# exit 2 when NAME is not set, is empty, or holds only spaces. The log names NAME and FORM. A job
+# runs it before the install.
+.strata-need:
+  script:
+    - |
+      need() {
+        local value="${!1:-}"
+        if [ -z "${value//[[:space:]]/}" ]; then
+          echo "$1 has no value. Set it to $2." >&2
+          exit 2
+        fi
+      }
+
+# The template of the jobs that read STRATA_RECORDS: the merge gate and the two reports.
 .strata-records:
   extends: .strata
   before_script:
+    - !reference [.strata-need, script]
     - |
-      if [ -z "${STRATA_RECORDS:-}" ]; then
-        echo 'STRATA_RECORDS has no value. Set it to the records that this job checks: files or patterns, such as "releases/**/*.json".' >&2
-        exit 2
-      fi
+      need STRATA_RECORDS 'the records that this job checks: files or patterns, such as "releases/**/*.json"'
     - !reference [.strata, before_script]
 
 # One comment on the merge request that follows each push, and the impact as a label.
@@ -124,6 +134,12 @@ strata-comment:
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - !reference [.strata-need, script]
+    - |
+      need STRATA_A 'the record that the target branch has, such as "releases/dev.json"'
+      need STRATA_B 'what this merge request proposes, such as "candidate.yaml"'
+    - !reference [.strata, before_script]
   script:
     # STRATA_REPAVE "true" asks Palette if the change repaves the cluster, and its answer decides the label
     - |

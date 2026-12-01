@@ -3066,8 +3066,8 @@ fn gitlab_install(d: &Path, envs: &[(&str, &str)]) -> Output {
 }
 
 /// Run `script` as a job of the GitLab drop-in runs it. The job gets each variable of the drop-in,
-/// then `envs`, and no token. It gets no `STRATA_RECORDS`, which has no default. Its project folder
-/// is `project` in the release `d`. `apt-get` is a stand-in.
+/// then `envs`, and no token. It gets no `STRATA_RECORDS`, `STRATA_A`, or `STRATA_B`, which have no
+/// default. Its project folder is `project` in the release `d`. `apt-get` is a stand-in.
 fn gitlab_run(d: &Path, script: &str, envs: &[(&str, &str)]) -> Output {
     fake_bin(d, &[("apt-get", "#!/bin/sh\n"), ("uname", FAKE_UNAME)]);
     let project = d.join("project");
@@ -3078,8 +3078,11 @@ fn gitlab_run(d: &Path, script: &str, envs: &[(&str, &str)]) -> Output {
         .current_dir(&project)
         .env("CI_PROJECT_DIR", &project)
         .env_remove("STRATA_API")
-        .env_remove(RECORDS_VARIABLE)
-        .envs(gitlab_drop_in_variables(&gitlab_drop_in()));
+        .env_remove(RECORDS_VARIABLE);
+    for name in COMMENT_REFS {
+        c.env_remove(name);
+    }
+    c.envs(gitlab_drop_in_variables(&gitlab_drop_in()));
     c.envs(envs.iter().copied()).output_locked().unwrap()
 }
 
@@ -3097,6 +3100,23 @@ fn gitlab_drop_in_variables(gitlab: &serde_yaml::Value) -> Vec<(&str, &str)> {
 /// The variable of the GitLab drop-in that names the records of the merge gate and of the two
 /// reports. The drop-in gives it no default.
 const RECORDS_VARIABLE: &str = "STRATA_RECORDS";
+
+/// The variables of the two refs of the comment job of the GitLab drop-in. The drop-in gives them
+/// no default.
+const COMMENT_REFS: [&str; 2] = ["STRATA_A", "STRATA_B"];
+
+/// The value that the header comment of the GitLab drop-in gives the variable `name`, in its
+/// example of the variables.
+fn gitlab_header_example(name: &str) -> String {
+    let line = format!("{name}: ");
+    repo_file(GITLAB_DROP_IN)
+        .lines()
+        .take_while(|l| l.starts_with('#'))
+        .find_map(|l| l.trim_start_matches(['#', ' ']).strip_prefix(&line))
+        .and_then(|example| example.split_whitespace().next())
+        .unwrap_or_else(|| panic!("the header of {GITLAB_DROP_IN} gives {name} no example"))
+        .to_string()
+}
 
 /// The lines that GitLab runs for `job` of the drop-in `gitlab`: its `before_script`, then its
 /// `script`.
@@ -3135,25 +3155,30 @@ fn gitlab_lines(gitlab: &serde_yaml::Value, job: &str, key: &str) -> Vec<String>
         .collect()
 }
 
-/// The jobs of the GitLab drop-in `gitlab` that read `STRATA_RECORDS` in a line that they run. They
-/// are the merge gate, the two reports, and `strata-upstream-save`, which extends the upstream
-/// report. A hidden job, such as `.strata`, is a template and not a job.
-fn records_jobs(gitlab: &serde_yaml::Value) -> Vec<&str> {
-    let jobs: Vec<&str> = gitlab
+/// The jobs of the GitLab drop-in `gitlab` that read the variable `name` in a line that they run. A
+/// hidden job, such as `.strata`, is a template and not a job.
+fn jobs_that_read<'a>(gitlab: &'a serde_yaml::Value, name: &str) -> Vec<&'a str> {
+    gitlab
         .as_mapping()
         .unwrap()
         .keys()
         .map(|job| job.as_str().unwrap())
         .filter(|job| !job.starts_with('.'))
-        .filter(|job| reads_variable(&gitlab_job_lines(gitlab, job).join("\n"), RECORDS_VARIABLE))
-        .collect();
+        .filter(|job| reads_variable(&gitlab_job_lines(gitlab, job).join("\n"), name))
+        .collect()
+}
+
+/// The jobs of the GitLab drop-in `gitlab` that read `STRATA_RECORDS`. They are the merge gate, the
+/// two reports, and `strata-upstream-save`, which extends the upstream report.
+fn records_jobs(gitlab: &serde_yaml::Value) -> Vec<&str> {
+    let jobs = jobs_that_read(gitlab, RECORDS_VARIABLE);
     assert_eq!(jobs.len(), 4, "{jobs:?}");
     jobs
 }
 
 /// `STRATA_RECORDS` has no default. Each job that reads it runs as GitLab runs it, with the
-/// variable unset and with it empty. The job stops with exit 2 before the install, and its message
-/// names the variable and a value of the right form.
+/// variable unset, empty, and only a space. The job stops with exit 2 before the install, and its
+/// message names the variable and a value of the right form.
 #[test]
 fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_variable() {
     let gitlab = gitlab_drop_in();
@@ -3161,7 +3186,11 @@ fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_va
     let d = r.path();
     for job in records_jobs(&gitlab) {
         let script = gitlab_job_lines(&gitlab, job).join("\n");
-        for envs in [&[][..], &[(RECORDS_VARIABLE, "")]] {
+        for envs in [
+            &[][..],
+            &[(RECORDS_VARIABLE, "")],
+            &[(RECORDS_VARIABLE, " ")],
+        ] {
             let o = gitlab_run(d, &script, envs);
             let err = text(&o.stderr);
             assert_eq!(o.status.code(), Some(2), "{job} with {envs:?}: {err}");
@@ -3175,6 +3204,55 @@ fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_va
             );
         }
     }
+}
+
+/// `STRATA_A` and `STRATA_B` have no default. The comment job runs as GitLab runs it, with one of
+/// the two unset, empty, and only a space. The job stops with exit 2 before the install. Its message
+/// names the variable and the example of the header. With both, the install runs.
+#[test]
+fn the_gitlab_comment_job_with_no_strata_a_or_strata_b_stops_before_the_install_and_names_it() {
+    let gitlab = gitlab_drop_in();
+    let [job] = jobs_that_read(&gitlab, COMMENT_REFS[0])[..] else {
+        panic!("one job of the drop-in reads {}", COMMENT_REFS[0]);
+    };
+    assert_eq!(jobs_that_read(&gitlab, COMMENT_REFS[1]), [job]);
+    let script = gitlab_job_lines(&gitlab, job).join("\n");
+    let examples = COMMENT_REFS.map(gitlab_header_example);
+    let refs: Vec<(&str, &str)> = COMMENT_REFS
+        .into_iter()
+        .zip(examples.iter().map(String::as_str))
+        .collect();
+    let r = release();
+    let d = r.path();
+    for (missing, example) in &refs {
+        for value in [None, Some(""), Some(" ")] {
+            let mut envs: Vec<(&str, &str)> = refs
+                .iter()
+                .copied()
+                .filter(|(name, _)| name != missing)
+                .collect();
+            envs.extend(value.map(|v| (*missing, v)));
+            let o = gitlab_run(d, &script, &envs);
+            let err = text(&o.stderr);
+            assert_eq!(o.status.code(), Some(2), "{missing} {value:?}: {err}");
+            assert!(
+                err.contains(&format!("{missing} has no value"))
+                    && err.contains(&format!(r#""{example}""#)),
+                "{missing} {value:?}: {err}"
+            );
+            assert!(
+                !d.join("curl.log").exists(),
+                "{missing} {value:?}: the job downloaded strata before the check"
+            );
+        }
+    }
+    let before = gitlab_lines(&gitlab, job, "before_script").join("\n");
+    let o = gitlab_run(d, &before, &refs);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(
+        d.join("curl.log").exists(),
+        "the job did not install strata"
+    );
 }
 
 /// A shell with no `globstar` reads `releases/**/*.json` as `releases/*/*.json`. Each job that reads

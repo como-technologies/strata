@@ -29,15 +29,17 @@ include:
 
 variables:
   STRATA_VERSION: v0.36.0
-  STRATA_A: releases/dev.json        # the record that main has
-  STRATA_B: candidate.yaml           # what this merge request proposes
+  STRATA_A: releases/dev.json        # no default: the record that main has
+  STRATA_B: candidate.yaml           # no default: what this merge request proposes
   STRATA_RECORDS: "releases/**/*.json"   # no default
 ```
 
-`STRATA_RECORDS` has no default. When it is empty or not set,
-`strata-merge-gate`, `strata-verify`, and `strata-upstream` stop with exit `2`
-before the install. The log of the job names `STRATA_RECORDS` and the form of
-its value, such as `releases/**/*.json`.
+`STRATA_A`, `STRATA_B`, and `STRATA_RECORDS` have no default. `strata-comment`
+reads `STRATA_A` and `STRATA_B`. `strata-merge-gate`, `strata-verify`, and
+`strata-upstream` read `STRATA_RECORDS`. When such a variable is not set, is
+empty, or holds only spaces, the job stops with exit `2` before the install. The
+log of the job names the variable and the form of its value, such as
+`releases/**/*.json`.
 
 | Job | Runs on | Does |
 | --- | --- | --- |
@@ -63,7 +65,8 @@ in Settings, Merge requests, turn on "Pipelines must succeed".
 | `GITLAB_TOKEN` | the note, the label, the issues | A project or group access token with the `api` scope. **The job token cannot write notes or issues.** Mask it. |
 | `PALETTE_API_KEY` | verify, the upstream report, `STRATA_REPAVE`, a ref that is not a file, and `renumber` in `STRATA_PROMOTE_ALLOW` | Mask it. |
 | `PALETTE_PROJECT_UID` | a ref in a project | |
-| `STRATA_RECORDS` | the merge gate, the drift report, the upstream report | The records to check: files or patterns, separated by spaces, such as `releases/**/*.json`. The job gives each pattern to its script, and the shell of the job does not expand it. No default: when it is empty, the job stops with exit `2` before the install. |
+| `STRATA_A`, `STRATA_B` | the comment | The two refs to compare: the record that the target branch has, and what the merge request proposes. No default: see [The pipeline](#the-pipeline). |
+| `STRATA_RECORDS` | the merge gate, the drift report, the upstream report | The records to check: files or patterns, separated by spaces, such as `releases/**/*.json`. The job gives each pattern to its script, and the shell of the job does not expand it. No default: see [The pipeline](#the-pipeline). |
 | `STRATA_REPAVE` | the comment | `true` asks Palette if the change repaves the cluster, and its answer decides the label. `false` by default. See [Pull request comments](./pr-comments.md#ask-palette-if-the-change-repaves). |
 | `STRATA_TOKEN` | the download | Optional: a GitHub token for the installer. See [Install](../install.md#one-command). Mask it. |
 | `STRATA_PROMOTE` | the promotion gate | The records, in promotion order. Give it on the pipeline run, not as a project variable: the job appears only in a pipeline that carries it. |

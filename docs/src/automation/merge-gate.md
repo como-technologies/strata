@@ -185,7 +185,7 @@ jobs:
 
 | Input | Required | Function |
 | --- | --- | --- |
-| `records` | yes | The records, or patterns, in the checkout of the caller. A pattern finds the records that strata finds for it: `releases/**/*.json` also finds `releases/dev.json`. |
+| `records` | yes | The records, or patterns, in the checkout of the caller. A pattern finds the records that strata finds for it: `releases/**/*.json` also finds `releases/dev.json`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `strata-version` | yes | The strata release, a tag of this repository. |
 | `verify` | no | `false` omits the verify check. Default `true`. |
 | `rollback-label` | no | The label that allows a backwards pin. Default `rollback`. |

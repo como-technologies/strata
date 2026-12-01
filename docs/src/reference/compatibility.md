@@ -1221,11 +1221,23 @@ field, a value, an input, or an option is in the sections above.
 ### For a user of the CI drop-ins
 
 - **A GitLab job with no `STRATA_RECORDS` stops before the install, and names the variable.**
-  `strata-merge-gate`, `strata-verify`, and `strata-upstream` stop with exit `2`. The message
-  names `STRATA_RECORDS` and the form of its value, such as `releases/**/*.json`. Before, the job
-  installed strata first. With the variable not set, it stopped with exit `1` and
-  `STRATA_RECORDS: unbound variable`. With an empty value, the script stopped with exit `2` and
-  only its usage line. See [GitLab CI](../automation/gitlab.md#the-pipeline).
+  `strata-merge-gate`, `strata-verify`, and `strata-upstream` stop with exit `2`. A value of
+  only spaces is no value. The message names `STRATA_RECORDS` and the form of its value, such as
+  `releases/**/*.json`. Before, a job with the variable not set installed strata, and then
+  stopped with exit `1` and `STRATA_RECORDS: unbound variable`. With an empty value, the script
+  stopped with exit `2` and only its usage line. See
+  [GitLab CI](../automation/gitlab.md#the-pipeline).
+- **The GitLab job `strata-comment` with no `STRATA_A` or `STRATA_B` stops before the install.**
+  It stops with exit `2`, also for a value of only spaces. The message names the variable and the
+  form of its value, such as `releases/dev.json`. Before, a job with a variable not set installed
+  strata, and then stopped with exit `1` and `STRATA_A: unbound variable`. With an empty value,
+  the script gave strata an empty ref. See [GitLab CI](../automation/gitlab.md#the-pipeline).
+- **An empty input `records` stops `merge-gate.yml`, `upstream.yml`, and `verify.yml` before the
+  install.** Their first step stops the job with exit `2`. A value of only spaces and new lines
+  is empty too. The message names the input `records` and the form of its value, such as
+  `releases/**/*.json`. Before, the job installed strata, and then the script stopped with exit
+  `2` and only its usage line. See
+  [The reusable workflows](../install.md#the-reusable-workflows).
 - **The GitLab jobs give each pattern of `STRATA_RECORDS` to the script.** Before, the shell of
   the job expanded a pattern that found a file. That shell has no `globstar`, so it read
   `releases/**/*.json` as `releases/*/*.json`. Now the script expands the pattern as strata does,

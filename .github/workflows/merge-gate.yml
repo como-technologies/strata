@@ -53,6 +53,16 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
+      # the input records is required, but a call can give it an empty value, and then the script
+      # gets no pattern
+      - name: check the input records
+        env:
+          RECORDS: ${{ inputs.records }}
+        run: |
+          if [ -z "${RECORDS//[[:space:]]/}" ]; then
+            echo '::error::The input records has no value. Set it to the records that this job checks: files or patterns, such as "releases/**/*.json".'
+            exit 2
+          fi
       # the whole history: the gate compares the merge result with the base branch
       - uses: actions/checkout@v7
         with:
