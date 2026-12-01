@@ -48,7 +48,7 @@ var askRoutes = map[string]string{
 
 // cycleRoutes are the routes of the click "Check now". cycle_test.go holds the tests of their answers.
 var cycleRoutes = map[string]string{
-	patternCycle: pathCycle,
+	PatternCycle: pathCycle,
 }
 
 func TestEachRouteHasALineInTheSentinelTable(t *testing.T) {

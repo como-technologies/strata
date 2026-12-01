@@ -30,25 +30,22 @@ func (s setStub) StartCycle(string) (model.Start, bool) {
 }
 
 // setRoutes are the routes of the set itself. Each other route of a set is a route of one cluster under its uid.
-var setRoutes = []string{patternHealth, PatternClusters, PatternShared, PatternAlerts, patternCycle}
+var setRoutes = []string{patternHealth, PatternClusters, PatternShared, PatternAlerts, PatternCycle}
 
-// memberPath gives the path of a route of one cluster of a set.
-func memberPath(uid, path string) string {
-	return PatternClusters + "/" + uid + strings.TrimPrefix(path, routePrefix)
-}
-
+// Each route of a set is a route of the set, or a route of one cluster under the wildcard of the uid. testkit.MemberPath
+// gives that route. So the routes that the tests build with testkit.MemberPath are the routes of the server.
 func TestEachRouteOfASetIsARouteOfTheSetOrARouteOfOneClusterUnderItsUid(t *testing.T) {
+	uid := strings.TrimPrefix(patternMember, PatternClusters+"/")
 	var one []string
 	for _, e := range clusterTable() {
-		one = append(one, e.Pattern)
+		one = append(one, testkit.MemberPath(uid, e.Pattern))
 	}
 	var members int
 	for _, r := range (&Server{Set: setStub{}}).Routes() {
-		rest, member := strings.CutPrefix(r.Pattern, patternMember)
 		switch {
-		case member && slices.Contains(one, routePrefix+rest):
+		case slices.Contains(one, r.Pattern):
 			members++
-		case !member && slices.Contains(setRoutes, r.Pattern):
+		case slices.Contains(setRoutes, r.Pattern):
 		default:
 			t.Errorf("the route %s of a set is no route of the set and no route of one cluster", r.Pattern)
 		}
@@ -63,12 +60,12 @@ func TestEachSummaryRouteOfAClusterOfASetHoldsNoSentinelAndAnUnknownClusterGets4
 	sum := model.SetSummary{Page: model.PageOK, Clusters: []model.ClusterRow{{UID: testkit.PaymentsUID, Name: testkit.PaymentsName}}}
 	h := (&Server{Set: setStub{members: map[string]Source{testkit.PaymentsUID: o}, sum: sum}}).Handler()
 	for pattern, path := range summaryRoutes {
-		rec := get(h, memberPath(testkit.PaymentsUID, path))
+		rec := get(h, testkit.MemberPath(testkit.PaymentsUID, path))
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: status %d", pattern, rec.Code)
 		}
 		testkit.HoldsNone(t, pattern, rec.Body.String(), "SENTINEL")
-		if rec := get(h, memberPath("nobody", path)); rec.Code != http.StatusNotFound {
+		if rec := get(h, testkit.MemberPath("nobody", path)); rec.Code != http.StatusNotFound {
 			t.Errorf("%s of a cluster that is not in the set: status %d", pattern, rec.Code)
 		}
 	}
@@ -87,7 +84,7 @@ func TestEachSummaryRouteOfAClusterOfASetHoldsNoSentinelAndAnUnknownClusterGets4
 		t.Errorf("%s of a set: status %d", PatternCluster, rec.Code)
 	}
 	for _, path := range detailRoutes[patternPackDiff] {
-		if rec := get(h, memberPath(testkit.PaymentsUID, path)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), sentinelValue) {
+		if rec := get(h, testkit.MemberPath(testkit.PaymentsUID, path)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), sentinelValue) {
 			t.Errorf("%s: status %d", path, rec.Code)
 		}
 	}
@@ -95,7 +92,7 @@ func TestEachSummaryRouteOfAClusterOfASetHoldsNoSentinelAndAnUnknownClusterGets4
 
 func TestAPostToAClusterOfASetNeedsTheHeaderOfARequestFromThePage(t *testing.T) {
 	h := (&Server{Set: setStub{members: map[string]Source{testkit.PaymentsUID: stub{}}}}).Handler()
-	path := memberPath(testkit.PaymentsUID, pathCycle)
+	path := testkit.MemberPath(testkit.PaymentsUID, pathCycle)
 	if rec := testkit.Serve(h, http.MethodPost, path, testkit.LoopbackHost, ""); rec.Code != http.StatusForbidden {
 		t.Errorf("a POST with no header: status %d", rec.Code)
 	}

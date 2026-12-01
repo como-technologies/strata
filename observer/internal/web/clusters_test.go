@@ -19,11 +19,12 @@ import (
 /* The tests below hold the page of a set of clusters, with the set fleet of testdata/api. With no --clusters, the page
 is the page of one cluster, and the tests of the other files hold it. */
 
-// The clusters of the set fleet: quarry-1 runs the observer and has a drift, and ledger is OK with one cause of Not
-// checked. The key of the project of search is refused.
+// The clusters of the set fleet: quarry-1 runs the observer and has a drift. The copy of wilma-gateway@3.1.2 on ledger
+// differs from its record, and ledger has one cause of Not checked. The key of the project of search is refused.
 const (
 	quarryHash = "#c-" + testkit.ClusterUID
-	ledgerHash = "#c-c-ledger"
+	ledgerUID  = "c-ledger"
+	ledgerHash = "#c-" + ledgerUID
 	searchHash = "#c-c-search"
 	// wilmaShared is the profile version whose copy on ledger differs from its record, by its uid.
 	wilmaShared = "u-wilma-gateway-312"
@@ -69,11 +70,14 @@ func TestEachScreenOfASetRendersAndEachLinkOfAClusterStaysInItsCluster(t *testin
 	}
 }
 
+// The rows show the worst first: the drift of quarry-1, the copy of ledger that differs, and search, whose key is
+// refused. The tile Drift counts the two clusters of a drift or of a copy that differs.
 func TestTheScreenOfTheClustersShowsTheWorstFirstARefusedKeyAndASelectorThatSelectsNoCluster(t *testing.T) {
 	html := screenOf(t, crawl(t, devdata.StateFleet), "#clusters")
 	mustHold(t, "the clusters", html, "Clusters", "Drift", newerVersions, wordNotChecked, "Drift 1", "runs the observer",
 		"HTTP 403, the API key was refused", "No cluster matches", "tag:env=nowhere", "Check the label on the clusters, or the saved filter in Palette.")
-	mustHoldInOrder(t, "the rows", html, ">quarry-1<", ">search<", ">ledger<")
+	mustHold(t, "the tile Drift", html, tileStart("r")+tileLink("#clusters", "Drift")+tileValue("2")+tileSub("2 clusters"))
+	mustHoldInOrder(t, "the rows", html, ">quarry-1<", ">ledger<", ">search<")
 	// a cluster that is not checked, and a selector with no cluster, keep the calm away
 	mustNotHold(t, "the clusters", html, calmChanged, calmQuiet)
 }
@@ -83,12 +87,12 @@ func causesLine(count string) string {
 	return `<div class="small mut">` + count + " in " + wordNotChecked + "</div>"
 }
 
-// ledger is OK with one cause of Not checked, and quarry-1 has a drift with two causes. Each row keeps the status of its
-// content and names the count of its causes. The code gives two causes to search, whose key is refused: its row is not
-// checked, and it names no cause.
+// The copy of ledger differs, with one cause of Not checked, and quarry-1 has a drift with two causes. Each row keeps the
+// status of its content and names the count of its causes. The code gives two causes to search, whose key is refused:
+// its row is not checked, and it names no cause.
 func TestARowOfACheckedClusterKeepsTheStatusOfItsContentAndNamesTheCountOfItsCauses(t *testing.T) {
 	html := screenOf(t, crawl(t, devdata.StateFleet), "#clusters")
-	mustHold(t, "the row of ledger", rowTo(t, html, ledgerHash+"/overview"), badge("g", "OK"), causesLine("1 cause"))
+	mustHold(t, "the row of ledger", rowTo(t, html, ledgerHash+"/overview"), badge("r", "Differs"), causesLine("1 cause"))
 	mustHold(t, "the row of quarry-1", rowTo(t, html, quarryHash+"/overview"), badge("r", "Drift 1"), causesLine("2 causes"))
 	causes := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", `D.set.clusters.find(c => c.uid === "c-search").notChecked = 2`)
 	search := rowTo(t, causes, searchHash+"/overview")
@@ -96,13 +100,13 @@ func TestARowOfACheckedClusterKeepsTheStatusOfItsContentAndNamesTheCountOfItsCau
 	mustNotHold(t, "the row of search", search, causesLine("2 causes"))
 }
 
-// The code keeps the row of ledger alone, with the selector that selects it, and no finding. ledger is OK with one
-// cause of Not checked, so the screen of the clusters does not read calm. With no cause, the same screen reads calm.
+// The code keeps the row of ledger alone, with the selector that selects it, and makes it OK with no finding. ledger has
+// one cause of Not checked, so the screen of the clusters does not read calm. With no cause, the same screen reads calm.
 func TestACauseOfNotCheckedOfACheckedClusterKeepsTheCalmAwayFromTheScreenOfTheClusters(t *testing.T) {
-	alone := `D.set.clusters = D.set.clusters.filter(c => c.uid === "c-ledger"); D.set.selectors = D.set.selectors.filter(s => s.clusters > 0);
-		D.cluster.counts.findings = 0; D.cluster.counts.notChecked = 0;`
+	alone := `D.set.clusters = D.set.clusters.filter(c => c.uid === "` + ledgerUID + `"); D.set.selectors = D.set.selectors.filter(s => s.clusters > 0);
+		Object.assign(D.set.clusters[0], {status: "ok", drift: 0}); D.cluster.counts.findings = 0; D.cluster.counts.notChecked = 0;`
 	withCause := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", alone)
-	mustHold(t, "ledger with one cause", withCause, "None in what was checked", causesLine("1 cause"))
+	mustHold(t, "ledger with one cause", withCause, badge("g", "OK"), "None in what was checked", causesLine("1 cause"))
 	mustNotHold(t, "ledger with one cause", withCause, calmChanged)
 	noCause := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", alone+` D.set.clusters[0].notChecked = 0;`)
 	mustHold(t, "ledger with no cause", noCause, calmChanged)
@@ -179,7 +183,7 @@ func TestThePageOfASetReadsTheSetAfterThe404OfTheRouteOfOneCluster(t *testing.T)
 	if first < 0 || slices.Index(paths, api.PatternCluster) > first || slices.Contains(paths[first:], api.PatternCluster) {
 		t.Errorf("the requests %q", paths)
 	}
-	if !slices.Contains(paths, "/v1/clusters/c-ledger/profiles") {
+	if !slices.Contains(paths, testkit.MemberPath(ledgerUID, api.PatternProfiles)) {
 		t.Errorf("the page did not read a cluster under its uid: %q", paths)
 	}
 }

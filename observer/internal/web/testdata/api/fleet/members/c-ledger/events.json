@@ -1,0 +1,5 @@
+{
+  "events": [
+    {"type":"drift","reason":"ClusterDiffers","time":"2026-11-03T09:23:00Z","object":"wilma-gateway@3.1.2","message":"The cluster runs other content than the record."}
+  ]
+}

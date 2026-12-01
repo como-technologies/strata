@@ -124,3 +124,16 @@ func TestDiffPathPutsTheSideInTheQueryAndAnEmptySideGivesNone(t *testing.T) {
 		}
 	}
 }
+
+// DiffPath keeps a "?" of the profile and of the key. With no side, the route is the route of the pack and "/diff". With
+// a side, the route of the side starts with it.
+func TestDiffPathKeepsAQuestionMarkOfTheProfileAndOfTheKey(t *testing.T) {
+	profile, key := "odd?profile@1.0.0", "addon/odd?pack"
+	none := DiffPath(profile, key, "")
+	if want := packRoute(profile, key) + "/diff"; none != want {
+		t.Errorf("with no side, the route is %q, want %q", none, want)
+	}
+	if side := DiffPath(profile, key, "x"); !strings.HasPrefix(side, none+"?") {
+		t.Errorf("the route of the side x is %q, and the route with no side is %q", side, none)
+	}
+}
