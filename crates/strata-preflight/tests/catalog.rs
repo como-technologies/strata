@@ -1984,8 +1984,8 @@ fn each_jq_line_of_reproduce_in_the_catalog_compiles_in_the_jq_tool() {
 }
 
 /// A name of the CAPA stack has the `namePrefix` of the account in front, and an account with no
-/// prefix gives the name alone. The report does not fill a program with an empty text, so a line
-/// that reads the prefix fills the whole name in one program (#1041). The test fills each such
+/// prefix gives the name alone. The report fills no program with an empty text, so a line
+/// that reads the prefix fills the name in one program (#1041). The test fills each such
 /// line from an account with no prefix and from one with the prefix `lab-`.
 #[test]
 fn a_line_that_reads_the_prefix_of_the_account_fills_each_name_of_the_stack_with_it_or_with_none() {

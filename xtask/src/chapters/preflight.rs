@@ -340,8 +340,8 @@ fn preflight_report(r: &mut Runner) {
         "strata preflight cluster.json --cloud aws --no-exec --json --quiet \
   | jq '.checks[] | select(.id == \"worker-cpu-floor\") | {id, tier, level, verdict, messages, reproduce}'",
     );
-    // the entity names no KMS key and no subnet: a line names a placeholder for the key, and the
-    // line of the subnets becomes words (#1041)
+    // the entity names no KMS key and no subnet: the key gets a placeholder, and the line of the
+    // subnets becomes words (#1041)
     r.step(
         "preflight-no-value",
         0,
