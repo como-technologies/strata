@@ -164,11 +164,21 @@ The screen does not say "Nothing changed" while a cluster has such a cause.
 
 - **A refused key** gives its project the error, with the status, and the checks
   of the other projects continue. The clusters of the last good search of that
-  project stay `not-checked`. The observer keeps that search in memory, so after
-  a restart, and in a cycle of `strata-observer once`, those clusters have no
-  row (#1022). A live run of `strata-observer once` shows it for a deleted key:
-  its project has the status 401, and the other project stays checked. See
+  project stay `not-checked`, and each row shows the error. A row with a finding
+  keeps the status of the finding. The state of each cluster and its open alerts
+  stay, and no message goes for them.
+  A live run of `strata-observer once` shows the refusal of a deleted key: its
+  project has the status 401, and the other project stays checked. See
   [platform-boundary.sh](../development/live-runs.md#platform-boundarysh).
+- **After a restart, the state names the clusters of a refused key.** The state of
+  each cluster keeps its name and its project. So a refused key at the first cycle
+  of the new process keeps the clusters of its project, with their findings. A
+  cycle of `strata-observer once` reads its `--state` in the same way. A cluster
+  that no read named yet has the name of its last search.
+- **With no state, the clusters of a refused key are not known.** `projects` of the
+  summary gives the error of the project, and no row is in it. This is the first
+  cycle of a new pod, or of `once` with an empty `--state`. The next good search of
+  the project gives its rows.
 - **The page is `lost`** when no check of any project ended well.
 - **A selector that selects no cluster** shows "No cluster matches" with the
   selector. That state is not calm.

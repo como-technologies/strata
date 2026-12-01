@@ -666,7 +666,10 @@ the page are those of the data.
   `ledger` differs from its record, so the row of `ledger` is `differs`. The key of the
   project of `search` is refused, and one selector selects no cluster.
 - A test makes sure that each row of `fleet` is the row that the model gives for its
-  cluster. The counts of `fleet` are the counts of the model too.
+  cluster. The set of each cluster holds `member.json`, which no route serves: the project
+  of the cluster, and `here` for the cluster of the observer. The test reads them there, so
+  a wrong project or a wrong `here` in `clusters.json` fails it. The counts of `fleet` are
+  the counts of the model too.
 - The sets `images`, `images-split`, `images-off`, and `images-unread` differ in
   `images.json`, the document `strata-observed/1`. `images` holds one moved tag, and
   `images-split` holds one tag with two digests. `images-off` has the state `off`.

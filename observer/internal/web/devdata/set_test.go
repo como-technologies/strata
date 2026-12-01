@@ -61,21 +61,32 @@ func TestEachSetOfClustersMatchesTheTypesOfItsRoutesAndEachRowHasItsCluster(t *t
 	}
 }
 
-// membersOf gives what the model reads of each cluster of the set s, in the order of its rows. That is the summary of
-// the set of the cluster, its project, and the refusal of the key of its project.
-func membersOf(t *testing.T, s *SetData) []model.Member {
+// fileMember is the file of a cluster of a set that holds Project and Here of model.Member. No route of the cluster
+// gives them, and no route serves the file.
+const fileMember = "member.json"
+
+// membersOf gives what the model reads of each cluster of the set s of state, in the order of its rows. That is the
+// summary of the set of the cluster, and its project and here from its file member.json. The refusal of the key of
+// its project comes from the projects of the set. So a wrong project or a wrong here in clusters.json gives another
+// row.
+func membersOf(t *testing.T, s *SetData, state State) []model.Member {
 	t.Helper()
 	var out []model.Member
 	for _, r := range s.Summary.Clusters {
-		m, ok := s.Members[r.UID]
+		set, ok := s.Members[r.UID]
 		if !ok {
 			t.Fatalf("the row %s has no set of its cluster", r.UID)
 		}
-		var refused *model.ErrorRef
-		if i := slices.IndexFunc(s.Summary.Projects, func(p model.Project) bool { return p.UID == r.Project.UID }); i >= 0 {
-			refused = s.Summary.Projects[i].LastError
+		var m model.Member
+		raw := testkit.ReadFile(t, path.Join("../testdata/api", string(state), dirMembers, r.UID, fileMember))
+		if err := Decode(raw, &m); err != nil {
+			t.Fatalf("%s: %s of %s: %v", state, fileMember, r.UID, err)
 		}
-		out = append(out, model.Member{Summary: m.Summary(), Project: r.Project, Here: r.Here, LastError: refused})
+		if i := slices.IndexFunc(s.Summary.Projects, func(p model.Project) bool { return p.UID == m.Project.UID }); i >= 0 {
+			m.LastError = s.Summary.Projects[i].LastError
+		}
+		m.Summary = set.Summary()
+		out = append(out, m)
 	}
 	return out
 }
@@ -87,7 +98,7 @@ func membersOf(t *testing.T, s *SetData) []model.Member {
 func TestEachRowOfASetOfClustersIsTheRowThatTheModelGivesForItsCluster(t *testing.T) {
 	for _, state := range SetStates {
 		s := loadSet(t, state)
-		members := membersOf(t, s)
+		members := membersOf(t, s, state)
 		want := model.SetOf(model.SetInput{Members: members})
 		testkit.SamePlain(t, string(state)+": the rows", s.Summary.Clusters, want.Clusters)
 		if s.Summary.Counts != want.Counts {

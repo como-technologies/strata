@@ -407,7 +407,7 @@ func (o *Observer) save() {
 // input collects what Build reads. The caller holds the lock.
 func (o *Observer) input() model.Input {
 	return model.Input{
-		Now: o.now(), ClusterUID: o.cfg.ClusterUID, ClusterName: o.state.ClusterName, StartedAt: o.state.StartedAt,
+		Now: o.now(), ClusterUID: o.cfg.ClusterUID, ClusterName: o.keptName(), StartedAt: o.state.StartedAt,
 		Files: o.files, FilesKnown: o.filesKnown,
 		Content:       o.content,
 		ContentClock:  model.Clock{Every: o.cfg.ContentEvery, Last: o.contentAt, FailedRuns: o.state.Content.FailedRuns, LastError: o.state.Content.LastError, Running: o.runningOf(cycleContent)},

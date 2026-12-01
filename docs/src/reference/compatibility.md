@@ -1213,6 +1213,20 @@ field, a value, an input, or an option is in the sections above.
   names the cluster with it too. Before, `cluster.name` was empty, and the message
   named the uid of the cluster. A check that reads the first line of a message must read
   the name. See [The state](../development/observer.md#the-state).
+- **After a restart, a refused key keeps the clusters of its project.** The state of each
+  cluster names its project. At the first cycle of a new process, `/v1/clusters` keeps a
+  row for each such cluster, with the error of the project in `lastError`. Their state and
+  their open alerts stay. Before, these clusters left the set, and the observer removed
+  their state and their items of the alerts. So a restart in an outage removed each
+  cluster of the set but the cluster of the observer. See [When a read
+  fails](../automation/observer-clusters.md#when-a-read-fails).
+  - `strata-observer once` with `--clusters` reads its `--state` in the same way. A check
+    that wants no row in the project of a refused key must accept these rows.
+  - Before the first search of a new process, `projects` lists the project of each
+    cluster of the state. Before, it was empty.
+- **A cluster of a set that no read named has the name of its search.** `cluster.name` and
+  `name` of its row give it. Before, they were empty until a read of the cluster ended
+  well, and the page showed the uid.
 
 ## Release 0.37.0: changes that need action
 

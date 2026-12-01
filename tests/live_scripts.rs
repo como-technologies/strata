@@ -19375,32 +19375,38 @@ cat "$FAKE_STRATA/set-ok.json"
 "#;
 
 /// The summary of the set that the stand-in of the observer prints. With `refused`, Palette refused
-/// the key of the second project with HTTP 401, as in the live run. A cycle of `strata-observer once`
-/// then has the error of that project, and no row of its clusters.
+/// the key of the second project with HTTP 401, as in the live run. The state of the cycle before
+/// names pebbles, so a cycle of `strata-observer once` keeps its row, with the error of its project
+/// (#1022). The search of the second project failed, so the selector counts wilma alone, and says
+/// that it is unread. No read of pebbles ended well, so the profile of the tenant is on wilma alone.
 fn set_summary(refused: bool) -> serde_json::Value {
     let checked = serde_json::json!("2026-11-24T12:00:00Z");
     let wilma = serde_json::json!({"uid": "w-1", "name": "wilma", "project": {"uid": "p-1"},
         "status": "ok", "checkedAt": checked, "here": true});
     let mut second = serde_json::json!({"uid": SECOND_PROJECT_UID, "name": SECOND_PROJECT});
-    let (clusters, projects) = if refused {
-        second["lastError"] = serde_json::json!({"kind": "api", "status": 401});
-        (vec![wilma], serde_json::json!(["p-1"]))
-    } else {
-        let pebbles = serde_json::json!({"uid": PEBBLES_UID, "name": "pebbles",
-            "project": {"uid": SECOND_PROJECT_UID}, "status": "ok", "checkedAt": checked});
-        (
-            vec![wilma, pebbles],
-            serde_json::json!(["p-1", SECOND_PROJECT_UID]),
-        )
-    };
-    let selected = clusters.len();
+    let mut pebbles = serde_json::json!({"uid": PEBBLES_UID, "name": "pebbles",
+        "project": {"uid": SECOND_PROJECT_UID}, "status": "ok", "checkedAt": checked});
+    let mut selector =
+        serde_json::json!({"selector": format!("{TAG_PREFIX}hub=wilma"), "clusters": 2});
+    let mut shared = serde_json::json!({"uid": SHARED_UID, "name": "wilma-shared", "version": "1.0.0",
+        "scope": "tenant", "clusters": 2, "projects": ["p-1", SECOND_PROJECT_UID]});
+    if refused {
+        let error = serde_json::json!({"kind": "api", "status": 401});
+        second["lastError"] = error.clone();
+        pebbles["status"] = serde_json::json!("not-checked");
+        pebbles["checkedAt"] = serde_json::Value::Null;
+        pebbles["lastError"] = error;
+        selector["clusters"] = serde_json::json!(1);
+        selector["unread"] = serde_json::json!(true);
+        shared["clusters"] = serde_json::json!(1);
+        shared["projects"] = serde_json::json!(["p-1"]);
+    }
     serde_json::json!({
         "page": "ok",
         "projects": [{"uid": "p-1", "name": LAB_PROJECT_NAME}, second],
-        "selectors": [{"selector": format!("{TAG_PREFIX}hub=wilma"), "clusters": selected}],
-        "clusters": clusters,
-        "shared": [{"uid": SHARED_UID, "name": "wilma-shared", "version": "1.0.0", "scope": "tenant",
-            "clusters": selected, "projects": projects}],
+        "selectors": [selector],
+        "clusters": [wilma, pebbles],
+        "shared": [shared],
     })
 }
 
@@ -19693,12 +19699,13 @@ fn platform_boundary_sh_case_2_runs_no_compare_when_the_copy_of_wilma_keeps_the_
     );
 }
 
-/// #701: case 3 runs the observer of the set on wilma with a key for each project. The rows name
-/// each cluster in its project, and #shared shows the profile of the tenant on 2 clusters in 2
-/// projects. Then the key of the second project goes from Palette, at tenant scope. The next cycle
-/// gives the second project the error 401 and no row, wilma stays checked, and no file holds a key.
-/// A Palette that takes the deleted key, and a refusal that leaves wilma not checked, fail the check
-/// of the refusal. With no key of the name, no cycle follows.
+/// #701: case 3 runs the observer of the set on wilma with a key for each project, and no file
+/// holds a key. The rows name each cluster in its project, and #shared shows the profile of the
+/// tenant on 2 clusters in 2 projects. Then the key of the second project goes from Palette, at
+/// tenant scope. The next cycle gives the error 401 to the second project and to the row of
+/// pebbles, and wilma stays checked. These fail the check of the refusal: a Palette that takes the
+/// deleted key, a wilma that is not checked, and no row of pebbles. With no key of the name, no
+/// cycle follows.
 #[test]
 fn platform_boundary_sh_case_3_shows_each_cluster_in_its_project_and_a_refused_key_of_one_project()
 {
@@ -19786,6 +19793,18 @@ fn platform_boundary_sh_case_3_shows_each_cluster_in_its_project_and_a_refused_k
         )),
         "the output names the error of the second project: {out}"
     );
+
+    // a cycle that drops the row of pebbles, as the observer did before #1022, fails the check
+    let stage = platform_boundary_stage();
+    let mut summary = set_summary(true);
+    summary["clusters"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r["uid"] != PEBBLES_UID);
+    std::fs::write(stage.path("strata/set-refused.json"), summary.to_string()).unwrap();
+    let (o, steps) = stage.run("platform-boundary.sh", &["3"]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    failed(&steps, &["set-refused-rows"]);
 
     // no key of Palette has the name, so no cycle follows the delete
     let mut stage = platform_boundary_stage();

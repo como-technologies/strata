@@ -943,8 +943,11 @@ message the queue dropped queues it again at the next step.
   text. The text names a profile and its packs, and no value. Without `--alerts`, the
   lists are empty.
 - `member`: the name and the project of the cluster, in the state of a cluster of a
-  set. So a restart lists the clusters of the set before its first search. It is absent
-  with no `--clusters`. See [The observer of a set of clusters](../automation/observer-clusters.md).
+  set. The name is that of the last search. So a restart lists the clusters of the
+  set before its first search, and a search that fails keeps the clusters of its
+  project. When `clusterName` is absent, the summary names the cluster with this
+  name. The field is absent with no `--clusters`. See [When a read
+  fails](../automation/observer-clusters.md#when-a-read-fails).
 
 The observer writes the file to a temporary file and renames it. A file that it
 cannot read is a log line and an empty state. So two runs of `once` with one
@@ -954,7 +957,8 @@ text of a diff and no answer of Palette. A restart drops both.
 A restart in an outage keeps each finding on the page. The new process has no good
 content cycle, so the summary gives the findings of the state, with `unread` true:
 see [The findings](#the-findings). No finding clears until a check proves it. The
-summary and a message name the cluster with the name that the state keeps.
+summary and a message name the cluster with the name that the state keeps. In a
+set, each cluster stays in the set, with its project.
 
 The manifests make `state` an `emptyDir`. The state lasts through a restart of the
 container, and not through a new pod. A new pod of the observer starts with an empty
