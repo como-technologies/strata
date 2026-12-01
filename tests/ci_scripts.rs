@@ -2394,7 +2394,8 @@ fn tools_without_cosign(d: &Path) -> PathBuf {
 
 /// A release with the four files a job downloads, the checksums over them, and the bundle that
 /// signs the checksums. The bundle of the stand-in `cosign` is the digest of the file it signs.
-/// The installer of the release is the installer of this tree.
+/// The installer of the release is the installer of this tree. The merge gate and the two reports
+/// print their arguments.
 fn release() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
@@ -2408,10 +2409,14 @@ fn release() -> tempfile::TempDir {
             "#!/bin/sh\necho strata 9.9.9\n",
         ),
         ("2", "pr-comment.sh", "#!/bin/sh\necho comment\n"),
-        ("3", "verify-report.sh", "#!/bin/sh\necho report\n"),
+        ("3", "verify-report.sh", "#!/bin/sh\necho report \"$@\"\n"),
         ("4", "install-strata.sh", installer.as_str()),
-        ("6", "merge-gate.sh", "#!/bin/sh\necho gate\n"),
-        ("7", "upstream-report.sh", "#!/bin/sh\necho upstream\n"),
+        ("6", "merge-gate.sh", "#!/bin/sh\necho gate \"$@\"\n"),
+        (
+            "7",
+            "upstream-report.sh",
+            "#!/bin/sh\necho upstream \"$@\"\n",
+        ),
         (
             "8",
             "strata-preflight-x86_64-unknown-linux-musl",
@@ -3178,45 +3183,39 @@ fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_va
 }
 
 /// A shell with no `globstar` reads `releases/**/*.json` as `releases/*/*.json`. Each job that reads
-/// `STRATA_RECORDS` runs its script lines with the variable set to two patterns. Each script is a
-/// stand-in that logs its arguments, and it gets the two patterns.
+/// `STRATA_RECORDS` runs as GitLab runs it, with the variable set to two patterns. Its script is the
+/// stand-in of the release, which prints its arguments. `git` is a stand-in too.
 #[test]
 fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_script() {
     let gitlab = gitlab_drop_in();
     for job in records_jobs(&gitlab) {
-        let dir = tempfile::tempdir().unwrap();
-        let d = dir.path();
-        git(d, &["init", "--quiet"]);
+        let r = release();
+        let d = r.path();
+        fake_bin(d, &[("git", "#!/bin/sh\n")]);
         // the shell finds this record for `releases/**/*.json`
-        std::fs::create_dir_all(d.join("releases/prod")).unwrap();
-        std::fs::write(d.join("releases/prod/eks.json"), "{}").unwrap();
-        std::fs::create_dir(d.join(".strata")).unwrap();
-        for name in SHIPPED {
-            executable(&d.join(".strata").join(name), LOGGING_TOOL);
-        }
-        let log = d.join("calls.log");
-        let mut c = Command::new("bash");
-        isolate_git(&mut c)
-            .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
-            .arg(gitlab_lines(&gitlab, job, "script").join("\n"))
-            .current_dir(d)
-            .envs(gitlab_drop_in_variables(&gitlab))
-            .env(RECORDS_VARIABLE, "releases/**/*.json other/*.json")
-            .env("CI_SERVER_HOST", "gitlab.example")
-            .env("FAKE_LOG", &log);
-        let o = c.output_locked().unwrap();
-        assert!(o.status.success(), "{job}: {}", text(&o.stderr));
-        // one call, and its first two arguments
-        let calls = std::fs::read_to_string(&log).unwrap();
-        let patterns: Vec<Vec<&str>> = calls
-            .lines()
-            .map(|call| call.split_whitespace().skip(1).take(2).collect())
-            .collect();
-        assert_eq!(
-            patterns,
-            [["releases/**/*.json", "other/*.json"]],
-            "{job}: {calls}"
+        let prod = d.join("project/releases/prod");
+        std::fs::create_dir_all(&prod).unwrap();
+        std::fs::write(prod.join("eks.json"), "{}").unwrap();
+        let o = gitlab_run(
+            d,
+            &gitlab_job_lines(&gitlab, job).join("\n"),
+            &[
+                (RECORDS_VARIABLE, "releases/**/*.json other/*.json"),
+                ("CI_SERVER_HOST", "gitlab.example"),
+            ],
         );
+        let out = text(&o.stdout);
+        assert!(o.status.success(), "{job}: {out}{}", text(&o.stderr));
+        // the last line is the line of the script: its name, then its arguments
+        let call: Vec<&str> = out
+            .lines()
+            .last()
+            .unwrap_or_default()
+            .split_whitespace()
+            .skip(1)
+            .take(2)
+            .collect();
+        assert_eq!(call, ["releases/**/*.json", "other/*.json"], "{job}: {out}");
     }
 }
 

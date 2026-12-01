@@ -1228,10 +1228,15 @@ field, a value, an input, or an option is in the sections above.
   only its usage line. See [GitLab CI](../automation/gitlab.md#the-pipeline).
 - **The GitLab jobs give each pattern of `STRATA_RECORDS` to the script, as the reusable
   workflows do.** Before, the shell of the job expanded a pattern that found a file. That shell
-  has no `globstar`, so it read `releases/**/*.json` as `releases/*/*.json`. Now strata expands
-  the pattern for `strata-verify` and `strata-upstream`, and it also finds the records directly
-  under `releases/`. Git expands it for `strata-merge-gate`, as on GitHub. A record that a job
-  did not check before can now make it fail.
+  has no `globstar`, so it read `releases/**/*.json` as `releases/*/*.json`. Now the script
+  expands the pattern as strata does, and it also finds the records directly under `releases/`.
+  A record that a job did not check before can now make it fail.
+- **`merge-gate.sh` finds the records that strata finds for a pattern, on GitHub and on GitLab.**
+  Git now reads each pattern with its magic `glob`. So `releases/**/*.json` also finds
+  `releases/dev.json`, and `releases/*.json` does not find `releases/prod/eu.json`. Before, a `*`
+  also matched a `/`. With records only directly in `releases/`, `releases/**/*.json` stopped the
+  gate with exit `2` and `no record in the merge result matches`. A path or a folder finds the
+  same records as before. A record that the gate did not check before can now make it fail.
 
 ### For a user of the library of strata
 
