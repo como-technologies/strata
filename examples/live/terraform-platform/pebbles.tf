@@ -9,8 +9,8 @@
 
 locals {
   boundary = var.second_project != ""
-  # The profiles of wilma that pebbles also runs: a copy of each in the second project, with the same
-  # name, version, description, packs, values, and glue. Their glue needs the CRDs of
+  # The profiles of wilma that pebbles also runs: a copy of each in the second project. A copy has
+  # the same name, version, description, packs, values, and glue. Their glue needs the CRDs of
   # prometheus-operator, which the profile of the team of pebbles holds.
   copied_teams = local.boundary ? ["data", "control"] : []
   # The packs of the team of pebbles: its metrics, its dashboards, and its secrets. Each is a pin of

@@ -16399,8 +16399,8 @@ fn observer_role_preflight(verdict: &str, message: Option<&str>) -> String {
     serde_json::json!({"schema": "strata-preflight/1", "checks": checks}).to_string()
 }
 
-/// The requests of the cycles that `observer-role.sh` sends, by their names in the script, for
-/// cluster A, the add-on version `ad-1`, and the pack of its record.
+/// The requests of the cycles that `observer-role.sh` sends, by their names in the script. They
+/// read cluster A, the add-on version `ad-1`, and the pack of its record.
 fn observer_role_routes() -> [(&'static str, String); 16] {
     let record = observer_role_record();
     let pack = &record["packs"][0];

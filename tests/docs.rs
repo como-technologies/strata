@@ -3645,8 +3645,8 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     assert_no_faults(&faults);
 }
 
-/// The live window of Wave 19 ran `undeclared-variable.sh`, case 2 of `platform-boundary.sh` in its
-/// new form, the step of the labels of `loop.sh`, and the teardown of the platform (#970, #968).
+/// The live window of Wave 19 ran `undeclared-variable.sh` and case 2 of `platform-boundary.sh` in
+/// its new form (#970). It also ran the step of the labels of `loop.sh` (#968), and the teardown.
 /// The row of each check gives its result, and the pages state what the run shows. The count of
 /// the inventory waits for a run of its new form. The blocks of the results keep to the limits.
 #[test]
