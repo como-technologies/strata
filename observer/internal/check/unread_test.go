@@ -69,10 +69,11 @@ func readErrorNames(t *testing.T, s model.Summary, names ...string) {
 	}
 }
 
-// driftAgain fails when a read that shows the drift again does not keep its first sight, or keeps the cause read-error.
+// driftAgain fails when a read that shows the drift again loses its first sight, gives unread, or keeps the cause
+// read-error.
 func driftAgain(t *testing.T, s model.Summary) {
 	t.Helper()
-	if len(s.Findings) != 1 || !s.Findings[0].FirstSeen.Equal(t0) || len(causeOf(s, model.ReadError)) != 0 {
+	if len(s.Findings) != 1 || !s.Findings[0].FirstSeen.Equal(t0) || s.Findings[0].Unread || len(causeOf(s, model.ReadError)) != 0 {
 		t.Fatalf(testkit.FindingsNotChecked, s.Findings, s.NotChecked)
 	}
 }
@@ -85,12 +86,27 @@ func noChangeClears(t *testing.T, s model.Summary) {
 	}
 }
 
-// inventsNoFinding fails when a new process that read no drift shows a finding.
-func inventsNoFinding(t *testing.T, s model.Summary) {
+// onlyFromState fails when the summary s of a new process gives another finding than was, or gives was as read now.
+// The finding keeps its id, its kind, its profile, its packs, and its two sights at t0.
+func onlyFromState(t *testing.T, s model.Summary, was model.Finding) {
 	t.Helper()
-	if len(s.Findings) != 0 {
-		t.Fatalf("the process invented a finding: %+v", s.Findings)
+	if len(s.Findings) != 1 || s.Counts.Findings != 1 {
+		t.Fatalf("after the restart: "+testkit.FindingsCounts, s.Findings, s.Counts)
 	}
+	f := s.Findings[0]
+	if f.ID != was.ID || f.Kind != was.Kind || f.Profile != was.Profile || !slices.Equal(f.Packs, was.Packs) || !f.FirstSeen.Equal(t0) || !f.LastSeen.Equal(t0) || !f.Unread {
+		t.Errorf("after the restart the summary gives %+v, and before it %+v", f, was)
+	}
+}
+
+// findingOf gives the finding id of the summary s, and fails when s does not give it.
+func findingOf(t *testing.T, s model.Summary, id string) model.Finding {
+	t.Helper()
+	i := slices.IndexFunc(s.Findings, func(f model.Finding) bool { return f.ID == id })
+	if i < 0 {
+		t.Fatalf("no finding %s in %+v", id, s.Findings)
+	}
+	return s.Findings[i]
 }
 
 // countsAllButKubernetes fails when the newer row of kubernetes, whose move failed, has an impact and images, or when
@@ -160,23 +176,48 @@ func TestASideThatFailsKeepsTheClusterDifferenceAndItsFirstSight(t *testing.T) {
 	dropsFirstSight(t, r, id)
 }
 
-func TestAFailedReadAfterARestartKeepsTheFirstSightInTheState(t *testing.T) {
-	r, w := twoRecords(t)
-	w.rows[0] = drift(t)
-	id := model.FindingID(model.PublishedChanged, testkit.AWSStackProfile)
-	at(t, r.observer(w), t0)
-	// The new process has no last answer in memory.
-	o := r.restart(w)
-	w.rows[0] = testkit.NotReadRow()
-	s := at(t, o, t0.Add(time.Hour))
-	inventsNoFinding(t, s)
-	readErrorNames(t, s, testkit.AWSStackProfile)
-	if s.Profiles[0].Status != model.StatusNotChecked {
-		t.Errorf("profile %q", s.Profiles[0].Status)
+// After a restart, a good content cycle cannot read one part of a drifted record. The new process has no last answer in
+// memory, so the summary gives the finding of the state with unread true. The cause read-error names the profile, and
+// the profile is a drift. A later read that shows the drift reads the finding again. The set read-error-held of the test
+// data for the page holds the finding of a row that failed. It must hold the fields of that output.
+func TestAFailedReadAfterARestartGivesTheFindingOfTheStateAsUnread(t *testing.T) {
+	edit := drift(t)
+	cases := []struct {
+		name string
+		// drift makes the part drift, and fail makes its read fail.
+		drift, fail func(*failOnce)
+		kind        model.Kind
+		set         devdata.State
+	}{
+		{"a row", func(f *failOnce) { f.rows[0] = edit }, func(f *failOnce) { f.rows[0] = testkit.NotReadRow() }, model.PublishedChanged,
+			devdata.StateReadErrorHeld},
+		{"a side", func(f *failOnce) {
+			f.name, f.compares = "", map[int]docs.Diff{0: {RootB: "e06b", Packs: []docs.Pack{changedPack(testkit.CSIKey)}}}
+		}, func(f *failOnce) { f.name = "aws-stack" }, model.ClusterDiffers, ""},
 	}
-	keepsFirstSight(t, r, id)
-	w.rows[0] = drift(t)
-	driftAgain(t, at(t, o, t0.Add(2*time.Hour)))
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r, w := twoRecords(t)
+			f := &failOnce{world: w}
+			c.drift(f)
+			was := findingOf(t, at(t, r.observer(f), t0), model.FindingID(c.kind, testkit.AWSStackProfile))
+			// The new process has no last answer in memory.
+			o := r.restart(f)
+			c.fail(f)
+			s := at(t, o, t0.Add(time.Hour))
+			onlyFromState(t, s, was)
+			if c.set != "" {
+				holdsTheUnreadFinding(t, c.set, s)
+			}
+			readErrorNames(t, s, testkit.AWSStackProfile)
+			if s.Profiles[0].Status != model.StatusDrift || s.Counts.Drift != 1 {
+				t.Errorf(testkit.ProfileCounts, s.Profiles[0].Status, s.Counts)
+			}
+			keepsFirstSight(t, r, was.ID)
+			c.drift(f)
+			driftAgain(t, at(t, o, t0.Add(2*time.Hour)))
+		})
+	}
 }
 
 // restartWithAKeyThatFails runs a good cycle of the world edited at t0, and gives its summary. Then it restarts the
@@ -206,14 +247,12 @@ func TestARestartWithAKeyThatFailsKeepsTheFindingAndSaysThatItWasNotReadNow(t *t
 	if s.Page != model.PageLost || s.Content.CheckedAt != nil || len(s.Profiles) != 0 {
 		t.Fatalf(pageAndContent, s.Page, s.Content)
 	}
+	// No read of the cluster ended well after the restart, and the state keeps its name.
+	if s.Cluster.Name != testkit.PaymentsName || s.Cluster.UID != testkit.PaymentsUID {
+		t.Errorf("after the restart the summary names the cluster %+v", s.Cluster)
+	}
 	was := before.Findings[0]
-	if len(s.Findings) != 1 || s.Counts.Findings != 1 {
-		t.Fatalf("after the restart: "+testkit.FindingsCounts, s.Findings, s.Counts)
-	}
-	f := s.Findings[0]
-	if f.ID != was.ID || f.Kind != was.Kind || f.Profile != was.Profile || !slices.Equal(f.Packs, was.Packs) || !f.FirstSeen.Equal(t0) || !f.LastSeen.Equal(t0) || !f.Unread {
-		t.Errorf("after the restart the summary gives %+v, and before it %+v", f, was)
-	}
+	onlyFromState(t, s, was)
 	keepsFirstSight(t, r, was.ID)
 	// A good read reads the finding again. It keeps its first sight, and it is not unread.
 	w.verifyErr = nil
@@ -228,21 +267,36 @@ func TestARestartWithAKeyThatFailsKeepsTheFindingAndSaysThatItWasNotReadNow(t *t
 func TestARestartWithAKeyThatFailsGivesTheFieldsOfTheSetLostHeld(t *testing.T) {
 	_, _, o, _ := restartWithAKeyThatFails(t)
 	s := o.Summary()
-	set, err := devdata.Load(os.DirFS(filepath.FromSlash("../web/testdata/api")), devdata.StateLostHeld, devdata.Reference)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := holdsTheUnreadFinding(t, devdata.StateLostHeld, s)
 	if c := set.Cluster; s.Page != c.Page || !reflect.DeepEqual(s.Content, c.Content) || s.Counts != c.Counts {
 		t.Errorf("the observer gives %q, %+v, %+v, and the set holds %q, %+v, %+v", s.Page, s.Content, s.Counts, c.Page, c.Content, c.Counts)
 	}
-	if len(s.Findings) != 1 || len(set.Findings.Findings) != 1 {
+	// Each names its own cluster, and the state keeps the name of each.
+	if s.Cluster.Name == "" || set.Cluster.Cluster.Name == "" {
+		t.Errorf("the observer names the cluster %+v, and the set %+v", s.Cluster, set.Cluster.Cluster)
+	}
+}
+
+// holdsTheUnreadFinding loads the set state of the test data for the page. It fails when the set and the summary s do not
+// each hold one finding with unread true, or when the two findings differ. The finding of each names its own id, profile,
+// packs, and times, so the check drops them.
+func holdsTheUnreadFinding(t *testing.T, state devdata.State, s model.Summary) *devdata.Set {
+	t.Helper()
+	set, err := devdata.Load(os.DirFS(filepath.FromSlash("../web/testdata/api")), state, devdata.Reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := func(f model.Finding) bool { return f.Unread }
+	i, j := slices.IndexFunc(s.Findings, unread), slices.IndexFunc(set.Findings.Findings, unread)
+	if i < 0 || j < 0 || slices.ContainsFunc(s.Findings[i+1:], unread) || slices.ContainsFunc(set.Findings.Findings[j+1:], unread) {
 		t.Fatalf("the observer gives %+v, and the set holds %+v", s.Findings, set.Findings.Findings)
 	}
-	got, want := s.Findings[0], set.Findings.Findings[0]
+	got, want := s.Findings[i], set.Findings.Findings[j]
 	got.ID, got.Profile, got.Packs, got.FirstSeen, got.LastSeen = want.ID, want.Profile, want.Packs, want.FirstSeen, want.LastSeen
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the observer gives the finding\n%+v\nthe set holds\n%+v", got, want)
 	}
+	return set
 }
 
 func TestAFailedReadKeepsTheFirstSightOfThePartThatFailedOnly(t *testing.T) {
@@ -251,11 +305,11 @@ func TestAFailedReadKeepsTheFirstSightOfThePartThatFailedOnly(t *testing.T) {
 	w.compares = map[int]docs.Diff{0: {RootB: "e06b", Packs: []docs.Pack{changedPack(testkit.CSIKey)}}}
 	published := model.FindingID(model.PublishedChanged, testkit.AWSStackProfile)
 	cluster := model.FindingID(model.ClusterDiffers, testkit.AWSStackProfile)
-	at(t, r.observer(w), t0)
+	was := findingOf(t, at(t, r.observer(w), t0), published)
 	// After a restart the row fails, and the side works and shows no change.
 	o := r.restart(w)
 	w.rows[0], w.compares = testkit.NotReadRow(), nil
-	at(t, o, t0.Add(time.Hour))
+	onlyFromState(t, at(t, o, t0.Add(time.Hour)), was)
 	keepsFirstSight(t, r, published)
 	dropsFirstSight(t, r, cluster)
 }
@@ -417,9 +471,9 @@ func TestAnUnreadableRecordWithNoLastRecordKeepsTheFirstSightsAndSendsNoClear(t 
 	r, w := twoRecords(t)
 	w.rows = []docs.VerifyRow{drift(t), drift(t)}
 	sender := &capture{}
-	at(t, alerting(t, r, w, sender), t0)
 	broken := model.FindingID(model.PublishedChanged, testkit.AWSStackProfile)
 	readable := model.FindingID(model.PublishedChanged, testkit.AddonsProfile)
+	was := findingOf(t, at(t, alerting(t, r, w, sender), t0), broken)
 	if len(sender.texts) != 2 {
 		t.Fatalf("the open messages %q", sender.texts)
 	}
@@ -428,7 +482,7 @@ func TestAnUnreadableRecordWithNoLastRecordKeepsTheFirstSightsAndSendsNoClear(t 
 	w.rows = []docs.VerifyRow{unchanged()}
 	o := alerting(t, r, w, sender)
 	s := at(t, o, t0.Add(time.Hour))
-	inventsNoFinding(t, s)
+	onlyFromState(t, s, was)
 	keepsFirstSight(t, r, broken)
 	// The record that was read decides for its own profile, so its clear goes. The unreadable file decides for none.
 	dropsFirstSight(t, r, readable)

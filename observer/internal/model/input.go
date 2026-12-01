@@ -75,8 +75,10 @@ type Clock struct {
 // Files is the number of record files at the last read of the directory, and FilesKnown is false
 // before the first read. Kept holds what the state keeps of each finding, by id.
 type Input struct {
-	Now           time.Time
-	ClusterUID    string
+	Now        time.Time
+	ClusterUID string
+	// ClusterName is the name of the cluster that the state keeps. The content gives the name in its place.
+	ClusterName   string
 	StartedAt     time.Time
 	Files         int
 	FilesKnown    bool

@@ -294,8 +294,13 @@ No screen says "Nothing changed", "Nothing needs attention", or "All 0 packs cur
 The state can still hold findings from before the restart: see [The
 state](./observer.md#the-state). The overview and the screen Findings then show the bar of the
 state over the list "Needs attention", and no splash. Each finding of the list has the badge
-"Not read now", because no check of the new process read it. The nav counts these findings. The
-other screens show the splash. The first good check reads each finding again, and the badge goes.
+"Not read now", because no check of the new process read it. The nav counts these findings, and it
+names the cluster with the name that the state keeps. The other screens show the splash. The first
+good check reads each finding again, and the badge goes.
+
+A good check after a restart can fail to read a part of a record. The memory then holds no last
+answer of that part, so the finding of that part comes from the state. It keeps the badge "Not
+read now" until a check reads the part. The page shows its data, and no bar of the state.
 
 A page that holds no data and cannot reach the observer shows the splash "This page lost its
 line to the observer". The splash has the command `kubectl port-forward` and a button
@@ -454,7 +459,7 @@ scripts.
 - A pod that never started and a local image with no repository digest read "Not
   checked". They never read "OK".
 - `re-baseline needed` is beside a drift and does not replace it. "Not read now" is beside it
-  too: the state holds the finding, and no check read it since the start.
+  too: the state holds the finding, and no check of the process read it.
 - `same-content` reads "Same content" on the row of the cluster copy. It is not
   a drift.
 - With no `--read-pods`, the nav item Images says "Off", as the nav item Alerts says
@@ -608,10 +613,10 @@ just observer-dev stale    # the set stale
 
 The recipe runs `go -C observer run ./internal/web/devserver -state STATE`. The
 sets are `ok`, `quiet`, `first-load`, `no-records`, `stale`, `lost`,
-`first-seen`, `stale-unchecked`, `lost-unchecked`, `lost-held`, and `read-error`. The other sets
-are `images`, `images-split`, `images-off`, `images-unread`, `asks`, `text-too-large`,
-`alerts`, `alerts-unset`, `moved-drift`, `moved-unchecked`, `update-checks`, and
-`profile-checks`. The set `fleet` is a set of clusters. The server listens on `127.0.0.1:8080`. The flag `-listen` takes
+`first-seen`, `stale-unchecked`, `lost-unchecked`, `lost-held`, `read-error`, and
+`read-error-held`. The other sets are `images`, `images-split`, `images-off`,
+`images-unread`, `asks`, `text-too-large`, `alerts`, `alerts-unset`, `moved-drift`,
+`moved-unchecked`, `update-checks`, and `profile-checks`. The set `fleet` is a set of clusters. The server listens on `127.0.0.1:8080`. The flag `-listen` takes
 another loopback address, and `-data` takes another directory of sets.
 
 A set is a directory of `observer/internal/web/testdata/api/`. It holds the answer
@@ -632,13 +637,18 @@ the page are those of the data.
   `base`. They differ in `cluster.json` only. They show a page with no good
   content check.
 - The set `lost-held` names `first-load` in a file `base`. It is a restart in an outage
-  after the finding of `ok`. The state holds the finding, and no content check of the new
-  process ended well. So its `findings.json` holds that finding with `unread` true. A test
-  runs the observer through such a restart, and it makes sure that the set holds the
-  fields of the output.
+  after the finding of `ok`. The state holds the finding and the name of the cluster, and
+  no content check of the new process ended well. So its `findings.json` holds that finding
+  with `unread` true. A test runs the observer through such a restart, and it makes sure
+  that the set holds the fields of the output.
 - The set `read-error` holds 3 profiles. One has a `verify` row that strata could
   not read, and one has a cluster side that it could not read. One has a move
   that it could not compare.
+- The set `read-error-held` names `read-error` in a file `base`. It is a restart after the
+  findings of `fred-identity@2.3.0`, and then a good content check that could not read its
+  `verify` row. The state holds the finding of that row, so `findings.json` holds it with
+  `unread` true. A test runs the observer through such a restart, and it makes sure that
+  the set holds the fields of the output.
 - The set `moved-drift` holds 2 profiles: the record of `wilma-gateway@3.0.4` of `ok`,
   and the record of `wilma-gateway@3.1.2` that the cluster runs. A person edited the
   published version 3.0.4 after the move. A finding wins, so the record is a drift. It

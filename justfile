@@ -39,7 +39,7 @@ observer-contract *args: build stand-in
 observer-playground chapter="observer-2": build observer-build
     scripts/observer-playground.sh {{chapter}}
 
-# Serve the dashboard of the observer from test data. The sets: ok, quiet, first-load, no-records, stale, lost, first-seen, stale-unchecked, lost-unchecked, lost-held, read-error, and asks. The other sets: images, images-split, images-off, images-unread, text-too-large, alerts, alerts-unset, moved-drift, moved-unchecked, update-checks, profile-checks, and fleet.
+# Serve the dashboard of the observer from test data. The sets: ok, quiet, first-load, no-records, stale, lost, first-seen, stale-unchecked, lost-unchecked, lost-held, read-error, read-error-held, and asks. The other sets: images, images-split, images-off, images-unread, text-too-large, alerts, alerts-unset, moved-drift, moved-unchecked, update-checks, profile-checks, and fleet.
 [group('observer')]
 observer-dev state="ok":
     go -C observer run ./internal/web/devserver -state {{state}}

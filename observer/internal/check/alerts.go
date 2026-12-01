@@ -38,7 +38,8 @@ func (o *Observer) alertStep(ctx context.Context, good bool, held map[string]boo
 	o.save()
 }
 
-// clusterName names the cluster in a message: the name that Palette gives, or the uid before a cycle read it.
+// clusterName names the cluster in a message: the name that Palette gave, or the uid before a cycle read it. The
+// state keeps the name, so a restart in an outage gives it too.
 func clusterName(sum model.Summary) string {
 	if sum.Cluster.Name != "" {
 		return sum.Cluster.Name

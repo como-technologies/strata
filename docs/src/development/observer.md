@@ -225,9 +225,11 @@ One failed read of one part of one record is not a failed cycle. It is a
   when it holds the last good answer.
 - Only a read that works clears a finding.
 - A new process has no last answer in memory. The state still keeps each finding
-  of that part, with its first sight. A later read that shows the drift keeps
-  the date.
-- A record that changed since the last good answer gets no old answer.
+  of that part, with its first sight. The summary gives that finding with `unread`
+  true: see [The findings](#the-findings). A later read that shows the drift keeps
+  the date, and `unread` is then absent.
+- A record that changed since the last good answer gets no old answer. The summary
+  gives each finding of the state for that part, with `unread` true.
 
 A record file that the observer cannot read is a failed read too. The file is a
 bad gzip, or it holds another `schema`. The file gives no record in this cycle.
@@ -237,8 +239,9 @@ bad gzip, or it holds another `schema`. The file gives no record in this cycle.
   sends no clear for them. The cause `read-error` names the profile and the file.
 - A file with no last record gives the observer no record at all. A new process has no
   last record, and a file can be bad from the first cycle. The observer then holds each
-  first sight of the state that no readable record can give, and it sends no clear for
-  it. A readable record still decides for its own profile.
+  finding of the state that no readable record can give, and it sends no clear for
+  it. The summary gives each such finding with `unread` true. A readable record still
+  decides for its own profile.
 - A later read of the file decides: the finding clears, or it keeps its date.
 
 ## The read of the pods
@@ -466,6 +469,11 @@ gives it. The observer never lowers a drift.
   `profile`, its `packs`, and its two times. Its `impact` and its `who` are empty,
   `alsoOnCluster` and `reBaselineNeeded` are false, and it has no `images`. The
   first good content cycle reads each finding again, and then `unread` is absent.
+- A good content cycle can fail to read a part, with no last answer of that part in
+  memory. A restart gives this case too. Each finding of that part that the state
+  keeps then comes from the state, in the same form, with `unread` true. See
+  [A failed read](#a-failed-read). The finding names its profile, so the status of
+  the profile is `drift`.
 - `updatesPending` and `repavePending` of the cluster are in the summary only
   when a finding exists. Palette shows these two flags on its own pages, so the
   observer does not repeat them.
@@ -726,12 +734,12 @@ of a variable, no text of a diff, and no answer of Palette.
 
 | Field | Content |
 | --- | --- |
-| `cluster` | `uid`, `name`, and the two flags of the cluster when a finding exists. |
+| `cluster` | `uid`, `name`, and the two flags of the cluster when a finding exists. Before the first good content cycle of a process, `name` comes from the state. |
 | `page`, `strataVersion` | The page state, and the version of the `strata` binary. |
 | `records` | `count`, `baseline`, `revision`, `firstSeenFrom`, and `startedAt`. |
 | `content`, `versions` | `checkedAt` or `readAt`, `every`, `failedRuns`, and `lastError`: the kind and the status, or `null`. While a cycle runs, `running`: `startedAt`, `done`, and `total`. |
 | `counts` | The numbers at the top of the page. |
-| `findings` | The findings of the table above. Before the first good content cycle, the findings that the state keeps, with `unread` true. |
+| `findings` | The findings of the table above. Before the first good content cycle, the findings that the state keeps, with `unread` true. After it, a finding of a part that the cycle could not read can come from the state too. |
 | `profiles` | Each profile: `status`, `published`, `clusterCopy`, `newerVersion`, and its packs. |
 | `newer` | One row for each pin that is behind. |
 | `notChecked` | One row for each cause. |
@@ -890,8 +898,8 @@ rules decide what it queues:
    went. Its channel must still be in the rules, and its rule must still send
    immediately.
 6. **A clear needs a check that proves it.** A cycle clears an item only when it read
-   the news of the item. A failed cycle clears nothing. `HeldIDs` keeps the findings of
-   a part that the cycle could not read. A cycle that read no pod clears no image
+   the news of the item. A failed cycle clears nothing. `model.Held` keeps the findings of
+   a part or a file that the cycle could not read. A cycle that read no pod clears no image
    finding. A versions cycle that never ended well clears no newer version.
 7. **A digest queues one message for each channel.** It does so at the end of a
    period, with an open item. The message lists the open items of the digest rules.
@@ -915,8 +923,10 @@ message the queue dropped queues it again at the next step.
   no value. A finding of the pods keeps no image reference. A finding that a read
   cleared leaves the file. A finding stays when the observer could not read its
   part: see [A failed read](#a-failed-read). An observer of 0.35.0 and before
-  writes `firstSeen` only, so the summary gives such a finding after a good content
-  cycle only.
+  writes `firstSeen` only, so the summary gives such a finding only when a good
+  content cycle reads it.
+- `clusterName`: the name of the cluster that the last good content cycle read. It is
+  absent before the first good content cycle.
 - `moves`: the counts of each move.
 - `content` and `versions`: `failedRuns` and `lastError`.
 - `images`: the `revision` of the records, and `first`, which maps the id of an image
@@ -932,6 +942,9 @@ message the queue dropped queues it again at the next step.
   the time that its message went. A message of the outbox holds the channel and the
   text. The text names a profile and its packs, and no value. Without `--alerts`, the
   lists are empty.
+- `member`: the name and the project of the cluster, in the state of a cluster of a
+  set. So a restart lists the clusters of the set before its first search. It is absent
+  with no `--clusters`. See [The observer of a set of clusters](../automation/observer-clusters.md).
 
 The observer writes the file to a temporary file and renames it. A file that it
 cannot read is a log line and an empty state. So two runs of `once` with one
@@ -940,7 +953,8 @@ text of a diff and no answer of Palette. A restart drops both.
 
 A restart in an outage keeps each finding on the page. The new process has no good
 content cycle, so the summary gives the findings of the state, with `unread` true:
-see [The findings](#the-findings). No finding clears until a check proves it.
+see [The findings](#the-findings). No finding clears until a check proves it. The
+summary and a message name the cluster with the name that the state keeps.
 
 The manifests make `state` an `emptyDir`. The state lasts through a restart of the
 container, and not through a new pod. A new pod of the observer starts with an empty
