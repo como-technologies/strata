@@ -43,9 +43,10 @@ output "moved_uids" {
   value = { for team, m in module.next : team => m.profile.id if contains(["observability", "logging"], team) }
 }
 
-# The pins, by pack name: the registry, the version, and the type.
+# The pins of the platform, by pack name: the registry, the version, and the type. With
+# packs_from_oci, a pin can have the OCI form, and fluentbit and crossplane have no pin.
 output "packs" {
-  value = var.packs
+  value = local.packs
 }
 
 # The images that the values of each pin name, by pack name. A plan gives them before the apply,
@@ -59,10 +60,16 @@ output "teams" {
   value = local.teams
 }
 
+# The packs that leave the platform with packs_from_oci; empty with no packs_from_oci. platform.sh
+# skips each case that needs one of them, and says so (#1053).
+output "left_out" {
+  value = local.left_out
+}
+
 # Every profile name that the platform uses, for platform.sh down, whether or not the profiles of
-# the cases exist now.
+# the cases exist now. With packs_from_oci, no profile holds fluentbit, so wilma-logging is not one.
 output "profile_names" {
-  value = concat([for team in keys(local.teams) : "${var.cluster_name}-${team}"], ["${var.cluster_name}-logging"])
+  value = concat([for team in keys(local.teams) : "${var.cluster_name}-${team}"], length(local.glue_teams.logging) > 0 ? ["${var.cluster_name}-logging"] : [])
 }
 
 output "zone_id" {

@@ -509,6 +509,10 @@ the line, and run the recipe again.
 | Bitnami | envoy-gateway, external-dns, cloudnative-pg, keycloak, and grafana |
 | Palette Community Registry | loki |
 
+With `packs_from_oci`, five packs of Public Repo come from an OCI registry, and
+fluentbit and crossplane leave the platform: see [Packs from an OCI
+registry](#packs-from-an-oci-registry).
+
 The catalog of the tenant changed after the first version of the example. Three
 packs moved to other registries (#1004):
 
@@ -627,9 +631,13 @@ that the state holds, and the inventory finds nothing of `wilma` in AWS.
 When `just live-platform-up` stops before Palette makes the VPC of `wilma`, the
 first step fails: tofu finds no VPC of `wilma`. For example, the cluster stays
 in `Provisioning` with no machine. A cluster with no VPC has no machine, so it
-has no claim. Then `just live-platform-down` says that `wilma` has no VPC, and
-skips the claims of `wilma`. The destroy does no refresh, because a refresh
-reads the VPC again, and it removes each resource of the state.
+has no claim. Then `just live-platform-down` says that `wilma` has no VPC.
+
+On that path, `just live-platform-down` skips the wait for the add-ons and the
+delete of the claims, on `wilma` and on `pebbles` (#1053). The failed step
+leaves the add-on profiles on `pebbles`, so its workloads keep their claims. The
+inventory counts each volume that stays. The destroy does no refresh, because a
+refresh reads the VPC again, and it removes each resource of the state.
 
 `just live-platform-inventory` reads the inventory again. A volume that the
 driver made has no tag of its cluster, so the inventory counts each such volume
@@ -669,7 +677,7 @@ add-on profiles is ready.
 | profile `wilma-shared` 1.0.0 | A profile of the tenant, with one manifest layer that names the platform. Both clusters run it. |
 | profile `pebbles-release` 1.0.0 | The cluster profile of `pebbles`: the packs of the release profile of the lab, with their values. |
 | profile `pebbles-apps` 1.0.0 | prometheus-operator, grafana, and external-secrets-operator. The glue: a `ClusterSecretStore` that reads Vault at its route on `wilma`. Grafana has the SSO through Keycloak on `wilma`. |
-| profiles `wilma-data` and `wilma-control` 1.0.0 | A copy of each profile of `wilma` in the second project: the same name, version, description, packs, values, and glue. |
+| profiles `wilma-data` and `wilma-control` 1.0.0 | A copy of each profile of `wilma` in the second project: the same name, version, description, packs, values, and glue. With `packs_from_oci`, `wilma-data` alone: see [Packs from an OCI registry](#packs-from-an-oci-registry). |
 | cluster `pebbles` | One control plane node and two workers, `t3.xlarge`, in the zone of the lab. |
 
 Both clusters have the tag `hub:wilma`, so the selector of the set is
@@ -724,6 +732,43 @@ just live-platform-up               # wilma and pebbles; billable until live-pla
 OBSERVER_ROLE_KEY=<key> OBSERVER_SECOND_KEY=<key> just live-platform-boundary
 just live-platform-down             # both clusters and their profiles; the project stays
 ```
+
+## Packs from an OCI registry
+
+When the registry `Public Repo` serves no pack to a cluster, no cluster of the
+lab gets past the download of its packs (#1053). For such a window, put
+`packs_from_oci = true` in `terraform/terraform.tfvars`. `platform-lib.sh` gives
+that file to each plan, apply, and destroy of `terraform-platform/`. So one line
+sets the variable for both states. Set it before `just live-profiles` or `just
+live-up`, and change it only after `just live-platform-down` and `just live-down`.
+
+With the variable, packs come from the OCI pack registry that
+`move_registry_name` names, with the type `oci`. The default of that variable
+is `Palette Registry`. Both states declare the two variables with the same
+defaults, and a test keeps the defaults the same.
+
+| State | Packs from the OCI registry | What leaves |
+| --- | --- | --- |
+| `terraform/` | The OS, Kubernetes, CNI, and CSI packs of 1.0.0, 1.0.1, and each tagged version of `tag-only.sh`. Each has the same version and the same values. | Nothing. |
+| `terraform-platform/` | cert-manager, external-secrets-operator, kyverno, argo-cd, and prometheus-operator, at the version of their pin, with the values of the OCI registry. | fluentbit and crossplane, which that registry does not hold. `wilma-observability` has no fluentbit, and `wilma-control` goes with crossplane. `pebbles` runs no copy of `wilma-control`. |
+
+Each other pack keeps its registry. The profile of `registry-move.sh` keeps the
+packs of `registry_name`. The copy of the release profile of the lab on
+`pebbles` names the OCI registry of each pack. No profile, glue, or output names
+fluentbit or crossplane, and `just live-platform-images` resolves no image of
+them.
+
+`platform.sh` names the packs that leave in `steps.log`, and the check `images`
+names them in its output. Case 3 of `platform.sh` moves fluentbit, so it does not
+run, and `steps.log` says so. A plan with `move_fluentbit` stops at a
+precondition of `wilma`. Each other case of `platform.sh` and
+`platform-boundary.sh` reads the profiles that the state holds, so it reads no
+profile that leaves. [platform.sh](./live-runs.md#platformsh) names the checks
+that do not run.
+
+`just live-values` and `just live-platform-values` test the two values of the
+variable with mock providers. With the default, each pack keeps its uid, its
+registry, its type, and its values, so a plan changes nothing.
 
 ## The preflight checks
 
@@ -847,6 +892,7 @@ $EDITOR examples/live/terraform/terraform.tfvars
 | `gke_k8s_bump` | optional, for `cloud = "gke"`: a Kubernetes version for the profile version 1.0.9, which `gke.sh` asks Palette about |
 | `palette_core_policies` | optional, for `cloud = "eks"`: the names of the core policies of Palette in the account |
 | `extra_addon_profile_uids` | optional; more add-on profile versions for the clusters to run, by uid, such as the profiles that `api.sh pin-profile` makes. The default is none |
+| `packs_from_oci`, `move_registry_name` | optional; `false` and `Palette Registry` by default. With `true`, the packs of the lab and of the platform come from that OCI registry: see [Packs from an OCI registry](#packs-from-an-oci-registry) |
 | `cluster_timezone` | optional; the time zone of a cluster in the cluster template, as a name of the IANA time zone database. The default is `America/Chicago`. `template.sh` builds such a cluster, and Palette refuses a cluster in a template that has none: see [A cluster in a cluster template needs a time zone](../internals/palette/profiles.md#a-cluster-in-a-cluster-template-needs-a-time-zone) |
 
 The file is not tracked. It holds names only. The API key never goes in it.

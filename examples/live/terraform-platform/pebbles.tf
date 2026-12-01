@@ -11,8 +11,9 @@ locals {
   boundary = var.second_project != ""
   # The profiles of wilma that pebbles also runs: a copy of each in the second project. A copy has
   # the same name, version, description, packs, values, and glue. Their glue needs the CRDs of
-  # prometheus-operator, which the profile of the team of pebbles holds.
-  copied_teams = local.boundary ? ["data", "control"] : []
+  # prometheus-operator, which the profile of the team of pebbles holds. A team that leaves the
+  # platform with packs_from_oci has no copy.
+  copied_teams = local.boundary ? [for t in ["data", "control"] : t if contains(keys(local.teams), t)] : []
   # The packs of the team of pebbles: its metrics, its dashboards, and its secrets. Each is a pin of
   # wilma, so `platform.sh images` resolves its images. Grafana logs in through Keycloak on wilma,
   # because the profile gives the variable domain the domain of wilma.
@@ -84,11 +85,14 @@ resource "spectrocloud_cluster_profile" "workload_release" {
   dynamic "pack" {
     for_each = data.spectrocloud_cluster_profile.release.pack
     content {
-      name   = pack.value.name
-      type   = pack.value.type
-      tag    = pack.value.tag
-      uid    = pack.value.uid
-      values = pack.value.values
+      name = pack.value.name
+      type = pack.value.type
+      tag  = pack.value.tag
+      uid  = pack.value.uid
+      # With packs_from_oci, each pack of the release of the lab comes from move_registry_name, with
+      # the type oci (#1053). The data source gives no registry of a pack, so the copy names it.
+      registry_uid = var.packs_from_oci && pack.value.type == "oci" ? data.spectrocloud_registry.this[var.move_registry_name].id : null
+      values       = pack.value.values
     }
   }
 

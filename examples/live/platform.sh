@@ -33,6 +33,10 @@
 # cluster pebbles in that project (#701). platform-boundary.sh runs its cases. platform-lib.sh holds
 # what the two scripts share.
 #
+# With packs_from_oci = true in terraform/terraform.tfvars, the five packs of oci_pins in
+# terraform-platform/main.tf come from an OCI registry, and fluentbit and crossplane leave the platform
+# (#1053). images and steps.log name the packs that leave. Case 3 moves fluentbit, so it does not run.
+#
 # Needs `just live-profiles` or `just live-up` first, for the release profile of the lab. Needs
 # tofu, jq, curl, crane, kubectl, go, the AWS CLI, and the key of Palette in PALETTE_API_KEY or
 # ~/.palette.env. Case 4 and case 7 install the observer with observer-up.sh, which needs gh or
@@ -338,15 +342,18 @@ bitnami_images() {
 images_jq='.planned_values.outputs.images.value // {} | to_entries[] | .key as $p | .value[] | "\($p) \(.)"'
 # images_listed: images.txt holds the lines of images_jq, from a plan of terraform-platform/. The
 # plan can hold the password of Grafana, so a temporary file keeps it, and the function removes it.
+# The output names the packs that leave the platform with packs_from_oci: the plan has no image of
+# them.
 images_listed() {
-  local plan rc
+  local plan shown rc
   plan=$(mktemp) || return 2
   "$live/tf.sh" plan -input=false -no-color -out="$plan" > images-plan.txt 2>&1 \
-    && "$live/tf.sh" show -json "$plan" | jq -r "$images_jq" > images.txt
+    && shown=$("$live/tf.sh" show -json "$plan") && jq -r "$images_jq" <<<"$shown" > images.txt
   rc=$?
   rm -f "$plan"
   [ "$rc" = 0 ] || { tail -n 20 images-plan.txt; return 2; }
   [ -s images.txt ] || { echo "the plan gives no image; see images-plan.txt"; return 2; }
+  jq -r ".planned_values.outputs.left_out.value // [] | $left_out_line" <<<"$shown"
 }
 # images_resolve: crane gives the digest of each image of the plan. Each line names the pack and the
 # image, with the digest, or with the last line of the answer of crane. That line is the error, after
@@ -419,7 +426,8 @@ no_vpc='no matching EC2 VPC found'
 # each profile name in each project, and read the inventory. When the state has no wilma, as after an
 # up that stopped before the cluster, the destroy removes what the state holds. When the add-on step
 # finds no VPC of wilma, wilma has no machine and no claim. Then the destroy does no refresh, because
-# a refresh reads that VPC.
+# a refresh reads that VPC. The add-on profiles then stay on pebbles too, and its workloads keep their
+# claims. So down waits for no add-on and deletes no claim of either cluster (#1053).
 down() {
   local names workload_names no_refresh=
   load_outputs
@@ -429,17 +437,19 @@ down() {
   if [ -n "$(out cluster_uid)" ]; then
     platform_outputs
     echo "== the add-on profiles leave $name${P:+ and $workload}" | tee -a steps.log
-    if ! EXPECTED_FAILURE=$no_vpc tf_apply false -var addons=false; then
+    if EXPECTED_FAILURE=$no_vpc tf_apply false -var addons=false; then
+      poll 120 no_addon_left "$W" "$R" \
+        || echo "packs of an add-on profile are still on $name; the destroy continues" | tee -a steps.log
+      [ -z "$P" ] || in_second poll 120 no_addon_left "$P" "$(out workload_release_uid)" \
+        || echo "packs of an add-on profile are still on $workload; the destroy continues" | tee -a steps.log
+      echo "== each claim of a volume goes, while the CSI driver runs" | tee -a steps.log
+      free_volumes "$W" "$name"
+      [ -z "$P" ] || in_second free_volumes "$P" "$workload"
+    else
       no_refresh=-refresh=false
       echo "== $name has no VPC, so it has no machine and no claim: the destroy does no refresh" | tee -a steps.log
+      [ -z "$P" ] || echo "== the add-on profiles stay on $workload, and its workloads keep their claims: no wait for the add-ons, and no delete of a claim" | tee -a steps.log
     fi
-    [ -n "$no_refresh" ] || poll 120 no_addon_left "$W" "$R" \
-      || echo "packs of an add-on profile are still on $name; the destroy continues" | tee -a steps.log
-    [ -z "$P" ] || in_second poll 120 no_addon_left "$P" "$(out workload_release_uid)" \
-      || echo "packs of an add-on profile are still on $workload; the destroy continues" | tee -a steps.log
-    echo "== each claim of a volume goes, while the CSI driver runs" | tee -a steps.log
-    [ -n "$no_refresh" ] || free_volumes "$W" "$name"
-    [ -z "$P" ] || in_second free_volumes "$P" "$workload"
   else
     PALETTE_PROJECT_UID=$(out project_uid)
     export PALETTE_PROJECT_UID
@@ -509,6 +519,7 @@ finish() {
 trap finish EXIT
 
 require_platform
+left_out_note
 
 if case_stage 1 "an edit in one profile"; then
   records_ready
@@ -549,7 +560,7 @@ if case_stage 2 "one pack in two profiles"; then
   check network-next-gone 0 "#700: $name-network 1.1.0 goes" -- apply_defaults
 fi
 
-if case_stage 3 "a pack that moves to another profile"; then
+if case_stage 3 "a pack that moves to another profile" && case_needs 3 fluentbit; then
   records_ready
   failed_before=$failures
   check move-fluentbit 0 "#700: $name runs $name-observability 1.1.0 with no fluentbit, and $name-logging with fluentbit alone" -- \

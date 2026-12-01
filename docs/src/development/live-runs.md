@@ -2054,6 +2054,14 @@ With `STRATA_LIVE_SECOND_PROJECT`, `just live-platform-up` also builds the workl
 cluster `pebbles` in that project, and `just live-platform-down` removes it. The
 cases of `pebbles` are in [platform-boundary.sh](#platform-boundarysh).
 
+With `packs_from_oci`, fluentbit and crossplane leave the platform: see [Packs
+from an OCI registry](./live-example.md#packs-from-an-oci-registry). So case 3
+does not run, and `steps.log` says so. The checks that do not run are
+`move-fluentbit`, `move-ready`, `record-moved`, `move-roots`,
+`move-same-release`, `move-compare-cluster`, `move-compare-records`, and
+`move-back`. The checks of the other cases read each profile of a team that
+stays, so they read no `wilma-control`. No live run used the variable yet.
+
 Before the apply, `just live-platform-up` asks `crane` for the digest of each
 image that the values of the pins name. It stops when an image does not resolve.
 `just live-platform-images` runs that check alone, and makes no change. See
@@ -2147,6 +2155,11 @@ the role Project Viewer alone: `OBSERVER_ROLE_KEY` in the lab project, and
 name of the second key in Palette, or `strata-live-second-viewer`. With no key, the
 script says `could not check` and exits `2`. Case 2 ends with the defaults of
 `terraform-platform/`, also after a failed check.
+
+With `packs_from_oci`, `pebbles` runs no copy of `wilma-control`: see [Packs
+from an OCI registry](./live-example.md#packs-from-an-oci-registry). No check
+reads that copy, so each check runs, and `steps.log` names the packs that leave
+the platform. No live run used the variable yet.
 
 Strata answers each question for each cluster alone. It models no dependency
 between two clusters: see [The rules of the scope](../boundary.md#the-rules-of-the-scope).

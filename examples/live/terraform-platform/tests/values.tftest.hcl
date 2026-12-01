@@ -16,8 +16,11 @@
 #
 # The next three runs test pebbles in a second project (#701), and wilma with no second project.
 # They also test the move of Vault of case 2 of platform-boundary.sh. The next run tests that each
-# profile whose glue names the variable domain declares it. The last three runs test the output
+# profile whose glue names the variable domain declares it. The three runs after it test the output
 # images at each level of the values and with two charts, and the job of keycloak-config-cli (#970).
+#
+# The last three runs test packs_from_oci (#1053). The first keeps each pin and each team with the
+# default. The second takes five packs from the OCI registry. The third stops case 3.
 
 # Unless a run gives other values, the mock gives each pin the values of prometheus-operator in the
 # registry. The text has comments, the line of the presets, quotes, and lists with an indent. The
@@ -673,4 +676,108 @@ run "the_job_of_keycloak_config_cli_waits_600_seconds_and_gets_3_more_tries" {
     condition     = yamldecode(local.pack_values["keycloak"]).keycloakConfigCli.enabled && keys(yamldecode(local.pack_values["keycloak"]).keycloakConfigCli.configuration) == ["wilma.json"]
     error_message = "the job of keycloak-config-cli does not run, or loses the realm"
   }
+}
+
+# With the default, the platform keeps each pin of terraform.tfvars and each team, and no pack leaves
+# it (#1053).
+run "the_default_keeps_each_pin_and_each_team" {
+  command = apply
+
+  override_data {
+    target = data.spectrocloud_pack.pin
+    values = { values = "pack:\n  namespace: \"monitoring\"\n" }
+  }
+
+  assert {
+    condition     = jsonencode(output.packs) == jsonencode(var.packs) && length(output.left_out) == 0
+    error_message = "the default changes a pin, or a pack leaves the platform"
+  }
+  assert {
+    condition     = sort(keys(module.team)) == sort(keys(local.all_teams)) && jsonencode(output.teams) == jsonencode(local.all_teams)
+    error_message = "the default omits a team or a pack of a team"
+  }
+  assert {
+    condition     = jsonencode(output.profile_names) == jsonencode(concat([for t in keys(local.all_teams) : "wilma-${t}"], ["wilma-logging"]))
+    error_message = "the output profile_names does not name each profile of the platform: ${jsonencode(output.profile_names)}"
+  }
+}
+
+# With packs_from_oci, five pins of Public Repo come from the OCI registry, with the type oci, at the
+# version of their pin. fluentbit and crossplane leave the platform, and
+# wilma-control and its copy on pebbles with crossplane. No profile, glue, or output names them. The
+# copy of the release of the lab on pebbles names the OCI registry of each pack of the type oci.
+run "packs_from_oci_takes_the_five_pins_from_the_oci_registry_and_fluentbit_and_crossplane_leave" {
+  command = apply
+
+  variables {
+    packs_from_oci = true
+    second_project = "second"
+  }
+
+  override_data {
+    target = data.spectrocloud_pack.pin
+    values = { values = "pack:\n  namespace: \"monitoring\"\n" }
+  }
+  override_data {
+    target = data.spectrocloud_cluster_profile.release
+    values = { pack = [{ name = "ubuntu-aws", type = "oci", tag = "24.04", uid = "os-1", values = "os: 1\n", registry_uid = "", manifest = [] }] }
+  }
+
+  assert {
+    condition     = jsonencode(output.left_out) == jsonencode(["fluentbit", "crossplane"])
+    error_message = "the output left_out does not name fluentbit and crossplane: ${jsonencode(output.left_out)}"
+  }
+  assert {
+    condition     = sort(local.oci_pins) == sort([for k, p in var.packs : k if p.registry == "Public Repo" && !contains(local.left_out, k)])
+    error_message = "the packs from the OCI registry are not the pins of Public Repo that stay on the platform"
+  }
+  assert {
+    condition = alltrue([for k in local.oci_pins : output.packs[k].registry == var.move_registry_name && output.packs[k].type == "oci"
+    && output.packs[k].version == var.packs[k].version])
+    error_message = "a pin of oci_pins does not come from the OCI registry at its version, with the type oci"
+  }
+  assert {
+    condition = jsonencode({ for k, p in output.packs : k => p if !contains(local.oci_pins, k) }) == jsonencode(
+    { for k, p in var.packs : k => p if !contains(concat(local.oci_pins, local.left_out), k) })
+    error_message = "packs_from_oci changes another pin, or keeps fluentbit or crossplane"
+  }
+  assert {
+    condition = length([for p in flatten([for m in flatten(values(local.profiles)) : m.pack]) : p if contains(local.oci_pins, p.name)]) > 0 && alltrue([
+      for p in flatten([for m in flatten(values(local.profiles)) : m.pack]) : p.type == "oci" && p.registry_uid == data.spectrocloud_registry.this[var.move_registry_name].id
+      if contains(local.oci_pins, p.name)
+    ])
+    error_message = "a pack of oci_pins in a profile does not name the OCI registry and the type oci"
+  }
+  assert {
+    condition = [for m in flatten(values(local.profiles)) : m.name if anytrue([for p in m.pack : contains(["fluentbit", "crossplane"], p.name)
+    || strcontains(join("", p.manifest[*].content), "fluent") || strcontains(join("", p.manifest[*].content), "crossplane")])] == []
+    error_message = "a profile holds fluentbit or crossplane, or a glue that names one of them"
+  }
+  assert {
+    condition = (sort(keys(module.team)) == sort([for t in keys(local.all_teams) : t if t != "control"]) && keys(module.copy) == ["data"]
+    && [for p in module.team["observability"].profile.pack : p.name] == ["prometheus-operator", "grafana", "loki", "wilma-observability-glue"])
+    error_message = "wilma-control or its copy stays, or wilma-observability keeps fluentbit"
+  }
+  assert {
+    condition = (alltrue([for n in ["fluentbit", "crossplane"] : !contains(keys(output.images), n) && !contains(flatten(values(output.teams)), n)])
+      && !contains(output.profile_names, "wilma-control") && !contains(output.profile_names, "wilma-logging")
+    && jsonencode(output.workload_profile_names) == jsonencode(["pebbles-release", "pebbles-apps", "wilma-data"]))
+    error_message = "an output names fluentbit, crossplane, or a profile that holds one of them"
+  }
+  assert {
+    condition     = spectrocloud_cluster_profile.workload_release[0].pack[0].registry_uid == data.spectrocloud_registry.this[var.move_registry_name].id
+    error_message = "the copy of the release of the lab on pebbles does not name the OCI registry of its pack"
+  }
+}
+
+# Case 3 moves fluentbit, which packs_from_oci omits, so the plan stops (#1053).
+run "packs_from_oci_stops_the_move_of_fluentbit_of_case_3" {
+  command = plan
+
+  variables {
+    packs_from_oci = true
+    move_fluentbit = true
+  }
+
+  expect_failures = [spectrocloud_cluster_aws.wilma]
 }

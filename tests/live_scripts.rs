@@ -6965,22 +6965,24 @@ fn terraform_file(name: &str) -> String {
     std::fs::read_to_string(live_script("terraform").join(name)).unwrap()
 }
 
-/// The text of the declaration of the variable `name` in `variables.tf`, after its opening brace.
-fn variable_declaration(name: &str) -> String {
-    terraform_file("variables.tf")
+/// The text of the declaration of the variable `name` in `variables.tf` of the module `module` of
+/// `examples/live`, such as `terraform`, after its opening brace.
+fn variable_declaration(module: &str, name: &str) -> String {
+    std::fs::read_to_string(live_script(module).join("variables.tf"))
+        .unwrap()
         .split(&format!("variable \"{name}\" {{"))
         .nth(1)
-        .unwrap_or_else(|| panic!("variables.tf declares {name}"))
+        .unwrap_or_else(|| panic!("variables.tf of {module} declares {name}"))
         .split("\n}\n")
         .next()
         .unwrap()
         .to_string()
 }
 
-/// The default of the variable `name` in `variables.tf`, without the quotes of a text. `None` when
-/// the variable has no default.
-fn variable_default(name: &str) -> Option<String> {
-    variable_declaration(name)
+/// The default of the variable `name` in `variables.tf` of the module `module`, without the quotes
+/// of a text. `None` when the variable has no default.
+fn variable_default(module: &str, name: &str) -> Option<String> {
+    variable_declaration(module, name)
         .lines()
         .find_map(|l| assigned(l, "default"))
         .map(|e| e.trim_matches('"').to_string())
@@ -7057,15 +7059,42 @@ fn the_registry_of_the_lab_has_one_name_in_lib_sh_and_in_the_variables_of_the_co
         .expect("lib.sh names the registry of the lab");
     assert!(!in_lib.is_empty());
     assert_eq!(
-        variable_default("registry_name").as_deref(),
+        variable_default("terraform", "registry_name").as_deref(),
         Some(in_lib),
         "lib.sh and variables.tf name the registry of the lab in two ways"
     );
 }
 
+/// #1053: `terraform/` and `terraform-platform/` each declare `packs_from_oci` and
+/// `move_registry_name`. `platform-lib.sh` gives `terraform/terraform.tfvars` to each command of the
+/// platform, so one line in that file sets a variable in both. The test reads the default of each
+/// variable in both modules. It also reads the file that `platform-lib.sh` gives.
+#[test]
+fn both_modules_give_packs_from_oci_and_its_registry_one_default() {
+    for name in ["packs_from_oci", "move_registry_name"] {
+        let lab = variable_default("terraform", name);
+        assert!(lab.as_deref().is_some_and(|d| !d.is_empty()), "{name}");
+        assert_eq!(
+            variable_default("terraform-platform", name),
+            lab,
+            "{name} has two defaults"
+        );
+    }
+    assert_eq!(
+        variable_default("terraform", "packs_from_oci").as_deref(),
+        Some("false")
+    );
+    let lib = std::fs::read_to_string(live_script("platform-lib.sh")).unwrap();
+    assert!(
+        lib.contains("-var-file=$live/terraform/terraform.tfvars"),
+        "platform-lib.sh gives the platform no terraform/terraform.tfvars"
+    );
+}
+
 #[test]
 fn a_cluster_in_the_cluster_template_gets_a_time_zone_because_palette_refuses_it_without_one() {
-    let default = variable_default("cluster_timezone").expect("cluster_timezone has a default");
+    let default =
+        variable_default("terraform", "cluster_timezone").expect("cluster_timezone has a default");
     let default = default.as_str();
     assert!(
         !default.is_empty() && !default.contains(' '),
@@ -7357,10 +7386,10 @@ fn each_profile_that_needs_an_own_registry_counts_by_own_registries() {
 
 #[test]
 fn the_switch_own_registries_defaults_to_true_and_no_recipe_of_the_live_example_sets_it() {
-    let declaration = variable_declaration("own_registries");
+    let declaration = variable_declaration("terraform", "own_registries");
     assert!(declaration.contains("type        = bool"), "{declaration}");
     assert_eq!(
-        variable_default("own_registries").as_deref(),
+        variable_default("terraform", "own_registries").as_deref(),
         Some("true"),
         "the default makes the registries, as the module did before the switch"
     );
@@ -17459,14 +17488,14 @@ fn macro_repave_sh_writes_one_line_for_each_audit_entry_of_each_page_since_the_c
 
 // ---- the platform cluster wilma (#700) --------------------------------------------------------
 
-/// The teams of the profiles of wilma, with the packs of each, from the local `teams` of
+/// The teams of the profiles of wilma, with the packs of each, from the local `all_teams` of
 /// `terraform-platform/main.tf`.
 fn platform_teams() -> Vec<(String, Vec<String>)> {
     let main = std::fs::read_to_string(live_script("terraform-platform/main.tf")).unwrap();
     let block = main
-        .split("  teams = {\n")
+        .split("  all_teams = {\n")
         .nth(1)
-        .expect("main.tf has the local teams")
+        .expect("main.tf has the local all_teams")
         .split("\n  }\n")
         .next()
         .unwrap();
@@ -17494,6 +17523,18 @@ fn platform_domain_teams() -> Vec<String> {
         .find_map(|l| l.trim().strip_prefix("domain_teams = "))
         .expect("main.tf has the local domain_teams");
     serde_json::from_str(line).unwrap()
+}
+
+/// The packs that leave the platform with `packs_from_oci`: the list of the local `left_out` of
+/// `main.tf` (#1053).
+fn platform_left_out() -> Vec<String> {
+    let main = std::fs::read_to_string(live_script("terraform-platform/main.tf")).unwrap();
+    let list = main
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("left_out = var.packs_from_oci ? "))
+        .and_then(|l| l.strip_suffix(" : []"))
+        .expect("main.tf has the local left_out");
+    serde_json::from_str(list).unwrap()
 }
 
 /// #970: the tests of `terraform-platform/` read each profile from the local `profiles` of
@@ -17592,7 +17633,7 @@ fn platform_outputs() -> serde_json::Value {
         "release_profile_uid": "r-1", "profile_uids": uids, "on_cluster": uids,
         "domain_teams": platform_domain_teams(), "domain": "wilma.strata-live.internal",
         "network_next_uid": "nn-1", "moved_uids": {"observability": "mo-1", "logging": "lg-1"},
-        "packs": packs, "teams": by_team,
+        "packs": packs, "teams": by_team, "left_out": [],
         "profile_names": teams.iter().map(|(team, _)| format!("wilma-{team}"))
             .chain(["wilma-logging".to_string()]).collect::<Vec<_>>(),
     })
@@ -18163,6 +18204,63 @@ fn platform_sh_case_3_moves_fluentbit_and_gives_the_root_of_each_record() {
         assert!(calls.contains(call), "{call}:\n{calls}");
     }
     assert!(stage.tofu_calls().contains("-var move_fluentbit=true"));
+    assert!(!steps.contains("packs_from_oci"), "{steps}");
+}
+
+/// #1053: with `packs_from_oci`, the output `left_out` names the packs that leave the platform.
+/// `platform.sh` names them in `steps.log`, and case 3 does not run, because it moves fluentbit. The
+/// check `images` names them from the output of its plan.
+#[test]
+fn platform_sh_names_the_packs_that_leave_with_packs_from_oci_and_skips_case_3() {
+    let left = platform_left_out();
+    assert!(left.iter().any(|p| p == "fluentbit"), "{left:?}");
+    let stage = platform_stage();
+    let mut outputs = platform_outputs();
+    outputs["left_out"] = serde_json::json!(left);
+    std::fs::write(stage.path("outputs.json"), tofu_output_json(&outputs)).unwrap();
+    let (o, steps) = stage.run("platform.sh", &["3"]);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    let note = left_out_note(&steps);
+    assert!(note.starts_with("== "), "{note}");
+    assert!(
+        steps.contains("== case 3 skipped: packs_from_oci omits fluentbit from the platform\n"),
+        "{steps}"
+    );
+    assert!(!steps.contains("move-fluentbit"), "{steps}");
+    assert!(
+        !stage.tofu_calls().contains("move_fluentbit"),
+        "{}",
+        stage.tofu_calls()
+    );
+
+    let mut plan: serde_json::Value =
+        serde_json::from_str(&platform_plan(platform_images("docker.io/bitnamilegacy"))).unwrap();
+    plan["planned_values"]["outputs"]["left_out"] =
+        serde_json::json!({"sensitive": false, "value": left});
+    std::fs::write(stage.path("plan.json"), plan.to_string()).unwrap();
+    let (o, steps) = stage.run("platform.sh", &["images"]);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    passed(&steps, &["images"]);
+    let out = std::fs::read_to_string(stage.path("out/images.out")).unwrap();
+    assert_eq!(format!("== {}", left_out_note(&out)), note);
+}
+
+/// The line of `text` that names the packs that leave the platform with `packs_from_oci`, as
+/// `left_out_line` of `platform-lib.sh` writes it. The line names each pack of
+/// [`platform_left_out`].
+fn left_out_note(text: &str) -> &str {
+    let note = text
+        .lines()
+        .find(|l| l.contains("packs_from_oci: "))
+        .unwrap_or_else(|| panic!("no line names the packs that leave:\n{text}"));
+    assert!(
+        platform_left_out()
+            .iter()
+            .all(|p| note.contains(p.as_str()))
+            && note.ends_with(" leave the platform, and no check reads them"),
+        "{note}"
+    );
+    note
 }
 
 /// #700: case 4 gives the variable `domain` another value on wilma, through OpenTofu. The
@@ -18543,6 +18641,7 @@ fn platform_sh_images_passes_when_each_image_resolves_and_up_stops_when_one_does
             "{out}"
         );
     }
+    assert!(!out.contains("packs_from_oci"), "{out}");
     let crane = std::fs::read_to_string(stage.path("crane.log")).unwrap();
     assert_eq!(crane.lines().count(), images.len(), "{crane}");
     let tofu = stage.tofu_calls();
@@ -18757,6 +18856,50 @@ fn platform_sh_down_destroys_with_no_refresh_when_the_read_of_the_vpc_fails_and_
         calls.contains("-var addons=false") && !calls.contains(" destroy "),
         "{calls}"
     );
+}
+
+/// #1053: `platform.sh down` with pebbles in the state and a `tofu` that fails the read of the VPC
+/// of wilma. The failed add-on step leaves the add-on profiles on pebbles, and `down` says so. It
+/// reads neither cluster for its add-ons, runs no `kubectl`, and each destroy has no refresh. It
+/// deletes each profile name of pebbles in the second project.
+#[test]
+fn platform_sh_down_with_no_vpc_of_wilma_waits_for_no_add_on_and_deletes_no_claim_of_pebbles() {
+    let mut stage = boundary_stage();
+    stage.route(
+        PROFILE_LISTING,
+        r#"{"items":[{"metadata":{"name":"pebbles-apps","uid":"pa-1"}}]}"#,
+    );
+    stage.command("aws", FAKE_AWS);
+    let log = stage.path("tofu.log");
+    stage.env("FAKE_KUBECTL_LOG", log.to_str().unwrap());
+    stage.env("FAKE_NO_VPC", "1");
+    let (o, steps) = stage.run("platform.sh", &["down"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{steps}\n{}\n{}",
+        text(&o.stdout),
+        text(&o.stderr)
+    );
+    assert!(
+        steps.contains("== wilma has no VPC")
+            && steps.contains(" stay on pebbles, and its workloads keep their claims: ")
+            && steps.contains("== the destroy, with no refresh"),
+        "{steps}"
+    );
+    assert!(!steps.contains("still on"), "{steps}");
+    let calls = stage.tofu_calls();
+    assert!(!calls.contains("kubectl"), "{calls}");
+    let destroys: Vec<&str> = calls.lines().filter(|l| l.contains(" destroy ")).collect();
+    assert!(
+        !destroys.is_empty() && destroys.iter().all(|l| l.contains(" -refresh=false")),
+        "{calls}"
+    );
+    let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
+    for uid in ["w-1", PEBBLES_UID] {
+        assert!(!curl.contains(&cluster_route(uid)), "{uid}:\n{curl}");
+    }
+    assert!(curl.contains("DELETE /v1/clusterprofiles/pa-1"), "{curl}");
 }
 
 /// #700: the options of `aws-inventory.sh` count what a cluster with workloads leaves. Each count
@@ -19617,6 +19760,26 @@ fn platform_boundary_sh_case_1_asks_each_command_with_the_key_of_the_lab_and_wit
             "consumers-role-incomplete",
         ],
     );
+}
+
+/// #1053: with `packs_from_oci`, pebbles runs no copy of wilma-control, and `platform-boundary.sh`
+/// names the packs that leave the platform in `steps.log`. Case 1 reads the copy of wilma-data alone.
+#[test]
+fn platform_boundary_sh_names_the_packs_that_leave_with_packs_from_oci() {
+    let left = platform_left_out();
+    let stage = platform_boundary_stage();
+    let mut outputs = boundary_outputs();
+    outputs["left_out"] = serde_json::json!(left);
+    outputs["copies"].as_object_mut().unwrap().remove("control");
+    outputs["workload_on_cluster"]
+        .as_object_mut()
+        .unwrap()
+        .remove("control");
+    std::fs::write(stage.path("outputs.json"), tofu_output_json(&outputs)).unwrap();
+    let (o, steps) = stage.run("platform-boundary.sh", &["1"]);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    assert!(left_out_note(&steps).starts_with("== "), "{steps}");
+    passed(&steps, &["same-release-lab-key", "same-release-sides"]);
 }
 
 /// A stage of case 2 of `platform-boundary.sh`. The registry of the pin of vault holds 1.21.1, the

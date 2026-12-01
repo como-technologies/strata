@@ -35,13 +35,21 @@ locals {
     for p in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] :
     { name = p.name, tag = p.version, uid = p.id, values = p.name == data.spectrocloud_pack.k8s.name ? local.k8s_values : p.values }
   ]
+  # A base pack in move_registry_name, by name: its uid there, the type oci, and that registry.
+  oci_packs = {
+    for name, p in data.spectrocloud_pack.moved : name => { uid = p.id, type = "oci", registry_uid = data.spectrocloud_registry.move[0].id }
+  }
+  # The base packs of the versions of the release. With packs_from_oci, each pack comes from
+  # move_registry_name at the same version, with the same values (#1053).
+  base_packs = [
+    for p in local.release_packs :
+    merge(p, var.packs_from_oci ? local.oci_packs[p.name] : { uid = p.uid, type = null, registry_uid = null })
+  ]
   # The packs of version 1.0.0. With move_os_registry, the OS pack comes from move_registry_name
   # at the same version, with the same values (registry-move-nodes.sh, #135).
   release_version_packs = [
-    for p in local.release_packs :
-    var.move_os_registry && p.name == data.spectrocloud_pack.os.name
-    ? merge(p, { uid = data.spectrocloud_pack.os_moved[0].id, type = "oci", registry_uid = data.spectrocloud_registry.move[0].id })
-    : merge(p, { type = null, registry_uid = null })
+    for p in local.base_packs :
+    var.move_os_registry && p.name == data.spectrocloud_pack.os.name ? merge(p, local.oci_packs[p.name]) : p
   ]
   # The one difference between the two versions.
   next_csi_values = replace(data.spectrocloud_pack.csi.values, local.cloud.csi_reclaim, local.cloud.csi_next)
@@ -52,7 +60,7 @@ locals {
     "chmod 600 /var/lib/kubelet/config.yaml", "chmod {{.spectro.var.strata_mode}} /var/lib/kubelet/config.yaml"
   ) : local.k8s_values
   next_packs = [
-    for p in local.release_packs :
+    for p in local.base_packs :
     p.name == data.spectrocloud_pack.csi.name ? merge(p, { values = local.next_csi_values }) : (
       p.name == data.spectrocloud_pack.k8s.name ? merge(p, { values = local.next_k8s_values }) : p
     )
@@ -79,12 +87,12 @@ locals {
   # The release profile version the clusters run: a pinned uid, else 1.0.0.
   cluster_release_uid = var.cluster_release_profile_uid != "" ? var.cluster_release_profile_uid : spectrocloud_cluster_profile.release.id
 
-  # The registry-move profile: the release packs, with the CSI pack from the OCI registry when
-  # move_csi_to_oci is set.
+  # The registry-move profile: the release packs of registry_name, with the CSI pack from the OCI
+  # registry when move_csi_to_oci is set.
   move_packs = var.registry_move ? [
     for p in local.release_packs :
     p.name == data.spectrocloud_pack.csi.name && var.move_csi_to_oci
-    ? merge(p, { uid = data.spectrocloud_pack.csi_oci[0].id, type = "oci", registry_uid = data.spectrocloud_registry.move[0].id })
+    ? merge(p, local.oci_packs[p.name])
     : merge(p, { type = "spectro", registry_uid = data.spectrocloud_registry.packs.id })
   ] : []
 }
@@ -163,10 +171,12 @@ resource "spectrocloud_cluster_profile" "next" {
   dynamic "pack" {
     for_each = local.next_packs
     content {
-      name   = pack.value.name
-      tag    = pack.value.tag
-      uid    = pack.value.uid
-      values = pack.value.values
+      name         = pack.value.name
+      tag          = pack.value.tag
+      uid          = pack.value.uid
+      type         = pack.value.type
+      registry_uid = pack.value.registry_uid
+      values       = pack.value.values
     }
   }
 
@@ -204,12 +214,14 @@ resource "spectrocloud_cluster_profile" "tagged" {
   skip_destroy = var.immutable_profiles
 
   dynamic "pack" {
-    for_each = local.release_packs
+    for_each = local.base_packs
     content {
-      name   = pack.value.name
-      tag    = pack.value.name == data.spectrocloud_pack.os.name ? each.value : pack.value.tag
-      uid    = pack.value.uid
-      values = pack.value.values
+      name         = pack.value.name
+      tag          = pack.value.name == data.spectrocloud_pack.os.name ? each.value : pack.value.tag
+      uid          = pack.value.uid
+      type         = pack.value.type
+      registry_uid = pack.value.registry_uid
+      values       = pack.value.values
     }
   }
 
@@ -427,21 +439,19 @@ resource "spectrocloud_cluster_profile" "owned_helm" {
 }
 
 data "spectrocloud_registry" "move" {
-  count = var.registry_move || var.move_os_registry ? 1 : 0
+  count = var.registry_move || var.move_os_registry || var.packs_from_oci ? 1 : 0
   name  = var.move_registry_name
 }
 
-data "spectrocloud_pack" "os_moved" {
-  count        = var.move_os_registry ? 1 : 0
-  name         = local.cloud.os_pack
-  version      = local.os_version
-  registry_uid = data.spectrocloud_registry.move[0].id
-}
-
-data "spectrocloud_pack" "csi_oci" {
-  count        = var.registry_move ? 1 : 0
-  name         = local.cloud.csi_pack
-  version      = local.csi_version
+# The base packs in move_registry_name, by name, at the version of the cloud. packs_from_oci reads
+# each pack, move_os_registry the OS pack, and registry_move the CSI pack.
+data "spectrocloud_pack" "moved" {
+  for_each = {
+    for p in local.release_packs : p.name => p.tag
+    if var.packs_from_oci || (var.move_os_registry && p.name == data.spectrocloud_pack.os.name) || (var.registry_move && p.name == data.spectrocloud_pack.csi.name)
+  }
+  name         = each.key
+  version      = each.value
   registry_uid = data.spectrocloud_registry.move[0].id
 }
 

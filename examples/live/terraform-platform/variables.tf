@@ -97,6 +97,20 @@ variable "packs" {
   }
 }
 
+# The variables of a window when the registry Public Repo serves no pack to a cluster (#1053). The
+# live example declares both with the same defaults, so one line in its terraform.tfvars sets both.
+variable "packs_from_oci" {
+  description = "Take each pack of oci_pins from move_registry_name, with the type oci, at the version of its pin. fluentbit and crossplane leave the platform"
+  type        = bool
+  default     = false
+}
+
+variable "move_registry_name" {
+  description = "The OCI pack registry of packs_from_oci"
+  type        = string
+  default     = "Palette Registry"
+}
+
 variable "sso" {
   description = "The SSO of Argo CD and Grafana through Keycloak, in the values of the three packs"
   type        = bool
