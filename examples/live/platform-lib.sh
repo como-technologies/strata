@@ -139,6 +139,6 @@ left_out_note() { out left_out | jq -r "$left_out_line" | sed 's/^/== /' | tee -
 # case does not run.
 needs() {
   out left_out | jq -r '.[]?' | grep -qxF "$2" || return 0
-  echo "== case $1 skipped: packs_from_oci leaves $2 out of the platform" | tee -a steps.log
+  echo "== case $1 skipped: packs_from_oci omits $2 from the platform" | tee -a steps.log
   return 1
 }

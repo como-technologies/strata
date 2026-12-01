@@ -18226,7 +18226,7 @@ fn platform_sh_names_the_packs_that_leave_with_packs_from_oci_and_skips_case_3()
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     assert!(steps.contains(&format!("== {note}\n")), "{steps}");
     assert!(
-        steps.contains("== case 3 skipped: packs_from_oci leaves fluentbit out of the platform\n"),
+        steps.contains("== case 3 skipped: packs_from_oci omits fluentbit from the platform\n"),
         "{steps}"
     );
     assert!(!steps.contains("move-fluentbit"), "{steps}");

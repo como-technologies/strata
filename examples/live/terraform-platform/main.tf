@@ -494,7 +494,7 @@ resource "spectrocloud_cluster_aws" "wilma" {
   lifecycle {
     precondition {
       condition     = !(var.move_fluentbit && var.packs_from_oci)
-      error_message = "move_fluentbit moves fluentbit, and packs_from_oci leaves fluentbit out of the platform: case 3 does not run with packs_from_oci."
+      error_message = "move_fluentbit moves fluentbit, and packs_from_oci omits fluentbit from the platform: case 3 does not run with packs_from_oci."
     }
   }
 }

@@ -694,7 +694,7 @@ run "the_default_keeps_each_pin_and_each_team" {
   }
   assert {
     condition     = sort(keys(module.team)) == sort(keys(local.all_teams)) && jsonencode(output.teams) == jsonencode(local.all_teams)
-    error_message = "the default leaves out a team or a pack of a team"
+    error_message = "the default omits a team or a pack of a team"
   }
   assert {
     condition     = jsonencode(output.profile_names) == jsonencode(concat([for t in keys(local.all_teams) : "wilma-${t}"], ["wilma-logging"]))
@@ -770,7 +770,7 @@ run "packs_from_oci_takes_the_five_pins_from_the_oci_registry_and_fluentbit_and_
   }
 }
 
-# Case 3 moves fluentbit, which packs_from_oci leaves out, so the plan stops (#1053).
+# Case 3 moves fluentbit, which packs_from_oci omits, so the plan stops (#1053).
 run "packs_from_oci_stops_the_move_of_fluentbit_of_case_3" {
   command = plan
 
