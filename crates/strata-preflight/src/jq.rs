@@ -317,7 +317,8 @@ impl Jq {
     }
 
     /// Fill each `{{ jq }}` of `template` with the first output of that program on `input`, as
-    /// [`Jq::text`] gives it. `item` is the value of `$item` in each program.
+    /// text: a string stays as it is, and another value is its JSON. `item` is the value of
+    /// `$item` in each program.
     ///
     /// # Errors
     ///
