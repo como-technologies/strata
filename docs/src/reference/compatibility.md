@@ -1226,11 +1226,11 @@ field, a value, an input, or an option is in the sections above.
   installed strata first. With the variable not set, it stopped with exit `1` and
   `STRATA_RECORDS: unbound variable`. With an empty value, the script stopped with exit `2` and
   only its usage line. See [GitLab CI](../automation/gitlab.md#the-pipeline).
-- **The GitLab jobs give each pattern of `STRATA_RECORDS` to the script, as the reusable
-  workflows do.** Before, the shell of the job expanded a pattern that found a file. That shell
-  has no `globstar`, so it read `releases/**/*.json` as `releases/*/*.json`. Now the script
-  expands the pattern as strata does, and it also finds the records directly under `releases/`.
-  A record that a job did not check before can now make it fail.
+- **The GitLab jobs give each pattern of `STRATA_RECORDS` to the script.** Before, the shell of
+  the job expanded a pattern that found a file. That shell has no `globstar`, so it read
+  `releases/**/*.json` as `releases/*/*.json`. Now the script expands the pattern as strata does,
+  as on GitHub. So it also finds the records directly under `releases/`. A record that a job did
+  not check before can now make it fail.
 - **`merge-gate.sh` finds the records that strata finds for a pattern, on GitHub and on GitLab.**
   Git now reads each pattern with its magic `glob`. So `releases/**/*.json` also finds
   `releases/dev.json`, and `releases/*.json` does not find `releases/prod/eu.json`. Before, a `*`
