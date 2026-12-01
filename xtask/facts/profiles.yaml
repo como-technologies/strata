@@ -1126,6 +1126,23 @@ facts:
       - src/api/codes.rs
       - src/ops/validate.rs
 
+  # A manifest that names a profile variable that its profile does not declare (#970). The platform
+  # module declares each variable that a profile names, because of this fact.
+  - id: profile-create-undeclared-variable
+    kind: behavior
+    reads:
+      codes:
+        - PackManifestVariablesUndefined
+    stand_in: []
+    live:
+      - undeclared-variable.sh:create-second
+      - undeclared-variable.sh:create-first
+      - undeclared-variable.sh:gets-second
+    pages:
+      - internals/palette/profiles.md#a-variable-that-the-profile-does-not-declare
+    code:
+      - examples/live/terraform-platform/main.tf
+
   - id: profile-create-changes-content
     kind: behavior
     reads:
