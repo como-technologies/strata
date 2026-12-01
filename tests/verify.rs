@@ -31,19 +31,19 @@ use strata::term::progress::Progress;
 use common::CommandExt;
 use common::{
     APP_PROFILE_LISTING, CLUSTER_LISTING, CLUSTER_SEARCH, CLUSTER_SEARCH_SCHEMA, CLUSTER_UID,
-    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, OCI_REGISTRY_SUMMARY, PROFILE_LISTING,
-    PROFILE_SEARCH, PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING,
-    SECRET_VALUE, TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
-    app_profile_route, app_tiers_route, behind_of, candidate_snapshot, cluster_manifests_route,
-    cluster_namespaces_route, cluster_notifications_route, cluster_rbacs_route, cluster_ref,
-    cluster_repave_route, cluster_resolved_values_route, cluster_route,
-    cluster_validate_packs_route, cluster_validate_repave_route, cluster_variables_route,
-    clusters_denied, edge_host_route, error_body, fetch_examples, filters_denied,
-    group_resolved_values_route, group_route, layer_entity_answer, listing, manifest_route,
-    manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message, no_template,
-    no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
-    pack_listing_route, pin_bump, post, profile_document, profile_route, project_listing,
-    rbacs_answer, read_json, resolved_values_route, serve_cluster, serve_fixture,
+    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, OCI_REGISTRY_SUMMARY, PACK_REGISTRY_SUMMARY,
+    PROFILE_LISTING, PROFILE_SEARCH, PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture,
+    REGISTRY_LISTING, SECRET_VALUE, TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT,
+    access_denied_message, app_profile_route, app_tiers_route, behind_of, candidate_snapshot,
+    cluster_manifests_route, cluster_namespaces_route, cluster_notifications_route,
+    cluster_rbacs_route, cluster_ref, cluster_repave_route, cluster_resolved_values_route,
+    cluster_route, cluster_validate_packs_route, cluster_validate_repave_route,
+    cluster_variables_route, clusters_denied, edge_host_route, error_body, fetch_examples,
+    filters_denied, group_resolved_values_route, group_route, layer_entity_answer, listing,
+    manifest_route, manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message,
+    no_template, no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
+    pack_listing_route, pin_bump, post, profile_audits_route, profile_document, profile_route,
+    project_listing, rbacs_answer, read_json, resolved_values_route, serve_cluster, serve_fixture,
     serve_pack_listing, serve_profile, serve_registry_pack, snapshot_of, snapshot_of_at,
     snapshot_of_ref, strata_command, system_rbacs, tag_row, template,
     template_validate_repave_route, update_validate_packs_route, validate_name_route,
@@ -8140,9 +8140,6 @@ fn verify_of_an_oci_pack_record_reads_the_oci_listing_one_time() {
     assert_eq!(live.calls(REGISTRY_LISTING), 1);
 }
 
-/// The summary listing of the pack registries, which gives the sync of each registry.
-const PACK_REGISTRY_SUMMARY: &str = "/v1/registries/pack/summary";
-
 /// The summary listing of the pack registries with the Public Repo, whose sync is `sync`.
 fn public_repo_summary(sync: Value) -> Value {
     serde_json::json!({"items": [{"metadata": {"uid": "reg-public"}, "status": {"sync": sync}}]})
@@ -8386,13 +8383,6 @@ fn audits_page(items: Vec<Value>, next: &str) -> Value {
     serde_json::json!({"items": items, "listmeta": {"continue": next, "limit": 100}})
 }
 
-/// The audit log of the profile version `UID_A` from the time `since`, as `verify --who` reads it.
-fn profile_audits(since: &str) -> String {
-    format!(
-        "/v1/audits?resourceKind=clusterprofile&resourceUid={UID_A}&startTime={since}&limit=100"
-    )
-}
-
 /// The audit log of the cluster under `CLUSTER_UID` from the time `since`.
 fn cluster_audits(since: &str) -> String {
     format!("/v1/audits?resourceUid={CLUSTER_UID}&startTime={since}&limit=100")
@@ -8406,7 +8396,7 @@ fn verify_who_reads_every_page_of_the_audit_log_and_lists_the_writes_oldest_firs
     // Palette lists the newest first, 100 on a page, and names the next page in `continue`
     let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A)
         .with(
-            profile_audits("t0"),
+            profile_audits_route(UID_A, "t0"),
             audits_page(
                 vec![audit(
                     "au3",
@@ -8419,7 +8409,7 @@ fn verify_who_reads_every_page_of_the_audit_log_and_lists_the_writes_oldest_firs
             ),
         )
         .with(
-            format!("{}&continue=tok", profile_audits("t0")),
+            format!("{}&continue=tok", profile_audits_route(UID_A, "t0")),
             audits_page(
                 vec![audit(
                     "au1",
@@ -8491,7 +8481,7 @@ fn verify_who_says_so_when_the_log_holds_no_write_and_reads_nothing_for_an_uncha
     common::make_fixtures(dir.path());
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A)
-        .with(profile_audits("t0"), audits_page(vec![], ""));
+        .with(profile_audits_route(UID_A, "t0"), audits_page(vec![], ""));
     let v = ops::verify_with(
         &recorded,
         &Palette::new(&api),
@@ -8529,7 +8519,7 @@ fn verify_who_says_so_when_the_log_holds_no_write_and_reads_nothing_for_an_uncha
     assert!(v.unchanged && v.diff.verify.unwrap().who.is_none());
     let v = ops::verify(&recorded, &Palette::new(&api), "t1", &Progress::silent()).unwrap();
     assert!(v.diff.verify.unwrap().who.is_none());
-    assert_eq!(api.calls(&profile_audits("t0")), 1);
+    assert_eq!(api.calls(&profile_audits_route(UID_A, "t0")), 1);
 }
 
 #[test]
@@ -8621,7 +8611,7 @@ fn verify_who_encodes_a_time_with_an_offset_in_the_query() {
     common::make_fixtures(dir.path());
     let recorded =
         ops::snapshot_from_dir(&dir.path().join("a"), "a", "2026-09-17T09:30:00+00:00").unwrap();
-    let key = profile_audits("2026-09-17T09:30:00%2B00:00");
+    let key = profile_audits_route(UID_A, "2026-09-17T09:30:00%2B00:00");
     let path = key.as_str();
     let api =
         serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).with(path, audits_page(vec![], ""));
@@ -8645,7 +8635,7 @@ fn verify_who_names_the_last_write_on_the_summary_line_of_a_drifted_record() {
     common::make_fixtures(dir.path());
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).with(
-        profile_audits("t0"),
+        profile_audits_route(UID_A, "t0"),
         audits_page(
             vec![audit(
                 "au1",
@@ -8761,7 +8751,7 @@ fn verify_who_reads_the_log_of_a_cluster_group_as_clustergroup_and_of_an_app_pro
     assert!(!v.unchanged, "the edit is a drift");
     assert_eq!(api.calls(app_log), 1);
     assert_eq!(
-        api.calls("/v1/audits?resourceKind=clusterprofile&resourceUid=ap1&startTime=t0&limit=100"),
+        api.calls(&profile_audits_route("ap1", "t0")),
         0,
         "an app profile is not a cluster profile in the log"
     );
@@ -8796,7 +8786,7 @@ fn verify_who_of_a_cluster_record_names_the_write_that_overwrote_the_profile_it_
     let mut bumped = read_json(&dir.path().join("a/profile.json"));
     bumped["spec"]["version"] = Value::from("1.3.0");
     let cluster_log = cluster_audits("t0");
-    let profile_log = profile_audits("t0");
+    let profile_log = profile_audits_route(UID_A, "t0");
     // an entry of the system that names no resource
     let mut bare = audit("au3", "2026-09-18T14:09:00.000Z", system(), "update", None);
     bare["spec"].as_object_mut().unwrap().remove("resource");
@@ -8891,7 +8881,7 @@ fn verify_who_keeps_the_verdict_when_palette_refuses_the_audit_read_with_403_or_
     ] {
         // Palette ends a body with a newline: the reason has none
         let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).failing(
-            profile_audits("t0"),
+            profile_audits_route(UID_A, "t0"),
             status,
             format!("{body}\n"),
         );
@@ -8951,7 +8941,7 @@ fn a_record_and_a_verdict_keep_the_reason_of_a_read_that_failed_with_the_body_of
     // verify.whoError
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).failing(
-        profile_audits("t0"),
+        profile_audits_route(UID_A, "t0"),
         500,
         sent.as_str(),
     );
@@ -8998,7 +8988,7 @@ fn verify_who_counts_a_drifted_record_with_a_refused_audit_read_as_drifted_over_
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let denied = format!(r#"{{"code":"{}"}}"#, Denial::Route.as_str());
     let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).failing(
-        profile_audits("t0"),
+        profile_audits_route(UID_A, "t0"),
         403,
         denied.as_str(),
     );
@@ -9042,7 +9032,7 @@ fn verify_who_drops_the_writes_already_read_when_the_log_of_an_overwritten_profi
     let mut bumped = read_json(&dir.path().join("a/profile.json"));
     bumped["spec"]["version"] = Value::from("1.3.0");
     let cluster_log = cluster_audits("t0");
-    let profile_log = profile_audits("t0");
+    let profile_log = profile_audits_route(UID_A, "t0");
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a")
         .with(profile_route(UID_A), bumped)
         .with(
@@ -9088,7 +9078,7 @@ fn verify_who_names_a_request_that_does_not_complete_as_the_reason_and_keeps_the
     common::make_fixtures(dir.path());
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let live = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A);
-    let path = profile_audits("t0");
+    let path = profile_audits_route(UID_A, "t0");
     let v = ops::verify_with(
         &recorded,
         &Palette::new(AuditsDropped(live, path.clone())),
@@ -18865,7 +18855,7 @@ fn markdown_that_quotes(message: &str, start: &str) -> [String; 3] {
     // the verdict of a record whose audit log Palette refuses
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).failing(
-        profile_audits("t0"),
+        profile_audits_route(UID_A, "t0"),
         403,
         message,
     );

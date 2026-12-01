@@ -396,6 +396,17 @@ pub const REGISTRY_LISTING: &str = "/v1/registries/metadata";
 /// The summary of the OCI registries, `GET /v1/registries/oci/summary`.
 pub const OCI_REGISTRY_SUMMARY: &str = "/v1/registries/oci/summary";
 
+/// The summary listing of the pack registries, which gives the sync of each registry.
+pub const PACK_REGISTRY_SUMMARY: &str = "/v1/registries/pack/summary";
+
+/// The summary of the Helm registries, `GET /v1/registries/helm/summary`.
+pub const HELM_REGISTRY_SUMMARY: &str = "/v1/registries/helm/summary";
+
+/// The audit log of the profile version `uid` from the time `since`, as `verify --who` reads it.
+pub fn profile_audits_route(uid: &str, since: &str) -> String {
+    format!("/v1/audits?resourceKind=clusterprofile&resourceUid={uid}&startTime={since}&limit=100")
+}
+
 /// The answer of the pack listing, `GET /v1/packs`, on a page that holds each pack: the pack
 /// summaries `items`, an array, and their count.
 pub fn pack_listing_answer(items: Value) -> Value {

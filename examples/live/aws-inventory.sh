@@ -40,10 +40,18 @@ tag="sigs.k8s.io/cluster-api-provider-aws/cluster/$name"
 present="Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down"
 total=0
 
+# ask LABEL COMMAND...: the answer of the AWS CLI command COMMAND in the region, as text. When AWS
+# cannot answer, it prints the error with LABEL and fails with exit code 2.
+ask() {
+  local label=$1 out
+  shift
+  out=$("$@" --region "$region" --output text 2>&1) || { echo "aws-inventory: $label: $out" >&2; return 2; }
+  printf '%s\n' "$out"
+}
 count() { # label command...
   local label=$1 out n
   shift
-  out=$("$@" --region "$region" --output text 2>&1) || { echo "aws-inventory: $label: $out" >&2; exit 2; }
+  out=$(ask "$label" "$@") || exit 2
   n=$(wc -w <<<"$out")
   printf '%-22s %s\n' "$label" "$n"
   total=$((total + n))
@@ -53,22 +61,27 @@ ids() { tr -s '[:space:]' '\n' <<<"$1" | grep -qxF "$2"; }
 # live_tagged: each ARN with the tag kubernetes.io/cluster/<name> that is still there, one on each
 # line. The Resource Groups Tagging API keeps a deleted resource in its list for up to about an hour
 # (#970). So a resource of EC2 counts only when EC2 still finds it with the tag. An instance counts
-# only in a state of $present, so a terminated instance does not count.
+# only in a state of $present, so a terminated instance does not count. The answer of describe-tags
+# keeps the tags of a deleted volume or network interface. So the describe call of its type must
+# find a volume or a network interface. describe-tags finds each other resource of EC2.
 live_tagged() {
-  local key="kubernetes.io/cluster/$name" arns found running arn
-  arns=$(aws resourcegroupstaggingapi get-resources --tag-filters "Key=$key" \
-    --query 'ResourceTagMappingList[].ResourceARN' --region "$region" --output text 2>&1) \
-    || { echo "aws-inventory: kubernetes tags: $arns" >&2; return 2; }
-  found=$(aws ec2 describe-tags --filters "Name=key,Values=$key" --query 'Tags[].ResourceId' \
-    --region "$region" --output text 2>&1) || { echo "aws-inventory: kubernetes tags: $found" >&2; return 2; }
-  running=$(aws ec2 describe-instances \
-    --filters "Name=tag-key,Values=$key" "$present" \
-    --query 'Reservations[].Instances[].InstanceId' --region "$region" --output text 2>&1) \
-    || { echo "aws-inventory: kubernetes tags: $running" >&2; return 2; }
+  local key="kubernetes.io/cluster/$name" label="kubernetes tags" arns tagged running volumes interfaces arn
+  arns=$(ask "$label" aws resourcegroupstaggingapi get-resources --tag-filters "Key=$key" \
+    --query 'ResourceTagMappingList[].ResourceARN') || return 2
+  tagged=$(ask "$label" aws ec2 describe-tags --filters "Name=key,Values=$key" \
+    --query 'Tags[].ResourceId') || return 2
+  running=$(ask "$label" aws ec2 describe-instances --filters "Name=tag-key,Values=$key" "$present" \
+    --query 'Reservations[].Instances[].InstanceId') || return 2
+  volumes=$(ask "$label" aws ec2 describe-volumes --filters "Name=tag-key,Values=$key" \
+    --query 'Volumes[].VolumeId') || return 2
+  interfaces=$(ask "$label" aws ec2 describe-network-interfaces --filters "Name=tag-key,Values=$key" \
+    --query 'NetworkInterfaces[].NetworkInterfaceId') || return 2
   for arn in $arns; do
     case "$arn" in
       arn:*:ec2:*:instance/*) ids "$running" "${arn##*/}" || continue ;;
-      arn:*:ec2:*) ids "$found" "${arn##*/}" || continue ;;
+      arn:*:ec2:*:volume/*) ids "$volumes" "${arn##*/}" || continue ;;
+      arn:*:ec2:*:network-interface/*) ids "$interfaces" "${arn##*/}" || continue ;;
+      arn:*:ec2:*) ids "$tagged" "${arn##*/}" || continue ;;
     esac
     echo "$arn"
   done
@@ -88,8 +101,7 @@ count subnets aws ec2 describe-subnets --filters "Name=tag-key,Values=$tag" --qu
 count "route tables" aws ec2 describe-route-tables --filters "Name=tag-key,Values=$tag" --query 'RouteTables[].RouteTableId'
 count "internet gateways" aws ec2 describe-internet-gateways --filters "Name=tag-key,Values=$tag" \
   --query 'InternetGateways[].InternetGatewayId'
-vpcs=$(aws ec2 describe-vpcs --filters "Name=tag-key,Values=$tag" --query 'Vpcs[].VpcId' --region "$region" --output text 2>&1) \
-  || { echo "aws-inventory: vpcs: $vpcs" >&2; exit 2; }
+vpcs=$(ask vpcs aws ec2 describe-vpcs --filters "Name=tag-key,Values=$tag" --query 'Vpcs[].VpcId') || exit 2
 if [ -n "$(tr -d '[:space:]' <<<"$vpcs")" ]; then
   count "network interfaces" aws ec2 describe-network-interfaces \
     --filters "Name=vpc-id,Values=$(tr -s '[:space:]' ',' <<<"$vpcs" | sed 's/^,//; s/,$//')" \

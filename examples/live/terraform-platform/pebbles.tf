@@ -113,14 +113,14 @@ module "workload_team" {
 }
 
 # A copy of each profile of copied_teams in the second project. It is the profile of the team of
-# wilma: the same name, version, packs, values, and glue, in another project.
+# wilma: the same name, version, description, packs, values, and glue, in another project.
 module "copy" {
   source          = "./profile"
   for_each        = toset(local.copied_teams)
   providers       = { spectrocloud = spectrocloud.second }
   name            = "${var.cluster_name}-${each.key}"
   profile_version = "1.0.0"
-  description     = "strata live platform: the packs of the team ${each.key}, and its glue"
+  description     = local.team_descriptions[each.key]
   packs           = local.team_packs[each.key]
   glue            = local.glue[each.key]
   glue_values     = local.glue_values
