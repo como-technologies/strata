@@ -26,7 +26,7 @@ rules:
       owner: palette
       text: Check the count of distinct zones in the EKS validate route.
     reproduce:
-      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} --query 'Subnets[].AvailabilityZone' --output text | tr '\\t' '\\n' | sort -u"
+      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --query 'Subnets[].AvailabilityZone' --output text | tr '\\t' '\\n' | sort -u"
     evidence:
       - kind: run
         ref: a live run
@@ -186,7 +186,7 @@ rules:
         else [ k8s_cidrs[] | select(overlaps(.cidr; "10.0.0.0/16"))
                | "pack \(.name) sets \(.field) \(.cidr), which overlaps the VPC CIDR 10.0.0.0/16 of dynamic placement; Palette has no CIDR check for EKS" ] end
     reproduce:
-      - "aws ec2 describe-vpcs --vpc-ids {{ .entity.spec.cloudConfig.vpcId }} --region {{ .entity.spec.cloudConfig.region }} --query 'Vpcs[].CidrBlockAssociationSet[].CidrBlock' --output text"
+      - "aws ec2 describe-vpcs --vpc-ids {{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --region {{ .entity.spec.cloudConfig.region }} --query 'Vpcs[].CidrBlockAssociationSet[].CidrBlock' --output text"
     fix:
       owner: palette
       text: Add the CIDR check of the AWS validate route to the EKS one, for both placements.
@@ -340,7 +340,7 @@ rules:
                 | "subnet \($id) has \($sub.AvailableIpAddressCount // 0) free addresses, and the pools that use it ask for \($nodes) nodes: about \($need) are needed (\($why), 16 for the cluster)" ]
           end
     reproduce:
-      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} --query 'Subnets[].[SubnetId,AvailabilityZone,CidrBlock,AvailableIpAddressCount]' --output table"
+      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --query 'Subnets[].[SubnetId,AvailabilityZone,CidrBlock,AvailableIpAddressCount]' --output table"
     fix:
       owner: palette
       text: Compare the free addresses of each subnet with the pools in the EKS property route.
@@ -401,9 +401,9 @@ rules:
         end
     reproduce:
       aws:
-        - "aws ec2 describe-route-tables --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} --query 'RouteTables[].[RouteTableId,Associations[].SubnetId,Routes[?DestinationCidrBlock==`0.0.0.0/0`].[GatewayId,NatGatewayId,TransitGatewayId]]' --output json"
+        - "aws ec2 describe-route-tables --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --query 'RouteTables[].[RouteTableId,Associations[].SubnetId,Routes[?DestinationCidrBlock==`0.0.0.0/0`].[GatewayId,NatGatewayId,TransitGatewayId]]' --output json"
       eks:
-        - "aws ec2 describe-route-tables --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} --query 'RouteTables[].[RouteTableId,Associations[].SubnetId,Routes[?DestinationCidrBlock==`0.0.0.0/0`].[GatewayId,NatGatewayId,TransitGatewayId]]' --output json"
+        - "aws ec2 describe-route-tables --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --query 'RouteTables[].[RouteTableId,Associations[].SubnetId,Routes[?DestinationCidrBlock==`0.0.0.0/0`].[GatewayId,NatGatewayId,TransitGatewayId]]' --output json"
       gcp:
         - "gcloud compute routers list --project {{ .entity.spec.cloudConfig.project }} --regions {{ .entity.spec.cloudConfig.region }} --format 'table(name,network,nats[].name)'   # a router with a NAT on the network of the cluster"
       gke:
@@ -497,7 +497,7 @@ rules:
         if .response.ok then []
         else ["Palette refuses the EKS properties of the cluster: \(.response.body.code // .response.status): \(.response.body.message // "")"] end
     reproduce:
-      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} --query 'Subnets[].[SubnetId,MapPublicIpOnLaunch]' --output table"
+      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --query 'Subnets[].[SubnetId,MapPublicIpOnLaunch]' --output table"
     fix:
       owner: palette
       text: Call the EKS property route from the cluster validate route.
@@ -587,7 +587,7 @@ rules:
                  | "security group \(.groupName) (\(.groupId)) is in VPC \($vpc) already: Palette makes a group of that name for the cluster, and the create of it fails" ]
           end
     reproduce:
-      - "aws ec2 describe-security-groups --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} Name=group-name,Values={{ .entity.metadata.name }}-node --query 'SecurityGroups[].[GroupName,GroupId]' --output table"
+      - "aws ec2 describe-security-groups --region {{ .entity.spec.cloudConfig.region }} --filters Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} Name=group-name,Values={{ .entity.metadata.name }}-node --query 'SecurityGroups[].[GroupName,GroupId]' --output table"
     fix:
       owner: palette
       text: Check the group names in the AWS property route.
@@ -651,7 +651,7 @@ rules:
           elif ($e.private // false) then ["endpointAccess.publicCIDRs is \($c | join(", ")): the list must hold the public addresses that Palette connects from; strata-preflight cannot read them from the entity"]
           else ["endpointAccess.publicCIDRs is \($c | join(", ")) and endpointAccess.private is off: after the pivot the nodes reach the API server over the public endpoint, so the list must hold the NAT elastic IPs of the node subnets and the public addresses that Palette connects from; strata-preflight cannot read them from the entity"] end
     reproduce:
-      - "aws ec2 describe-nat-gateways --region {{ .entity.spec.cloudConfig.region }} --filter Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId }} --query 'NatGateways[].NatGatewayAddresses[].PublicIp' --output text"
+      - "aws ec2 describe-nat-gateways --region {{ .entity.spec.cloudConfig.region }} --filter Name=vpc-id,Values={{ .entity.spec.cloudConfig.vpcId // \"<vpc id>\" }} --query 'NatGateways[].NatGatewayAddresses[].PublicIp' --output text"
     fix:
       owner: palette
       text: Check the list against the NAT addresses of the VPC and the addresses of Palette in the validate route.

@@ -1026,7 +1026,10 @@ what it answered.
     Palette can save the address of the console of a pack of virtual
     machines. A line that sends that route says so in a comment. A line that
     reads Palette sends the key in a config of `curl`, and in no argument: see
-    [The reproduce lines](./preflight-rules.md#the-reproduce-lines).
+    [The reproduce lines](./preflight-rules.md#the-reproduce-lines). A line
+    that starts with `#` is words, such as a line with a value that the world
+    does not give: see
+    [A value that is empty or not there](./preflight-rules.md#a-value-that-is-empty-or-not-there).
   - `fix` with `owner` and `text`; `evidence[]` with `kind`, `ref`, `note`.
     `owner` is `palette`, `provider`, `lab`, `strata`, `operator`, or `none`.
     `kind` is `run`, `source`, `doc`, or `report`. An entry with an empty

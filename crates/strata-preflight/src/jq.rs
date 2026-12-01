@@ -317,8 +317,7 @@ impl Jq {
     }
 
     /// Fill each `{{ jq }}` of `template` with the first output of that program on `input`, as
-    /// text: a string stays as it is, and another value is its JSON. `item` is the value of
-    /// `$item` in each program.
+    /// [`Jq::text`] gives it. `item` is the value of `$item` in each program.
     ///
     /// # Errors
     ///
@@ -335,25 +334,45 @@ impl Jq {
         for part in parts(rule, template)? {
             match part {
                 Part::Text(text) => out.push_str(text),
-                Part::Program(program) => match self.first(rule, program, input, item)? {
-                    Value::String(s) => out.push_str(&s),
-                    Value::Null => {}
-                    other => out.push_str(&other.to_string()),
-                },
+                Part::Program(program) => out.push_str(&self.text(rule, program, input, item)?),
             }
         }
         Ok(out)
     }
+
+    /// The text with which `program` fills a template: its first output on `input`. A string
+    /// stays as it is, `null` and no output are empty text, and another value is its JSON.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Jq::run`].
+    pub(crate) fn text(
+        &self,
+        rule: &str,
+        program: &str,
+        input: &Value,
+        item: Option<&Value>,
+    ) -> Result<String> {
+        Ok(match self.first(rule, program, input, item)? {
+            Value::String(s) => s,
+            Value::Null => String::new(),
+            other => other.to_string(),
+        })
+    }
 }
 
 /// One part of a template: text that stays as it is, or a program between `{{` and `}}`.
-enum Part<'a> {
+pub(crate) enum Part<'a> {
     Text(&'a str),
     Program(&'a str),
 }
 
-/// The parts of `template`, in order.
-fn parts<'a>(rule: &str, template: &'a str) -> Result<Vec<Part<'a>>> {
+/// The parts of `template`, in order. A program has no space at its start or at its end.
+///
+/// # Errors
+///
+/// [`Error::Jq`] when `template` has a `{{` with no `}}`.
+pub(crate) fn parts<'a>(rule: &str, template: &'a str) -> Result<Vec<Part<'a>>> {
     let mut out = Vec::new();
     let mut rest = template;
     while let Some(start) = rest.find("{{") {

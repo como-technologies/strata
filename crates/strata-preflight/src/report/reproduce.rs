@@ -1,11 +1,12 @@
 //! The lines that a person runs by hand to see what a check saw.
 
+use serde_json::Value;
 use strata::api::{Method, cluster_events_path};
 use strata::config::{DEFAULT_BASE_URL, URL_VARS};
 
 use super::Subject;
 use crate::curl::palette_curl;
-use crate::jq;
+use crate::jq::{self, Jq, Part};
 use crate::probe::{Invocation, Outcome, Ran};
 use crate::rule::{Check, ExecCheck, PaletteCheck, Rule};
 
@@ -13,6 +14,69 @@ use crate::rule::{Check, ExecCheck, PaletteCheck, Rule};
 /// status code is in `$code` and the body is in `$body`.
 const RESPONSE_OF_CURL: &str =
     "{ok: (($code | tonumber) < 300), status: ($code | tonumber), body: ($body[0] // null)}";
+
+/// The start of a line of a rule with a program that gives no value: see [`rule_line`].
+const NO_VALUE: &str = "# no value in the world: ";
+
+/// A copy of `world` with `null` in place of each empty text, for [`rule_lines`].
+///
+/// A line of a rule reads an empty text as no value. So `{{ .vpcId // "<vpc id>" }}` gives the
+/// placeholder for a `vpcId` that is empty, as for one that is not there.
+pub(super) fn empty_texts_as_null(world: &Value) -> Value {
+    match world {
+        Value::String(text) if text.is_empty() => Value::Null,
+        Value::Array(items) => items.iter().map(empty_texts_as_null).collect(),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), empty_texts_as_null(value)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// The `reproduce` lines of `rule` for the engine `cloud`, each one filled from `world` as
+/// [`rule_line`] fills it. `world` is the copy of [`empty_texts_as_null`].
+pub(super) fn rule_lines(rule: &Rule, cloud: &str, world: &Value, jq: &Jq) -> Vec<String> {
+    rule.reproduce
+        .for_engine(cloud)
+        .iter()
+        .map(|line| rule_line(&rule.id, line, world, jq))
+        .collect()
+}
+
+/// One `reproduce` line of the rule `id`, with each `{{ jq }}` filled from `world`.
+///
+/// A program that gives no value fills no empty text. It stays in the line as the rule writes
+/// it, and the line becomes words after [`NO_VALUE`]. So no line runs a check with an empty value.
+fn rule_line(id: &str, line: &str, world: &Value, jq: &Jq) -> String {
+    // the loader refuses a template that does not parse, so each line of a loaded rule parses
+    let Ok(parts) = jq::parts(id, line) else {
+        return line.to_string();
+    };
+    let mut out = String::with_capacity(line.len());
+    let mut no_value = false;
+    for part in parts {
+        match part {
+            Part::Text(text) => out.push_str(text),
+            Part::Program(program) => match jq.text(id, program, world, None) {
+                Ok(text) if !text.is_empty() => out.push_str(&text),
+                // a program that fails on the world, such as `split` of a value that is not
+                // there, gives no value too
+                _ => {
+                    no_value = true;
+                    out.push_str(&format!("{{{{ {program} }}}}"));
+                }
+            },
+        }
+    }
+    if no_value {
+        format!("{NO_VALUE}{out}")
+    } else {
+        out
+    }
+}
 
 /// The line that a person runs to see the same thing that the check saw. It is the `jq` over the
 /// world file, the `curl` to Palette, or the command.
@@ -53,11 +117,11 @@ pub(super) fn auto_reproduce(
             saves,
             ..
         })) => {
-            let path = match &outcome.ran {
-                Ran::Request(call) => call.path.as_str(),
-                // the templates did not fill, so the check made no request
-                _ => "",
+            // the templates did not fill, so the check made no request, and its error says why
+            let Ran::Request(call) = &outcome.ran else {
+                return lines;
             };
+            let path = call.path.as_str();
             let data = match (method, body) {
                 // a rule with its own body program sends what the program gives, not the entity
                 (Method::Post, Some(program)) => {
@@ -193,6 +257,7 @@ fn one_line(expr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_curl_line_starts_as_a_line_of_a_rule_and_names_the_address_that_strata_reads() {
@@ -236,6 +301,55 @@ mod tests {
         assert!(line.starts_with("def semver_numbers: "), "{line}");
         assert!(line.contains("def count_of($noun): "), "{line}");
         assert_eq!(tool_program("", ".a | length"), ".a | length");
+    }
+
+    #[test]
+    fn an_empty_text_of_the_world_reads_as_no_value_and_each_other_value_stays() {
+        let world = json!({"a": "", "b": ["", "x"], "c": {"d": "", "e": 0, "f": false}, "g": "y"});
+        assert_eq!(
+            empty_texts_as_null(&world),
+            json!({"a": null, "b": [null, "x"], "c": {"d": null, "e": 0, "f": false}, "g": "y"})
+        );
+    }
+
+    #[test]
+    fn a_line_with_a_program_that_gives_no_value_becomes_words_with_that_program() {
+        let jq = Jq::new();
+        let world = empty_texts_as_null(&json!({"region": "us-east-2", "vpcId": "", "n": [1]}));
+        let filled = rule_line("r", "aws --region {{ .region }} --n {{ .n }}", &world, &jq);
+        assert_eq!(filled, "aws --region us-east-2 --n [1]");
+        // an empty text, a value that is not there, a program that fails, and an empty join
+        for (program, value) in [
+            (".vpcId", "an empty text"),
+            (".gone", "no value"),
+            (".gone | split(\"/\")", "an error"),
+            ("[] | join(\" \")", "an empty join"),
+        ] {
+            let line =
+                format!("aws --region {{{{ .region }}}} --id {{{{{program}}}}} --output text");
+            assert_eq!(
+                rule_line("r", &line, &world, &jq),
+                format!("{NO_VALUE}aws --region us-east-2 --id {{{{ {program} }}}} --output text"),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_placeholder_fills_a_value_that_is_empty_and_a_value_that_is_not_there() {
+        let jq = Jq::new();
+        let line = "aws --filters Name=vpc-id,Values={{ .vpcId // \"<vpc id>\" }}";
+        for world in [json!({"vpcId": ""}), json!({})] {
+            assert_eq!(
+                rule_line("r", line, &empty_texts_as_null(&world), &jq),
+                "aws --filters Name=vpc-id,Values=<vpc id>",
+                "{world}"
+            );
+        }
+        assert_eq!(
+            rule_line("r", line, &json!({"vpcId": "vpc-1"}), &jq),
+            "aws --filters Name=vpc-id,Values=vpc-1"
+        );
     }
 
     #[test]

@@ -437,6 +437,63 @@ fn the_folder_of_out_holds_the_value_of_a_variable_only_in_the_two_files_that_wo
     assert!(err.contains("--out"), "{err}");
 }
 
+/// The entity names no VPC, no host resource group, no KMS key, and no image: once with an empty
+/// `vpcId`, and once with none. Each line of the report that reads one of these values names its
+/// placeholder after the text in front of the value (#1041).
+#[test]
+fn a_reproduce_line_names_a_placeholder_for_a_value_that_the_entity_leaves_empty_or_omits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut omits: serde_json::Value = serde_json::from_str(ENTITY).unwrap();
+    omits["spec"]["cloudConfig"]
+        .as_object_mut()
+        .unwrap()
+        .remove("vpcId");
+    // the id of the rule, the text in front of the value, the placeholder, and the count of lines
+    let forms = [
+        ("delete-blockers", "Name=vpc-id,Values=", "<vpc id>", 2),
+        ("private-egress", "Name=vpc-id,Values=", "<vpc id>", 1),
+        ("sg-name-collision", "Name=vpc-id,Values=", "<vpc id>", 1),
+        ("subnet-ips", "Name=vpc-id,Values=", "<vpc id>", 1),
+        (
+            "dedicated-hosts",
+            "for g in ",
+            "<host resource group arn>",
+            1,
+        ),
+        ("kms", "--key-id ", "<kms key arn>", 2),
+        ("ecr-token", "crane digest ", "<image>", 1),
+    ];
+    for (file, entity) in [
+        ("empty.json", ENTITY.to_string()),
+        ("omits.json", omits.to_string()),
+    ] {
+        std::fs::write(dir.path().join(file), entity).unwrap();
+        let (code, out, err) = run(&[file, "--cloud", "aws", "--offline", "--json"], dir.path());
+        assert_eq!(code, 0, "{err}");
+        let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
+        for (id, before, placeholder, count) in forms {
+            let check = doc["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["id"] == id)
+                .unwrap_or_else(|| panic!("{file}: the report has no check {id}"));
+            let lines: Vec<&str> = check["reproduce"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|line| line.as_str())
+                .filter(|line| line.contains(before))
+                .collect();
+            assert_eq!(lines.len(), count, "{file}: {id}: {check:#}");
+            let filled = format!("{before}{placeholder}");
+            for line in lines {
+                assert!(line.contains(&filled), "{file}: {id}: {line}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_probes_file_that_shadows_a_rule_of_the_catalog_is_refused() {
     let dir = tempfile::tempdir().unwrap();

@@ -399,7 +399,7 @@ rules:
             then "pool \($p.poolConfig.name): the group \($p.cloudConfig.hostResourceGroupArn) has \($r.body.availableCapacity // 0 | count_of("free \($p.cloudConfig.instanceType) slot")), and the pool asks for \($p.poolConfig.size): \($r.body.message // "")"
             else empty end ]
     reproduce:
-      - "for g in {{ [ .entity.spec.machinepoolconfig[] | .cloudConfig.hostResourceGroupArn // empty | select(. != \"\") ] | unique | join(\" \") }}; do aws resource-groups list-group-resources --region {{ .entity.spec.cloudConfig.region }} --group $g --query 'Resources[].Identifier.ResourceArn' --output text; done"
+      - "for g in {{ [ .entity.spec.machinepoolconfig[] | .cloudConfig.hostResourceGroupArn // empty | select(. != \"\") ] | unique | (select(length > 0) | join(\" \")) // \"<host resource group arn>\" }}; do aws resource-groups list-group-resources --region {{ .entity.spec.cloudConfig.region }} --group $g --query 'Resources[].Identifier.ResourceArn' --output text; done"
       - "aws ec2 describe-hosts --region {{ .entity.spec.cloudConfig.region }} --host-ids <host ids of the group> --query 'Hosts[].AvailableCapacity.AvailableInstanceCapacity' --output json"
     fix:
       owner: palette

@@ -1891,13 +1891,33 @@ fn reproduce_lines(
     jq: &Jq,
 ) -> Vec<String> {
     let outcome = outcome_of(rule, doc.clone(), jq);
+    lines_of_outcome(
+        catalog,
+        rule,
+        outcome,
+        &FixtureBackend::split(doc).1,
+        out,
+        jq,
+    )
+}
+
+/// The lines of `reproduce` of one rule with `outcome` over `world`, as the report prints them
+/// for the directory `out`.
+fn lines_of_outcome(
+    catalog: &Catalog,
+    rule: &Rule,
+    outcome: Outcome,
+    world: &serde_json::Value,
+    out: &Path,
+    jq: &Jq,
+) -> Vec<String> {
     let engine = rule.engines.first().map_or("aws", String::as_str);
     let report = report::assemble(
         report::Assembly {
             catalog,
             outcomes: vec![(rule, outcome)],
             confidence: Default::default(),
-            world: &FixtureBackend::split(doc).1,
+            world,
             subject: report::Subject {
                 cloud: if engine == "all" { "aws" } else { engine }.to_string(),
                 release: None,
@@ -1961,6 +1981,49 @@ fn each_jq_line_of_reproduce_in_the_catalog_compiles_in_the_jq_tool() {
     for id in ["ccm-version", "capa-stack-release-behind", "macro-silent"] {
         assert!(checked.contains(id), "no jq line of {id} was compiled");
     }
+}
+
+/// A name of the CAPA stack has the `namePrefix` of the account in front, and an account with no
+/// prefix gives the name alone. The report does not fill a program with an empty text, so a line
+/// that reads the prefix fills the whole name in one program (#1041). The test fills each such
+/// line from an account with no prefix and from one with the prefix `lab-`.
+#[test]
+fn a_line_that_reads_the_prefix_of_the_account_fills_each_name_of_the_stack_with_it_or_with_none() {
+    let catalog = catalog::builtin().unwrap();
+    let jq = Jq::new();
+    let dir = folder_for_reproduce();
+    let doc = fixture::load(&fixture_path("eks", "clean.json")).unwrap();
+    let world = FixtureBackend::split(doc).1;
+    assert!(world["account"]["spec"].get("namePrefix").is_none());
+    let mut prefixed = world.clone();
+    prefixed["account"]["spec"]["namePrefix"] = serde_json::json!("lab-");
+    let stack = ".cluster-api-provider-aws.sigs.k8s.io";
+    let mut names = 0;
+    let rules = catalog
+        .rules()
+        .filter(|r| r.reproduce.lines().any(|l| l.contains("namePrefix")));
+    for rule in rules {
+        for (world, prefix) in [(&world, ""), (&prefixed, "lab-")] {
+            let outcome = Outcome::not_run(Verdict::Skipped, "the test reads the lines");
+            for line in lines_of_outcome(&catalog, rule, outcome, world, dir.path(), &jq) {
+                if !line.contains(stack) {
+                    continue;
+                }
+                assert!(!line.contains("{{"), "{}: {line}", rule.id);
+                for name in line.split([' ', '/']).filter(|w| w.ends_with(stack)) {
+                    names += 1;
+                    let rest = name.strip_prefix(prefix).unwrap_or_default();
+                    assert!(
+                        rest.starts_with(|c: char| c.is_ascii_lowercase())
+                            && !rest.starts_with("lab-"),
+                        "{}: {name} in {line}",
+                        rule.id
+                    );
+                }
+            }
+        }
+    }
+    assert!(names >= 20, "the test reads {names} names of the stack");
 }
 
 /// What the stand-in for Palette saw for one request: its `ApiKey` header, and the arguments of

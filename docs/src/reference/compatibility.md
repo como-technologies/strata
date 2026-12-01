@@ -1217,6 +1217,19 @@ field, a value, an input, or an option is in the sections above.
 - **The usage line of `same-release --help` shows `[RECORDS]`.** The refs are optional, because
   `--labels` takes none. With no ref and no `--labels`, the parse of the command line still
   refuses the command with exit `2`.
+- **A `reproduce` line of `strata preflight` never holds an empty value.** When a value that a
+  line reads is empty or not in the world, the line names a placeholder: `<vpc id>`,
+  `<kms key arn>`, `<host resource group arn>`, or `<image>`. A line with no placeholder for the
+  value becomes words that start with `# no value in the world:`. Before, the report filled an
+  empty text, so a line such as `--filters Name=vpc-id,Values=` ran another check, or failed. A
+  script that runs the lines of `reproduce` from `report.json` must skip a line that starts with
+  `#`. See
+  [A value that is empty or not there](./preflight-rules.md#a-value-that-is-empty-or-not-there).
+  - A line of a file of `--probes` with a program that gives an empty text on purpose, such as
+    an empty prefix, now becomes words. Put the text after that value into the same program.
+  - A check of Palette whose path did not fill sent no request, and its error says why. The
+    report now adds no line for that request. Before, the line sent the request to the address
+    of Palette with no path.
 
 ### For a user of the CI drop-ins
 

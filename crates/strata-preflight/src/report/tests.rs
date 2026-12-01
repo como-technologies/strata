@@ -537,6 +537,41 @@ rules:
     assert!(auto_reproduce(rule, &outcome, &subject, None).is_empty());
 }
 
+/// A check of Palette whose path does not fill sends no request. Its error says why, and the
+/// report adds no line that sends a request with an empty path.
+#[test]
+fn a_check_of_palette_that_sent_no_request_gets_no_line_for_a_request() {
+    let section = r#"
+section: storage
+title: S
+rules:
+  - id: kms
+    title: t
+    engines: [aws]
+    tier: palette
+    status: seen
+    what: w
+    check: {kind: palette, method: POST, path: "/v1/x/{{ .a | split(\"/\") }}", body: ".a", expr: "true"}
+"#;
+    let mut c = crate::rule::Catalog::default();
+    c.push(
+        crate::rule::Catalog::parse_section(section, std::path::Path::new("s.yaml")).unwrap(),
+        std::path::Path::new("s.yaml"),
+    )
+    .unwrap();
+    let subject = Subject {
+        cloud: "aws".into(),
+        release: None,
+        source: "c.json".into(),
+        name: String::new(),
+        cluster_uid: None,
+    };
+    let outcome = Outcome::not_run(Verdict::Error, "the program failed");
+    let rule = c.rule("kms").unwrap();
+    let lines = auto_reproduce(rule, &outcome, &subject, Some("out"));
+    assert!(lines.is_empty(), "{lines:#?}");
+}
+
 #[test]
 fn a_subject_with_no_name_shows_a_dash() {
     let mut subject = Subject {
