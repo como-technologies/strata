@@ -3720,6 +3720,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             LIVE_RUNS_PAGE,
             &[
                 "In a live run, `wilma` runs vault 0.34.1 before the compares, and the root of `wilma` changes.",
+                "Vault moved from 0.34.0 to 0.34.1, and `wilma-security-glue` has the identity of version 1.1.0.",
                 "In a later teardown, it gave 8 for `wilma`: 4 volumes and 4 network interfaces.",
                 "Now the line asks `describe-volumes` and `describe-network-interfaces` for these two types (#970). No live run shows the new count yet.",
             ],
@@ -3756,6 +3757,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             LIVE_RUNS_PAGE,
             &[
                 "Then the line counted each object of EC2",
+                "In that run, `compare` finds 2 changed packs",
                 "A live run shows what Palette does with each profile",
             ][..],
         ),

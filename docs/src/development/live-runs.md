@@ -2163,6 +2163,11 @@ compares run only when it does. In a live run, `wilma` runs vault 0.34.1 before
 the compares, and the root of `wilma` changes. The compare of `pebbles` with its
 record is `IDENTICAL`.
 
+In that run, `compare` finds 2 changed packs of the 26 packs of `wilma`. Vault
+moved from 0.34.0 to 0.34.1, and `wilma-security-glue` has the identity of
+version 1.1.0. In the running tier, the five packs of `wilma-security` name the
+profile uid of 1.1.0 in place of 1.0.0, and `applied.spcHash` changed.
+
 | Check | Expected exit | What it shows |
 |---|---|---|
 | `same-release-lab-key`, `same-release-sides` | 0 | #701: case 1. `same-release project:<lab project>/wilma-data@1.0.0 project:<second project>/wilma-data@1.0.0` with the key of the lab passes. `records[0].projectUid` names the lab project, and `records[1].projectUid` names the second project. A live run passed. |
@@ -2174,7 +2179,7 @@ record is `IDENTICAL`.
 | `vault-move` | 0 | #701: case 2. The apply makes `wilma-security` 1.1.0 beside 1.0.0, with the newest version of vault in the registry of its pin, in the order of strata. `wilma` moves to it (#970). A live run passed. In the earlier form, a live run passed, and the apply changed `wilma-security` in place, with the same uid. That change did not reach `wilma` by itself. |
 | `vault-ready` | ? | #701: case 2. Each pack of `wilma` after the move, with its condition. A live run gave 0: each of the 22 packs of `wilma` is ready, with `PackServicesReady`. In the earlier form, a live run gave 0: each pack is ready, and vault has the reason `PackServicesReady`. `wilma` still ran the pin of vault. |
 | `vault-runs` | 0 | #970: case 2. The copy of `wilma` names the other vault, and no other version of vault. A record of `cluster:wilma` reads that copy. The compares of the case run only when the check passes. A live run passed: the copy of `wilma` names vault 0.34.1 alone, on `wilma-security` 1.1.0. |
-| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. A live run gave 1 for `vault-wilma`: the root changed, and the line `images` says `3 images, 1 chart changed in 1 pack`. Of 26 packs, 2 changed: vault moved from 0.34.0 to 0.34.1, and `wilma-security-glue` has the identity of version 1.1.0. In the running tier, the five packs of `wilma-security` name the profile uid of 1.1.0 in place of 1.0.0, and `applied.spcHash` changed. It gave 0 for `vault-workload`: `IDENTICAL`, and no pack of 13 changed. In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. |
+| `vault-wilma`, `vault-workload` | ? | #701: case 2. What `compare` says of the record of each cluster before the move, and of the cluster after the move. A live run gave 1 for `vault-wilma`: the root changed, and the line `images` says `3 images, 1 chart changed in 1 pack`. It gave 0 for `vault-workload`: `IDENTICAL`, and no pack of 13 changed. In the earlier form, vault did not move. A live run gave 0 for each: the roots are equal, with 9 profiles on each side for `wilma` and 5 for `pebbles`. |
 | `vault-workload-verify` | ? | #701: case 2. What `verify` says of the record of `pebbles` after the move of Vault on `wilma`. A live run gave 0: `OK`, the record of `pebbles` is unchanged. So strata answers each cluster alone. In the earlier form, a live run gave 0: the record of `pebbles` verifies. |
 | `vault-back` | 0 | #701: case 2. `wilma` runs `wilma-security` 1.0.0 with the pin of vault again, and each pack is ready. The apply deletes `wilma-security` 1.1.0. A live run passed. In the earlier form, a live run passed. |
 | `set-records` | 0 | #701: cases 3 and 4. A record of each profile of `wilma` and of `pebbles`, each read in its project. The profile of the tenant is one record. A live run passed. |
