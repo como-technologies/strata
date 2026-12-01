@@ -411,12 +411,17 @@ free_volumes() {
   poll 60 no_volume_left "$1" || echo "persistent volumes are still in $2: the inventory counts their volumes" | tee -a steps.log
 }
 
+# The error of tofu at the read of the VPC of wilma when no VPC has the tag of wilma
+no_vpc='no matching EC2 VPC found'
+
 # down: remove the add-on profiles from wilma and pebbles, so that their workloads free the claims of
 # their volumes. Delete each claim while the CSI driver runs. Then destroy, delete each version of
 # each profile name in each project, and read the inventory. When the state has no wilma, as after an
-# up that stopped before the cluster, the destroy removes what the state holds.
+# up that stopped before the cluster, the destroy removes what the state holds. When the add-on step
+# finds no VPC of wilma, wilma has no machine and no claim. Then the destroy does no refresh, because
+# a refresh reads that VPC.
 down() {
-  local names workload_names
+  local names workload_names no_refresh=
   load_outputs
   names=$(out profile_names | jq -r '.[]')
   workload_names=$(out workload_profile_names | jq -r '.[]')
@@ -424,20 +429,25 @@ down() {
   if [ -n "$(out cluster_uid)" ]; then
     platform_outputs
     echo "== the add-on profiles leave $name${P:+ and $workload}" | tee -a steps.log
-    tf_apply false -var addons=false
-    poll 120 no_addon_left "$W" "$R" || echo "packs of an add-on profile are still on $name; the destroy continues" | tee -a steps.log
+    if ! EXPECTED_FAILURE=$no_vpc tf_apply false -var addons=false; then
+      no_refresh=-refresh=false
+      echo "== $name has no VPC, so it has no machine and no claim: the destroy does no refresh" | tee -a steps.log
+    fi
+    [ -n "$no_refresh" ] || poll 120 no_addon_left "$W" "$R" \
+      || echo "packs of an add-on profile are still on $name; the destroy continues" | tee -a steps.log
     [ -z "$P" ] || in_second poll 120 no_addon_left "$P" "$(out workload_release_uid)" \
       || echo "packs of an add-on profile are still on $workload; the destroy continues" | tee -a steps.log
     echo "== each claim of a volume goes, while the CSI driver runs" | tee -a steps.log
-    free_volumes "$W" "$name"
+    [ -n "$no_refresh" ] || free_volumes "$W" "$name"
     [ -z "$P" ] || in_second free_volumes "$P" "$workload"
   else
     PALETTE_PROJECT_UID=$(out project_uid)
     export PALETTE_PROJECT_UID
     echo "== the state has no cluster: the destroy removes the profiles that it holds" | tee -a steps.log
   fi
-  echo "== the destroy" | tee -a steps.log
-  "$live/tf.sh" destroy || "$live/tf.sh" destroy || { "$live/diagnose.sh" "$PWD/diagnostics" >&2; exit 1; }
+  echo "== the destroy${no_refresh:+, with no refresh}" | tee -a steps.log
+  "$live/tf.sh" destroy ${no_refresh:+"$no_refresh"} || "$live/tf.sh" destroy ${no_refresh:+"$no_refresh"} \
+    || { "$live/diagnose.sh" "$PWD/diagnostics" >&2; exit 1; }
   # shellcheck disable=SC2086
   [ -z "$names" ] || "$live/api.sh" delete-named $names
   # shellcheck disable=SC2086

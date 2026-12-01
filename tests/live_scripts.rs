@@ -17603,10 +17603,17 @@ fn platform_outputs() -> serde_json::Value {
 /// A plan with `-out` writes its file, and `show -json` prints
 /// `$FAKE_PLAN`. It refuses the edit in place of case 2 as Palette does, unless
 /// `$FAKE_IN_PLACE_TAKEN` has a value, and it refuses the first `$FAKE_APPLY_REFUSALS` applies.
-/// [`platform_tofu`] puts the code of the refusal in place of `CODE_IN_CONFLICT`.
+///
+/// With `$FAKE_NO_VPC`, each apply and each destroy with a refresh fails at the read of the VPC of
+/// wilma. [`platform_tofu`] puts the code of the refusal in place of `CODE_IN_CONFLICT`.
 const PLATFORM_TOFU: &str = r#"#!/usr/bin/env bash
 echo "tofu $*" >> "$FAKE_TOFU_LOG"
 [ -z "${TF_VAR_second_project-}" ] || echo "second project $TF_VAR_second_project" >> "$FAKE_TOFU_LOG"
+case "$*" in
+  *-refresh=false*) ;;
+  *apply* | *destroy*)
+    [ -z "${FAKE_NO_VPC-}" ] || { printf 'Error: no matching EC2 VPC found\n\n  with data.aws_vpc.wilma,\n'; exit 1; } ;;
+esac
 case "$*" in
   *"output -json"*) cat "$FAKE_OUTPUTS" ;;
   *"show -json"*) cat "$FAKE_PLAN" ;;
@@ -18684,6 +18691,71 @@ fn platform_sh_down_removes_the_add_ons_and_the_claims_first_or_only_destroys_wi
         text(&o.stdout).contains("== aws, cluster wilma"),
         "{}",
         text(&o.stdout)
+    );
+}
+
+/// #1051: `platform.sh down` with a `tofu` that fails the read of the VPC of wilma. The add-on step
+/// fails, and `down` says that wilma has no VPC. It runs no `kubectl`, and each destroy has no
+/// refresh. It deletes each version of each profile name, and the inventory reads AWS. Then a
+/// `tofu` that refuses the add-on step with another error stops `down` before the destroy.
+#[test]
+fn platform_sh_down_destroys_with_no_refresh_when_the_read_of_the_vpc_fails_and_stops_at_another_failure()
+ {
+    let mut stage = platform_stage();
+    stage.route(
+        PROFILE_LISTING,
+        r#"{"items":[{"metadata":{"name":"wilma-security","uid":"t-security"}}]}"#,
+    );
+    stage.command("aws", FAKE_AWS);
+    let log = stage.path("tofu.log");
+    stage.env("FAKE_KUBECTL_LOG", log.to_str().unwrap());
+    stage.env("FAKE_NO_VPC", "1");
+    let (o, steps) = stage.run("platform.sh", &["down"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{steps}\n{}\n{}",
+        text(&o.stdout),
+        text(&o.stderr)
+    );
+    assert!(
+        steps.contains("== wilma has no VPC") && steps.contains("== the destroy, with no refresh"),
+        "{steps}"
+    );
+    let calls = stage.tofu_calls();
+    assert!(calls.contains("-var addons=false"), "{calls}");
+    assert!(!calls.contains("kubectl"), "{calls}");
+    let destroys: Vec<&str> = calls.lines().filter(|l| l.contains(" destroy ")).collect();
+    assert!(
+        !destroys.is_empty() && destroys.iter().all(|l| l.contains(" -refresh=false")),
+        "{calls}"
+    );
+    let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
+    assert!(
+        curl.contains("DELETE /v1/clusterprofiles/t-security"),
+        "{curl}"
+    );
+    assert!(
+        text(&o.stdout).contains("== aws, cluster wilma"),
+        "{}",
+        text(&o.stdout)
+    );
+
+    // the add-on step fails with an error that is not the read of the VPC
+    stage.env("FAKE_NO_VPC", "");
+    stage.env("FAKE_APPLY_REFUSALS", "1");
+    std::fs::remove_file(stage.path("tofu.log")).unwrap();
+    let (o, steps) = stage.run("platform.sh", &["down"]);
+    assert_ne!(o.status.code(), Some(0), "{steps}");
+    assert!(
+        text(&o.stderr).contains("tofu apply failed"),
+        "{}",
+        text(&o.stderr)
+    );
+    let calls = stage.tofu_calls();
+    assert!(
+        calls.contains("-var addons=false") && !calls.contains(" destroy "),
+        "{calls}"
     );
 }
 

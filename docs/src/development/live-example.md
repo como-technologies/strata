@@ -624,6 +624,13 @@ create of the profiles, the state holds no cluster. Then `just
 live-platform-down` skips the first two steps. The destroy removes the profiles
 that the state holds, and the inventory finds nothing of `wilma` in AWS.
 
+When `just live-platform-up` stops before Palette makes the VPC of `wilma`, the
+first step fails: tofu finds no VPC of `wilma`. For example, the cluster stays
+in `Provisioning` with no machine. A cluster with no VPC has no machine, so it
+has no claim. Then `just live-platform-down` says that `wilma` has no VPC, and
+skips the claims of `wilma`. The destroy does no refresh, because a refresh
+reads the VPC again, and it removes each resource of the state.
+
 `just live-platform-inventory` reads the inventory again. A volume that the
 driver made has no tag of its cluster, so the inventory counts each such volume
 in the region. It also counts each object with the tag

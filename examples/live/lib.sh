@@ -347,7 +347,8 @@ md() { jq -rn --arg t "$2" "$markdown_jq \$t | $1"; }
 
 applies=$(ls apply-*.txt 2>/dev/null | wc -l)
 # tf_apply FLAG ARG...: tofu apply with immutable_profiles=FLAG; the output goes to
-# apply-<n>.txt. A failed apply saves diagnostics and stops the script.
+# apply-<n>.txt. A failed apply saves diagnostics and stops the script. With EXPECTED_FAILURE=TEXT,
+# a failed apply whose output holds TEXT returns 1, and the script continues.
 tf_apply() {
   local with=$1
   shift
@@ -366,6 +367,7 @@ tf_apply() {
   fi
   command grep -E '^(Plan|Apply complete|Error)' "apply-$applies.txt" | tee -a steps.log
   if [ "$code" != 0 ]; then
+    [ -z "${EXPECTED_FAILURE:-}" ] || ! command grep -qF "$EXPECTED_FAILURE" "apply-$applies.txt" || return 1
     "$live/diagnose.sh" "$PWD/diagnostics" >&2
     die "tofu apply failed; see $PWD/apply-$applies.txt and $PWD/diagnostics"
   fi
