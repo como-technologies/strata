@@ -2394,8 +2394,7 @@ fn tools_without_cosign(d: &Path) -> PathBuf {
 
 /// A release with the four files a job downloads, the checksums over them, and the bundle that
 /// signs the checksums. The bundle of the stand-in `cosign` is the digest of the file it signs.
-/// The installer of the release is the installer of this tree. The merge gate and the two reports
-/// print their arguments.
+/// The installer of the release is the installer of this tree.
 fn release() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
@@ -2409,14 +2408,10 @@ fn release() -> tempfile::TempDir {
             "#!/bin/sh\necho strata 9.9.9\n",
         ),
         ("2", "pr-comment.sh", "#!/bin/sh\necho comment\n"),
-        ("3", "verify-report.sh", "#!/bin/sh\necho report \"$@\"\n"),
+        ("3", "verify-report.sh", "#!/bin/sh\necho report\n"),
         ("4", "install-strata.sh", installer.as_str()),
-        ("6", "merge-gate.sh", "#!/bin/sh\necho gate \"$@\"\n"),
-        (
-            "7",
-            "upstream-report.sh",
-            "#!/bin/sh\necho upstream \"$@\"\n",
-        ),
+        ("6", "merge-gate.sh", "#!/bin/sh\necho gate\n"),
+        ("7", "upstream-report.sh", "#!/bin/sh\necho upstream\n"),
         (
             "8",
             "strata-preflight-x86_64-unknown-linux-musl",
@@ -3140,9 +3135,9 @@ fn gitlab_lines(gitlab: &serde_yaml::Value, job: &str, key: &str) -> Vec<String>
         .collect()
 }
 
-/// The jobs of the GitLab drop-in `gitlab` that read `STRATA_RECORDS` in a line that they run: the
-/// merge gate, the two reports, and `strata-upstream-save`, which extends the upstream report. A
-/// hidden job, such as `.strata`, is a template and not a job.
+/// The jobs of the GitLab drop-in `gitlab` that read `STRATA_RECORDS` in a line that they run. They
+/// are the merge gate, the two reports, and `strata-upstream-save`, which extends the upstream
+/// report. A hidden job, such as `.strata`, is a template and not a job.
 fn records_jobs(gitlab: &serde_yaml::Value) -> Vec<&str> {
     let jobs: Vec<&str> = gitlab
         .as_mapping()
@@ -3183,8 +3178,8 @@ fn a_gitlab_job_with_no_strata_records_stops_before_the_install_and_names_the_va
 }
 
 /// A shell with no `globstar` reads `releases/**/*.json` as `releases/*/*.json`. Each job that reads
-/// `STRATA_RECORDS` runs as GitLab runs it, with the variable set to two patterns. Its script is the
-/// stand-in of the release, which prints its arguments. `git` is a stand-in too.
+/// `STRATA_RECORDS` runs its `script` lines with the variable set to two patterns. Each script of
+/// the job and `git` are stand-ins, and a script prints its arguments.
 #[test]
 fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_script() {
     let gitlab = gitlab_drop_in();
@@ -3192,13 +3187,20 @@ fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_sc
         let r = release();
         let d = r.path();
         fake_bin(d, &[("git", "#!/bin/sh\n")]);
+        let project = d.join("project");
         // the shell finds this record for `releases/**/*.json`
-        let prod = d.join("project/releases/prod");
-        std::fs::create_dir_all(&prod).unwrap();
-        std::fs::write(prod.join("eks.json"), "{}").unwrap();
+        std::fs::create_dir_all(project.join("releases/prod")).unwrap();
+        std::fs::write(project.join("releases/prod/eks.json"), "{}").unwrap();
+        std::fs::create_dir(project.join(".strata")).unwrap();
+        for name in SHIPPED {
+            executable(
+                &project.join(".strata").join(name),
+                "#!/bin/sh\necho \"$*\"\n",
+            );
+        }
         let o = gitlab_run(
             d,
-            &gitlab_job_lines(&gitlab, job).join("\n"),
+            &gitlab_lines(&gitlab, job, "script").join("\n"),
             &[
                 (RECORDS_VARIABLE, "releases/**/*.json other/*.json"),
                 ("CI_SERVER_HOST", "gitlab.example"),
@@ -3206,16 +3208,16 @@ fn each_gitlab_job_of_the_records_gives_each_pattern_of_strata_records_to_its_sc
         );
         let out = text(&o.stdout);
         assert!(o.status.success(), "{job}: {out}{}", text(&o.stderr));
-        // the last line is the line of the script: its name, then its arguments
-        let call: Vec<&str> = out
+        // one call of a script, and its first two arguments
+        let calls: Vec<Vec<&str>> = out
             .lines()
-            .last()
-            .unwrap_or_default()
-            .split_whitespace()
-            .skip(1)
-            .take(2)
+            .map(|call| call.split_whitespace().take(2).collect())
             .collect();
-        assert_eq!(call, ["releases/**/*.json", "other/*.json"], "{job}: {out}");
+        assert_eq!(
+            calls,
+            [["releases/**/*.json", "other/*.json"]],
+            "{job}: {out}"
+        );
     }
 }
 
