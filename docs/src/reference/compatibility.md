@@ -1217,10 +1217,10 @@ field, a value, an input, or an option is in the sections above.
 - **The usage line of `same-release --help` shows `[RECORDS]`.** The refs are optional, because
   `--labels` takes none. With no ref and no `--labels`, the parse of the command line still
   refuses the command with exit `2`.
-- **A `reproduce` line of `strata preflight` never holds an empty value.** When a value that a
-  line reads is empty or not in the world, the line names a placeholder: `<vpc id>`,
-  `<kms key arn>`, `<host resource group arn>`, or `<image>`. A line with no placeholder for the
-  value becomes words that start with `# no value in the world:`. Before, the report filled an
+- **A `reproduce` line of `strata preflight` never holds an empty value.** A value that is empty
+  or not in the world gets a placeholder. The rules name `<vpc id>`, `<kms key arn>`,
+  `<host resource group arn>`, and `<image>`. A line with no placeholder for the value becomes
+  words that start with `# no value in the world:`. Before, the report filled an
   empty text, so a line such as `--filters Name=vpc-id,Values=` ran another check, or failed. A
   script that runs the lines of `reproduce` from `report.json` must skip a line that starts with
   `#`. See
