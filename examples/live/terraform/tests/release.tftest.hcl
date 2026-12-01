@@ -30,6 +30,16 @@ mock_provider "spectrocloud" {
       EOT
     }
   }
+  # The mock gives the same id to each data source of one type. The registry move_registry_name and
+  # its packs get ids of their own, so a run can show which registry gives a pack.
+  override_data {
+    target = data.spectrocloud_registry.move
+    values = { id = "move-registry-id" }
+  }
+  override_data {
+    target = data.spectrocloud_pack.moved
+    values = { id = "moved-pack-id" }
+  }
 }
 # The policy of the registry user is a JSON object, which the provider of AWS reads at the plan.
 mock_provider "aws" {
