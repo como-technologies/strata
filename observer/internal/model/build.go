@@ -26,7 +26,7 @@ func Build(in Input) Summary {
 		Records:  Records{StartedAt: utc(in.StartedAt)},
 		Findings: []Finding{}, Profiles: []Profile{}, Newer: []Newer{}, NotChecked: []NotChecked{}, Events: []Event{},
 	}
-	s.Cluster.UID = in.ClusterUID
+	s.Cluster.UID, s.Cluster.Name = in.ClusterUID, in.ClusterName
 	s.Records.Baseline = baseline.Unknown
 	c := newCauses()
 	c.fromContent(in.Content)
@@ -159,6 +159,8 @@ func newView(in Input, c *causes) *view {
 	if in.Content != nil {
 		v.findings = FindingsOf(*in.Content, in.FirstDigests)
 		stamp(v.findings, in.Kept, utc(in.Content.At))
+		v.findings = append(v.findings, heldFindings(*in.Content, in.Kept, v.findings)...)
+		sortFindings(v.findings)
 	} else {
 		// Before the first good content cycle of this process, the findings come from the state.
 		v.findings = keptFindings(in.Kept)

@@ -8,8 +8,10 @@
 // then comes from the other set. The sets stale, lost, and first-seen use this, because they differ
 // from ok in cluster.json only. The sets stale-unchecked and lost-unchecked differ from first-load in
 // cluster.json only. The set lost-held names first-load too. It is a restart in an outage after the
-// finding of ok. The state holds the finding, and no content check of the new process ended well. So
-// the set holds that finding with unread true, and its event.
+// finding of ok. The state holds the finding and the name of the cluster, and no content check of the new
+// process ended well. So the set holds that finding with unread true, and its event. The set
+// read-error-held names read-error. It is a restart, and then a good content check that could not read the
+// row of fred-identity. The state holds the finding of that row, so the set holds it with unread true.
 //
 // The file images.json is the document of the pods, strata-observed/1. The set ok has pods that the
 // observer reads. The sets quiet, first-load, no-records, and read-error have pods that it does not read.
@@ -72,7 +74,8 @@ type State string
 // The states of the page that the dev server shows. Quiet, first-seen, and read-error are states of the
 // data, and the others are the values of `page`. The sets stale-unchecked and lost-unchecked are a page
 // that no content check has ended well for, as after a restart in an outage. The set lost-held is
-// lost-unchecked with a finding that the state holds.
+// lost-unchecked with a finding that the state holds. The set read-error-held is read-error with a finding
+// that the state holds.
 const (
 	StateOK        State = "ok"
 	StateQuiet     State = "quiet"
@@ -86,6 +89,7 @@ const (
 	StateLostUnchecked  State = "lost-unchecked"
 	StateLostHeld       State = "lost-held"
 	StateReadError      State = "read-error"
+	StateReadErrorHeld  State = "read-error-held"
 
 	// The states of the pods. Images and images-split hold a finding of an image. Images-off and
 	// images-unread hold none: the observer does not read pods, or it could not read them.
@@ -119,8 +123,8 @@ const (
 
 // States lists the sets, in the order that the recipe `observer-dev` names them.
 var States = []State{StateOK, StateQuiet, StateFirstLoad, StateNoRecords, StateStale, StateLost, StateFirstSeen,
-	StateStaleUnchecked, StateLostUnchecked, StateLostHeld, StateReadError, StateImages, StateImagesSplit, StateImagesOff, StateImagesUnread,
-	StateAsks, StateTextTooLarge, StateAlerts, StateAlertsUnset, StateMovedDrift, StateMovedUnchecked, StateUpdateChecks,
+	StateStaleUnchecked, StateLostUnchecked, StateLostHeld, StateReadError, StateReadErrorHeld, StateImages, StateImagesSplit, StateImagesOff,
+	StateImagesUnread, StateAsks, StateTextTooLarge, StateAlerts, StateAlertsUnset, StateMovedDrift, StateMovedUnchecked, StateUpdateChecks,
 	StateProfileChecks}
 
 // Reference is the time that the data is written for. Load moves each time of a set by the

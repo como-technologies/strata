@@ -152,6 +152,15 @@ func HeldIDs(c Content) []string {
 	return ids
 }
 
+// Held gives the ids of the findings that this content cannot clear: HeldIDs, and the BlindIDs of known.
+func Held(c Content, known []string) map[string]bool {
+	held := map[string]bool{}
+	for _, id := range append(HeldIDs(c), BlindIDs(c, known)...) {
+		held[id] = true
+	}
+	return held
+}
+
 // BlindIDs gives the ids in known that a blind content cannot clear. known holds the ids of the
 // findings that earlier cycles saw. A record that the content holds gives an answer for each kind of
 // its profile, so its ids are not here. Any other id can belong to the file that cannot be read. A

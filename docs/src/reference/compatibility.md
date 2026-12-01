@@ -1189,6 +1189,31 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.38.0: changes that need action
+
+Release 0.38.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **After a restart, the observer gives each finding of a part that it could not read.**
+  The state keeps these findings. A good content cycle of a new process can fail to read a
+  part of a record. Now `findings` gives each finding of that part with `unread` true, and
+  `counts.findings` counts it. The status of its profile is `drift`, and the
+  cause `read-error` still names the profile. Before, `findings` did not give it until a
+  content cycle read that part. See [A failed read](../development/observer.md#a-failed-read).
+  - `once` exits 1 in place of 0 when the state holds such a finding and the two cycles
+    end well.
+  - The page shows the finding with the badge "Not read now".
+- **The observer names the cluster after a restart in an outage.** The state keeps the
+  name of the cluster in the new field `clusterName`. Before the first good content cycle
+  of a process, `cluster.name` of the summary gives that name. The message "Lost contact"
+  names the cluster with it too. Before, `cluster.name` was empty, and the message
+  named the uid of the cluster. A check that reads the first line of a message must read
+  the name. See [The state](../development/observer.md#the-state).
+
 ## Release 0.37.0: changes that need action
 
 Release 0.37.0 is a minor release, so it can change the API of the library. This

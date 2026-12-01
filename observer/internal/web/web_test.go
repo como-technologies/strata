@@ -624,14 +624,15 @@ func TestAPackNameWithAnImgTagShowsAsText(t *testing.T) {
 	mustHold(t, "the screen of the pack dex", pack.HTML, "dex"+injection)
 }
 
-// The words of the overview that more than one test reads. publishedChanged is the label of a finding: the published version
-// changed after its record.
+// The words of the overview that more than one test reads. publishedChanged and clusterDiffers are the labels of two
+// findings: the published version changed after its record, and the cluster runs other content.
 const (
 	needsAttention   = "Needs attention"
 	imageChanges     = "Image changes"
 	podImages        = "8 images in pods"
 	newerVersions    = "Newer versions"
 	publishedChanged = "Published version changed after its record"
+	clusterDiffers   = "This cluster runs other content than its record"
 	// The words of the read of the pods.
 	tagMoved     = "A tag runs another digest than the first one seen"
 	tagSplit     = "One tag runs with two digests"
@@ -695,6 +696,8 @@ var imageScreens = []string{"the overview", "the list", "the page of the image"}
 func TestEachSetShowsItsWords(t *testing.T) {
 	// The sets that change no count of ok show these words of its overview.
 	const okInFull = "26 of 29 packs in full"
+	// The sets read-error and read-error-held show these words of their overview.
+	const readErrorInFull = "3 causes · 1 of 6 packs in full"
 	okOverview := []string{needsAttention, "2 causes · " + okInFull, "6 profiles · 2 this week", newerVersions}
 	cases := []struct {
 		state devdata.State
@@ -710,7 +713,8 @@ func TestEachSetShowsItsWords(t *testing.T) {
 		{devdata.StateLostUnchecked, []string{lostTitle, lostFact, keySecret}},
 		{devdata.StateLostHeld, []string{lostContact, noClear, needsAttention, publishedChanged}},
 		{devdata.StateStaleUnchecked, []string{stoppedTitle, noGoodCheck, kubeLogs}},
-		{devdata.StateReadError, []string{needsAttention, "This cluster runs other content than its record", "3 causes · 1 of 6 packs in full"}},
+		{devdata.StateReadError, []string{needsAttention, clusterDiffers, readErrorInFull}},
+		{devdata.StateReadErrorHeld, []string{needsAttention, clusterDiffers, publishedChanged, notReadNow, readErrorInFull}},
 		{devdata.StateImages, []string{needsAttention, testkit.ImageMoved, tagMoved, movedOrSplit, imageChanges}},
 		{devdata.StateImagesSplit, []string{needsAttention, twoDigests, tagSplit, movedOrSplit, imageChanges}},
 		{devdata.StateImagesOff, []string{needsAttention, byNameAndTag}},
@@ -762,21 +766,45 @@ func TestAnOutageBeforeTheFirstGoodCheckClaimsNothing(t *testing.T) {
 	}
 }
 
+// notReadNow is the badge of a finding that comes from the state, and that no check read now.
+var notReadNow = badge("y", "Not read now")
+
+// findingsInNav is the count of n findings in the nav.
+func findingsInNav(n int) string {
+	return fmt.Sprintf(`<span>Findings</span><span class="cnt r">%d</span>`, n)
+}
+
 // After a restart in an outage, the state holds the finding of the set ok, and no check read it now. The overview and the
 // screen Findings name the finding under the red bar, with the badge "Not read now", and with no splash. The nav counts the
-// finding. The screen Profiles names no finding, so it shows the splash of the state, with no bar.
+// finding, and it names the cluster that the state keeps. The screen Profiles names no finding, so it shows the splash of
+// the state, with no bar.
 func TestARestartInAnOutageNamesTheFindingOfTheStateAsNotReadNow(t *testing.T) {
 	screens := render(t, devdata.StateLostHeld, false)
 	lostBar := alertBar + `r">` + lostContact + ". <span>The last 2 checks failed: " + keyRefused + ". " + noGoodCheck + ", and " + noClear + ".</span>"
 	for _, hash := range []string{"#overview", "#findings"} {
 		html := pageOf(t, screens, hash, "")
-		mustHold(t, hash, html, lostBar, needsAttention, publishedChanged, badge("y", "Not read now"),
-			`<i>profile=</i>"`+testkit.DexProfile+`"`, `<i>pack=</i>"dex"`, `<span>Findings</span><span class="cnt r">1</span>`)
+		mustHold(t, hash, html, lostBar, needsAttention, publishedChanged, notReadNow,
+			`<i>profile=</i>"`+testkit.DexProfile+`"`, `<i>pack=</i>"dex"`, findingsInNav(1), "Cluster<b>quarry-1</b>")
 		mustNotHold(t, hash, html, lostTitle)
 	}
 	profiles := pageOf(t, screens, "#profiles", "")
 	mustHold(t, "#profiles", profiles, lostTitle)
 	mustNotHold(t, "#profiles", profiles, lostContact)
+}
+
+// After a restart, a good content check could not read the row of fred-identity, and the state holds the finding of that
+// row. The overview and the screen Findings name it with the badge "Not read now". The finding of the side that the
+// check read has no badge. The page is ok, so it shows no bar of the state, and the nav counts the two findings.
+func TestAGoodCheckAfterARestartNamesTheFindingOfARowThatItCouldNotReadAsNotReadNow(t *testing.T) {
+	screens := render(t, devdata.StateReadErrorHeld, false)
+	for _, hash := range []string{"#overview", "#findings"} {
+		html := pageOf(t, screens, hash, "")
+		mustHold(t, hash, html, needsAttention, clusterDiffers, publishedChanged, findingsInNav(2))
+		if n := strings.Count(html, notReadNow); n != 1 {
+			t.Errorf("%s: %d badges %q, want 1", hash, n, notReadNow)
+		}
+		mustNotHold(t, hash, html, alertBar, lostTitle)
+	}
 }
 
 // A published side that strata could not read has no answer. The page says that it was not read, and it sends no

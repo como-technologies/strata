@@ -193,7 +193,8 @@ func TestARestartWithAKeyThatFailsSendsOnlyTheLossOfContact(t *testing.T) {
 	if s := o.Summary(); len(s.Findings) != 1 || !s.Findings[0].Unread {
 		t.Fatalf("findings %+v", s.Findings)
 	}
-	if len(sender.texts) != 2 || !strings.Contains(sender.texts[1], "Lost contact\n"+testkit.NoReachAfter(2)) {
+	// No read of the cluster ended well after the restart. The state keeps the name of the cluster, and the message gives it.
+	if len(sender.texts) != 2 || !strings.HasPrefix(sender.texts[1], payments+"Lost contact\n"+testkit.NoReachAfter(2)) {
 		t.Errorf("messages %q", sender.texts)
 	}
 }

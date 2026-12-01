@@ -1,5 +1,5 @@
 {
-  "cluster": {"uid":"7b1f3c9e-5a42-4d8e-9a67-0c2e4f1a8b35","name":""},
+  "cluster": {"uid":"7b1f3c9e-5a42-4d8e-9a67-0c2e4f1a8b35","name":"quarry-1"},
   "page": "lost",
   "strataVersion": "",
   "records": {"count":0,"baseline":"unknown","startedAt":"2026-10-25T12:00:00Z"},

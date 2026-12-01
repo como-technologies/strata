@@ -180,3 +180,45 @@ func TestBeforeAGoodContentCycleTheFindingsComeFromTheStateAndAreUnread(t *testi
 		t.Errorf("after a good content cycle: findings %+v", s.Findings)
 	}
 }
+
+// A good content cycle that could not read the row of a record gives each finding of that row from the state, with
+// unread true. The cycle read the side and found no change, so the finding of the side is gone. An entry with no
+// kind comes from the state of an older observer, and the summary does not give it.
+func TestAGoodContentCycleGivesTheFindingOfARowThatItCouldNotReadFromTheState(t *testing.T) {
+	published := FindingID(PublishedChanged, testkit.AWSStackProfile)
+	kept := map[string]KeptFinding{
+		published: {FirstSeen: t0.Add(-time.Hour), LastSeen: t0.Add(-time.Minute), Kind: PublishedChanged, Profile: testkit.AWSStackProfile, Packs: []string{testkit.CSIKey}},
+		FindingID(ClusterDiffers, testkit.AWSStackProfile): {FirstSeen: t0.Add(-time.Hour), LastSeen: t0.Add(-time.Minute), Kind: ClusterDiffers, Profile: testkit.AWSStackProfile},
+		FindingID(Gone, testkit.AWSStackProfile):           {FirstSeen: t0},
+	}
+	c := content(t, notRead(aws()))
+	in := goodInput(&c, nil)
+	in.Kept = kept
+	s := Build(in)
+	k := kept[published]
+	if len(s.Findings) != 1 || s.Counts.Findings != 1 {
+		t.Fatalf(testkit.FindingsCounts, s.Findings, s.Counts)
+	}
+	if f := s.Findings[0]; f.ID != published || f.Kind != k.Kind || !slices.Equal(f.Packs, k.Packs) || !f.FirstSeen.Equal(k.FirstSeen) || !f.LastSeen.Equal(k.LastSeen) || !f.Unread {
+		t.Errorf("finding %+v from %+v", f, k)
+	}
+	if p := s.Profiles[0]; p.Status != StatusDrift || p.Packs[0].Status != StatusDrift || s.Counts.Drift != 1 {
+		t.Errorf(testkit.ProfileCounts, p.Status, s.Counts)
+	}
+}
+
+// The summary names the cluster with the name that the state keeps. The read of a good content cycle gives the name in
+// its place, so a new name in Palette replaces the old one.
+func TestTheNameOfTheClusterComesFromTheStateUntilAGoodContentCycle(t *testing.T) {
+	const old = "payments-old"
+	in := goodInput(nil, nil)
+	in.ClusterName = old
+	if s := Build(in); s.Cluster.Name != old || s.Cluster.UID != testkit.PaymentsUID {
+		t.Errorf("before a good content cycle: cluster %+v", s.Cluster)
+	}
+	c := content(t, aws())
+	in.Content = &c
+	if s := Build(in); s.Cluster.Name != testkit.PaymentsName {
+		t.Errorf("after a good content cycle: cluster %+v", s.Cluster)
+	}
+}

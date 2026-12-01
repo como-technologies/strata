@@ -75,6 +75,11 @@ plain text. The route `/` serves the page of the dashboard.
   no check read it now. Its `impact` and its `who` are empty, and it
   has no `images`. The field is absent after a good content cycle. An observer of 0.35.0
   and before does not give it. See [The findings](../development/observer.md#the-findings).
+  - After a restart, a good content cycle can fail to read a part of a record. Each finding
+    of that part that the state keeps then has `unread` true too. The field stays until a
+    content cycle reads that part.
+- `cluster.name` of `/v1/cluster` is the name of the last good read of the cluster. The
+  state keeps it, so a restart in an outage gives it too.
 - A profile holds `status`, `published` and `clusterCopy` with their roots, its packs
   with their `status` and `flags`, its `findings`, and `who`. A profile with a newer
   published version also holds `newerVersion`: `version`, `created`, and `new`.
@@ -346,8 +351,9 @@ The Alerts screen shows one state for each rule, with the words of Prometheus:
 
 A message holds the cluster, the kind of news, the profile, its packs, one fixed
 sentence, and the time of the first sight. It holds no value, no path, and no
-name of a person. The observer builds it from the summary tier of the page. The
-Alerts screen shows a sample.
+name of a person. The cluster is the name of the last good read of the cluster, which
+the state keeps, or the uid before such a read. The observer builds it from the summary
+tier of the page. The Alerts screen shows a sample.
 
 The body of the request is `{"text": "<message>"}`, which Slack and Teams both read.
 The observer sends it with `POST` to the address of the channel.

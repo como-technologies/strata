@@ -202,26 +202,14 @@ func (o *Observer) keepContent(ctx context.Context, read func(context.Context) (
 			// A read that failed tells nothing about the drift, so the last good answer of that part stays.
 			content.Carry(o.content)
 			o.content, o.contentAt = &content, &content.At
+			o.state.ClusterName = content.Cluster.Source.Cluster.Name
 			o.keepFirstDigests(content)
-			held = o.heldIDs(content)
+			// Held reads the findings of the state before keepFindings changes them.
+			held = model.Held(content, slices.Collect(maps.Keys(o.state.Findings)))
 			o.keepFindings(content, held)
 			good = true
 		})
 	return held, good, err
-}
-
-// heldIDs gives the ids of the findings that this content cannot clear: the ones of a part that the
-// cycle could not read, and the ones that a file with no last record can hold. The caller reads it
-// before keepFindings changes the findings of the state.
-func (o *Observer) heldIDs(content model.Content) map[string]bool {
-	held := map[string]bool{}
-	for _, id := range model.HeldIDs(content) {
-		held[id] = true
-	}
-	for _, id := range model.BlindIDs(content, slices.Collect(maps.Keys(o.state.Findings))) {
-		held[id] = true
-	}
-	return held
 }
 
 // RunVersions runs one versions cycle, and keeps its answer or its failure.
@@ -419,7 +407,7 @@ func (o *Observer) save() {
 // input collects what Build reads. The caller holds the lock.
 func (o *Observer) input() model.Input {
 	return model.Input{
-		Now: o.now(), ClusterUID: o.cfg.ClusterUID, StartedAt: o.state.StartedAt,
+		Now: o.now(), ClusterUID: o.cfg.ClusterUID, ClusterName: o.state.ClusterName, StartedAt: o.state.StartedAt,
 		Files: o.files, FilesKnown: o.filesKnown,
 		Content:       o.content,
 		ContentClock:  model.Clock{Every: o.cfg.ContentEvery, Last: o.contentAt, FailedRuns: o.state.Content.FailedRuns, LastError: o.state.Content.LastError, Running: o.runningOf(cycleContent)},

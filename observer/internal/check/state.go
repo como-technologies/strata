@@ -16,8 +16,8 @@ import (
 const stateFile = "state.json"
 
 // State is what the observer keeps between two runs. It holds each finding with its two sights, the
-// counts of each move, and the failed runs of each timer. It also holds the first digest of each image, and
-// the open alerts with the messages that did not go.
+// counts of each move, and the failed runs of each timer. It also holds the first digest of each image, the
+// open alerts with the messages that did not go, and the name of the cluster.
 // It holds no value of a variable, no old value, and no new value, so a copy of the file shows
 // nothing of the cluster.
 type State struct {
@@ -28,6 +28,9 @@ type State struct {
 	Versions  ClockState                   `json:"versions"`
 	Images    ImagesState                  `json:"images"`
 	Alerts    alert.Store                  `json:"alerts"`
+	// ClusterName is the name of the cluster that the last good content cycle read. So a restart in an outage names
+	// the cluster, and not only its uid. It is absent before the first good content cycle.
+	ClusterName string `json:"clusterName,omitempty"`
 	// Member names the cluster of a member of a set, with its project. So a restart lists the clusters of the set
 	// before its first search. It is absent with no --clusters.
 	Member *MemberState `json:"member,omitempty"`

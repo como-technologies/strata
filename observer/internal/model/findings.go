@@ -3,6 +3,7 @@ package model
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,10 +94,9 @@ func Keep(f Finding, first, at time.Time) KeptFinding {
 	return KeptFinding{FirstSeen: first, LastSeen: at, Kind: f.Kind, Profile: f.Profile, Packs: slices.Clone(f.Packs)}
 }
 
-// keptFindings gives the findings that the state keeps, for a process that has no good content cycle yet.
-// No check of this process read them, so each one is unread, and none clears until a check proves it. A
-// finding with no kind, from an older state, is not here. Each finding keeps its id of the state, which holds the
-// uid of the cluster in a set.
+// keptFindings gives the findings that the state keeps. No check of this process read them now, so each one is
+// unread, and none clears until a check proves it. A finding with no kind, from an older state, is not here. Each
+// finding keeps its id of the state, which holds the uid of the cluster in a set.
 func keptFindings(kept map[string]KeptFinding) []Finding {
 	out := []Finding{}
 	for id, k := range kept {
@@ -110,6 +110,19 @@ func keptFindings(kept map[string]KeptFinding) []Finding {
 	}
 	sortFindings(out)
 	return out
+}
+
+// heldFindings gives the findings that the state keeps, that the content cannot clear, and that given does not hold.
+// After a restart, the memory holds no last answer of a part that the cycle could not read. So the finding of that
+// part comes from the state.
+func heldFindings(c Content, kept map[string]KeptFinding, given []Finding) []Finding {
+	held := map[string]KeptFinding{}
+	for id := range Held(c, slices.Collect(maps.Keys(kept))) {
+		if k, ok := kept[id]; ok && !slices.ContainsFunc(given, func(f Finding) bool { return f.ID == id }) {
+			held[id] = k
+		}
+	}
+	return keptFindings(held)
 }
 
 // recordFindings reads the `verify` row and the `compare` of one record.

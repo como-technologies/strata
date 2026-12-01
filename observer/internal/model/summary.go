@@ -29,8 +29,10 @@ type Summary struct {
 	Events        []Event       `json:"events"`
 }
 
-// Cluster names the cluster. The flags of Palette appear only when a finding exists: Palette shows
-// them on its own page, and the observer does not repeat a status that Palette shows.
+// Cluster names the cluster. The flags of Palette appear only when a finding exists. Palette shows
+// them on its own page, and the observer does not repeat a status that Palette shows. Name comes from
+// the last good read of the cluster. The state keeps it, so the page and a message name the cluster
+// after a restart in an outage. It is empty before the first good read.
 type Cluster struct {
 	UID            string `json:"uid"`
 	Name           string `json:"name"`
@@ -119,8 +121,9 @@ type Counts struct {
 // Finding is one cause of drift in one profile. Images names the image references of a finding of the
 // pods, image-moved or image-split, and the other kinds have none. WhoUnread says that strata could
 // not read the audit log, so Who is empty and does not name the writer. The summary carries the flag
-// and never the text of the error: the log of the observer holds the text. Unread says that no content
-// cycle of this process ended well, so the finding comes from the state and no check read it now.
+// and never the text of the error: the log of the observer holds the text. Unread says that the finding
+// comes from the state, and no check read it now. No content cycle of this process ended well. Or the
+// cycle could not read the part of the finding, and the memory holds no last answer of that part.
 type Finding struct {
 	ID               string     `json:"id"`
 	Kind             Kind       `json:"kind"`
