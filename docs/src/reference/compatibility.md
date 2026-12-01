@@ -1218,6 +1218,26 @@ field, a value, an input, or an option is in the sections above.
   `--labels` takes none. With no ref and no `--labels`, the parse of the command line still
   refuses the command with exit `2`.
 
+### For a user of the CI drop-ins
+
+- **A GitLab job with no `STRATA_RECORDS` stops before the install, and names the variable.**
+  `strata-merge-gate`, `strata-verify`, and `strata-upstream` stop with exit `2`. The message
+  names `STRATA_RECORDS` and the form of its value, such as `releases/**/*.json`. Before, the job
+  installed strata first. With the variable not set, it stopped with exit `1` and
+  `STRATA_RECORDS: unbound variable`. With an empty value, the script stopped with exit `2` and
+  only its usage line. See [GitLab CI](../automation/gitlab.md#the-pipeline).
+- **The GitLab jobs give each pattern of `STRATA_RECORDS` to the script.** Before, the shell of
+  the job expanded a pattern that found a file. That shell has no `globstar`, so it read
+  `releases/**/*.json` as `releases/*/*.json`. Now the script expands the pattern as strata does,
+  as on GitHub. So it also finds the records directly under `releases/`. A record that a job did
+  not check before can now make it fail.
+- **`merge-gate.sh` finds the records that strata finds for a pattern, on GitHub and on GitLab.**
+  Git now reads each pattern with its magic `glob`. So `releases/**/*.json` also finds
+  `releases/dev.json`, and `releases/*.json` does not find `releases/prod/eu.json`. Before, a `*`
+  also matched a `/`. With records only directly in `releases/`, `releases/**/*.json` stopped the
+  gate with exit `2` and `no record in the merge result matches`. A path or a folder finds the
+  same records as before. A record that the gate did not check before can now make it fail.
+
 ### For a user of the library of strata
 
 - `ops::Chain` has the new fields `labels`, `projects`, and `unread`. Code that builds a `Chain`
