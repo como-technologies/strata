@@ -1189,6 +1189,23 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.39.0: changes that need action
+
+Release 0.39.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`position-zero` of `strata preflight` names two effects, not three.** It gives no message
+  about the repave check now. That check of Palette reads no CNI or CSI layer, so an add-on
+  profile at position 0 does not change its answer. Before, the fourth message named the repave
+  check of CNI and CSI. So the rule gives four messages for a create, and five for a cluster
+  that Palette holds. A script that reads a message by its position must read the new
+  positions. See [The order of the profiles of a
+  cluster](../internals/palette/clusters.md#the-order-of-the-profiles-of-a-cluster).
+
 ## Release 0.38.0: changes that need action
 
 Release 0.38.0 is a minor release, so it can change the API of the library. This
