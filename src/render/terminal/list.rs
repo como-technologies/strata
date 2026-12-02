@@ -10,10 +10,11 @@ use crate::ops::{
 use crate::reference::name_version;
 use crate::render::consumers::consumer_count;
 use crate::render::list::{
-    applied_ref, cluster_count, list_count, listed_pack_ref, profile_marks, project_label,
-    registry_count, registry_kind_cell, tag_note, unregistered_pack, virtual_line, virtual_note,
+    applied_ref, cluster_count, filter_count, listed_pack_ref, profile_count, profile_marks,
+    project_count, project_label, registry_count, registry_kind_cell, tag_note, unregistered_pack,
+    virtual_line, virtual_note,
 };
-use crate::render::{Kind, count_of, entry_error, paint_state};
+use crate::render::{Kind, entry_error, paint_state};
 use crate::term::color::Paint;
 use crate::text::{dash, terminal_text};
 
@@ -21,7 +22,7 @@ use crate::text::{dash, terminal_text};
 pub(super) fn list_profiles(out: &mut String, p: &Paint, l: &Listing, profiles: &[ListedProfile]) {
     out.push_str(&format!(
         "\n{}\n",
-        list_count(profiles.len(), "profile", l.pack.as_deref())
+        profile_count(profiles.len(), l.pack.as_deref())
     ));
     // the marks of a version end its row, so their column moves with the columns before
     let (rows, marked): (Vec<Vec<String>>, Vec<Option<usize>>) = profiles
@@ -210,7 +211,7 @@ fn applied_rows(c: &ListedCluster) -> Vec<Vec<String>> {
 
 /// The table of the projects of a listing, with its count.
 pub(super) fn list_projects(out: &mut String, p: &Paint, projects: &[ListedProject]) {
-    out.push_str(&format!("\n{}\n", count_of(projects.len(), "project")));
+    out.push_str(&format!("\n{}\n", project_count(projects.len())));
     let rows: Vec<Vec<String>> = projects
         .iter()
         .map(|pr| vec![dash(&pr.name).to_string(), pr.uid.clone()])
@@ -226,10 +227,7 @@ pub(super) fn list_projects(out: &mut String, p: &Paint, projects: &[ListedProje
 
 /// The table of the saved tag filters of a listing, with its count.
 pub(super) fn list_filters(out: &mut String, p: &Paint, filters: &[SavedFilter]) {
-    out.push_str(&format!(
-        "\n{}\n",
-        count_of(filters.len(), "saved tag filter")
-    ));
+    out.push_str(&format!("\n{}\n", filter_count(filters.len())));
     let rows: Vec<Vec<String>> = filters
         .iter()
         .map(|f| vec![f.reference(), f.uid.clone(), f.expression()])
