@@ -19592,7 +19592,8 @@ cat "$FAKE_STRATA/set-ok.json"
 /// The summary of the set that the stand-in of the observer prints. With `refused`, Palette refused
 /// the key of the second project with HTTP 401, as in the live run. The state of the cycle before
 /// names pebbles, so a cycle of `strata-observer once` keeps its row, with the error of its project
-/// (#1022). The search of the second project failed, so the selector counts wilma alone, and says
+/// (#1022). It also keeps `checkedAt`, the time of the last good check of pebbles, from that state.
+/// The search of the second project failed, so the selector counts wilma alone, and says
 /// that it is unread. No read of pebbles ended well, so the profile of the tenant is on wilma alone.
 fn set_summary(refused: bool) -> serde_json::Value {
     let checked = serde_json::json!("2026-11-24T12:00:00Z");
@@ -19609,7 +19610,6 @@ fn set_summary(refused: bool) -> serde_json::Value {
         let error = serde_json::json!({"kind": "api", "status": 401});
         second["lastError"] = error.clone();
         pebbles["status"] = serde_json::json!("not-checked");
-        pebbles["checkedAt"] = serde_json::Value::Null;
         pebbles["lastError"] = error;
         selector["clusters"] = serde_json::json!(1);
         selector["unread"] = serde_json::json!(true);

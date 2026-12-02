@@ -172,7 +172,8 @@ The screen does not say "Nothing changed" while a cluster has such a cause.
   [platform-boundary.sh](../development/live-runs.md#platform-boundarysh).
 - **After a restart, the state names the clusters of a refused key.** The state of
   each cluster keeps its name and its project. So a refused key at the first cycle
-  of the new process keeps the clusters of its project, with their findings. A
+  of the new process keeps the clusters of its project, with their findings. Each
+  row gives the time of the last good check of its cluster, from the state. A
   cycle of `strata-observer once` reads its `--state` in the same way. A cluster
   that no read named yet has the name of its last search.
 - **With no state, the clusters of a refused key are not known.** `projects` of the

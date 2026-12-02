@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/como-technologies/strata/observer/internal/docs"
 	"github.com/como-technologies/strata/observer/internal/model"
@@ -125,5 +126,34 @@ func TestAOneShotCycleKeepsTheClustersOfARefusedKeyFromTheStateOfARunBefore(t *t
 	sum = once()
 	if row := rowOf(t, sum, cSearch); row.Status != model.RowNotChecked || !refused(row.LastError) || !refused(projectError(t, sum, other)) {
 		t.Errorf("search after a run with the key: %+v", row)
+	}
+}
+
+// The first run checks each cluster at t0. An hour later, a new process starts, and Palette refuses the key of other.
+// Before the first cycle of the new process, and after it, the row of search gives t0. The cycle checks payments and
+// ledger again, so their rows give the time of that cycle.
+func TestAfterARestartEachRowGivesTheTimeOfTheLastGoodCheckOfItsCluster(t *testing.T) {
+	r := twoProjects(t)
+	contentOnce(t, r.set())
+	r.f.refused[other] = true
+	later := t0.Add(time.Hour)
+	again := r.setAt(later)
+	checkedAt := func(when string, want map[string]time.Time) {
+		t.Helper()
+		sum := again.Clusters()
+		for uid, at := range want {
+			switch row := rowOf(t, sum, uid); {
+			case row.CheckedAt == nil:
+				t.Errorf("%s: the row of %s has no checkedAt, want %s", when, uid, at)
+			case !row.CheckedAt.Equal(at):
+				t.Errorf("%s: the row of %s has checkedAt %s, want %s", when, uid, *row.CheckedAt, at)
+			}
+		}
+	}
+	checkedAt("before the first cycle", map[string]time.Time{cPayments: t0, cLedger: t0, cSearch: t0})
+	contentOnce(t, again)
+	checkedAt("after the first cycle", map[string]time.Time{cPayments: later, cLedger: later, cSearch: t0})
+	if row := rowOf(t, again.Clusters(), cSearch); row.Status != model.RowNotChecked || !refused(row.LastError) {
+		t.Errorf("search: %+v, want not checked with the error of its project", row)
 	}
 }

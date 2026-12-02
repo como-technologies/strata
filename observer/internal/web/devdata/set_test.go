@@ -61,14 +61,14 @@ func TestEachSetOfClustersMatchesTheTypesOfItsRoutesAndEachRowHasItsCluster(t *t
 	}
 }
 
-// fileMember is the file of a cluster of a set that holds Project and Here of model.Member. No route of the cluster
-// gives them, and no route serves the file.
+// fileMember is the file of a cluster of a set that holds Project, Here, and CheckedAt of model.Member. No route of the
+// cluster gives them, and no route serves the file.
 const fileMember = "member.json"
 
 // membersOf gives what the model reads of each cluster of the set s of state, in the order of its rows. That is the
-// summary of the set of the cluster, and its project and here from its file member.json. The refusal of the key of
-// its project comes from the projects of the set. So a wrong project or a wrong here in clusters.json gives another
-// row.
+// summary of the set of the cluster, and its project, here, and the time that its state keeps, from its file
+// member.json. The refusal of the key of its project comes from the projects of the set. So a wrong project, a wrong
+// here, or a wrong time in clusters.json gives another row.
 func membersOf(t *testing.T, s *SetData, state State) []model.Member {
 	t.Helper()
 	var out []model.Member

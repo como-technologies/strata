@@ -19,7 +19,8 @@ import (
 // with the project of the cluster, and here for the cluster that runs the observer. No route serves that file: a test
 // of the rows reads it. The cluster quarry-1 runs the observer and holds the finding of ok. The copy of
 // wilma-gateway@3.1.2 on ledger differs from its record, so its row is differs, and ledger has one cause of Not
-// checked. The key of the project of search is refused. A second selector selects no cluster.
+// checked. The key of the project of search is refused after a restart. So the row of search gives the time of the
+// check of the run before, from checkedAt of its member.json. A second selector selects no cluster.
 const StateFleet State = "fleet"
 
 // SetStates lists the sets of a set of clusters. They are not in States: the routes of one cluster of a set are under

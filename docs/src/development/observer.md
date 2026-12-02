@@ -927,6 +927,10 @@ message the queue dropped queues it again at the next step.
   content cycle reads it.
 - `clusterName`: the name of the cluster that the last good content cycle read. It is
   absent before the first good content cycle.
+- `checkedAt`: the end of the last good content cycle. It is absent before the first
+  good content cycle. After a restart, the row of a cluster of a set gives this time.
+  `content.checkedAt` of the summary stays `null` until a good content cycle of the
+  new process.
 - `moves`: the counts of each move.
 - `content` and `versions`: `failedRuns` and `lastError`.
 - `images`: the `revision` of the records, and `first`, which maps the id of an image
@@ -958,7 +962,8 @@ A restart in an outage keeps each finding on the page. The new process has no go
 content cycle, so the summary gives the findings of the state, with `unread` true:
 see [The findings](#the-findings). No finding clears until a check proves it. The
 summary and a message name the cluster with the name that the state keeps. In a
-set, each cluster stays in the set, with its project.
+set, each cluster stays in the set, with its project, and its row gives the time of
+its last good check.
 
 The manifests make `state` an `emptyDir`. The state lasts through a restart of the
 container, and not through a new pod. A new pod of the observer starts with an empty

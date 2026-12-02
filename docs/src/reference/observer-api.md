@@ -146,7 +146,9 @@ gets `404`.
   `status`, `drift`, `newer`, `notChecked`, `checkedAt`, and `page`. `drift` counts its
   findings, and `notChecked` its causes of "Not checked". `here` is true for the
   cluster where the observer runs. `lastError` is the refusal of the key of its
-  project, or the error of the last read of the cluster.
+  project, or the error of the last read of the cluster. `checkedAt` is the end of
+  the last good check of the cluster. The state keeps it, so after a restart the row
+  gives the time of the run before.
 - `status` is `drift` when a finding names a published version or the pods, and
   `differs` when each finding names the copy of the cluster. It is `not-checked` when
   the observer could not check the cluster: its key was refused, its last read failed,

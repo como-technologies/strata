@@ -200,7 +200,8 @@ func (s *Set) Shared() []model.Shared {
 func (s *Set) setInput() model.SetInput {
 	var in model.SetInput
 	for _, m := range s.memberList() {
-		in.Members = append(in.Members, model.Member{Summary: m.obs.Summary(), Project: m.project, Here: m.uid == s.cfg.ClusterUID, LastError: m.lastError})
+		in.Members = append(in.Members, model.Member{Summary: m.obs.Summary(), Project: m.project, Here: m.uid == s.cfg.ClusterUID, LastError: m.lastError,
+			CheckedAt: m.obs.lastCheck()})
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

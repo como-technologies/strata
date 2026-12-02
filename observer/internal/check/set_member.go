@@ -188,6 +188,14 @@ func (o *Observer) keptName() string {
 	return o.state.ClusterName
 }
 
+// lastCheck gives the end of the last good content cycle that the state keeps. After a restart, it is the time of the
+// run before, until a good content cycle of the new process.
+func (o *Observer) lastCheck() *time.Time {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.state.CheckedAt
+}
+
 // nameMember keeps the name and the project of the cluster of a member in its state. So a restart lists the cluster
 // before its first search.
 func (o *Observer) nameMember(name string, project model.ProjectRef) {

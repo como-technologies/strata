@@ -3496,12 +3496,12 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
         rows_say(&[start], result);
     }
     // the result of each check of case 2 in its earlier form. The live window of Wave 19 ran its new
-    // form, and the check that is new (#970). The check of the refusal has a new form too, with no
-    // result yet (#1022)
+    // form, and the check that is new (#970). The live window of Wave 20 ran the new form of the
+    // check of the refusal (#1022)
     let earlier = [
         (
             "| `set-refused-rows` |",
-            "No result yet: no live window ran the check in this form. In the earlier form, a live run found no row in the second project.",
+            "In the earlier form, a live run found no row in the second project.",
         ),
         (
             "| `vault-move` |",
@@ -3777,6 +3777,42 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
             faults.extend(block_faults(page, &block(&text, anchor)));
         }
     }
+    assert_no_faults(&faults);
+}
+
+/// The live window of Wave 20 ran case 3 of `platform-boundary.sh` with `packs_from_oci` (#1022).
+/// The row of `set-refused-rows` gives the result of its new form. The section of the script states
+/// the run, and no longer says that no live run used the variable. The blocks keep to the limits.
+#[test]
+fn the_pages_state_the_results_of_the_live_window_of_wave_20() {
+    let refused_rows = "| `set-refused-rows` |";
+    for result in [
+        LIVE_RUN_PASSED,
+        "the row of `pebbles` stays in the second project as `not-checked`, with the error 401, and `wilma` stays checked.",
+    ] {
+        rows_say(&[refused_rows], result);
+    }
+    let runs = read(&docs().join(LIVE_RUNS_PAGE));
+    let said = one_line(section(&runs, "\n## platform-boundary.sh\n", Some("\n## ")));
+    for needle in [
+        "A live run of case 3 took the packs from an OCI registry with the variable, and `fluentbit` and `crossplane` left the platform.",
+        "That run passed 9 checks and failed none, and `set-refused` gave 0.",
+    ] {
+        assert!(
+            said.contains(needle),
+            "the section platform-boundary.sh lacks {needle:?}"
+        );
+    }
+    assert!(
+        !said.contains("No live run used the variable yet."),
+        "{said}"
+    );
+    let row = runs.lines().find(|l| l.starts_with(refused_rows)).unwrap();
+    let mut faults = block_faults(LIVE_RUNS_PAGE, row);
+    faults.extend(block_faults(
+        LIVE_RUNS_PAGE,
+        &block(&runs, "A live run of case 3 took the packs"),
+    ));
     assert_no_faults(&faults);
 }
 
