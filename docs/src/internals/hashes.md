@@ -107,6 +107,28 @@ treatment. Strata hashes the trimmed text, and the report says so. `--full`
 prints a unified diff of the raw text for each changed value and for each changed
 manifest, so such a value shows its change too.
 
+### Numbers
+
+The parser reads a number that no 64-bit integer holds as a float of 64 bits.
+Such a float keeps about 17 significant digits. JSON writes the float with the
+shortest text that gives the same float, such as `0.1` or `1e+41`.
+
+When that text has the value of the number in the YAML, the canonical form keeps
+the text of JSON. So `1.50`, `15e-1`, and `+1.5` each give `1.5`, and no hash
+changes. When the text has another value, the canonical form keeps the text of
+the YAML, as a string. So two numbers that differ after the 17th significant
+digit give two hashes.
+
+For example, the 42 digits `333…334` give the float `3.3333333333333332e+41`, and
+so do the 42 digits `333…333`. The canonical form holds each one as its 42 digits
+in quotes. A string with the same digits has the same hash.
+
+Three floats have no JSON number: `.inf`, `-.inf`, and `.nan`. The canonical form
+holds each one as that text, as a string.
+
+The parser refuses an integer that 128 bits hold and 64 bits do not: about 20 to
+39 digits. Values with such an integer do not parse, so strata hashes their text.
+
 ## What the root does not cover
 
 | Not hashed | Why |
