@@ -36,7 +36,7 @@ pub(super) struct HolderReads<'a> {
 impl<'a> HolderReads<'a> {
     /// What a record reads of the profiles `profile` of a holder, as `profile` of
     /// [`Ref::EdgeHost`](crate::reference::Ref::EdgeHost), and nothing more.
-    pub(super) fn of_profile(profile: Option<&'a str>) -> Self {
+    fn of_profile(profile: Option<&'a str>) -> Self {
         HolderReads {
             profile,
             ..HolderReads::default()
@@ -170,9 +170,31 @@ pub(super) fn cluster_snapshot<A: PaletteApi>(
     )
 }
 
+/// A record of the edge host `uid`, from the document that Palette gives for it. It holds the
+/// profiles `profile`, as the `profile` of [`Ref::EdgeHost`](crate::reference::Ref::EdgeHost).
+pub(super) fn edge_host_snapshot<A: PaletteApi>(
+    palette: &Palette<A>,
+    uid: &str,
+    profile: Option<&str>,
+    reference: &str,
+    fetched_at: &str,
+    progress: &Progress,
+) -> Result<Snapshot> {
+    let reads = HolderReads::of_profile(profile);
+    held_snapshot(
+        palette,
+        SubjectKind::EdgeHost,
+        uid,
+        &reads,
+        reference,
+        fetched_at,
+        progress,
+    )
+}
+
 /// A record of the holder `uid` of `kind`, from the document that Palette gives for it, with what
 /// `reads` ask for.
-pub(super) fn held_snapshot<A: PaletteApi>(
+fn held_snapshot<A: PaletteApi>(
     palette: &Palette<A>,
     kind: SubjectKind,
     uid: &str,

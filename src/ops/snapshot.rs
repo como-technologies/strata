@@ -8,10 +8,10 @@ use crate::api::{Palette, PaletteApi};
 use crate::candidate::pack::pack_snapshot;
 use crate::error::{Error, Result};
 use crate::reference::{CLUSTER_GROUP_PREFIX, CLUSTER_PREFIX, Ref};
-use crate::snapshot::{Snapshot, SubjectKind};
+use crate::snapshot::Snapshot;
 use crate::term::progress::Progress;
 
-use super::holder::{HolderReads, cluster_group_snapshot, cluster_snapshot, held_snapshot};
+use super::holder::{HolderReads, cluster_group_snapshot, cluster_snapshot, edge_host_snapshot};
 use super::validate::{self, profile_validation};
 use super::{in_project, names_a_set, source};
 
@@ -261,12 +261,10 @@ where
             cluster_group_snapshot(palette, uid, options.macros, &text, fetched_at, progress)
         }),
         Ref::EdgeHost { uid, profile } => live(connect, &|palette| {
-            let reads = HolderReads::of_profile(profile.as_deref());
-            held_snapshot(
+            edge_host_snapshot(
                 palette,
-                SubjectKind::EdgeHost,
                 uid,
-                &reads,
+                profile.as_deref(),
                 &text,
                 fetched_at,
                 progress,
