@@ -16,12 +16,12 @@ rules:
       read AWS and GCP by the cluster name; for another cloud, a company reads its own estate.
     reproduce:
       aws:
-        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
+        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values={{ ec2_present_states }} --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
         - "aws ec2 describe-volumes --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Volumes[].VolumeId' --output text   # no id before a force delete"
         - "aws elb describe-load-balancers --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query \"LoadBalancerDescriptions[?LoadBalancerName=='{{ .entity.metadata.name // \"<cluster>\" }}-apiserver'].LoadBalancerName\" --output text   # no name before a force delete"
         - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # the network goes last, minutes after the instances"
       eks:
-        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
+        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values={{ ec2_present_states }} --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
         - "aws ec2 describe-volumes --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Volumes[].VolumeId' --output text   # no id before a force delete"
         - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # the network goes last, minutes after the instances"
         - "aws eks describe-cluster --name {{ .entity.metadata.name // \"<cluster>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query cluster.status   # ResourceNotFoundException means no cluster of the name"
@@ -133,7 +133,7 @@ rules:
         - describe-instances
         - --filters
         - "Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }}"
-        - Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down
+        - "Name=instance-state-name,Values={{ ec2_present_states }}"
         - --region
         - "{{ .entity.spec.cloudConfig.region }}"
         - --output

@@ -1204,6 +1204,25 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.40.0: changes that need action
+
+Release 0.40.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`strata preflight`: a rule writes the states of an EC2 instance as a template.** The rules
+  `conditions-not-cloud`, `force-delete-leaves-cloud`, and `leftovers-before-build` ask EC2 for
+  the instances of a cluster that are not terminated. See
+  [The checks](./preflight-rules.md#the-checks).
+  - `rules[].reproduce` of `--rules --json` holds the template `{{ ec2_present_states }}` in
+    place of the states. The report fills it with the same states as before.
+  - `rules[].check.argv` of `leftovers-before-build` holds the same template. The check fills
+    it, and runs the same command as before.
+  - A script that fills a line of `--rules --json` itself must fill the new template.
+
 ## Release 0.39.0: changes that need action
 
 Release 0.39.0 is a minor release, so it can change the API of the library. This

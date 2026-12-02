@@ -108,6 +108,8 @@ and its line says so. The rules of a line:
   the lab has the scripts of the live example.
 - A line that reads Palette starts its `curl` with `{{ palette_curl }}`, and
   names no header itself.
+- A line that asks EC2 for the instances by state writes the states as
+  `{{ ec2_present_states }}`: see [The checks](#the-checks).
 - A line that starts with `#` is words. It says what to read by hand when no
   command of the rule reads it, such as on a cloud with no line of its own.
 
@@ -237,8 +239,8 @@ does not compile makes the rule `ERROR`, and the message names it. So does a
 program that gives no output, or `null`: a path that is not in the world is a
 wrong program, not a pass.
 
-strata-preflight adds four filters to jq: `semver_numbers`, `count_of`, `palette_curl`, and
-`saves_comment`.
+strata-preflight adds five filters to jq: `semver_numbers`, `count_of`, `palette_curl`,
+`saves_comment`, and `ec2_present_states`.
 
 `semver_numbers` reads the input text as a version, as `strata` does, and gives the numbers
 that the version writes. `"4.10.3-rc.1"` gives `[4, 10, 3]`, and `"v4.10"` gives `[4, 10]`. A
@@ -266,6 +268,13 @@ in the tool.
 `saves_comment("console-address")` gives the end of a line that sends a request at which
 Palette saves something: a comment that says what it saves. A name that is not a value of
 `saves` is an error. See [The reproduce lines](#the-reproduce-lines).
+
+`ec2_present_states` gives the states of an EC2 instance that is still in the cloud: each state
+but `terminated`. A rule asks EC2 for the instances of a cluster with
+`Name=instance-state-name,Values={{ ec2_present_states }}`, in a word of `argv` and in a
+`reproduce` line. So the check and each line ask for the same states, and no rule holds its own
+copy of them. A test of the catalog fails on a rule that writes the states itself. The inventory
+of the lab asks for the same states, and a test compares the two.
 
 ## A request for each item
 
