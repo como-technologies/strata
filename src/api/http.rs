@@ -234,6 +234,7 @@ mod tests {
     use crate::api::download_path;
     use crate::closed_set::ClosedSet;
     use crate::config::KEY_VARS;
+    use crate::model::cloud::Cloud;
 
     /// The address of a server on this machine that gives one answer with `status` and the JSON
     /// text `body`. So the read of a body needs no network.
@@ -333,7 +334,10 @@ mod tests {
         let url = serve_once(204, "");
         let api = HttpApi::new(Config::new(url, "k"));
         let v = api
-            .post_json("/v1/clouds/aws/account/validate", &serde_json::json!({}))
+            .post_json(
+                &routes::cloud_account_validate_route(Cloud::Aws.as_str()),
+                &serde_json::json!({}),
+            )
             .unwrap();
         assert_eq!(v, Value::Null);
     }
@@ -354,7 +358,10 @@ mod tests {
         );
         let api = HttpApi::new(Config::new(url, "k"));
         let err = api
-            .post_json("/v1/spectroclusters/gke/validate", &serde_json::json!({}))
+            .post_json(
+                &routes::create_validate_route(Cloud::Gke.as_str()),
+                &serde_json::json!({}),
+            )
             .unwrap_err();
         match err {
             Error::Api { status, body, .. } => {

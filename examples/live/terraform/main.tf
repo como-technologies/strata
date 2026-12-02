@@ -65,6 +65,14 @@ locals {
       p.name == data.spectrocloud_pack.k8s.name ? merge(p, { values = local.next_k8s_values }) : p
     )
   ]
+  # The Kubernetes version of the profile version 1.0.9 of eks.sh or gke.sh. It is empty with
+  # another cloud.
+  k8s_bump = lookup({ eks = var.eks_k8s_bump, gke = var.gke_k8s_bump }, var.cloud, "")
+  # The packs of version 1.0.9: the base packs, with the Kubernetes pack at the version of the bump
+  # alone. With packs_from_oci, each pack comes from move_registry_name, as in 1.0.0 (#1055).
+  bump_packs = flatten([for d in data.spectrocloud_pack.k8s_bump : [
+    for p in local.base_packs : p.name == d.name ? merge(p, { tag = d.version, uid = d.id, values = d.values }) : p
+  ]])
 
   # The add-on profile's one layer: a ConfigMap, so it installs anywhere and an edit to it changes
   # nothing a running cluster depends on, unlike a storage class field, which Kubernetes does not
@@ -453,6 +461,15 @@ data "spectrocloud_pack" "moved" {
   name         = each.key
   version      = each.value
   registry_uid = data.spectrocloud_registry.move[0].id
+}
+
+# The Kubernetes pack of the profile version 1.0.9, at the version of the bump. It comes from the
+# registry of the base packs: move_registry_name with packs_from_oci, or registry_name.
+data "spectrocloud_pack" "k8s_bump" {
+  count        = local.k8s_bump != "" ? 1 : 0
+  name         = local.cloud.k8s_pack
+  version      = local.k8s_bump
+  registry_uid = var.packs_from_oci ? data.spectrocloud_registry.move[0].id : data.spectrocloud_registry.packs.id
 }
 
 resource "spectrocloud_cluster_profile" "move" {

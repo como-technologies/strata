@@ -94,6 +94,22 @@ pub const PALETTE_CURL: &str = "palette_curl";
 /// with [`Saves::comment`], as at the end of its own line for the request.
 pub const SAVES_COMMENT: &str = "saves_comment";
 
+/// The name of the filter that gives the states of an EC2 instance that is still in the cloud.
+///
+/// A rule asks for the instances of a cluster with
+/// `Name=instance-state-name,Values={{ ec2_present_states }}`, in a word of a command and in a
+/// `reproduce` line. So each command asks for [`PRESENT_INSTANCE_STATES`], and no rule holds its
+/// own copy of the states.
+pub(crate) const EC2_PRESENT_STATES: &str = "ec2_present_states";
+
+/// The states of an EC2 instance that is still in the cloud: each state but `terminated`. The AWS
+/// CLI reads them as the values of the filter `instance-state-name`.
+///
+/// An instance in one of these states runs, or keeps its volumes. EC2 lists a terminated instance
+/// for a short time after the delete, so the filter keeps it out. `examples/live/aws-inventory.sh`
+/// asks for the same states, and a test compares the two.
+pub(crate) const PRESENT_INSTANCE_STATES: &str = "pending,running,stopping,stopped,shutting-down";
+
 /// The definitions of the filters that `program` names and the `jq` tool lacks, to put in front
 /// of the program. Empty when it names none.
 pub(crate) fn tool_definitions(program: &str) -> String {
@@ -112,13 +128,17 @@ pub(crate) fn tool_definitions(program: &str) -> String {
 /// A rule reads a version with `semver_numbers`, so that the one module of `strata` that parses a
 /// version parses it. A rule writes a count with `count_of_filter`, so that its words are those
 /// of the reports. A `reproduce` line starts a `curl` to Palette with [`PALETTE_CURL`], and ends
-/// with [`SAVES_COMMENT`] when Palette saves something at its request.
+/// with [`SAVES_COMMENT`] when Palette saves something at its request. A command that asks EC2
+/// for the instances that are still there reads their states from [`EC2_PRESENT_STATES`].
 fn added_funs() -> impl Iterator<Item = Fun<data::JustLut<Val>>> {
     [
         run((SEMVER_NUMBERS, v(0), |cv| bome(semver_numbers(&cv.1)))),
         run((COUNT_OF, v(1), |cv| unary(cv, count_of_filter))),
         run((PALETTE_CURL, v(0), |_| bome(Ok(Val::from(palette_curl()))))),
         run((SAVES_COMMENT, v(1), |cv| unary(cv, saves_comment))),
+        run((EC2_PRESENT_STATES, v(0), |_| {
+            bome(Ok(Val::from(PRESENT_INSTANCE_STATES.to_string())))
+        })),
     ]
     .into_iter()
 }
@@ -458,7 +478,9 @@ fn to_json(v: &Val) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::routes::create_validate_route;
     use serde_json::json;
+    use strata::model::cloud::Cloud;
 
     #[test]
     fn semver_numbers_reads_a_version_as_strata_does() {
@@ -611,7 +633,7 @@ mod tests {
                 None
             )
             .unwrap(),
-            "/v1/spectroclusters/gke/validate"
+            create_validate_route(Cloud::Gke.as_str())
         );
         assert_eq!(
             jq.render("t", "size {{.entity.spec.n}} {{ .cloud }}!", &world, None)
@@ -654,6 +676,20 @@ mod tests {
             format!("{} \"$PALETTE_API/v1/gke\"", palette_curl())
         );
         jq.check_template("t", &line, false).unwrap();
+    }
+
+    /// A rule writes the template of [`EC2_PRESENT_STATES`] in place of the states, and the
+    /// filter gives [`PRESENT_INSTANCE_STATES`] with no input.
+    #[test]
+    fn the_template_of_ec2_present_states_gives_each_state_but_terminated() {
+        let jq = Jq::new();
+        let word = format!("Values={{{{ {EC2_PRESENT_STATES} }}}}");
+        assert_eq!(
+            jq.render("t", &word, &Value::Null, None).unwrap(),
+            format!("Values={PRESENT_INSTANCE_STATES}")
+        );
+        jq.check_template("t", &word, false).unwrap();
+        assert!(!PRESENT_INSTANCE_STATES.contains("terminated"));
     }
 
     /// A rule ends a line with the template of [`SAVES_COMMENT`], and the report fills it with the

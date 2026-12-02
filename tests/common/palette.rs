@@ -5,7 +5,8 @@
 //! of `benches/` and `fuzz/`, the tests of `strata-preflight`, and the unit tests of
 //! `src/api/http.rs` include it with `#[path]`. So no second list of the routes exists. The
 //! stand-in of `xtask/` builds the body of each error and the message of a denial with it, as the
-//! tests do.
+//! tests do. It also takes the validate route of a create and the property route of a cloud from
+//! it, without the first `/`.
 //!
 //! The route helpers write the route that Palette serves, on purpose. They do not call
 //! `strata::api::subject_path` or another function of `strata::api` that builds a route. A test
@@ -13,6 +14,8 @@
 //! shipped script or of a stand-in server needs the same route text as the script.
 
 use serde_json::{Value, json};
+use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 
 /// The uid of the fixture a, `lab-profile@1.2.0`, and of each fixture made from a. The fuzz
 /// targets give it to their profile too, so that one text names the uid of a profile document.
@@ -339,6 +342,38 @@ pub fn cluster_validate_packs_route(uid: &str) -> String {
 /// `POST /v1/spectroclusters/{cloudType}/validate`.
 pub fn create_validate_route(cloud: &str) -> String {
     format!("/v1/spectroclusters/{cloud}/validate")
+}
+
+/// The validate route of a create on AWS, `POST /v1/spectroclusters/aws/validate`.
+pub fn aws_validate_route() -> String {
+    create_validate_route(Cloud::Aws.as_str())
+}
+
+/// The answer of the validate route of a create when Palette finds no fault in the body. It has
+/// no result for a profile or for a machine pool.
+pub fn no_create_results() -> Value {
+    json!({"profiles": [], "machinePools": {"results": []}})
+}
+
+/// The question whether the credentials of the account in the body are valid on the cloud type
+/// `cloud`, `POST /v1/clouds/{cloud}/account/validate`.
+#[allow(
+    dead_code,
+    reason = "the unit tests of strata and the tests of strata-preflight send it, and no test of tests/ does"
+)]
+pub fn cloud_account_validate_route(cloud: &str) -> String {
+    format!("/v1/clouds/{cloud}/account/validate")
+}
+
+/// The question whether the cloud type `cloud` takes the properties in the body, such as a region
+/// and a key pair, `POST /v1/clouds/{cloud}/properties/validate`.
+pub fn cloud_properties_validate_route(cloud: &str) -> String {
+    format!("/v1/clouds/{cloud}/properties/validate")
+}
+
+/// The property route of AWS, `POST /v1/clouds/aws/properties/validate`.
+pub fn aws_properties_route() -> String {
+    cloud_properties_validate_route(Cloud::Aws.as_str())
 }
 
 /// The answer of a `validate/repave` route when the body repaves no node.

@@ -2035,6 +2035,14 @@ issue are the checks with `?`. Each row gives the result of a live run. The
 pages of [What Palette does](../internals/palette.md) state each result that
 shows a behavior of Palette.
 
+Before its first case, the script stops unless a plan with the defaults changes
+no resource. `tofu plan -detailed-exitcode` also gives `2` for a plan that
+changes outputs alone. An update that adds an output, such as `left_out`, gives
+such a plan for a platform that is up. So the script reads the plan with `tofu
+show -json`, and takes such a plan as the baseline. `steps.log` says so, and the
+next apply of a case writes the outputs. `platform-boundary.sh` makes the same
+check.
+
 A live run of case 2 shows the refusals of
 [One pack in two profiles of a cluster](../internals/palette/clusters.md#one-pack-in-two-profiles-of-a-cluster).
 Case 1 edits the line `releaseNameOverride: "cert-manager"` of the values of
@@ -2060,7 +2068,9 @@ does not run, and `steps.log` says so. The checks that do not run are
 `move-fluentbit`, `move-ready`, `record-moved`, `move-roots`,
 `move-same-release`, `move-compare-cluster`, `move-compare-records`, and
 `move-back`. The checks of the other cases read each profile of a team that
-stays, so they read no `wilma-control`. No live run used the variable yet.
+stays, so they read no `wilma-control`. The words of `verify-others` and
+`behind-scale` give the count of the profiles that the run has. No live run used
+the variable yet.
 
 Before the apply, `just live-platform-up` asks `crane` for the digest of each
 image that the values of the pins name. It stops when an image does not resolve.
@@ -2077,7 +2087,7 @@ the Bitnami packs.
 | `verify-before`, `verify-after` | 0 | #700: case 1. `verify` passes on each record before the edit and after its undo. A live run passed. |
 | `edit-security`, `undo-security` | 0 | #700: case 1. An edit in place of a value of cert-manager in `wilma-security`, through the API, and its undo. A live run passed. |
 | `verify-security` | 1 | #700: case 1. `verify` gives a finding for the record of `wilma-security`. A live run passed. |
-| `verify-others` | 0 | #700: case 1. `verify` passes on the record of each of the other six profiles, and of the release. The output names the exit of each. A live run passed. |
+| `verify-others` | 0 | #700: case 1. `verify` passes on the record of each other profile of a team, and of the release. The words of the check give the count of those profiles: six, or five with `packs_from_oci`. The output names the exit of each. A live run passed. |
 | `verify-cluster` | ? | #700: case 1. What `verify` says of the record of `wilma` while the edit waits for the cluster. A live run gave 0: the record of `wilma` verifies while the edit waits, with 9 profiles in the record and on the cluster. |
 | `network-next` | 0 | #700: case 2. `wilma-network` 1.1.0 adds cert-manager at another version, and no cluster runs it. The other version is the newest one in the registry of the pin, in the order of strata, that is not the pin. A live run passed. |
 | `in-place-refused` | 0 | #700: case 2. Palette refuses the edit in place that adds that cert-manager to `wilma-network` 1.0.0, which `wilma` runs: `ClusterProfilePacksInConflict`. A live run passed. |
@@ -2102,7 +2112,7 @@ the Bitnami packs.
 | `domain-compare`, `domain-verify` | ? | #700: case 4. What `compare` says of the records of `wilma` before and after, and what `verify` says of the records of the five profiles. A live run gave 0 for each. The roots of the two records are equal (`IDENTICAL`), with 9 profiles on each side. The value of a variable is not in the root: see [What a cluster record holds](../commands/snapshot/cluster.md#what-a-cluster-record-holds). `verify` passes on the record of each of the five profiles. |
 | `domain-observer` | ? | #700: case 4. What the page of the observer says of the five profiles after two content cycles. A live run gave 0. The first profile of the output is `wilma-gitops`, with the status `newer` and the cluster copy `same`. |
 | `domain-back` | 0 | #700: case 4. `wilma` gives the default again. A live run passed. |
-| `behind-scale` | ? | #700: case 5. `behind` on the records of the seven profiles, behind `count-requests`: the requests, the seconds, the pins, the pins behind, and the routes that took most. A live run gave 0: `behind` exits 1 after 81 seconds, with 112 requests. |
+| `behind-scale` | ? | #700: case 5. `behind` on the records of the profiles, behind `count-requests`: the requests, the seconds, the pins, the pins behind, and the routes that took most. The words of the check give the count of the profiles: seven, or six with `packs_from_oci`. A live run gave 0: `behind` exits 1 after 81 seconds, with 112 requests. |
 | `behind-rows` | 0 | #700: case 5. `behind` names a newer version for each pin that `just live-platform-pins` wrote one version behind. A live run passed. |
 | `data-off` | 0 | #700: case 6. `wilma-data` leaves `wilma`, and cloudnative-pg with it. A live run passed. |
 | `data-crd` | ? | #700: case 6. Whether `kubectl` reads the CRD of a `Cluster` of cloudnative-pg after that. A live run gave 0: right after the apply, `kubectl` still reads the CRD. |

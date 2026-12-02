@@ -7,9 +7,10 @@
 # 1.0.1 keep the values of each pack. With the variable, the Kubernetes pack gets the four lines of
 # the identity provider under "pack:", and no other line changes.
 #
-# The last three runs read the registry of each base pack. With the default, each comes from
-# registry_name. With packs_from_oci, each comes from move_registry_name. A move of one pack takes
-# that pack alone from move_registry_name.
+# Three runs read the registry of each base pack. With the default, each comes from registry_name.
+# With packs_from_oci, each comes from move_registry_name. A move of one pack takes that pack alone
+# from move_registry_name. The last two runs read the profile version 1.0.9 of eks.sh and gke.sh,
+# with each value of packs_from_oci.
 
 # The run "values_with_no_line_pack_stop_the_plan" gives other values to the Kubernetes pack.
 mock_provider "spectrocloud" {
@@ -39,6 +40,12 @@ mock_provider "spectrocloud" {
   override_data {
     target = data.spectrocloud_pack.moved
     values = { id = "moved-pack-id" }
+  }
+  # The Kubernetes pack of the bump of eks.sh and gke.sh gets an id and values of its own. So a
+  # run can tell it from the Kubernetes pack of 1.0.0.
+  override_data {
+    target = data.spectrocloud_pack.k8s_bump
+    values = { id = "bump-pack-id", values = "# the values of the bump\n" }
   }
 }
 # The policy of the registry user is a JSON object, which the provider of AWS reads at the plan.
@@ -277,5 +284,70 @@ run "a_move_of_one_pack_takes_that_pack_alone_from_the_oci_registry" {
       [[data.spectrocloud_pack.csi.name, data.spectrocloud_pack.moved[data.spectrocloud_pack.csi.name].id, "oci", data.spectrocloud_registry.move[0].id]],
     ))
     error_message = "the profile of the registry move does not take the CSI pack alone from move_registry_name"
+  }
+}
+
+# The profile version 1.0.9 of eks.sh is the release with the Kubernetes pack at the version of the
+# bump. With the default, that pack comes from registry_name, and each other pack is the pack of
+# 1.0.0 (#1055).
+run "the_bump_of_eks_changes_the_kubernetes_pack_of_1_0_0_alone" {
+  command = plan
+
+  variables {
+    cloud        = "eks"
+    eks_k8s_bump = "1.36"
+  }
+
+  # The role of the cloud account of EKS names the account of Palette, its external id, and the ARN
+  # of each policy. The provider of AWS refuses a policy ARN that is not in the form of an ARN.
+  override_data {
+    target = data.external.palette_sts
+    values = { result = { accountId = "000000000000", externalId = "external-id" } }
+  }
+  override_data {
+    target = data.aws_iam_policy.palette_core
+    values = { arn = "arn:aws:iam::000000000000:policy/palette-core" }
+  }
+  override_resource {
+    target = aws_iam_policy.eks_controllers
+    values = { arn = "arn:aws:iam::000000000000:policy/eks-controllers" }
+  }
+
+  assert {
+    condition     = data.spectrocloud_pack.k8s_bump[0].version == var.eks_k8s_bump && data.spectrocloud_pack.k8s_bump[0].registry_uid == data.spectrocloud_registry.packs.id
+    error_message = "the plan does not read the Kubernetes pack of the bump in registry_name"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.k8s_bump[0].pack : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values]]) == jsonencode([
+      for p in spectrocloud_cluster_profile.release.pack : p.name == data.spectrocloud_pack.k8s.name
+      ? [p.name, var.eks_k8s_bump, data.spectrocloud_pack.k8s_bump[0].id, p.type, p.registry_uid, data.spectrocloud_pack.k8s_bump[0].values]
+      : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values]
+    ])
+    error_message = "1.0.9 differs from 1.0.0 in more than the Kubernetes pack of the bump"
+  }
+}
+
+# With packs_from_oci, the Kubernetes pack of the bump of gke.sh comes from move_registry_name too.
+# So 1.0.9 takes each pack from that registry, with the type oci, as 1.0.0 does (#1055).
+run "packs_from_oci_takes_each_pack_of_the_bump_of_gke_from_the_oci_registry" {
+  command = plan
+
+  variables {
+    cloud          = "gke"
+    gke_k8s_bump   = "1.35"
+    packs_from_oci = true
+  }
+
+  assert {
+    condition     = data.spectrocloud_pack.k8s_bump[0].version == var.gke_k8s_bump && data.spectrocloud_pack.k8s_bump[0].registry_uid == data.spectrocloud_registry.move[0].id
+    error_message = "the plan does not read the Kubernetes pack of the bump in move_registry_name"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.gke_k8s_bump[0].pack : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values]]) == jsonencode([
+      for p in spectrocloud_cluster_profile.release.pack : p.name == data.spectrocloud_pack.k8s.name
+      ? [p.name, var.gke_k8s_bump, data.spectrocloud_pack.k8s_bump[0].id, "oci", data.spectrocloud_registry.move[0].id, data.spectrocloud_pack.k8s_bump[0].values]
+      : [p.name, p.tag, p.uid, "oci", data.spectrocloud_registry.move[0].id, p.values]
+    ])
+    error_message = "a pack of 1.0.9 does not come from move_registry_name with the type oci, or 1.0.9 differs from 1.0.0 in more than the Kubernetes pack"
   }
 }

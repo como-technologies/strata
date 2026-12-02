@@ -101,7 +101,7 @@ fn each_route_reads_the_codes_of_its_checks_with_http_500() {
 fn a_code_of_a_refusal_at_a_5xx_is_a_refusal_code_and_the_class_of_its_error_is_terminal() {
     let api = |status: u16, code: &str| Error::Api {
         method: Method::Post,
-        path: "/v1/clouds/aws/properties/validate".into(),
+        path: palette::aws_properties_route(),
         status,
         body: palette::error_body(code, "refused"),
         retry_after: None,
@@ -207,9 +207,10 @@ fn a_request_goes_to_the_validate_route_that_its_method_and_its_path_name() {
     let cluster_packs = palette::cluster_validate_packs_route("u1");
     let update_packs = palette::update_validate_packs_route("u1");
     let name = palette::validate_name_route("a", "1");
-    let aws = palette::create_validate_route(Cloud::Aws.as_str());
+    let aws = palette::aws_validate_route();
     let edge = palette::create_validate_route(Cloud::EdgeNative.as_str());
     let repave = palette::cluster_validate_repave_route("u1");
+    let account = palette::cloud_account_validate_route(Cloud::Aws.as_str());
     for (method, path, route) in [
         (post, cluster_packs.as_str(), ValidateRoute::ClusterPacks),
         (
@@ -229,7 +230,7 @@ fn a_request_goes_to_the_validate_route_that_its_method_and_its_path_name() {
         (Method::Get, aws.as_str()),
         (post, "/v1/spectroclusters/aws"),
         (post, repave.as_str()),
-        (post, "/v1/clouds/aws/account/validate"),
+        (post, account.as_str()),
         (post, "/v1/spectroclusters/validate"),
         (post, ""),
     ] {
@@ -241,7 +242,7 @@ fn a_request_goes_to_the_validate_route_that_its_method_and_its_path_name() {
 fn only_a_request_to_the_cluster_validate_route_reads_its_refusal() {
     let error = json!({"code": "ClusterProfilesNotSupported"});
     let post = Method::Post;
-    let aws = palette::create_validate_route(Cloud::Aws.as_str());
+    let aws = palette::aws_validate_route();
     assert!(ValidateRoute::refuses_request(post, &aws, 500, &error));
     // the same body from another route is no refusal of the route that the code belongs to
     assert!(!ValidateRoute::refuses_request(
@@ -252,7 +253,7 @@ fn only_a_request_to_the_cluster_validate_route_reads_its_refusal() {
     ));
     assert!(!ValidateRoute::refuses_request(
         post,
-        "/v1/clouds/aws/account/validate",
+        &palette::cloud_account_validate_route(Cloud::Aws.as_str()),
         500,
         &error
     ));
@@ -270,7 +271,7 @@ fn a_retry_does_not_send_again_the_refusal_of_the_cluster_validate_route() {
     for code in ValidateRoute::ClusterCreate.refusal_codes() {
         let error = Error::Api {
             method: crate::api::Method::Post,
-            path: palette::create_validate_route(Cloud::Aws.as_str()),
+            path: palette::aws_validate_route(),
             status: 500,
             body: palette::error_body(code, "refused"),
             retry_after: None,

@@ -49,8 +49,11 @@ platform_outputs() {
 }
 # in_second COMMAND...: run COMMAND with the second project, as each read of pebbles needs
 in_second() { PALETTE_PROJECT_UID=$P2 "$@"; }
-# teams: the teams of the seven profiles, one on each line
+# teams: the team of each profile of the platform, one on each line. With packs_from_oci, a team
+# with no pack left has no profile (#1053).
 teams() { out profile_uids | jq -r 'keys[]'; }
+# team_count: the number of the profiles of the teams
+team_count() { teams | wc -l | tr -d ' '; }
 # team_uid TEAM: the uid of the profile of TEAM that the state holds
 team_uid() { out profile_uids | jq -r --arg t "$1" '.[$t] // empty'; }
 
@@ -119,9 +122,37 @@ apply_defaults() { applied && dirty= && save dirty ""; }
 # baseline_ready: the defaults, and each pack of wilma is ready
 baseline_ready() { apply_defaults && wait_ready; }
 
-# require_platform: stop unless the state is at its baseline: a plan with the defaults changes nothing
+# plan_shown TEXT COMMAND...: the plan COMMAND, such as tf_plan false, with its text in the file TEXT.
+# The output is the plan as `tofu show -json` gives it. The exit is the exit of the plan, or 1 when
+# the show fails. The plan can hold the password of Grafana, so a temporary file keeps it, and the
+# function removes it.
+plan_shown() {
+  local text=$1 plan rc
+  shift
+  plan=$(mktemp) || return 1
+  "$@" -out="$plan" > "$text" 2>&1
+  rc=$?
+  if [ "$rc" != 1 ]; then "$live/tf.sh" show -json "$plan" || rc=1; fi
+  rm -f "$plan"
+  return "$rc"
+}
+
+# A plan, as `tofu show -json` gives it, that changes outputs alone: no resource changes, and no
+# resource changed outside OpenTofu. -detailed-exitcode gives 2 for such a plan, as for each other
+# change. An update that adds an output, such as left_out of #1053, gives it on a platform that is up.
+outputs_alone_jq='all(.resource_changes[]?; .change.actions == ["no-op"]) and ((.resource_drift // []) | length == 0)'
+# require_platform: stop unless the state is at its baseline: a plan with the defaults changes no
+# resource. A plan that changes outputs alone changes nothing of wilma, and steps.log says so.
 require_platform() {
-  tf_plan false > baseline-before.txt 2>&1 \
+  local shown rc
+  shown=$(plan_shown baseline-before.txt tf_plan false)
+  rc=$?
+  if [ "$rc" = 2 ] && jq -e "$outputs_alone_jq" <<<"$shown" > /dev/null; then
+    echo "== the plan of the baseline changes outputs alone, so the platform is at its baseline; the next apply writes them" \
+      | tee -a steps.log
+    rc=0
+  fi
+  [ "$rc" = 0 ] \
     || die "the platform is not at its baseline; see $PWD/baseline-before.txt (platform.sh down and up build it again)"
 }
 

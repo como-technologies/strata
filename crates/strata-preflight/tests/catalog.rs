@@ -19,6 +19,7 @@ use strata::api::ROUTE_PREFIX;
 use strata::closed_set::ClosedSet;
 #[cfg(target_os = "linux")]
 use strata::config::{KEY_VARS, PROJECT_VARS, URL_VARS};
+use strata::model::cloud::Cloud;
 use strata_preflight::catalog;
 #[cfg(target_os = "linux")]
 use strata_preflight::curl::KEY_LINE_BREAK;
@@ -54,6 +55,16 @@ use process::CommandExt;
 #[path = "../../../tests/common/route.rs"]
 mod route;
 use route::route_matches;
+
+// The routes that the tests of strata serve, in the file that they use. This test uses some of
+// them, so the others are dead code here.
+#[allow(dead_code)]
+#[path = "../../../tests/common/palette.rs"]
+mod routes;
+use routes::{
+    aws_properties_route, cloud_account_validate_route, cloud_properties_validate_route,
+    create_validate_route, post,
+};
 
 /// The request of the instance type route for the fixtures of the AWS, GCP, and Azure rules, as the
 /// rules send it. Its query lifts the default filter of Palette, which drops each type with fewer
@@ -1229,8 +1240,8 @@ fn ssh_key_pair_leaves_aws_to_the_properties_route_that_iaas_pod_identity_calls(
 /// in `refusal_codes`, so the live backend and the fixture both read the 500 as the answer.
 #[test]
 fn iaas_pod_identity_fails_on_the_http_500_that_the_property_route_gives_for_a_key_pair() {
-    const ROUTE: &str = "POST /v1/clouds/aws/properties/validate";
     const REFUSAL: &str = r#"{"code":"AwsKeyPairNotFound","message":"Aws KeyPair 'strata-no-such-key' not found for region us-east-2"}"#;
+    let route = post(&aws_properties_route());
     let catalog = catalog::builtin().unwrap();
     let pod = catalog.rule("iaas-pod-identity").unwrap();
     let Some(Check::Palette(PaletteCheck { refusal_codes, .. })) = &pod.check else {
@@ -1244,7 +1255,7 @@ fn iaas_pod_identity_fails_on_the_http_500_that_the_property_route_gives_for_a_k
     let (_, world) = FixtureBackend::split(fixture::load(&path).unwrap());
     let jq = Jq::new();
     let live = |rule: &Rule, status: u16, body: &str| {
-        let api = strata::api::MemoryApi::new().failing(ROUTE, status, body);
+        let api = strata::api::MemoryApi::new().failing(route.as_str(), status, body);
         probe::run_check(rule, &world, &LiveBackend::new(Some(&api), false), &jq)
     };
     // the live backend: a 500 with the code is the answer, and the rule fails
@@ -1280,18 +1291,18 @@ fn iaas_pod_identity_fails_on_the_http_500_that_the_property_route_gives_for_a_k
 #[test]
 fn iaas_pod_identity_fails_on_the_http_500_that_the_property_route_gives_for_a_pod_identity_account()
  {
-    const ROUTE: &str = "POST /v1/clouds/aws/properties/validate";
     const REFUSAL: &str = r#"{"code":"FeatureNotSupported","message":"Pod Identity for AWS infrastructure clusters is not supported"}"#;
     const MESSAGE: &str = "Palette refuses the properties of the AWS cluster, the cloud account or the key pair: FeatureNotSupported: Pod Identity for AWS infrastructure clusters is not supported";
+    let route = post(&aws_properties_route());
     let catalog = catalog::builtin().unwrap();
     let pod = catalog.rule("iaas-pod-identity").unwrap();
     let path = catalog::rules_dir().join("fixtures/aws/pod-identity-iaas.json");
     let doc = fixture::load(&path).unwrap();
-    assert_eq!(doc["_responses"][ROUTE]["status"], 500);
+    assert_eq!(doc["_responses"][&route]["status"], 500);
     let (_, world) = FixtureBackend::split(doc.clone());
     let jq = Jq::new();
     let live = |rule: &Rule, status: u16| {
-        let api = strata::api::MemoryApi::new().failing(ROUTE, status, REFUSAL);
+        let api = strata::api::MemoryApi::new().failing(route.as_str(), status, REFUSAL);
         probe::run_check(rule, &world, &LiveBackend::new(Some(&api), false), &jq)
     };
     // the live backend and the fixture: the 500 with the code is the answer, and the rule fails
@@ -1323,7 +1334,7 @@ fn iaas_pod_identity_fails_on_the_http_500_that_the_property_route_gives_for_a_p
 #[test]
 fn the_refusals_of_the_property_route_of_aws_are_read_after_one_request_and_not_after_the_retries()
 {
-    const ROUTE: &str = "POST /v1/clouds/aws/properties/validate";
+    let route = post(&aws_properties_route());
     let catalog = catalog::builtin().unwrap();
     let pod = catalog.rule("iaas-pod-identity").unwrap();
     let path = catalog::rules_dir().join("fixtures/aws/key-pair-not-found.json");
@@ -1331,7 +1342,7 @@ fn the_refusals_of_the_property_route_of_aws_are_read_after_one_request_and_not_
     let jq = Jq::new();
     for code in ["AwsKeyPairNotFound", "FeatureNotSupported"] {
         let body = format!(r#"{{"code":"{code}","message":"refused"}}"#);
-        let api = strata::api::MemoryApi::new().failing(ROUTE, 500, body);
+        let api = strata::api::MemoryApi::new().failing(route.as_str(), 500, body);
         let slept = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let record = slept.clone();
         let retry = strata::api::Retry::with_sleep(
@@ -1342,7 +1353,7 @@ fn the_refusals_of_the_property_route_of_aws_are_read_after_one_request_and_not_
         );
         let out = probe::run_check(pod, &world, &LiveBackend::new(Some(&retry), false), &jq);
         assert_eq!(out.verdict, Verdict::Failed, "{code}: {:?}", out.messages);
-        assert_eq!(api.calls(ROUTE), 1, "{code}: one request and no retry");
+        assert_eq!(api.calls(&route), 1, "{code}: one request and no retry");
         assert!(slept.borrow().is_empty(), "{code}: {:?}", slept.borrow());
     }
 }
@@ -3212,15 +3223,17 @@ const READ_FORMS: [[&str; 2]; 2] = [["helm", "pull"], ["tag", "machines"]];
 /// checks the body, and the code of Palette shows that it saves no record. A part in braces is
 /// one part of the path, such as a uid. `validate/repave` is not one of them: Palette can save a
 /// record there, see [`Saves::ConsoleAddress`].
-const POST_READS: [&str; 7] = [
-    "/v1/clouds/aws/account/validate",
-    "/v1/clouds/aws/properties/validate",
-    "/v1/clouds/aws/regions/{region}/resourceGroups/validateCapacity",
-    "/v1/clouds/eks/properties/validate",
-    "/v1/clouds/gcp/properties/validate",
-    "/v1/registries/oci/ecr/validate",
-    "/v1/spectroclusters/{cloudType}/validate",
-];
+fn post_reads() -> [String; 7] {
+    [
+        cloud_account_validate_route(Cloud::Aws.as_str()),
+        aws_properties_route(),
+        "/v1/clouds/aws/regions/{region}/resourceGroups/validateCapacity".into(),
+        cloud_properties_validate_route(Cloud::Eks.as_str()),
+        cloud_properties_validate_route(Cloud::Gcp.as_str()),
+        "/v1/registries/oci/ecr/validate".into(),
+        create_validate_route("{cloudType}"),
+    ]
+}
 
 /// The path of each address of Palette in `line`, from its `/v1/` to its end: a quote, a `?`, a
 /// `)`, a `\`, or a space. Each `{{ }}` template is the part `{}`, also when it holds a `/`.
@@ -3267,7 +3280,7 @@ fn saving_route(rule: &Rule) -> Option<(String, Saves)> {
 }
 
 /// What `line` changes, when it changes something. A change is a word of [`CHANGES`] outside
-/// [`READ_FORMS`], or a `POST` to a route that is not in [`POST_READS`]. A write of a file outside
+/// [`READ_FORMS`], or a `POST` to a route that is not in [`post_reads`]. A write of a file outside
 /// the current directory and outside `world_dir` is a change too. The lines that a report adds
 /// write `request.json` and `body.json` into `world_dir`, the folder of `world.json`, beside the
 /// values of the variables.
@@ -3303,7 +3316,7 @@ fn change_in(line: &str, world_dir: &str, saving: Option<(&str, Saves)>) -> Opti
         let says = |saves: Saves| line.ends_with(saves.comment());
         let paths = palette_paths(line);
         if let Some(path) = paths.iter().find(|path| {
-            !POST_READS.iter().any(|route| route_matches(route, path))
+            !post_reads().iter().any(|route| route_matches(route, path))
                 && !saving.is_some_and(|(route, saves)| route_matches(route, path) && says(saves))
         }) {
             return Some(format!(
@@ -3447,7 +3460,7 @@ fn the_change_test_refuses_each_form_of_a_change_and_passes_each_read() {
     }
 }
 
-/// A `POST` passes to a route of [`POST_READS`]. It also passes to the route of the check of its
+/// A `POST` passes to a route of [`post_reads`]. It also passes to the route of the check of its
 /// rule, when the line says what Palette saves there (#717). A route that ends in `/validate` is no
 /// read for that reason alone. `validate/repave` with no comment is a change, and so is a comment
 /// on another route.
@@ -3455,7 +3468,7 @@ fn the_change_test_refuses_each_form_of_a_change_and_passes_each_read() {
 fn the_change_test_passes_a_post_only_to_a_route_that_saves_nothing_or_to_the_route_of_the_check_that_says_what_it_saves()
  {
     let post = |path: &str| format!(r#"curl -s -X POST --data @request.json "https://h{path}""#);
-    for route in POST_READS {
+    for route in post_reads() {
         let path: Vec<&str> = route
             .split('/')
             .map(|part| if part.starts_with('{') { "x-1" } else { part })

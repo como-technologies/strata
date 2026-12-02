@@ -4,9 +4,10 @@
 use super::DEV_ENV;
 use super::ids::{A110, A111, AWS_STANDARD, DEV, GCP_STACK, PAYMENTS, PLATFORM_AWS, PROD};
 use crate::book::Runner;
-use crate::tenant::{Edit, cluster_validate_route};
+use crate::tenant::{Edit, cluster_validate_route, properties_validate_route};
 use serde_json::json;
 use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 use strata::model::scope::ProfileScope;
 
 /// The body of an AWS create named `name`, for the profile `profile`. It names the cloud account
@@ -33,7 +34,7 @@ pub(super) fn preflight_entity(name: &str, profile: &str) -> String {
 
 /// The route of Palette that checks the body of an AWS create, with nothing created.
 pub(super) fn aws_validate() -> String {
-    cluster_validate_route("aws")
+    cluster_validate_route(Cloud::Aws.as_str())
 }
 
 /// The answer of the validate route when a pool has too few cores for the packs. The one worker of
@@ -43,11 +44,6 @@ fn cpu_floor_answer() -> serde_json::Value {
         "errors": [{"code": "MachinePoolWithMinCpuRequired",
             "message": "A minimum allocation of '4.1' CPU cores is required across all worker nodes"}]}]},
         "profiles": []})
-}
-
-/// The answer of the validate route when it finds no fault.
-pub(super) fn accepted_answer() -> serde_json::Value {
-    json!({"machinePools": {"results": []}, "profiles": []})
 }
 
 /// One entry of the answer of the instance type route, as Palette gives it. The name of the type
@@ -120,7 +116,11 @@ pub(super) fn preflight_routes(r: &mut Runner, project: &str) {
     // the property route of AWS answers 200 for a key pair that the region holds. The stand-in
     // serves an empty object, which a rule reads as `ok`. The regions of the account follow, with
     // the query in the file name as the stand-in maps it
-    r.answer(project, "v1/clouds/aws/properties/validate", &json!({}));
+    r.answer(
+        project,
+        &properties_validate_route(Cloud::Aws.as_str()),
+        &json!({}),
+    );
     r.answer(
         project,
         &format!("v1/clouds/aws/regions@cloudAccountUid={PLATFORM_AWS}"),
@@ -593,7 +593,11 @@ fn preflight_clouds(r: &mut Runner) {
     );
     // the property route of GCP reads the project and the zones of a GCP body. The stand-in
     // gives the answer of a route that accepts them, as it does for the route of AWS
-    r.answer(DEV, "v1/clouds/gcp/properties/validate", &json!({}));
+    r.answer(
+        DEV,
+        &properties_validate_route(Cloud::Gcp.as_str()),
+        &json!({}),
+    );
     r.quiet(
         r#"jq '.spec.cloudConfig = {"project": "strata-lab", "region": "us-central1"} | .spec.machinepoolconfig[].cloudConfig = {"instanceType": "n1-standard-4", "azs": ["us-central1-a"]}' cluster.json > gcp-cluster.json"#,
     );

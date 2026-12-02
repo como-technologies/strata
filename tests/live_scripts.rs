@@ -14,7 +14,6 @@ use strata::api::codes::{
 };
 use strata::api::{JSON_TYPE, MASKED, Method, PROJECT_UID_HEADER};
 use strata::closed_set::ClosedSet;
-use strata::model::cloud::Cloud;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
 use strata::model::profile_type::ProfileType;
@@ -3719,15 +3718,17 @@ fn preflight_plan_sends_the_missing_key_pair_to_iaas_pod_identity_on_aws_and_to_
         .unwrap();
     let filter = &line[line.find('\'').unwrap() + 1..line.rfind('\'').unwrap()];
     let dir = tempfile::tempdir().unwrap();
+    let properties = post(&aws_properties_route());
+    let message = format!(r#"{properties} failed with HTTP 500: {{"code":"AwsKeyPairNotFound"}}"#);
+    let error = serde_json::json!({"checks": [{"id": "iaas-pod-identity", "verdict": "error",
+        "messages": [message]}]})
+    .to_string();
     for (report, status) in [
         (
             r#"{"checks":[{"id":"iaas-pod-identity","verdict":"failed","messages":["Palette refuses the properties of the AWS cluster: AwsKeyPairNotFound: Aws KeyPair 'strata-no-such-key' not found for region us-east-2"]}]}"#,
             Some(0),
         ),
-        (
-            r#"{"checks":[{"id":"iaas-pod-identity","verdict":"error","messages":["POST /v1/clouds/aws/properties/validate failed with HTTP 500: {\"code\":\"AwsKeyPairNotFound\"}"]}]}"#,
-            Some(1),
-        ),
+        (error.as_str(), Some(1)),
         (
             r#"{"checks":[{"id":"iaas-pod-identity","verdict":"failed","messages":["Palette refuses the properties of the AWS cluster: FeatureNotSupported"]}]}"#,
             Some(1),
@@ -10001,11 +10002,6 @@ const LAB_VPCS: &str = r#"{"vpcs":[
 /// The VPC route of the region of the lab.
 const LAB_VPCS_ROUTE: &str = "/v1/clouds/aws/regions/us-east-2/vpcs";
 
-/// The validate route of a create on AWS.
-fn aws_validate_route() -> String {
-    create_validate_route(Cloud::Aws.as_str())
-}
-
 /// Palette answers the POST of the validate route of AWS with `status` and `body`.
 fn answer_aws_validate(stage: &Stage, status: &str, body: &str) {
     stage.route(&aws_validate_route(), body);
@@ -10331,11 +10327,10 @@ fn route_bodies_sh_runs_validate_route_on_the_bodies_while_the_profiles_live_and
 #[test]
 fn route_bodies_sh_fails_cidr_overlap_code_when_the_route_gives_another_answer() {
     let other_code = r#"{"code":"InternalError","message":"boom"}"#;
-    let taken = r#"{"profiles":[],"machinePools":{"results":[]}}"#;
     for (status, body) in [
         ("400", cidr_overlap_answer()),
         ("500", other_code.to_string()),
-        ("200", taken.to_string()),
+        ("200", no_create_results().to_string()),
     ] {
         let stage = route_bodies_stage(&route_packs(true), &[]);
         answer_aws_validate(&stage, status, &body);
@@ -17639,10 +17634,27 @@ fn platform_outputs() -> serde_json::Value {
     })
 }
 
+/// The OpenTofu outputs of wilma with `packs_from_oci`: [`platform_outputs`], with the packs of
+/// [`platform_left_out`] in the output `left_out`. A team with no pack left has no profile (#1053).
+fn platform_outputs_from_oci() -> serde_json::Value {
+    let left = platform_left_out();
+    let mut outputs = platform_outputs();
+    for (team, packs) in platform_teams() {
+        if packs.iter().all(|p| left.contains(p)) {
+            for by_team in ["profile_uids", "on_cluster"] {
+                outputs[by_team].as_object_mut().unwrap().remove(&team);
+            }
+        }
+    }
+    outputs["left_out"] = serde_json::json!(left);
+    outputs
+}
+
 /// A `tofu` for `platform.sh`. It answers the outputs, a plan with no change, and the variables of
 /// `inventory.sh --platform`. It logs the second project that a command gets, on a line of its own.
 /// A plan with `-out` writes its file, and `show -json` prints
-/// `$FAKE_PLAN`. It refuses the edit in place of case 2 as Palette does, unless
+/// `$FAKE_PLAN`. With `$FAKE_PLAN_CHANGES`, a plan with `-detailed-exitcode` exits 2, as for a
+/// plan with a change. It refuses the edit in place of case 2 as Palette does, unless
 /// `$FAKE_IN_PLACE_TAKEN` has a value, and it refuses the first `$FAKE_APPLY_REFUSALS` applies.
 ///
 /// With `$FAKE_NO_VPC`, each apply and each destroy with a refresh fails at the read of the VPC of
@@ -17663,6 +17675,7 @@ case "$*" in
     printf '  "region" = "us-east-2"\n  "role" = "nodes.cluster-api-provider-aws.sigs.k8s.io"\n}\n' ;;
   *plan*)
     for a in "$@"; do case "$a" in -out=*) echo "a plan" > "${a#-out=}" ;; esac; done
+    if [ -n "${FAKE_PLAN_CHANGES-}" ] && [[ "$*" == *-detailed-exitcode* ]]; then echo "Changes to Outputs:"; exit 2; fi
     echo "No changes." ;;
   *network_cert_manager_in_place=true*)
     if [ -n "${FAKE_IN_PLACE_TAKEN-}" ]; then echo "Apply complete! Resources: 0 added, 1 changed, 0 destroyed."; exit 0; fi
@@ -18016,11 +18029,9 @@ fi
 exec fake-strata-rules "$@"
 "#;
 
-/// #700: case 1 edits a value of cert-manager in the security profile in place, and puts it back.
-/// `verify` gives a finding for the record of that profile, and each other record passes. A second
-/// record with a finding fails the check of the other records.
-#[test]
-fn platform_sh_case_1_finds_the_edit_in_the_record_of_the_security_profile_alone() {
+/// A stage of case 1 of `platform.sh`: [`platform_stage`], with [`PLATFORM_STRATA_EDIT`]. The
+/// security profile holds cert-manager with the line of its values that case 1 edits.
+fn platform_edit_stage() -> Stage {
     let stage = platform_stage();
     stage.published(
         "t-security",
@@ -18028,6 +18039,15 @@ fn platform_sh_case_1_finds_the_edit_in_the_record_of_the_security_profile_alone
         "{}",
     );
     stage.wrap_strata(PLATFORM_STRATA_EDIT);
+    stage
+}
+
+/// #700: case 1 edits a value of cert-manager in the security profile in place, and puts it back.
+/// `verify` gives a finding for the record of that profile, and each other record passes. A second
+/// record with a finding fails the check of the other records.
+#[test]
+fn platform_sh_case_1_finds_the_edit_in_the_record_of_the_security_profile_alone() {
+    let stage = platform_edit_stage();
     let (o, steps) = stage.run("platform.sh", &["1"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     passed(
@@ -18049,14 +18069,8 @@ fn platform_sh_case_1_finds_the_edit_in_the_record_of_the_security_profile_alone
     assert!(puts[0].to_string().contains("cert-manager-edited"));
     assert!(!puts[1].to_string().contains("cert-manager-edited"));
 
-    let mut stage = platform_stage();
-    stage.published(
-        "t-security",
-        r#"[{"name":"cert-manager","tag":"1.21.1","type":"spectro","values":"pack:\n  releaseNameOverride: \"cert-manager\"\n"}]"#,
-        "{}",
-    );
+    let mut stage = platform_edit_stage();
     stage.strata("verify records/network.json", 1, "");
-    stage.wrap_strata(PLATFORM_STRATA_EDIT);
     let (o, steps) = stage.run("platform.sh", &["1"]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
     failed(&steps, &["verify-others"]);
@@ -18215,9 +18229,11 @@ fn platform_sh_names_the_packs_that_leave_with_packs_from_oci_and_skips_case_3()
     let left = platform_left_out();
     assert!(left.iter().any(|p| p == "fluentbit"), "{left:?}");
     let stage = platform_stage();
-    let mut outputs = platform_outputs();
-    outputs["left_out"] = serde_json::json!(left);
-    std::fs::write(stage.path("outputs.json"), tofu_output_json(&outputs)).unwrap();
+    std::fs::write(
+        stage.path("outputs.json"),
+        tofu_output_json(&platform_outputs_from_oci()),
+    )
+    .unwrap();
     let (o, steps) = stage.run("platform.sh", &["3"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     let note = left_out_note(&steps);
@@ -18261,6 +18277,155 @@ fn left_out_note(text: &str) -> &str {
         "{note}"
     );
     note
+}
+
+/// The words of the check `id` in `checks.tsv` of a run of `stage`, as `check` of `lib.sh` writes
+/// them.
+fn check_label(stage: &Stage, id: &str) -> String {
+    let checks = std::fs::read_to_string(stage.path("out/checks.tsv")).unwrap();
+    checks
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("{id}\t")))
+        .unwrap_or_else(|| panic!("no words of {id}:\n{checks}"))
+        .to_string()
+}
+
+/// #1055: the words of `verify-others` of case 1 and of `behind-scale` of case 5 give the count of
+/// the profiles of the run. With `packs_from_oci`, the run has fewer profiles.
+#[test]
+fn platform_sh_gives_the_count_of_the_profiles_of_the_run_in_the_words_of_two_checks() {
+    let mut counts = Vec::new();
+    for outputs in [platform_outputs(), platform_outputs_from_oci()] {
+        let profiles = outputs["profile_uids"].as_object().unwrap().len();
+        let mut stage = platform_edit_stage();
+        std::fs::write(stage.path("outputs.json"), tofu_output_json(&outputs)).unwrap();
+        let pins: Vec<(&str, bool)> = PLATFORM_BEHIND.iter().map(|p| (*p, true)).collect();
+        stage.strata("behind *", 1, &platform_behind_answer(&pins));
+        count_requests_in_run(&stage);
+        for case in ["1", "5"] {
+            let (o, steps) = stage.run("platform.sh", &[case]);
+            assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+        }
+        assert_eq!(
+            check_label(&stage, "verify-others"),
+            format!(
+                "#700: verify passes on the record of each of the other {} profiles, and of the release",
+                profiles - 1
+            )
+        );
+        assert!(
+            check_label(&stage, "behind-scale").starts_with(&format!(
+                "#700: behind on the records of the {profiles} profiles: "
+            )),
+            "{}",
+            check_label(&stage, "behind-scale")
+        );
+        counts.push(profiles);
+    }
+    assert!(counts[1] < counts[0], "{counts:?}");
+}
+
+/// #1055: `tofu plan -detailed-exitcode` exits 2 for a plan that changes outputs alone. The output
+/// `left_out` of #1053 gives such a plan for a platform that was built before it. `platform.sh`
+/// takes such a plan as the baseline, and says so in `steps.log`. A plan that changes a resource, or that finds
+/// a resource changed outside OpenTofu, stops the run before its case.
+#[test]
+fn platform_sh_takes_a_plan_that_changes_outputs_alone_as_the_baseline() {
+    let wilma = |action: &str| serde_json::json!({"address": "spectrocloud_cluster_aws.wilma", "change": {"actions": [action]}});
+    // a plan with the new output left_out, and the change of wilma and the drift of wilma
+    let plan = |change: &str, drift: &[&str]| {
+        let drift: Vec<serde_json::Value> = drift.iter().map(|a| wilma(a)).collect();
+        serde_json::json!({"resource_changes": [wilma(change)], "resource_drift": drift,
+            "output_changes": {"left_out": {"actions": ["create"]}}})
+    };
+    let outputs_alone = plan("no-op", &[]);
+    let changes = [plan("update", &[]), plan("no-op", &["update"])];
+    let run = |plan: &serde_json::Value| {
+        let mut stage = platform_stage();
+        stage.env("FAKE_PLAN_CHANGES", "1");
+        std::fs::write(stage.path("plan.json"), plan.to_string()).unwrap();
+        let (o, steps) = stage.run("platform.sh", &["8"]);
+        (o, steps, stage.tofu_calls())
+    };
+
+    let (o, steps, tofu) = run(&outputs_alone);
+    assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
+    assert!(
+        steps.contains("== the plan of the baseline changes outputs alone, "),
+        "{steps}"
+    );
+    seen(&steps, &["bitnami-images"]);
+    assert!(tofu.contains("-detailed-exitcode"), "{tofu}");
+    assert!(tofu.contains("show -json"), "{tofu}");
+
+    for changed in &changes {
+        let (o, steps, _) = run(changed);
+        assert_eq!(o.status.code(), Some(2), "{changed}\n{steps}");
+        assert!(
+            text(&o.stderr).contains("the platform is not at its baseline"),
+            "{}",
+            text(&o.stderr)
+        );
+        assert!(
+            !steps.contains("changes outputs alone"),
+            "{changed}\n{steps}"
+        );
+        not_run(&steps, &["bitnami-images"]);
+    }
+}
+
+/// #1055: `platform.sh pins` writes a pin of each pack that leaves the platform with
+/// `packs_from_oci`, also with the variable in `terraform/terraform.tfvars`. Its output and the file
+/// of the pins say why: the plan uses no such pin, so the file serves both values of the variable.
+#[test]
+fn platform_sh_pins_writes_a_pin_of_each_pack_that_leaves_with_packs_from_oci_and_says_why() {
+    let left = platform_left_out();
+    let mut stage = Stage::new(serde_json::json!({}));
+    let live = stage.copy_live();
+    let dir = live.join("terraform-platform");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(live.join("terraform")).unwrap();
+    std::fs::write(
+        live.join("terraform/terraform.tfvars"),
+        "packs_from_oci = true\n",
+    )
+    .unwrap();
+    let mut example = String::from("packs = {\n");
+    for pack in &left {
+        example.push_str(&format!(
+            "  {pack} = {{ registry = \"Public Repo\", version = \"\", type = \"\" }}\n"
+        ));
+        stage.strata(
+            &format!("packs {pack} *"),
+            0,
+            &packs_answer(pack, &[("Public Repo", &[("1.0.0", true, None)])]),
+        );
+    }
+    example.push_str("}\n");
+    std::fs::write(dir.join("terraform.tfvars.example"), example).unwrap();
+    let (o, _) = stage.run("platform.sh", &["pins"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let pins = std::fs::read_to_string(dir.join("terraform.tfvars")).unwrap();
+    for pack in &left {
+        assert!(
+            pins.contains(&format!(
+                "  {pack} = {{ registry = \"Public Repo\", version = \"1.0.0\", "
+            )),
+            "{pack}:\n{pins}"
+        );
+    }
+    let out = text(&o.stdout);
+    let why = out.lines().last().unwrap_or_default();
+    assert!(
+        why.starts_with("packs_from_oci: ")
+            && why.ends_with(" serves both values of the variable."),
+        "{out}"
+    );
+    assert_eq!(
+        pins.lines().nth(1),
+        Some(format!("# {why}").as_str()),
+        "{pins}"
+    );
 }
 
 /// #700: case 4 gives the variable `domain` another value on wilma, through OpenTofu. The
@@ -18331,32 +18496,41 @@ printf 'GET /v1/packs\nGET /v1/clusterprofiles/6a0000000000000000000001\n' > "$l
 exec "$@"
 "#;
 
+/// [`FAKE_COUNT_REQUESTS`] in the folder of the run of `stage`, where `counter_built` of `lib.sh`
+/// finds it.
+fn count_requests_in_run(stage: &Stage) {
+    std::fs::create_dir_all(stage.path("out")).unwrap();
+    executable(&stage.path("out/count-requests"), FAKE_COUNT_REQUESTS);
+}
+
+/// The answer of `strata behind --json` for the pins `pins`, each a name and whether it is behind.
+/// A pin that is behind has the newer version 2.0.0.
+fn platform_behind_answer(pins: &[(&str, bool)]) -> String {
+    let pins: Vec<serde_json::Value> = pins
+        .iter()
+        .map(|(name, behind)| {
+            let newer = if *behind {
+                serde_json::json!([{"version": "2.0.0"}])
+            } else {
+                serde_json::json!([])
+            };
+            serde_json::json!({"name": name, "behind": behind, "newer": newer})
+        })
+        .collect();
+    serde_json::json!({"pins": pins}).to_string()
+}
+
 /// #700: case 5 runs `behind` on the records of the seven profiles behind the counter. Each pin
 /// that the pins mark `# behind` must have a newer version. A marked pin with none fails.
 #[test]
 fn platform_sh_case_5_counts_the_requests_of_behind_and_finds_each_pin_behind() {
     let [cert_manager, argo_cd] = PLATFORM_BEHIND;
-    let behind = |pins: &[(&str, bool)]| {
-        let pins: Vec<serde_json::Value> = pins
-            .iter()
-            .map(|(name, behind)| {
-                let newer = if *behind {
-                    serde_json::json!([{"version": "2.0.0"}])
-                } else {
-                    serde_json::json!([])
-                };
-                serde_json::json!({"name": name, "behind": behind, "newer": newer})
-            })
-            .collect();
-        serde_json::json!({"pins": pins}).to_string()
-    };
     let mut stage = platform_stage();
-    std::fs::create_dir_all(stage.path("out")).unwrap();
-    executable(&stage.path("out/count-requests"), FAKE_COUNT_REQUESTS);
+    count_requests_in_run(&stage);
     stage.strata(
         "behind *",
         1,
-        &behind(&[(cert_manager, true), (argo_cd, true), ("vault", false)]),
+        &platform_behind_answer(&[(cert_manager, true), (argo_cd, true), ("vault", false)]),
     );
     let (o, steps) = stage.run("platform.sh", &["5"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
@@ -18378,12 +18552,11 @@ fn platform_sh_case_5_counts_the_requests_of_behind_and_finds_each_pin_behind() 
     );
 
     let mut stage = platform_stage();
-    std::fs::create_dir_all(stage.path("out")).unwrap();
-    executable(&stage.path("out/count-requests"), FAKE_COUNT_REQUESTS);
+    count_requests_in_run(&stage);
     stage.strata(
         "behind *",
         1,
-        &behind(&[(cert_manager, true), (argo_cd, false)]),
+        &platform_behind_answer(&[(cert_manager, true), (argo_cd, false)]),
     );
     let (_, steps) = stage.run("platform.sh", &["5"]);
     failed(&steps, &["behind-rows"]);
@@ -20056,8 +20229,7 @@ fn platform_boundary_sh_case_3_shows_each_cluster_in_its_project_and_a_refused_k
 #[test]
 fn platform_boundary_sh_case_4_counts_the_requests_of_a_cycle_of_the_set_before_case_3() {
     let stage = platform_boundary_stage();
-    std::fs::create_dir_all(stage.path("out")).unwrap();
-    executable(&stage.path("out/count-requests"), FAKE_COUNT_REQUESTS);
+    count_requests_in_run(&stage);
     let (o, steps) = stage.run("platform-boundary.sh", &["4"]);
     assert_eq!(o.status.code(), Some(0), "{steps}\n{}", text(&o.stderr));
     passed(&steps, &["set-records"]);
