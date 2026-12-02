@@ -15,11 +15,14 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Nine sections list the changes that need action. The newest are
-[Release 0.36.0](#release-0360-changes-that-need-action),
+The sections of the releases list the changes that need action. The newest are
+[Release 0.39.0](#release-0390-changes-that-need-action),
+[Release 0.38.0](#release-0380-changes-that-need-action),
+[Release 0.37.0](#release-0370-changes-that-need-action), and
+[Release 0.36.0](#release-0360-changes-that-need-action). The older are
 [Release 0.35.0](#release-0350-changes-that-need-action),
-[Release 0.34.0](#release-0340-changes-that-need-action), and
-[Release 0.33.0](#release-0330-changes-that-need-action). The older are
+[Release 0.34.0](#release-0340-changes-that-need-action),
+[Release 0.33.0](#release-0330-changes-that-need-action),
 [Release 0.28.0](#release-0280-changes-that-need-action),
 [Release 0.27.0](#release-0270-changes-that-need-action),
 [Release 0.26.0](#release-0260-changes-that-need-action),

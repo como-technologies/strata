@@ -4397,22 +4397,19 @@ fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_o
     assert_release_above(&page, "0.27.0", "0.26.0");
 
     let opening = &page[..page.find("\n## The documents").unwrap()];
-    assert!(
-        one_line(opening).contains("Nine sections list the changes that need action"),
-        "the opening does not name nine sections"
-    );
-    for anchor in [
-        "(#release-0360-changes-that-need-action)",
-        "(#release-0350-changes-that-need-action)",
-        "(#release-0340-changes-that-need-action)",
-        "(#release-0330-changes-that-need-action)",
-        "(#release-0280-changes-that-need-action)",
-        "(#release-0270-changes-that-need-action)",
-        "(#release-0260-changes-that-need-action)",
-        "(#release-0250-changes-that-need-action)",
-        "(#release-0240-changes-that-need-action)",
-    ] {
-        assert!(opening.contains(anchor), "the opening lacks {anchor}");
+    let releases: Vec<&str> = page
+        .lines()
+        .filter_map(|line| line.strip_prefix("## Release ")?.split_once(':'))
+        .map(|(release, _)| release)
+        .filter(|release| page.contains(&format!("\n{}\n", release_heading(release))))
+        .collect();
+    assert!(releases.contains(&"0.27.0"), "{releases:?}");
+    for release in releases {
+        let anchor = format!(
+            "(#release-{}-changes-that-need-action)",
+            release.replace('.', "")
+        );
+        assert!(opening.contains(&anchor), "the opening lacks {anchor}");
     }
 
     let release = section(
