@@ -59,6 +59,13 @@ const wrongCluster = () => SET && D.wanted !== clusterOfHash(location.hash);
 // rowOfCluster finds the row of a cluster of the set. here says that the observer runs on the cluster of the screen, so only it reads pods.
 const rowOfCluster = uid => D.set.clusters.find(c => c.uid === uid);
 const elsewhere = () => SET && S.cluster !== null && !(rowOfCluster(S.cluster) || {}).here;
+// keptCheck gives the time of the last good check that the row of the cluster of the screen holds. The state keeps that time
+// through a restart. It gives "" after a good check of this process, and on a page of one cluster.
+const keptCheck = () => SET && S.cluster !== null && neverChecked() ? (rowOfCluster(S.cluster) || {}).checkedAt || "" : "";
+// noGoodCheck says that no content check ended well, in the splash and the bar of each page. With a time from keptCheck, the
+// words name the restart, and keptWords gives that time as the row does.
+const noGoodCheck = () => keptCheck() ? "No check ended well since the restart" : "No check has ended well";
+const keptWords = () => { const at = keptCheck(); return at ? ` The last good check ended ${ago(at)} ago, at ${clock(at)}.` : ""; };
 // inProject says that the project of the choice of the project holds a cluster or a shared version.
 const inProject = uid => !S.project || uid === S.project;
 

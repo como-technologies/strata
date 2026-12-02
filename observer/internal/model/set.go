@@ -92,12 +92,14 @@ type SetSummary struct {
 }
 
 // Member is what the summary of a set reads of one cluster: its summary, its project, and whether the observer runs
-// on it. LastError is the refusal of the key of its project, when the last search of the project failed.
+// on it. LastError is the refusal of the key of its project, when the last search of the project failed. CheckedAt is
+// the end of the last good check of the cluster that its state keeps, also from a run before a restart.
 type Member struct {
 	Summary   Summary
 	Project   ProjectRef
 	Here      bool
 	LastError *ErrorRef
+	CheckedAt *time.Time
 }
 
 // SetInput is everything that SetOf reads. The clocks are the clocks of the cycles of the set.
@@ -164,12 +166,12 @@ func SetOf(in SetInput) SetSummary {
 // RowOf gives the row of one cluster of a set. A finding makes the row a drift, or a copy that differs when each
 // finding names the copy of the cluster. The cluster is not checked when the key of its project was refused, when
 // its last read failed, or when its page is not ok. A cause of Not checked does not change the status: the row
-// counts it in NotChecked.
+// counts it in NotChecked. Before the first good check of a new process, the row gives the time that the state keeps.
 func RowOf(m Member) ClusterRow {
 	sum := m.Summary
 	row := ClusterRow{UID: sum.Cluster.UID, Name: sum.Cluster.Name, Project: m.Project, Profiles: sum.Counts.Profiles,
 		Drift: len(sum.Findings), Newer: sum.Counts.Newer + sum.Counts.NewerProfileVersions, NotChecked: sum.Counts.NotChecked,
-		CheckedAt: sum.Content.CheckedAt, Page: sum.Page, Here: m.Here, LastError: m.LastError}
+		CheckedAt: cmp.Or(sum.Content.CheckedAt, utcPtr(m.CheckedAt)), Page: sum.Page, Here: m.Here, LastError: m.LastError}
 	if row.LastError == nil {
 		row.LastError = sum.Content.LastError
 	}

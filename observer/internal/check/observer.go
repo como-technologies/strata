@@ -202,7 +202,7 @@ func (o *Observer) keepContent(ctx context.Context, read func(context.Context) (
 			// A read that failed tells nothing about the drift, so the last good answer of that part stays.
 			content.Carry(o.content)
 			o.content, o.contentAt = &content, &content.At
-			o.state.ClusterName = content.Cluster.Source.Cluster.Name
+			o.state.ClusterName, o.state.CheckedAt = content.Cluster.Source.Cluster.Name, o.contentAt
 			o.keepFirstDigests(content)
 			// Held reads the findings of the state before keepFindings changes them.
 			held = model.Held(content, slices.Collect(maps.Keys(o.state.Findings)))

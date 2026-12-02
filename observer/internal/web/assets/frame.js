@@ -183,17 +183,17 @@ function alertBars(held = false) {
   if (S.offline) {
     bars.push(h`<div class="alertbar a">The page cannot reach the observer. <span>It shows the data of ${clock(S.loadedAt)}. It tries again ${REFRESH_WORDS}.</span></div>`);
   }
-  const counts = content.checkedAt ? h`Counts below are from ${clock(content.checkedAt)}` : h`No check has ended well`;
+  const counts = content.checkedAt ? h`Counts below are from ${clock(content.checkedAt)}` : noGoodCheck();
   const failed = content.failedRuns > 0 ? h`The last ${content.failedRuns} ${plural(content.failedRuns, "check", "checks")} failed${content.lastError ? h`: ${errorWords(content.lastError)}` : ""}. ` : "";
   // A page with nothing read tells its state in a splash. A page with a good check behind it keeps its data under a bar. A screen
   // that shows only the findings of the state does the same.
   if (hasChecks() || held) {
     switch (c.page) {
       case PAGE.LOST:
-        bars.push(h`<div class="alertbar r">Lost contact with Palette. <span>${failed}${counts}, and no finding clears until a check proves it.</span></div>`);
+        bars.push(h`<div class="alertbar r">Lost contact with Palette. <span>${failed}${counts}, and no finding clears until a check proves it.${keptWords()}</span></div>`);
         break;
       case PAGE.STALE:
-        bars.push(h`<div class="alertbar a">Checks stopped. <span>${content.checkedAt ? h`Last content check ${clock(content.checkedAt)}, expected every ${content.every}. ` : ""}${failed}${counts}.</span></div>`);
+        bars.push(h`<div class="alertbar a">Checks stopped. <span>${content.checkedAt ? h`Last content check ${clock(content.checkedAt)}, expected every ${content.every}. ` : ""}${failed}${counts}.${keptWords()}</span></div>`);
         break;
     }
   }

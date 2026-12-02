@@ -318,5 +318,11 @@ func (r *setRig) cluster(uid, project, name string, profiles []string, sels ...s
 // set makes the observer of the set, with the clock at t0.
 func (r *setRig) set() *Set {
 	r.t.Helper()
-	return newSet(r.cfg, r.f, nil, slog.New(slog.NewTextHandler(r.log, nil)), func() time.Time { return t0 })
+	return r.setAt(t0)
+}
+
+// setAt makes the observer of the set, with the clock at now.
+func (r *setRig) setAt(now time.Time) *Set {
+	r.t.Helper()
+	return newSet(r.cfg, r.f, nil, slog.New(slog.NewTextHandler(r.log, nil)), func() time.Time { return now })
 }

@@ -2159,7 +2159,9 @@ script says `could not check` and exits `2`. Case 2 ends with the defaults of
 With `packs_from_oci`, `pebbles` runs no copy of `wilma-control`: see [Packs
 from an OCI registry](./live-example.md#packs-from-an-oci-registry). No check
 reads that copy, so each check runs, and `steps.log` names the packs that leave
-the platform. No live run used the variable yet.
+the platform. A live run of case 3 took the packs from an OCI registry with the
+variable, and `fluentbit` and `crossplane` left the platform. That run passed 9
+checks and failed none, and `set-refused` gave 0.
 
 Strata answers each question for each cluster alone. It models no dependency
 between two clusters: see [The rules of the scope](../boundary.md#the-rules-of-the-scope).
@@ -2208,7 +2210,7 @@ profile uid of 1.1.0 in place of 1.0.0, and `applied.spcHash` changed.
 | `set-shared` | 0 | #701: case 3. `#shared` shows `wilma-shared@1.0.0`, of the tenant, on 2 clusters in 2 projects. A live run passed. |
 | `key-delete` | 0 | #701: case 3. The delete of the key of the second project in Palette, at tenant scope. The folder of the keys of each later cycle still holds the key, as the Secret of the observer does. A live run passed. |
 | `set-refused` | ? | #701: case 3. The error of each project, and the row of each cluster, after the delete. The run reads a cycle at most 10 times, 30 seconds apart, until the refusal shows. A live run gave 0: Palette refused the key at the first cycle, and the row of `wilma` is `ok`, with no error. |
-| `set-refused-rows` | 0 | #701, #1022: case 3. The second project has a `lastError` with HTTP 401, and the row of `wilma` stays checked. The row of `pebbles` stays in the second project with the error 401, and it is the one row there. The state of `set-once` names `pebbles`, so the cycle after the delete keeps its row. No result yet: no live window ran the check in this form. In the earlier form, a live run found no row in the second project. |
+| `set-refused-rows` | 0 | #701, #1022: case 3. The second project has a `lastError` with HTTP 401, and the row of `wilma` stays checked. The row of `pebbles` stays in the second project with the error 401, and it is the one row there. The state of `set-once` names `pebbles`, so the cycle after the delete keeps its row. A live run passed: the row of `pebbles` stays in the second project as `not-checked`, with the error 401, and `wilma` stays checked. In the earlier form, a live run found no row in the second project. |
 | `set-no-key` | 0 | #701: case 3. No file of the run holds a key of a role. A live run passed. |
 
 After the cases, one `just live-platform-down` removes both clusters and the

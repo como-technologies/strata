@@ -119,6 +119,21 @@ func TestAScreenOfAClusterOfASetNamesTheSetAndItsImagesSayThatTheObserverReadsIt
 	mustNotHold(t, "the images of quarry-1", pages[2], "Own cluster only", "Pods of another cluster")
 }
 
+// referenceClock stops the clock of the page at devdata.Reference, the time that the data is written for. So an age on
+// the page is the same in each run.
+var referenceClock = `Date.now = () => Date.parse("` + devdata.Reference.Format(time.RFC3339) + `")`
+
+// The state of search keeps the end of its last good check, 11:08, and its key is refused after a restart. With the clock
+// of the page at 12:00, the row of search gives 52m ago. Its screen says that no check since the restart has ended well,
+// and it gives the same age, with the time.
+func TestTheScreenOfAClusterOfASetWithNoGoodCheckSinceTheRestartGivesTheTimeOfItsRow(t *testing.T) {
+	row := rowTo(t, pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", referenceClock), searchHash+"/overview")
+	mustHold(t, "the row of search", row, badge("y", wordNotChecked), `<td class="mut nw">52m ago</td>`)
+	html := pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock)
+	mustHold(t, "the screen of search", html, lostTitle, noGoodSinceRestart+", and "+noClear+". "+lastGoodCheck+" 52m ago, at 11:08Z.")
+	mustNotHold(t, "the screen of search", html, noGoodCheck)
+}
+
 func TestTheScreenOfTheSharedVersionsCountsTheClustersAndLinksEachCopyThatDiffers(t *testing.T) {
 	html := screenOf(t, crawl(t, devdata.StateFleet), "#shared")
 	mustHold(t, "the shared versions", html, "2 clusters in 1 project", "1 of 2 same", `href="`+ledgerHash+`/p-`+wilmaShared+`"`, "No record", "1 not read")

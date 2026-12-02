@@ -622,10 +622,10 @@ function stateSplash() {
       return splash(TONE.OFF, "Nothing to compare against yet", "A record is the copy of a profile that the observer checks against. Start with what the cluster runs now, and let your pipeline approve records later.",
         h`<p class="sub"><b>Start now.</b> An install with the chart runs a job that records what each profile of this cluster holds now. Its log says what it did.</p>${cmd(SEED_LOG_COMMAND)}<p class="sub">With no chart, this command records the same. No pipeline approved that content.</p>${cmd(firstSeenCommand())}<p class="sub"><b>From your pipeline.</b> Publish the records that a review approved.</p>${cmd(RECORDS_COMMAND)}`);
     case PAGE.LOST:
-      return splash(TONE.LOST, "We lost the signal from Palette", h`${failedChecks()}No check has ended well, and no finding clears until a check proves it.`,
+      return splash(TONE.LOST, "We lost the signal from Palette", h`${failedChecks()}${noGoodCheck()}, and no finding clears until a check proves it.${keptWords()}`,
         next(lostNext(c.content.lastError), cmd(LOG_COMMAND)));
     case PAGE.STALE:
-      return splash(TONE.WARN, "Checks stopped before one ended well", h`${failedChecks()}The content check runs every ${c.content.every}. No check has ended well, so this page has nothing to show yet.`,
+      return splash(TONE.WARN, "Checks stopped before one ended well", h`${failedChecks()}The content check runs every ${c.content.every}. ${noGoodCheck()}, so this page has nothing to show yet.${keptWords()}`,
         next("Read the log.", cmd(LOG_COMMAND)));
     default:
       return splash(TONE.BUILD, "Reading the layers", "The first check is running, and this page fills in when it ends. The observer reads each record, then asks Palette for the same version.");
