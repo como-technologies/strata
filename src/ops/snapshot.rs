@@ -7,7 +7,7 @@ use crate::api::registry::{Registries, RegistryListing};
 use crate::api::{Palette, PaletteApi};
 use crate::candidate::pack::pack_snapshot;
 use crate::error::{Error, Result};
-use crate::reference::Ref;
+use crate::reference::{CLUSTER_GROUP_PREFIX, CLUSTER_PREFIX, Ref};
 use crate::snapshot::{Snapshot, SubjectKind};
 use crate::term::progress::Progress;
 
@@ -52,11 +52,10 @@ impl SnapshotOptions {
                     | Ref::NameVersion { .. }
             )
         {
-            return usage(
-                "--macros takes <name>@<version>, a profile uid, cluster:<cluster>, or \
-                 clustergroup:<group>"
-                    .to_string(),
-            );
+            return usage(format!(
+                "--macros takes <name>@<version>, a profile uid, {CLUSTER_PREFIX}<cluster>, or \
+                 {CLUSTER_GROUP_PREFIX}<group>"
+            ));
         }
         if self.validate && matches!(reference, Ref::Draft { .. }) {
             return usage(format!(
