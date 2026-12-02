@@ -319,7 +319,7 @@ const ago = iso => {
 const neverChecked = () => !D.cluster.content.checkedAt;
 // noGoodCheck says that no content check ended well. After a restart, the row of a cluster of a set gives the time of its
 // last good check from the state: see keptCheck. Then the words name the restart, and keptWords gives that time as the row does.
-const noGoodCheck = () => keptCheck() ? "No check since the restart has ended well" : "No check has ended well";
+const noGoodCheck = () => keptCheck() ? "No check ended well since the restart" : "No check has ended well";
 const keptWords = () => { const at = keptCheck(); return at ? ` The last good check ended ${ago(at)} ago, at ${clock(at)}.` : ""; };
 const hasChecks = () => D.cluster.page !== PAGE.FIRST_LOAD && D.cluster.page !== PAGE.NO_RECORDS && !neverChecked();
 // heldOnly says that the page is lost or stale with no good check since the start, and that the state holds findings. A restart in

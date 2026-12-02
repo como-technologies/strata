@@ -164,7 +164,7 @@ const (
 // noGoodSinceRestart and lastGoodCheck are the words of the screen of a cluster of a set after a restart. Its row gives the
 // time of its last good check from the state.
 const (
-	noGoodSinceRestart = "No check since the restart has ended well"
+	noGoodSinceRestart = "No check ended well since the restart"
 	lastGoodCheck      = "The last good check ended"
 )
 

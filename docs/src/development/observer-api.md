@@ -299,7 +299,7 @@ names the cluster with the name that the state keeps. The other screens show the
 good check reads each finding again, and the badge goes.
 
 On a cluster of a set, the row of the cluster gives the time of its last good check from the
-state. So the splash and the bar of its screen say "No check since the restart has ended well".
+state. So the splash and the bar of its screen say "No check ended well since the restart".
 Then they say "The last good check ended", with the age of the row and the clock time. See [When
 a read fails](../automation/observer-clusters.md#when-a-read-fails).
 
