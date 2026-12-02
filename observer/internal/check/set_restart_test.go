@@ -141,8 +141,8 @@ func TestAfterARestartEachRowGivesTheTimeOfTheLastGoodCheckOfItsCluster(t *testi
 	checkedAt := func(when string, want map[string]time.Time) {
 		t.Helper()
 		sum := again.Clusters()
-		for uid, at := range want {
-			switch row := rowOf(t, sum, uid); {
+		for _, uid := range slices.Sorted(maps.Keys(want)) {
+			switch row, at := rowOf(t, sum, uid), want[uid]; {
 			case row.CheckedAt == nil:
 				t.Errorf("%s: the row of %s has no checkedAt, want %s", when, uid, at)
 			case !row.CheckedAt.Equal(at):
