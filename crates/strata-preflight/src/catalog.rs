@@ -94,8 +94,12 @@ pub fn with_probes(probes: &[PathBuf]) -> Result<Catalog> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
-    use crate::jq::PALETTE_CURL;
+    use crate::jq::{EC2_PRESENT_STATES, Jq, PALETTE_CURL, PRESENT_INSTANCE_STATES};
+    use crate::rule::Check;
+    use serde_json::json;
     use strata::api::{API_KEY_HEADER, PROJECT_UID_HEADER};
     use strata::config::{DEFAULT_BASE_URL, KEY_VARS, URL_VARS};
 
@@ -173,6 +177,126 @@ mod tests {
         }
         assert!(calls > 20, "the test reads the lines that call Palette");
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// The filter of the AWS CLI that asks EC2 for the instances in some states, up to the states.
+    const STATE_FILTER: &str = "Name=instance-state-name,Values=";
+
+    /// The states of each [`STATE_FILTER`] in `text`, up to a space or a quote.
+    fn state_values(text: &str) -> Vec<&str> {
+        text.split(STATE_FILTER)
+            .skip(1)
+            .map(|rest| {
+                rest.split(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+                    .next()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    /// The world that fills the templates of the commands that ask EC2 for the instances.
+    fn ec2_world() -> serde_json::Value {
+        json!({"entity": {"metadata": {"name": "fred"},
+            "spec": {"cloudConfig": {"region": "us-east-2"}}}})
+    }
+
+    /// True when each [`STATE_FILTER`] of `text` writes the template of [`EC2_PRESENT_STATES`],
+    /// and `text`, filled from [`ec2_world`], asks for [`PRESENT_INSTANCE_STATES`] there.
+    fn asks_for_the_present_states(jq: &Jq, text: &str) -> bool {
+        let template = format!("{STATE_FILTER}{{{{ {EC2_PRESENT_STATES} }}}}");
+        let filters = text.matches(STATE_FILTER).count();
+        let filled = jq.render("t", text, &ec2_world(), None).unwrap();
+        let values = state_values(&filled);
+        text.matches(&template).count() == filters
+            && values.len() == filters
+            && values.iter().all(|v| *v == PRESENT_INSTANCE_STATES)
+    }
+
+    /// Each rule that asks EC2 for the instances of a cluster by state writes the template of
+    /// [`EC2_PRESENT_STATES`], and no state itself (#1035). So the check and each `reproduce` line
+    /// of each engine ask for the same states, [`PRESENT_INSTANCE_STATES`].
+    #[test]
+    fn each_command_that_asks_ec2_for_the_instances_by_state_asks_for_the_same_states() {
+        let catalog = builtin().unwrap();
+        let jq = Jq::new();
+        let mut wrong = Vec::new();
+        let mut rules = BTreeSet::new();
+        for rule in catalog.rules() {
+            let words: Vec<&str> = match &rule.check {
+                Some(Check::Exec(exec)) => exec
+                    .argv
+                    .iter()
+                    .chain(&exec.also)
+                    .map(String::as_str)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            for text in rule.reproduce.lines().chain(words) {
+                if !text.contains(STATE_FILTER) {
+                    continue;
+                }
+                rules.insert(rule.id.as_str());
+                if !asks_for_the_present_states(&jq, text) {
+                    wrong.push(format!("{}: {text}", rule.id));
+                }
+            }
+        }
+        assert_eq!(
+            rules,
+            BTreeSet::from([
+                "conditions-not-cloud",
+                "force-delete-leaves-cloud",
+                "leftovers-before-build"
+            ])
+        );
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn the_check_of_the_states_refuses_a_copy_and_passes_the_template() {
+        let jq = Jq::new();
+        let template = format!("{STATE_FILTER}{{{{ {EC2_PRESENT_STATES} }}}}");
+        let copy = format!("{STATE_FILTER}{PRESENT_INSTANCE_STATES}");
+        let other = format!("{STATE_FILTER}running");
+        assert!(asks_for_the_present_states(&jq, &template));
+        assert!(asks_for_the_present_states(
+            &jq,
+            &format!("aws ec2 describe-instances --filters {template} --output text")
+        ));
+        for wrong in [
+            copy.clone(),
+            other,
+            format!("{template} {copy}"),
+            format!("--filters {copy} --region {{{{ .entity.spec.cloudConfig.region }}}}"),
+        ] {
+            assert!(!asks_for_the_present_states(&jq, &wrong), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_state_values_are_the_text_after_each_filter_up_to_a_space_or_a_quote() {
+        assert_eq!(
+            state_values(&format!(
+                "x {STATE_FILTER}a,b --query y \"{STATE_FILTER}c\" '{STATE_FILTER}d'"
+            )),
+            ["a,b", "c", "d"]
+        );
+        assert!(state_values("Name=tag-key,Values=a").is_empty());
+    }
+
+    /// The AWS inventory of the lab asks EC2 for the instances in the states of the rules. So the
+    /// inventory and `leftovers-before-build` count the same instances of a run before.
+    #[test]
+    fn the_aws_inventory_of_the_lab_asks_for_the_states_of_the_rules() {
+        let script =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/live/aws-inventory.sh");
+        let text = std::fs::read_to_string(&script).unwrap();
+        assert_eq!(
+            state_values(&text),
+            [PRESENT_INSTANCE_STATES],
+            "{}",
+            script.display()
+        );
     }
 
     #[test]

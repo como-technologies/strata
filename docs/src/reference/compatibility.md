@@ -1218,6 +1218,15 @@ field, a value, an input, or an option is in the sections above.
   the field `unified` of `--json`. Before, a line break or a carriage return of such a name
   started a new line in the header. The field `unified` held each name as Palette gave it. See
   [A control character of a text of Palette](./formats.md#a-control-character-of-a-text-of-palette).
+- **A rule of `strata preflight` writes the states of an EC2 instance as a template.** Three
+  rules do so. They are `conditions-not-cloud`, `force-delete-leaves-cloud`, and
+  `leftovers-before-build`, which ask EC2 for the instances of a cluster that are not terminated.
+  See [The checks](./preflight-rules.md#the-checks).
+  - `rules[].reproduce` of `--rules --json` holds the template `{{ ec2_present_states }}` in
+    place of the states. The report fills it with the same states as before.
+  - `rules[].check.argv` of `leftovers-before-build` holds the same template. The check fills
+    it, and runs the same command as before.
+  - A script that fills a line of `--rules --json` itself must fill the new template.
 
 ### For a user of the library of strata
 
