@@ -1213,10 +1213,10 @@ field, a value, an input, or an option is in the sections above.
 
 ### For a user of the command line or of a document
 
-- **`strata preflight`: a rule writes the states of an EC2 instance as a template.** The rules
-  `conditions-not-cloud`, `force-delete-leaves-cloud`, and `leftovers-before-build` ask EC2 for
-  the instances of a cluster that are not terminated. See
-  [The checks](./preflight-rules.md#the-checks).
+- **A rule of `strata preflight` writes the states of an EC2 instance as a template.** Three
+  rules do so. They are `conditions-not-cloud`, `force-delete-leaves-cloud`, and
+  `leftovers-before-build`, which ask EC2 for the instances of a cluster that are not terminated.
+  See [The checks](./preflight-rules.md#the-checks).
   - `rules[].reproduce` of `--rules --json` holds the template `{{ ec2_present_states }}` in
     place of the states. The report fills it with the same states as before.
   - `rules[].check.argv` of `leftovers-before-build` holds the same template. The check fills
