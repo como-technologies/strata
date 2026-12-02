@@ -164,8 +164,8 @@ A program keeps only the texts of the list with `strings`, before a function of
 text such as `test`:
 `(.images // [])[] | strings | select(test("\\.dkr\\.ecr\\."))`. With no
 `strings`, `test` fails on the item, and `join` writes `null` for it. A test of
-the catalog puts an empty text in front of each item of each list of a fixture,
-and the lines do not change.
+the catalog puts an empty text in front of each item of each list of texts of a
+fixture, and the lines do not change.
 
 When a program gives no value and names no placeholder, the line becomes words.
 The words start with `# no value in the world:`, and the program stays in the
