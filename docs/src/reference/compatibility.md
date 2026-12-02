@@ -1204,6 +1204,27 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.40.0: changes that need action
+
+Release 0.40.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **A header line of `--full` is one line.** Each control character of a pack key or a
+  manifest name is an escape, such as `\n`. This holds on the terminal, in the markdown, and in
+  the field `unified` of `--json`. Before, a line break or a carriage return of such a name
+  started a new line in the header. The field `unified` held each name as Palette gave it. See
+  [A control character of a text of Palette](./formats.md#a-control-character-of-a-text-of-palette).
+
+### For a user of the library of strata
+
+- **`diff::ValuesDiff::unified` and `diff::ManifestChange::unified` have the same header
+  lines.** `render::Renderer::render` with `full` writes them, and so does `ops::verify_many`
+  with `full`. No signature changes.
+
 ## Release 0.39.0: changes that need action
 
 Release 0.39.0 is a minor release, so it can change the API of the library. This
