@@ -1,6 +1,7 @@
 //! The read of the fenced code blocks of a markdown text, as the markdown of GitHub reads them.
 //! The tests of the root package read a block of the book with it, and the text of a markdown
-//! output outside its blocks.
+//! output outside its blocks. They also read the section under a heading with it, so a line in a
+//! block is no heading.
 //!
 //! The unit tests of `src/text.rs` and the report tests of `strata-preflight` include this file
 //! with `#[path]`. So each test reads a fence in one way, and a change of the rule changes this
@@ -72,7 +73,8 @@ pub fn code_blocks(text: &str, lang: &str) -> Vec<String> {
 }
 
 /// The level of the heading `line`: the count of its marks `#`, from 1 to 6. `None` when the line
-/// is no heading. Up to three spaces can come before the marks, and a space or the end follows them.
+/// is no heading. Up to three spaces can come before the marks. A space, a tab, or the end of the
+/// line follows them.
 fn heading_level(line: &str) -> Option<usize> {
     let rest = line.trim_start_matches(' ');
     let marks = rest.len() - rest.trim_start_matches('#').len();
