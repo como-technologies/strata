@@ -62,6 +62,10 @@ const elsewhere = () => SET && S.cluster !== null && !(rowOfCluster(S.cluster) |
 // keptCheck gives the time of the last good check that the row of the cluster of the screen holds. The state keeps that time
 // through a restart. It gives "" after a good check of this process, and on a page of one cluster.
 const keptCheck = () => SET && S.cluster !== null && neverChecked() ? (rowOfCluster(S.cluster) || {}).checkedAt || "" : "";
+// noGoodCheck says that no content check ended well, in the splash and the bar of each page. With a time from keptCheck, the
+// words name the restart, and keptWords gives that time as the row does.
+const noGoodCheck = () => keptCheck() ? "No check ended well since the restart" : "No check has ended well";
+const keptWords = () => { const at = keptCheck(); return at ? ` The last good check ended ${ago(at)} ago, at ${clock(at)}.` : ""; };
 // inProject says that the project of the choice of the project holds a cluster or a shared version.
 const inProject = uid => !S.project || uid === S.project;
 
