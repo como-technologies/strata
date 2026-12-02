@@ -36,6 +36,7 @@
 # With packs_from_oci = true in terraform/terraform.tfvars, the five packs of oci_pins in
 # terraform-platform/main.tf come from an OCI registry, and fluentbit and crossplane leave the platform
 # (#1053). images and steps.log name the packs that leave. Case 3 moves fluentbit, so it does not run.
+# pins writes a pin of fluentbit and crossplane too, so one file of pins serves both values.
 #
 # Needs `just live-profiles` or `just live-up` first, for the release profile of the lab. Needs
 # tofu, jq, curl, crane, kubectl, go, the AWS CLI, and the key of Palette in PALETTE_API_KEY or
@@ -75,12 +76,16 @@ pick_jq='.registries[] | select(.registry == $r) | .versions as $v | ($v | map(.
   | (if $m == "behind" then [$v[($i + 1):][] | select(.state == null)][0] else $v[$i] end)
   | select(. != null) | "\(.version) \(.type)"'
 
+# Why pins reads each pack of the example, also with packs_from_oci (#1055). A window keeps the file
+# of the pins, and the platform needs each pin again after the window.
+pins_note='packs_from_oci: a pack that leaves the platform has a pin too. The plan uses no such pin, so the file serves both values of the variable.'
 # pins: write the file of the pins from the example and the tenant. It keeps a file that exists.
 pins() {
   local line name registry mark listing version type
   [ ! -e "$pins_file" ] || die "$pins_file exists: remove it, and pins writes it again"
   {
     echo "# The pins of wilma. examples/live/platform.sh pins wrote them from the tenant."
+    echo "# $pins_note"
     echo "packs = {"
   } > "$pins_file.new" || exit 2
   while IFS= read -r line; do
@@ -99,7 +104,7 @@ pins() {
       "${mark:+ # behind}" >> "$pins_file.new"
     echo "$name: $version from $registry${mark:+, the version before the newest}"
   done < "$platform/terraform.tfvars.example"
-  echo "}" >> "$pins_file.new" && mv "$pins_file.new" "$pins_file"
+  echo "}" >> "$pins_file.new" && mv "$pins_file.new" "$pins_file" && echo "$pins_note"
 }
 
 # behind_pins: the name of each pack that pins one version behind
@@ -219,7 +224,7 @@ observer_after_cycles() {
   page /v1/findings | jq -c '.findings[] | {kind, profile, packs}'
 }
 
-# behind_scale: behind on the records of the seven profiles, behind the counter. The output gives
+# behind_scale: behind on the record of each profile of a team, behind the counter. The output gives
 # the requests, the seconds, the pins and the pins behind, and the routes that took most.
 behind_scale() {
   local start code records
@@ -341,17 +346,12 @@ bitnami_images() {
 # One line for each image of the output images of a plan: the pack, then the image.
 images_jq='.planned_values.outputs.images.value // {} | to_entries[] | .key as $p | .value[] | "\($p) \(.)"'
 # images_listed: images.txt holds the lines of images_jq, from a plan of terraform-platform/. The
-# plan can hold the password of Grafana, so a temporary file keeps it, and the function removes it.
-# The output names the packs that leave the platform with packs_from_oci: the plan has no image of
-# them.
+# output names the packs that leave the platform with packs_from_oci: the plan has no image of them.
 images_listed() {
-  local plan shown rc
-  plan=$(mktemp) || return 2
-  "$live/tf.sh" plan -input=false -no-color -out="$plan" > images-plan.txt 2>&1 \
-    && shown=$("$live/tf.sh" show -json "$plan") && jq -r "$images_jq" <<<"$shown" > images.txt
-  rc=$?
-  rm -f "$plan"
-  [ "$rc" = 0 ] || { tail -n 20 images-plan.txt; return 2; }
+  local shown
+  shown=$(plan_shown images-plan.txt "$live/tf.sh" plan -input=false -no-color) \
+    && jq -r "$images_jq" <<<"$shown" > images.txt \
+    || { tail -n 20 images-plan.txt; return 2; }
   [ -s images.txt ] || { echo "the plan gives no image; see images-plan.txt"; return 2; }
   jq -r ".planned_values.outputs.left_out.value // [] | $left_out_line" <<<"$shown"
 }
@@ -508,7 +508,7 @@ undo() {
   [ -z "$observer" ] || observer_off >> steps.log 2>&1
 }
 summary() {
-  write_summary "the platform cluster $name" ", cluster $(md span "$W"), $(teams | wc -l | tr -d ' ') profiles of the teams."
+  write_summary "the platform cluster $name" ", cluster $(md span "$W"), $(team_count) profiles of the teams."
 }
 finish() {
   pf_stop
@@ -526,7 +526,7 @@ if case_stage 1 "an edit in one profile"; then
   check verify-before 0 '#700: verify passes on each record of wilma before the edit' -- verify_teams $(teams) release
   check edit-security 0 "#700: an edit in place of a value of cert-manager in $name-security, through the API" -- edit_security
   check verify-security 1 "#700: verify gives a finding for the record of $name-security" -- "$strata" verify records/security.json
-  check verify-others 0 '#700: verify passes on the record of each of the other six profiles, and of the release' -- \
+  check verify-others 0 "#700: verify passes on the record of each of the other $(($(team_count) - 1)) profiles, and of the release" -- \
     verify_teams $(other_teams security)
   check verify-cluster ? '#700: verify of the record of wilma: what strata says while the edit waits for the cluster' -- \
     "$strata" verify records/cluster.json
@@ -603,7 +603,7 @@ fi
 
 if case_stage 5 "behind at scale"; then
   records_ready
-  check behind-scale ? '#700: behind on the records of the seven profiles: the requests, the seconds, and the pins behind' -- behind_scale
+  check behind-scale ? "#700: behind on the records of the $(team_count) profiles: the requests, the seconds, and the pins behind" -- behind_scale
   check behind-rows 0 '#700: behind names a newer version for each pin that pins wrote one version behind' -- behind_rows
 fi
 
