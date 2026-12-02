@@ -43,12 +43,12 @@ use common::{
     group_resolved_values_route, group_route, layer_entity_answer, listing, manifest_route,
     manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message, no_template,
     no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
-    pack_listing_route, pin_bump, post, profile_audits_route, profile_document, profile_route,
-    project_listing, rbacs_answer, read_json, registry_summary_route, resolved_values_route,
-    serve_cluster, serve_fixture, serve_pack_listing, serve_profile, serve_registry_pack,
-    snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command, system_rbacs, tag_row, template,
-    template_validate_repave_route, update_validate_packs_route, validate_name_route,
-    variables_route, with_parent_tags, write_record, write_yaml,
+    pack_listing_route, pack_states_route, pin_bump, post, profile_audits_route, profile_document,
+    profile_route, project_listing, rbacs_answer, read_json, registry_summary_route,
+    resolved_values_route, serve_cluster, serve_fixture, serve_pack_listing, serve_profile,
+    serve_registry_pack, snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command,
+    system_rbacs, tag_row, template, template_validate_repave_route, update_validate_packs_route,
+    validate_name_route, variables_route, with_parent_tags, write_record, write_yaml,
 };
 
 #[test]
@@ -7713,10 +7713,7 @@ fn packs_gives_the_state_disabled_to_a_version_with_the_mark_and_reads_its_tags_
     assert_eq!(mirror.versions[0].tags, vec!["1.64.0"]);
     for registry in ["reg-public", "reg-mirror"] {
         assert_eq!(
-            api.calls(&format!(
-                "{}?states=deprecated,disabled,deleted",
-                pack_entity_route("csi-aws-ebs", registry)
-            )),
+            api.calls(&pack_states_route("csi-aws-ebs", registry)),
             0,
             "{registry}: no states query for a version that Palette serves"
         );
@@ -15261,7 +15258,7 @@ fn behind_marks_the_newer_version_that_palette_calls_the_latest_and_names_it_on_
     let json = serde_json::to_value(&r).unwrap();
     assert_eq!(json["pins"][0]["newer"][1]["paletteLatest"], true);
     assert!(json["pins"][0]["newer"][0].get("paletteLatest").is_none());
-    assert_eq!(pin.bump.as_ref().map(|b| b.to.as_str()), Some("1.65.0.1"));
+    assert_eq!(pin_bump(pin).to, "1.65.0.1");
     let text = common::terminal().render_behind(&r, false).unwrap();
     assert!(
         text.lines()

@@ -12,7 +12,7 @@ use strata::api::codes::{
     K8S_UPGRADE_NOT_SUPPORTED_CODE, OPERATION_FORBIDDEN_CODE, PACKS_IN_CONFLICT_CODE,
     PROFILE_EXISTS_CODE, UPGRADE_NOT_SUPPORTED_CODE,
 };
-use strata::api::{JSON_TYPE, MASKED, Method, PROJECT_UID_HEADER};
+use strata::api::{FILE_TYPE, JSON_TYPE, MASKED, Method, PROJECT_UID_HEADER};
 use strata::closed_set::ClosedSet;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
@@ -3905,7 +3905,7 @@ impl Stage {
             &routes.join(format!("{key}.sh")),
             &format!(
                 r#"#!/usr/bin/env bash
-if grep -qix 'Accept: application/json' "$FAKE_ROUTES/sent/GET_{key}.request"; then
+if grep -qix 'Accept: {JSON_TYPE}' "$FAKE_ROUTES/sent/GET_{key}.request"; then
   cat "$FAKE_ROUTES/{key}.for-json"
 else
   cat "$FAKE_ROUTES/{key}.file"
@@ -17141,7 +17141,7 @@ fn export_sh_stage_4_reads_the_layout_of_the_download_and_the_archive_of_each_pa
     )
     .unwrap();
     assert!(
-        request.contains("Accept: application/octet-stream"),
+        request.contains(&format!("Accept: {FILE_TYPE}")),
         "{request}"
     );
     // a build whose pack.json names another version
@@ -17179,7 +17179,7 @@ fn export_sh_stage_4_starts_the_two_downloads_of_download_limit_before_either_en
         &stage.path("routes").join(format!("{key}.sh")),
         &format!(
             r#"#!/usr/bin/env bash
-if grep -qix 'Accept: application/json' "$FAKE_ROUTES/sent/GET_{key}.request"; then
+if grep -qix 'Accept: {JSON_TYPE}' "$FAKE_ROUTES/sent/GET_{key}.request"; then
   cat "$FAKE_ROUTES/{key}.for-json"
   exit 0
 fi

@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::api::{MemoryApi, REGISTRY_METADATA, routes};
+use crate::json::str_at;
 use crate::model::cloud::CLOUD_ALL;
+use crate::model::layer::Layer;
 
 fn version(uid: &str, version: &str, clouds: &[&str]) -> Value {
     serde_json::json!({
@@ -33,10 +35,11 @@ fn read_with(
     versions: Vec<Value>,
 ) -> (PackListing, BTreeMap<String, Architectures>) {
     // Palette gives a tag row to each version that it serves
-    let tags: Vec<Value> = versions
+    let tags: Vec<(&str, &str)> = versions
         .iter()
-        .map(|v| serde_json::json!({"tag": v["spec"]["version"], "packUid": v["metadata"]["uid"]}))
+        .map(|v| (str_at(v, "/spec/version"), str_at(v, "/metadata/uid")))
         .collect();
+    let entity = routes::layer_entity_answer(Layer::Addon, &tags);
     let api = MemoryApi::new().with(
         REGISTRY_METADATA,
         serde_json::json!({"items": [
@@ -47,7 +50,7 @@ fn read_with(
         api,
         "strata-live-dep",
         Value::Array(versions),
-        serde_json::json!({"layer": "addon", "tags": tags}),
+        entity,
         "reg-own",
     );
     let palette = Palette::new(api);
@@ -314,7 +317,7 @@ fn latest_with_cloud_marks_the_highest_version_of_that_cloud_and_the_ref_records
 fn latest_marks_the_highest_version_that_has_a_tag() {
     let api = nginx_api(
         vec![nginx("pk-30", "1.30.0", ""), nginx("pk-29", "1.29.0", "")],
-        &[tag("pk-29", "1.29.0", "1.29.0")],
+        &[("1.29.0", "pk-29")],
         &[],
     );
     let registry = nginx_packs(&api);
@@ -523,8 +526,9 @@ fn a_registry_with_no_digest_for_each_version_says_no_digests_in_the_heading_als
 }
 
 /// The path of the tags request with the states query, for `nginx` in the Public Repo.
-const RETIRED_PATH: &str =
-    "/v1/packs/nginx/registries/reg-public?states=deprecated,disabled,deleted";
+fn retired_path() -> String {
+    routes::pack_states_route("nginx", "reg-public")
+}
 
 /// A version of `nginx` in the Public Repo, in `state` when it is not empty.
 fn nginx(uid: &str, version: &str, state: &str) -> Value {
@@ -539,15 +543,10 @@ fn nginx(uid: &str, version: &str, state: &str) -> Value {
     summary
 }
 
-/// One tag row of a tags answer.
-fn tag(uid: &str, version: &str, tag: &str) -> Value {
-    serde_json::json!({"packUid": uid, "version": version, "tag": tag})
-}
-
 /// An API with the `versions` of `nginx` in its listing, and the two tags answers of the
 /// Public Repo. These are `plain` with no query, and `retired` with the states query. An empty
-/// answer is a 404.
-fn nginx_api(versions: Vec<Value>, plain: &[Value], retired: &[Value]) -> MemoryApi {
+/// answer is a 404. A pair of a tags answer holds a tag and the uid of the pack that it points at.
+fn nginx_api(versions: Vec<Value>, plain: &[(&str, &str)], retired: &[(&str, &str)]) -> MemoryApi {
     let api = MemoryApi::new().with(
         REGISTRY_METADATA,
         serde_json::json!({"items": [
@@ -558,13 +557,13 @@ fn nginx_api(versions: Vec<Value>, plain: &[Value], retired: &[Value]) -> Memory
     if !plain.is_empty() {
         api = api.with(
             routes::pack_entity_route("nginx", "reg-public"),
-            serde_json::json!({"layer": "addon", "tags": plain}),
+            routes::layer_entity_answer(Layer::Addon, plain),
         );
     }
     if !retired.is_empty() {
         api = api.with(
-            RETIRED_PATH,
-            serde_json::json!({"layer": "addon", "tags": retired}),
+            retired_path(),
+            routes::layer_entity_answer(Layer::Addon, retired),
         );
     }
     api
@@ -602,14 +601,14 @@ fn a_registry_whose_versions_are_all_disabled_gets_its_tags_from_the_states_quer
         ],
         &[],
         &[
-            tag("pk-43", "0.43.0", "0.43.0"),
-            tag("pk-43", "0.43.0", "0.43.x"),
-            tag("pk-26", "0.26.1", "0.26.1"),
-            tag("pk-26", "0.26.1", "0.26.x"),
+            ("0.43.0", "pk-43"),
+            ("0.43.x", "pk-43"),
+            ("0.26.1", "pk-26"),
+            ("0.26.x", "pk-26"),
         ],
     );
     let registry = nginx_packs(&api);
-    assert_eq!(api.calls(RETIRED_PATH), 1);
+    assert_eq!(api.calls(&retired_path()), 1);
     assert!(!registry.tags_unavailable);
     assert_eq!(registry.state, Some(PackState::Disabled.into()));
     assert_eq!(tags_of(&registry, "0.26.1"), ["0.26.1", "0.26.x"]);
@@ -626,11 +625,11 @@ fn a_registry_with_a_deleted_version_joins_both_answers_and_keeps_each_tag_row_o
             nginx("pk-2", "1.2.0", "deprecated"),
             nginx("pk-1", "1.1.0", "deleted"),
         ],
-        &[tag("pk-3", "1.3.0", "1.3.0"), tag("pk-2", "1.2.0", "1.2.0")],
-        &[tag("pk-2", "1.2.0", "1.2.0"), tag("pk-1", "1.1.0", "1.1.0")],
+        &[("1.3.0", "pk-3"), ("1.2.0", "pk-2")],
+        &[("1.2.0", "pk-2"), ("1.1.0", "pk-1")],
     );
     let registry = nginx_packs(&api);
-    assert_eq!(api.calls(RETIRED_PATH), 1);
+    assert_eq!(api.calls(&retired_path()), 1);
     assert_eq!(tags_of(&registry, "1.3.0"), ["1.3.0"]);
     assert_eq!(tags_of(&registry, "1.2.0"), ["1.2.0"]);
     assert_eq!(tags_of(&registry, "1.1.0"), ["1.1.0"]);
@@ -643,11 +642,11 @@ fn a_registry_with_no_disabled_or_deleted_version_sends_no_states_query() {
             nginx("pk-3", "1.3.0", ""),
             nginx("pk-2", "1.2.0", "deprecated"),
         ],
-        &[tag("pk-3", "1.3.0", "1.3.0"), tag("pk-2", "1.2.0", "1.2.0")],
+        &[("1.3.0", "pk-3"), ("1.2.0", "pk-2")],
         &[],
     );
     let registry = nginx_packs(&api);
-    assert_eq!(api.calls(RETIRED_PATH), 0);
+    assert_eq!(api.calls(&retired_path()), 0);
     assert_eq!(tags_of(&registry, "1.2.0"), ["1.2.0"]);
 }
 
@@ -655,7 +654,7 @@ fn a_registry_with_no_disabled_or_deleted_version_sends_no_states_query() {
 fn a_registry_that_answers_404_with_and_without_the_states_query_has_no_tags() {
     let api = nginx_api(vec![nginx("pk-26", "0.26.1", "disabled")], &[], &[]);
     let registry = nginx_packs(&api);
-    assert_eq!(api.calls(RETIRED_PATH), 1);
+    assert_eq!(api.calls(&retired_path()), 1);
     assert!(registry.tags_unavailable);
     assert!(tags_of(&registry, "0.26.1").is_empty());
 }

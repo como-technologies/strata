@@ -21,6 +21,7 @@ mod tests {
     use std::time::Instant;
 
     use serde_json::{Value, json};
+    use strata::api::JSON_TYPE;
     use strata_report_endpoint::server::{Request as Post, Service};
     use strata_report_endpoint::tracker::{Issue, Tracker, TrackerError};
 
@@ -54,7 +55,7 @@ mod tests {
             &Post {
                 method: "POST",
                 path: "/",
-                content_type: Some("application/json"),
+                content_type: Some(JSON_TYPE),
                 key: None,
                 sender: "127.0.0.1",
                 body: report.as_bytes(),

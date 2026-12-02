@@ -51,6 +51,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
 
+use strata::api::FILE_TYPE;
 use strata::api::codes::PROJECT_SCOPE_CODE;
 
 use crate::common_palette::error_body;
@@ -111,7 +112,7 @@ fn answer(root: &Path, stream: TcpStream) -> std::io::Result<()> {
     let mut answer = HttpAnswer::json(status, body);
     // the file of a download is no JSON
     if status == 200 && download::is_download(&request.target) && !accepts_json(&request) {
-        answer.kind = download::FILE_TYPE;
+        answer.kind = FILE_TYPE;
     }
     write_answer(&stream, &answer)
 }

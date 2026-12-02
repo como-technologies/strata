@@ -4,6 +4,7 @@
 //! refuses the rest: another schema, too many entries, and a value that is not a short word. A
 //! request that fails a check gets an error status and a message, and changes nothing.
 
+use strata::api::JSON_TYPE;
 use strata::closed_set::unknown::report::Report;
 use strata::closed_set::unknown::send::{KEY_HEADER, KEY_LENGTH};
 
@@ -67,10 +68,10 @@ pub fn parse(content_type: Option<&str>, body: &[u8]) -> Result<Report, Refusal>
     let json = content_type.is_some_and(|text| {
         text.split(';')
             .next()
-            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"))
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(JSON_TYPE))
     });
     if !json {
-        return Err(Refusal::new(415, "the body must be application/json"));
+        return Err(Refusal::new(415, format!("the body must be {JSON_TYPE}")));
     }
     if body.len() > MOST_BYTES {
         return Err(Refusal::new(
@@ -106,7 +107,7 @@ mod tests {
 
     use super::*;
 
-    const JSON: Option<&str> = Some("application/json");
+    const JSON: Option<&str> = Some(JSON_TYPE);
 
     fn entry() -> Value {
         json!({"strata": "0.26.0", "set": "ProfileType", "value": "later",
