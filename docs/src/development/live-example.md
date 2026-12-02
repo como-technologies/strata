@@ -749,7 +749,7 @@ defaults, and a test keeps the defaults the same.
 
 | State | Packs from the OCI registry | What leaves |
 | --- | --- | --- |
-| `terraform/` | The OS, Kubernetes, CNI, and CSI packs of 1.0.0, 1.0.1, and each tagged version of `tag-only.sh`. Each has the same version and the same values. | Nothing. |
+| `terraform/` | The OS, Kubernetes, CNI, and CSI packs of 1.0.0, 1.0.1, and each tagged version of `tag-only.sh`. Each has the same version and the same values. The profile version 1.0.9 of `eks.sh` and `gke.sh` takes these packs too, with the Kubernetes pack at the version of the bump. | Nothing. |
 | `terraform-platform/` | cert-manager, external-secrets-operator, kyverno, argo-cd, and prometheus-operator, at the version of their pin, with the values of the OCI registry. | fluentbit and crossplane, which that registry does not hold. `wilma-observability` has no fluentbit, and `wilma-control` goes with crossplane. `pebbles` runs no copy of `wilma-control`. |
 
 Each other pack keeps its registry. The profile of `registry-move.sh` keeps the
@@ -757,6 +757,10 @@ packs of `registry_name`. The copy of the release profile of the lab on
 `pebbles` names the OCI registry of each pack. No profile, glue, or output names
 fluentbit or crossplane, and `just live-platform-images` resolves no image of
 them.
+
+`just live-platform-pins` writes a pin of fluentbit and crossplane too, and its
+output says why. The plan uses no pin of a pack that leaves. So one file of pins
+serves both values of the variable, and the window keeps that file.
 
 `platform.sh` names the packs that leave in `steps.log`, and the check `images`
 names them in its output. Case 3 of `platform.sh` moves fluentbit, so it does not

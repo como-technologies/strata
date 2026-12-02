@@ -155,12 +155,14 @@ resource "spectrocloud_cluster_profile" "k8s_bump" {
   skip_destroy = var.immutable_profiles
 
   dynamic "pack" {
-    for_each = local.release_packs
+    for_each = local.bump_packs
     content {
-      name   = pack.value.name
-      tag    = pack.value.name == data.spectrocloud_pack.k8s.name ? data.spectrocloud_pack.k8s_bump[0].version : pack.value.tag
-      uid    = pack.value.name == data.spectrocloud_pack.k8s.name ? data.spectrocloud_pack.k8s_bump[0].id : pack.value.uid
-      values = pack.value.name == data.spectrocloud_pack.k8s.name ? data.spectrocloud_pack.k8s_bump[0].values : pack.value.values
+      name         = pack.value.name
+      tag          = pack.value.tag
+      uid          = pack.value.uid
+      type         = pack.value.type
+      registry_uid = pack.value.registry_uid
+      values       = pack.value.values
     }
   }
 
@@ -169,11 +171,4 @@ resource "spectrocloud_cluster_profile" "k8s_bump" {
   lifecycle {
     create_before_destroy = true
   }
-}
-
-data "spectrocloud_pack" "k8s_bump" {
-  count        = var.cloud == "eks" && var.eks_k8s_bump != "" ? 1 : 0
-  name         = local.cloud.k8s_pack
-  version      = var.eks_k8s_bump
-  registry_uid = data.spectrocloud_registry.packs.id
 }
