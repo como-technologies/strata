@@ -1,6 +1,7 @@
 package devdata
 
 import (
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -10,7 +11,8 @@ import (
 	"github.com/como-technologies/strata/observer/internal/model"
 )
 
-// allSets gives the set of each state, and of each cluster of each set of clusters, by the path of its directory.
+// allSets gives the set of each state, and of each cluster of each set of clusters, by the path of its directory. A test
+// reads them in the order of the paths, so that its failures come in one order.
 func allSets(t *testing.T) map[string]*Set {
 	t.Helper()
 	out := map[string]*Set{}
@@ -28,7 +30,9 @@ func allSets(t *testing.T) map[string]*Set {
 // Each event of a drift names a finding of its set. The profile of the finding is its object, and the kind of the finding
 // gives its reason. Its message is the sentence of that kind.
 func TestTheMessageOfEachEventOfADriftIsTheSentenceOfTheKindOfItsFinding(t *testing.T) {
-	for name, s := range allSets(t) {
+	all := allSets(t)
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		s := all[name]
 		for _, e := range s.Events.Events {
 			if e.Type != model.EventDrift {
 				continue
@@ -54,7 +58,9 @@ func listing(at, object, message string) string {
 // new gives one event at the time of its listing. The object names the profiles of the row, and the message is the sentence
 // of the listing.
 func TestTheEventsOfANewerVersionAreTheEventsOfTheNewRowsOfTheSet(t *testing.T) {
-	for name, s := range allSets(t) {
+	all := allSets(t)
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		s := all[name]
 		var got, want []string
 		for _, e := range s.Events.Events {
 			if e.Reason == model.ReasonNewVersion {
