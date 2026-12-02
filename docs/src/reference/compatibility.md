@@ -15,7 +15,10 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Nine sections list the changes that need action. The newest are
+Twelve sections list the changes that need action. The newest are
+[Release 0.39.0](#release-0390-changes-that-need-action),
+[Release 0.38.0](#release-0380-changes-that-need-action),
+[Release 0.37.0](#release-0370-changes-that-need-action),
 [Release 0.36.0](#release-0360-changes-that-need-action),
 [Release 0.35.0](#release-0350-changes-that-need-action),
 [Release 0.34.0](#release-0340-changes-that-need-action), and
@@ -1203,6 +1206,10 @@ field, a value, an input, or an option is in the sections above.
 
 ### For a user of the command line or of a document
 
+- **`verify --who` prints each entry of the audit log once.** An entry on two pages gets one
+  line. `verify.who` of `--json` has one item for its `auditUid`. Before, the output gave
+  that write twice, and the count of the line `who: <n> writes` counted it twice. See
+  [Who changed it](../commands/verify.md#who-changed-it).
 - **`position-zero` of `strata preflight` names two effects, not three.** It gives no message
   about the repave check now. That check of Palette reads no CNI or CSI layer, so an add-on
   profile at position 0 does not change its answer. Before, the fourth message named the repave

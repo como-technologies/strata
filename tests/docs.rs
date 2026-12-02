@@ -4455,10 +4455,13 @@ fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_o
 
     let opening = &page[..page.find("\n## The documents").unwrap()];
     assert!(
-        one_line(opening).contains("Nine sections list the changes that need action"),
-        "the opening does not name nine sections"
+        one_line(opening).contains("Twelve sections list the changes that need action"),
+        "the opening does not name twelve sections"
     );
     for anchor in [
+        "(#release-0390-changes-that-need-action)",
+        "(#release-0380-changes-that-need-action)",
+        "(#release-0370-changes-that-need-action)",
         "(#release-0360-changes-that-need-action)",
         "(#release-0350-changes-that-need-action)",
         "(#release-0340-changes-that-need-action)",

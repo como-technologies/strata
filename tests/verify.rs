@@ -8488,6 +8488,88 @@ fn verify_who_reads_every_page_of_the_audit_log_and_lists_the_writes_oldest_firs
 }
 
 #[test]
+fn verify_who_lists_an_entry_that_two_pages_of_the_audit_log_give_once() {
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
+    let au2 = audit("au2", "2026-09-18T14:30:00.000Z", person(), "update", None);
+    // the second page gives the last entry of the first page again
+    let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A)
+        .with(
+            profile_audits_route(UID_A, "t0"),
+            audits_page(
+                vec![
+                    audit("au3", "2026-09-18T15:00:00.000Z", system(), "update", None),
+                    au2.clone(),
+                ],
+                "tok",
+            ),
+        )
+        .with(
+            format!("{}&continue=tok", profile_audits_route(UID_A, "t0")),
+            audits_page(
+                vec![
+                    au2,
+                    audit("au1", "2026-09-18T14:02:11.482Z", person(), "update", None),
+                ],
+                "",
+            ),
+        );
+    let v = ops::verify_with(
+        &recorded,
+        &Palette::new(&api),
+        "t1",
+        &who_options(),
+        &Progress::silent(),
+    )
+    .unwrap();
+    let who = v.diff.verify.as_ref().unwrap().who.as_ref().unwrap();
+    let uids: Vec<&str> = who.iter().map(|e| e.audit_uid.as_str()).collect();
+    assert_eq!(uids, ["au1", "au2", "au3"]);
+    let verdict = common::terminal().verdict(&v.diff).unwrap();
+    assert!(
+        verdict.starts_with(
+            "who: 3 writes in the audit log since the record\n  \
+             2026-09-18T14:02:11.482Z  John Doe (user)  update\n  \
+             2026-09-18T14:30:00.000Z  John Doe (user)  update\n  \
+             2026-09-18T15:00:00.000Z  system (service)  update\n"
+        ),
+        "{verdict}"
+    );
+}
+
+#[test]
+fn verify_who_lists_each_entry_of_the_audit_log_that_has_no_uid() {
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
+    let api = serve_fixture(MemoryApi::new(), dir.path(), "b", UID_A).with(
+        profile_audits_route(UID_A, "t0"),
+        audits_page(
+            vec![
+                audit("", "2026-09-18T15:00:00.000Z", system(), "update", None),
+                audit("", "2026-09-18T14:02:11.482Z", person(), "update", None),
+            ],
+            "",
+        ),
+    );
+    let v = ops::verify_with(
+        &recorded,
+        &Palette::new(&api),
+        "t1",
+        &who_options(),
+        &Progress::silent(),
+    )
+    .unwrap();
+    let who = v.diff.verify.unwrap().who.unwrap();
+    let times: Vec<&str> = who.iter().map(|e| e.time.as_str()).collect();
+    assert_eq!(
+        times,
+        ["2026-09-18T14:02:11.482Z", "2026-09-18T15:00:00.000Z"]
+    );
+}
+
+#[test]
 fn verify_who_says_so_when_the_log_holds_no_write_and_reads_nothing_for_an_unchanged_record() {
     let dir = tempfile::tempdir().unwrap();
     common::make_fixtures(dir.path());
