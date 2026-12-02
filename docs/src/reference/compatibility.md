@@ -714,6 +714,13 @@ because a tier difference does not change it. Record the cluster again to keep
 the override. A record of 0.17.0 or before has no `cloudType`, so `compare`
 reads the older fields alone and shows no change.
 
+One root changes after 0.38.0 with no new id. The canonical form keeps the text
+of a number that a float of 64 bits does not hold exactly: see
+[Numbers](../internals/hashes.md#numbers). Each hash that covers such a number
+changes. These are `valuesHash`, `contentHash`, `hash.authored` and `hash.node`
+of a pack, `contentDigest`, and the `hash` of the tier `policy`. So the `root`
+changes. A record with no such number keeps each hash.
+
 Roots are comparable only within one snapshot schema id. Strata refuses a
 snapshot of another id with `unsupported-schema`, which names both ids. A file
 whose id names another document, or no document, is not a snapshot. The report
@@ -1217,6 +1224,25 @@ field, a value, an input, or an option is in the sections above.
   that Palette holds. A script that reads a message by its position must read the new
   positions. See [The order of the profiles of a
   cluster](../internals/palette/clusters.md#the-order-of-the-profiles-of-a-cluster).
+- **A number that a float does not hold exactly changes the root.** The
+  canonical form now keeps its text as a string. Such a number has more than
+  about 17 significant digits, in the values or in a manifest. So two such
+  numbers that differ after the 17th digit give two hashes. Before, they gave one
+  float, one hash, and one root. See [Numbers](../internals/hashes.md#numbers).
+  - `valuesHash`, `contentHash`, `hash.authored`, `hash.node`, `contentDigest`,
+    and the `root` change. The `hash` of the tier `policy` of a cluster group
+    changes too.
+  - `valuesCanon` holds the text of such a number as a string. Before, it held
+    the float, such as `3.3333333333333332e+41`.
+  - `snapshot --raw-dir` writes the values of a cluster group with a password
+    again from the canonical form. So such a number is a string in quotes there
+    too. Before, it was the float.
+  - `verify` of an older record that holds such a number shows a change.
+  - `compare` of an older record and a new record of one release shows
+    `AUTHORED` and "the version was edited in place". It exits `1`.
+  - `same-release` of the two gives `NOT THE SAME RELEASE` and exit `1`.
+  - Take each such record again with 0.39.0. A record with no such number keeps
+    its root.
 - **A check of `strata preflight` with `SKIP` has no `reproduce` line in `report.json`.** No
   other form showed one. Before, `report.json` held the lines of a rule that does not apply. A
   script that reads the lines of a check must read its `verdict` too. See
@@ -1237,6 +1263,20 @@ field, a value, an input, or an option is in the sections above.
   - An argument of a role or a policy of the CAPA stack fills the whole name in one program.
     Each `reproduce` line does so since 0.37.0. An account with no `namePrefix` gives the names
     with no prefix, as before.
+
+### For a user of the CI drop-ins
+
+- **An empty required input stops `comment.yml`, `preflight.yml`, `promote-gate.yml`, and
+  `retire-gate.yml` before the install.** The first step of each workflow stops the job with
+  exit `2`. A value of only spaces and new lines is empty too. The message names the input and the
+  form of its value. The inputs are `a` and `b` of `comment.yml`, `source` of `preflight.yml`,
+  `records` of `promote-gate.yml`, and `version` of `retire-gate.yml`. See
+  [The reusable workflows](../install.md#the-reusable-workflows).
+  - Before, `comment.yml` installed strata, and then the script gave strata an empty ref.
+  - `preflight.yml` installed strata, and then the script stopped with exit `2`.
+  - `promote-gate.yml` installed strata, and then `same-release` stopped with exit `2` and its
+    usage line.
+  - `retire-gate.yml` installed strata, and then gave `strata consumers` an empty ref.
 
 ### For a user of the library of strata-preflight
 

@@ -82,7 +82,7 @@ status of strata.
 
 | Input | Meaning |
 | --- | --- |
-| `source` | The body of the create as a file in the checkout, or `cluster:UID`. |
+| `source` | The body of the create as a file in the checkout, or `cluster:UID`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `cloud`, `change`, `tier`, `records`, `probes`, `release`, `strict`, `ready` | The options of the command, by the same names. |
 | `no-exec`, `verbose` | `--no-exec` and `--verbose`. |
 | `rule` | `--rule`: the ids of the rules, separated by spaces. Strata runs only these rules. |

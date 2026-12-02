@@ -945,7 +945,7 @@ fn the_preflight_workflow_and_the_gitlab_job_give_each_input_to_the_script_as_a_
         );
         assert_eq!(
             step["env"][variable].as_str(),
-            Some(format!("${{{{ inputs.{input} }}}}").as_str()),
+            Some(input_expression(input).as_str()),
             "the step does not set {variable} from the input {input}"
         );
         assert!(

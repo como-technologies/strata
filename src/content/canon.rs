@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::content::number::SecondRead;
 use crate::text::cut;
 
 /// Lowercase hex SHA-256 of `bytes`: the bytes of a text or of a file.
@@ -111,13 +112,17 @@ pub(crate) fn yaml_documents(
 
 /// YAML text to a JSON value: one document is that document, several documents become an array,
 /// empty text is null. Map keys are stringified.
+///
+/// A number whose float writes another number in the canonical text is the text of the number:
+/// see [`SecondRead::exact`].
 pub fn canon_yaml(text: &str) -> Canon {
     if text.trim().is_empty() {
         return Canon::Parsed(Value::Null);
     }
+    let mut second = SecondRead::new(text);
     let mut docs = Vec::new();
     for doc in yaml_documents(text) {
-        match doc {
+        match doc.and_then(|doc| second.exact(doc)) {
             Ok(v) => match yaml_to_json(v) {
                 Ok(j) => docs.push(j),
                 Err(e) => return Canon::Unparseable(e),

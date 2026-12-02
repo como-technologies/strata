@@ -105,6 +105,16 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     steps:
+      # the input source is required, but a call can give it an empty value, and then the script
+      # stops after the install
+      - name: check the input source
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          if [ -z "${SOURCE//[[:space:]]/}" ]; then
+            echo '::error::The input source has no value. Set it to the body of the create as a file, or to cluster:UID, such as "clusters/payments.json".'
+            exit 2
+          fi
       # the repository of the caller, where the entity and the records live
       - uses: actions/checkout@v7
       # this repository at the requested tag, for the installer
