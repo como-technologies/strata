@@ -71,6 +71,42 @@ pub fn code_blocks(text: &str, lang: &str) -> Vec<String> {
     blocks
 }
 
+/// The level of the heading `line`: the count of its marks `#`, from 1 to 6. `None` when the line
+/// is no heading. Up to three spaces can come before the marks, and a space or the end follows them.
+fn heading_level(line: &str) -> Option<usize> {
+    let rest = line.trim_start_matches(' ');
+    let marks = rest.len() - rest.trim_start_matches('#').len();
+    let after = &rest[marks..];
+    (line.len() - rest.len() <= 3
+        && (1..=6).contains(&marks)
+        && (after.is_empty() || after.starts_with([' ', '\t'])))
+    .then_some(marks)
+}
+
+/// The section of `markdown` from the line `heading`, such as `### Install`, outside the fenced
+/// blocks. `None` when no line outside a block is `heading`.
+///
+/// The section ends before the next heading of the same level or of a higher level, or at the end
+/// of the text. So a `###` section ends at the next `##` heading too. A line in a block is no
+/// heading, such as a comment `# ...` of a block of `bash`.
+pub fn heading_section(markdown: &str, heading: &str) -> Option<String> {
+    let level = heading_level(heading)?;
+    let mut rest = markdown
+        .lines()
+        .zip(lines(markdown))
+        .skip_while(|(raw, line)| !(matches!(line, Line::Text(_)) && *raw == heading));
+    let (first, _) = rest.next()?;
+    let body = rest.take_while(|(_, line)| {
+        !matches!(line, Line::Text(text) if heading_level(text).is_some_and(|l| l <= level))
+    });
+    Some(
+        std::iter::once(first)
+            .chain(body.map(|(raw, _)| raw))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+}
+
 /// The lines of `markdown` outside its fenced code blocks.
 pub fn outside_code_blocks(markdown: &str) -> String {
     lines(markdown)

@@ -8,9 +8,9 @@ use std::process::Command;
 
 use crate::common::{
     CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, code_spans,
-    executable, git, input_expression, isolate_git, just_dry_run, on_path, one_line, recipe,
-    repo_file, runs_of, script, steps, strings, table_rows, text, toml_value, walk, workflow,
-    workflow_files, workflow_text,
+    executable, git, input_expression, isolate_git, just_dry_run, on_path, one_line, page_section,
+    recipe, repo_file, runs_of, script, steps, strings, table_rows, text, toml_value, walk,
+    workflow, workflow_files, workflow_text,
 };
 
 #[test]
@@ -966,14 +966,8 @@ fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_install_and
 /// workflow that installs strata.
 #[test]
 fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_checks() {
-    let page = repo_file("docs/src/install.md");
-    let (_, section) = page
-        .split_once("\n### The reusable workflows\n")
-        .expect("the install page has the section");
-    let section = section
-        .split_once("\n#")
-        .map_or(section, |(section, _)| section);
-    let rows: Vec<(String, Vec<String>)> = table_rows(section, "| Workflow |")
+    let section = page_section("docs/src/install.md", "### The reusable workflows");
+    let rows: Vec<(String, Vec<String>)> = table_rows(&section, "| Workflow |")
         .into_iter()
         .map(|row| {
             let inputs = code_spans(&row[1])

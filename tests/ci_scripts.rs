@@ -308,7 +308,7 @@ impl Listed {
                 }
             }
             Listed::Command(name) => {
-                let help = repo_file(&format!("docs/src/output/help-{name}.txt"));
+                let help = repo_file(&format!("{OUTPUT_FOLDER}/help-{name}.txt"));
                 let mut in_options = false;
                 for line in help.lines() {
                     if line.trim_start().starts_with('-') && in_options {
