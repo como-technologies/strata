@@ -55,6 +55,21 @@ jobs:
   comment:
     runs-on: ubuntu-latest
     steps:
+      # the inputs a and b are required, but a call can give an empty value, and then the script
+      # gives strata an empty ref
+      - name: check the inputs a and b
+        env:
+          A: ${{ inputs.a }}
+          B: ${{ inputs.b }}
+        run: |
+          if [ -z "${A//[[:space:]]/}" ]; then
+            echo '::error::The input a has no value. Set it to the base ref: a file, a profile uid, or name@version, such as "releases/dev.json".'
+            exit 2
+          fi
+          if [ -z "${B//[[:space:]]/}" ]; then
+            echo '::error::The input b has no value. Set it to the candidate ref: a file, a profile uid, or name@version, such as "candidate.yaml".'
+            exit 2
+          fi
       # the repository of the caller, where snapshot files live
       - uses: actions/checkout@v7
       # this repository at the requested tag, for the installer and the script

@@ -112,7 +112,8 @@ file.
 
 Seven reusable workflows of this repository install strata: `comment.yml`,
 `merge-gate.yml`, `preflight.yml`, `promote-gate.yml`, `retire-gate.yml`,
-`upstream.yml`, and `verify.yml`. Each one runs the same three steps:
+`upstream.yml`, and `verify.yml`. Each one installs strata in the same three
+steps:
 
 1. It checks out this repository at the tag in `strata-version`, into `.strata`.
 2. It installs `cosign` with the action `sigstore/cosign-installer`.
@@ -139,12 +140,23 @@ the job stops with `unknown option`. An organization that limits the actions of
 its repositories must allow `actions/checkout` and `sigstore/cosign-installer`.
 `preflight-comment.yml` installs no binary: it runs one script from the tag.
 
-`merge-gate.yml`, `upstream.yml`, and `verify.yml` take the records to check in
-the input `records`. A call must give the input, but GitHub accepts an empty
-value. So the first step of these three workflows checks the input. When it is
-empty, or holds only spaces and new lines, the job stops with exit `2` before
-the install. The log and an annotation of the run name the input `records` and
-the form of its value, such as `releases/**/*.json`.
+A call must give each required input, but GitHub accepts an empty value. So the
+first step of each of the seven workflows checks the inputs that name what the
+job reads:
+
+| Workflow | The inputs that the first step checks |
+| --- | --- |
+| `comment.yml` | `a`, `b` |
+| `merge-gate.yml` | `records` |
+| `preflight.yml` | `source` |
+| `promote-gate.yml` | `records` |
+| `retire-gate.yml` | `version` |
+| `upstream.yml` | `records` |
+| `verify.yml` | `records` |
+
+When such an input is empty, or holds only spaces and new lines, the job stops
+with exit `2` before the install. The log and an annotation of the run name the
+input and the form of its value, such as `releases/**/*.json`.
 
 ## Check an install
 

@@ -8,9 +8,9 @@ use std::process::Command;
 
 use crate::common::{
     CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, code_spans,
-    executable, git, isolate_git, just_dry_run, on_path, one_line, recipe, repo_file, runs_of,
-    script, steps, strings, table_rows, text, toml_value, walk, workflow, workflow_files,
-    workflow_text,
+    executable, git, input_expression, isolate_git, just_dry_run, on_path, one_line, recipe,
+    repo_file, runs_of, script, steps, strings, table_rows, text, toml_value, walk, workflow,
+    workflow_files, workflow_text,
 };
 
 #[test]
@@ -151,7 +151,7 @@ fn inputs_of(
 /// `text` with each `${{ inputs.<name> }}` replaced by the value that `inputs` gives for `<name>`.
 fn with_inputs(text: &str, inputs: &BTreeMap<String, String>) -> String {
     inputs.iter().fold(text.to_string(), |text, (name, value)| {
-        text.replace(&format!("${{{{ inputs.{name} }}}}"), value)
+        text.replace(&input_expression(name), value)
     })
 }
 
@@ -437,6 +437,7 @@ fn just_docs_builds_the_book_with_the_script_that_fails_on_a_warning_and_the_doc
 /// holds the rule of the signature. The checkout of the tag and cosign come before the install.
 #[test]
 fn each_workflow_that_installs_a_release_runs_the_installer_with_cosign_and_the_tag_checked_out() {
+    let version = input_expression(STRATA_VERSION);
     for file in INSTALLING_WORKFLOWS {
         let doc = workflow(file);
         let steps: Vec<&serde_yaml::Value> = steps(&doc).collect();
@@ -452,7 +453,7 @@ fn each_workflow_that_installs_a_release_runs_the_installer_with_cosign_and_the_
                 .as_str()
                 .is_some_and(|u| u.starts_with("actions/checkout@"))
                 && s["with"]["repository"].as_str() == Some("como-technologies/strata")
-                && s["with"]["ref"].as_str() == Some("${{ inputs.strata-version }}")
+                && s["with"]["ref"].as_str() == Some(version.as_str())
                 && s["with"]["path"].as_str() == Some(".strata")
         });
         let cosign = position(&|s| {
@@ -478,7 +479,7 @@ fn each_workflow_that_installs_a_release_runs_the_installer_with_cosign_and_the_
         );
         assert_eq!(
             steps[install]["env"]["VERSION"].as_str(),
-            Some("${{ inputs.strata-version }}"),
+            Some(version.as_str()),
             "{file}"
         );
     }
@@ -873,59 +874,127 @@ fn the_upstream_step_passes_no_impact_and_save_when_the_inputs_are_on() {
     );
 }
 
-/// The reusable workflows that give the input `records` to a script of `scripts/ci/`: the merge
-/// gate and the two reports.
-fn records_workflows() -> Vec<&'static str> {
-    let files: Vec<&str> = INSTALLING_WORKFLOWS
+/// The input of each reusable workflow that names the release of strata to install.
+const STRATA_VERSION: &str = "strata-version";
+
+/// The required inputs of the reusable workflow `doc`, but [`STRATA_VERSION`]: the inputs that name
+/// what the job reads.
+fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
+    doc["on"]["workflow_call"]["inputs"]
+        .as_mapping()
         .into_iter()
-        .filter(|file| {
-            steps(&workflow(file)).any(|s| {
-                s["run"].as_str().is_some_and(|r| {
-                    r.lines()
-                        .any(|l| l.contains(".strata/scripts/ci/") && l.contains(" $RECORDS "))
-                })
-            })
-        })
-        .collect();
-    assert_eq!(files.len(), 3, "{files:?}");
-    files
+        .flatten()
+        .filter(|(_, input)| input["required"].as_bool() == Some(true))
+        .filter_map(|(name, _)| name.as_str())
+        .filter(|name| *name != STRATA_VERSION)
+        .collect()
 }
 
-/// The input `records` is required, but a call can give it an empty value. Then the script gets no
-/// pattern. The first step of each workflow of the records runs with no pattern in the input. It
-/// stops the job with exit 2, and its message names the input and a value of the right form.
+/// The example value in `out`, the output of the check of the input `input` when the input is
+/// empty. The output is one line that names the input and the form of its value, with an example.
+fn example_in_message<'a>(out: &'a str, input: &str) -> &'a str {
+    let form = out
+        .strip_prefix(&format!(
+            "::error::The input {input} has no value. Set it to "
+        ))
+        .and_then(|rest| rest.strip_suffix("\".\n"))
+        .filter(|form| !form.contains('\n'))
+        .unwrap_or_else(|| {
+            panic!("the output is not one line that names the input {input}: {out}")
+        });
+    form.rsplit_once(", such as \"")
+        .unwrap_or_else(|| panic!("the message gives no example of the input {input}: {out}"))
+        .1
+}
+
+/// A call can give an empty value to a required input. The first step of each workflow that
+/// installs strata runs with each required input empty, and with only spaces and a new line. The
+/// inputs before it have the example of their message. The step stops the job with exit 2, and
+/// names the input. The step passes with the example of each input.
 #[test]
-fn a_workflow_of_the_records_with_no_records_stops_before_the_install_and_names_the_input() {
-    const CHECK: &str = "check the input records";
-    for file in records_workflows() {
+fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_install_and_names_the_input() {
+    for file in INSTALLING_WORKFLOWS {
         let doc = workflow(file);
-        assert_eq!(
-            steps(&doc).next().and_then(|s| s["name"].as_str()),
-            Some(CHECK),
-            "{file}: the check of the input is not the first step"
-        );
-        for records in ["", " \n "] {
-            let run = run_step(file, CHECK, &[("RECORDS", records)], &[]);
-            let out = text(&run.output.stdout);
-            assert_eq!(
-                run.output.status.code(),
-                Some(2),
-                "{file} with {records:?}: {out}"
-            );
-            assert!(
-                out.starts_with("::error::")
-                    && out.contains("The input records")
-                    && out.contains(r#""releases/**/*.json""#),
-                "{file} with {records:?}: {out}"
-            );
-        }
-        let run = run_step(file, CHECK, &[("RECORDS", "releases/**/*.json")], &[]);
+        let check = steps(&doc).next().expect("a workflow has steps");
+        let step = check["name"].as_str().unwrap_or_default();
         assert!(
-            run.output.status.success(),
-            "{file}: {}",
+            step.starts_with("check the input"),
+            "{file}: the check of the inputs is not the first step"
+        );
+        let inputs = required_inputs(&doc);
+        assert!(!inputs.is_empty(), "{file} has no required input to check");
+        let mut examples: Vec<(&str, String)> = Vec::new();
+        for input in inputs {
+            let variable = check["env"]
+                .as_mapping()
+                .into_iter()
+                .flatten()
+                .find(|(_, value)| value.as_str() == Some(input_expression(input).as_str()))
+                .and_then(|(name, _)| name.as_str())
+                .unwrap_or_else(|| {
+                    panic!("{file}: the step {step} does not read the input {input}")
+                });
+            let given: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
+            let stop = |empty: &str| {
+                let mut env = given.clone();
+                env.push((variable, empty));
+                let run = run_step(file, step, &env, &[]);
+                let out = text(&run.output.stdout);
+                assert_eq!(
+                    run.output.status.code(),
+                    Some(2),
+                    "{file}, {input} {empty:?}: {out}"
+                );
+                example_in_message(&out, input).to_string()
+            };
+            let example = stop("");
+            assert_eq!(stop(" \n "), example, "{file}, {input}");
+            examples.push((variable, example));
+        }
+        let env: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
+        let run = run_step(file, step, &env, &[]);
+        assert!(
+            run.output.status.success() && run.output.stdout.is_empty(),
+            "{file} with {env:?}: {}",
             text(&run.output.stdout)
         );
     }
+}
+
+/// The section "The reusable workflows" of the install page has a table of the inputs that the
+/// first step of each workflow checks. The test reads the table and the required inputs of each
+/// workflow that installs strata.
+#[test]
+fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_checks() {
+    let page = repo_file("docs/src/install.md");
+    let (_, section) = page
+        .split_once("\n### The reusable workflows\n")
+        .expect("the install page has the section");
+    let section = section
+        .split_once("\n#")
+        .map_or(section, |(section, _)| section);
+    let rows: Vec<(String, Vec<String>)> = table_rows(section, "| Workflow |")
+        .into_iter()
+        .map(|row| {
+            let inputs = code_spans(&row[1])
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+            (row[0].trim_matches('`').to_string(), inputs)
+        })
+        .collect();
+    let workflows: Vec<(String, Vec<String>)> = INSTALLING_WORKFLOWS
+        .into_iter()
+        .map(|file| {
+            let doc = workflow(file);
+            let inputs = required_inputs(&doc)
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+            (file.to_string(), inputs)
+        })
+        .collect();
+    assert_eq!(rows, workflows);
 }
 
 #[test]

@@ -942,6 +942,11 @@ pub fn workflow(file: &str) -> serde_yaml::Value {
     serde_yaml::from_str(&workflow_text(file)).unwrap_or_else(|e| panic!("{file}: not YAML: {e}"))
 }
 
+/// The expression of GitHub that gives the value of the input `name` of a workflow or an action.
+pub fn input_expression(name: &str) -> String {
+    format!("${{{{ inputs.{name} }}}}")
+}
+
 /// The names of the strings in a YAML sequence.
 pub fn strings(value: &serde_yaml::Value) -> Vec<&str> {
     value
