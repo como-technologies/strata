@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 
 use common::{
     CommandExt, GITLAB_DROP_IN, INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED,
-    MOST_WORDS, block_sentences, cells, code_of, code_spans, comment_blocks, comment_lines,
-    first_cells, gitlab_drop_in, go_line, marks_of, one_line, recipe, repo_file, schema, script,
-    sentences, table_rows, toml_entries, toml_table, toml_value, version_of, walk, without_code,
-    without_link_targets, word_faults,
+    MOST_WORDS, OUTPUT_FOLDER, block_sentences, cells, code_of, code_spans, comment_blocks,
+    comment_lines, first_cells, gitlab_drop_in, go_line, marks_of, one_line, recipe, repo_file,
+    schema, script, sentences, table_rows, toml_entries, toml_table, toml_value, version_of, walk,
+    without_code, without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
 use strata::api::codes::{
@@ -34,6 +34,11 @@ use strata::render::{LabelWord, Verdict, palette_line};
 
 fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src")
+}
+
+/// The folder of the outputs of the book, [`OUTPUT_FOLDER`], in this repository.
+fn output_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(OUTPUT_FOLDER)
 }
 
 /// The path from the root of the repository of `page`, a page that a const names from
@@ -93,6 +98,22 @@ fn a_section_ends_at_the_first_end_after_its_heading_also_when_the_heading_start
     assert_eq!(section(page, "\n## One\n", Some("\n## ")), "\n## One\ntext");
     assert_eq!(section(page, "## One", Some("\n## ")), "## One\ntext");
     assert_eq!(section(page, "## Two", Some("\n## ")), "## Two\nmore\n");
+}
+
+#[test]
+fn a_heading_section_ends_at_the_next_heading_of_its_level_or_of_a_higher_level_outside_a_block() {
+    let page = "# Page\n## A\n### A1\none\n```bash\n# a comment\n## no heading\n```\n### A2\ntwo\n\
+                ## B\n### B1\nthree\n";
+    let of = |heading| common::heading_section(page, heading);
+    let block = "```bash\n# a comment\n## no heading\n```";
+    assert_eq!(of("### A1"), Some(format!("### A1\none\n{block}")));
+    assert_eq!(of("### A2").as_deref(), Some("### A2\ntwo"));
+    assert_eq!(
+        of("## A"),
+        Some(format!("## A\n### A1\none\n{block}\n### A2\ntwo"))
+    );
+    assert_eq!(of("### B1").as_deref(), Some("### B1\nthree"));
+    assert_eq!(of("## no heading"), None);
 }
 
 #[test]
@@ -718,7 +739,7 @@ fn the_variables_of_the_gitlab_preflight_job_are_described_on_gitlab_md_and_list
     // the generated output holds what strata prints, and live-runs.md holds the checks of the lab
     for page in walk(&docs()) {
         if page.extension().is_none_or(|e| e != "md")
-            || page.starts_with(docs().join("output"))
+            || page.starts_with(output_folder())
             || page.ends_with("automation/gitlab.md")
             || page.ends_with(LIVE_RUNS_PAGE)
         {
@@ -6272,8 +6293,9 @@ const SWEPT_FILES: [&str; 49] = [
 ];
 
 /// The files that the review of #598 named for a comment that Wave 14 wrote. The sweep of the
-/// words reads them beside the files above.
-const NAMED_FILES: [&str; 20] = [
+/// words reads them beside the files above. `src/ops/compare.rs`, `holder.rs`, and `snapshot.rs`
+/// hold code that `src/ops/mod.rs` held, so the sweep reads them too.
+const NAMED_FILES: [&str; 23] = [
     "examples/live/api.sh",
     "fuzz/src/palette.rs",
     "fuzz/src/record.rs",
@@ -6284,7 +6306,10 @@ const NAMED_FILES: [&str; 20] = [
     "src/candidate/resolve.rs",
     "src/diff/pack.rs",
     "src/ops/consumers/mod.rs",
+    "src/ops/compare.rs",
+    "src/ops/holder.rs",
     "src/ops/mod.rs",
+    "src/ops/snapshot.rs",
     "src/render/terminal/mod.rs",
     "src/snapshot/cluster/tests.rs",
     "src/snapshot/policy.rs",
@@ -7631,15 +7656,15 @@ fn the_walkthrough_of_the_preflight_quotes_no_line_of_the_report_that_the_book_d
 /// `~` for its home folder. A name with the number of a process changes at each run.
 #[test]
 fn no_output_of_the_book_names_the_folder_of_the_runner() {
-    let outputs = docs().join("output");
+    let folder = output_folder();
     let mut found = Vec::new();
-    for file in walk(&outputs) {
+    for file in walk(&folder) {
         if read(&file).contains("strata-book-") {
             found.push(file.display().to_string());
         }
     }
     assert!(found.is_empty(), "the folder of the runner is in {found:?}");
-    let report = read(&outputs.join("unknown-value-report-invalid.txt"));
+    let report = read(&folder.join("unknown-value-report-invalid.txt"));
     assert!(report.contains(&common::error_text(
         "~/.local/state/strata/strata-unknown.jsonl: line 1 is not"
     )));
@@ -7720,7 +7745,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
     ];
     for (page, output, words) in rows {
-        let text = read(&docs().join("output").join(format!("{output}.txt")));
+        let text = read(&output_folder().join(format!("{output}.txt")));
         assert!(text.contains(words), "{output}.txt lacks {words:?}: {text}");
         let include = format!("{{{{#include ../output/{output}.txt}}}}");
         let nested = include.replace("../output", "../../output");
@@ -7938,7 +7963,7 @@ fn no_page_teaches_the_key_of_palette_in_an_argument_of_curl() {
                 n + 1
             );
         }
-        if file.starts_with(docs().join("output")) && text.contains("&& curl -s --config <(k=") {
+        if file.starts_with(output_folder()) && text.contains("&& curl -s --config <(k=") {
             outputs += 1;
         }
         for block in crate::common::code_blocks(&text, "bash") {
@@ -8600,7 +8625,7 @@ impl StrataRun {
 /// is not one: another program printed some of its lines.
 fn strata_runs() -> Vec<StrataRun> {
     let mut runs = Vec::new();
-    for file in walk(&docs().join("output")) {
+    for file in walk(&output_folder()) {
         let mut run: Option<StrataRun> = None;
         for line in read(&file).lines() {
             if let Some(command) = line.strip_prefix("$ ") {

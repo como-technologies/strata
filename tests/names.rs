@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::common::{outside_code_blocks, repo_file, walk, without_code};
+use crate::common::{OUTPUT_FOLDER, outside_code_blocks, repo_file, walk, without_code};
 
 /// The words that only an example holds, in lower case, with their plurals.
 const EXAMPLE_WORDS: [&str; 4] = ["hub", "hubs", "spoke", "spokes"];
@@ -42,7 +42,8 @@ fn places() -> Vec<(String, String)> {
             .unwrap()
             .to_string_lossy()
             .to_string();
-        if rel.starts_with("docs/src/output/") || path.extension().is_none_or(|e| e != "md") {
+        if path.starts_with(root.join(OUTPUT_FOLDER)) || path.extension().is_none_or(|e| e != "md")
+        {
             continue;
         }
         out.push((

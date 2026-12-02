@@ -1,6 +1,7 @@
 //! The read of the fenced code blocks of a markdown text, as the markdown of GitHub reads them.
 //! The tests of the root package read a block of the book with it, and the text of a markdown
-//! output outside its blocks.
+//! output outside its blocks. They also read the section under a heading with it, so a line in a
+//! block is no heading.
 //!
 //! The unit tests of `src/text.rs` and the report tests of `strata-preflight` include this file
 //! with `#[path]`. So each test reads a fence in one way, and a change of the rule changes this
@@ -69,6 +70,43 @@ pub fn code_blocks(text: &str, lang: &str) -> Vec<String> {
         }
     }
     blocks
+}
+
+/// The level of the heading `line`: the count of its marks `#`, from 1 to 6. `None` when the line
+/// is no heading. Up to three spaces can come before the marks. A space, a tab, or the end of the
+/// line follows them.
+fn heading_level(line: &str) -> Option<usize> {
+    let rest = line.trim_start_matches(' ');
+    let marks = rest.len() - rest.trim_start_matches('#').len();
+    let after = &rest[marks..];
+    (line.len() - rest.len() <= 3
+        && (1..=6).contains(&marks)
+        && (after.is_empty() || after.starts_with([' ', '\t'])))
+    .then_some(marks)
+}
+
+/// The section of `markdown` from the line `heading`, such as `### Install`, outside the fenced
+/// blocks. `None` when no line outside a block is `heading`.
+///
+/// The section ends before the next heading of the same level or of a higher level, or at the end
+/// of the text. So a `###` section ends at the next `##` heading too. A line in a block is no
+/// heading, such as a comment `# ...` of a block of `bash`.
+pub fn heading_section(markdown: &str, heading: &str) -> Option<String> {
+    let level = heading_level(heading)?;
+    let mut rest = markdown
+        .lines()
+        .zip(lines(markdown))
+        .skip_while(|(raw, line)| !(matches!(line, Line::Text(_)) && *raw == heading));
+    let (first, _) = rest.next()?;
+    let body = rest.take_while(|(_, line)| {
+        !matches!(line, Line::Text(text) if heading_level(text).is_some_and(|l| l <= level))
+    });
+    Some(
+        std::iter::once(first)
+            .chain(body.map(|(raw, _)| raw))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
 }
 
 /// The lines of `markdown` outside its fenced code blocks.

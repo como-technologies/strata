@@ -356,6 +356,8 @@ ASD-STE100.
 - A const of `tests/docs.rs` names a page of the book from `docs/src/`, such as
   `CODE_PAGE`. A list of the files of the repository names the page from the root
   of the repository, with `book_file`. Do not write the page again in that form.
+- `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
+  the root of the repository. A test reads the folder from it, and does not write it again.
 - A test of another package uses a helper of `tests/common/` with `#[path]`. It does not copy the
   helper. Put such a helper in a file of its own, not in `mod.rs`, which only the root package
   uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_span.rs`,
@@ -380,6 +382,9 @@ ASD-STE100.
   `code_blocks` gives the blocks of one language, and `outside_code_blocks` gives the lines
   outside each block. Both files read the markdown as GitHub reads it. So a test reads each
   fence that `text::code_span` and `text::code_block` write.
+- A test that reads a section of a page uses `page_section` of `tests/common/mod.rs`. For a
+  text, it uses `heading_section` of `tests/common/code_block.rs`. A section ends at the next
+  heading of its level or of a higher level, outside a code block. Do not cut a section by hand.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.

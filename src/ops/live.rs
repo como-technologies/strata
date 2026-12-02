@@ -11,7 +11,7 @@ use crate::snapshot::{ClusterSource, Snapshot, SubjectKind, Tier};
 use crate::term::progress::Progress;
 
 use super::consumers::{ACTIVE_STATE, INACTIVE_STATE};
-use super::{HolderReads, holder_snapshot};
+use super::holder::{HolderReads, holder_snapshot};
 
 /// The state of a cluster, an edge host, or a cluster group, from its document. It is
 /// `status.state`, or, for a cluster group, `active` or `inactive` from `status.isActive`.

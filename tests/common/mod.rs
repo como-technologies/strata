@@ -179,6 +179,10 @@ pub const LIVE_RUN_PASSED: &str = "A live run passed";
 /// when a check fails.
 pub const LIVE_EXAMPLE_PAGE: &str = "development/live-example.md";
 
+/// The folder of the outputs that the pages of the book include, from the root of the repository.
+/// `just docs-examples` writes each output in it.
+pub const OUTPUT_FOLDER: &str = "docs/src/output";
+
 /// The options of `same-release --allow no-digest`: the exact policy, and a pack with no upstream
 /// digest can pass.
 pub fn no_digest_allowed() -> strata::ops::SameReleaseOptions {
@@ -858,17 +862,10 @@ pub fn one_line(text: &str) -> String {
 }
 
 /// The section of the page `path` of the repository that starts at the line `heading`, such as
-/// `## Install`. It ends at the next heading of the same level.
+/// `## Install`. It ends as [`heading_section`] ends it.
 pub fn page_section(path: &str, heading: &str) -> String {
-    let page = repo_file(path);
-    let level = heading.split(' ').next().unwrap();
-    let from = page
-        .find(&format!("\n{heading}\n"))
-        .unwrap_or_else(|| panic!("{path} has no section {heading:?}"));
-    let to = page[from + 1..]
-        .find(&format!("\n{level} "))
-        .unwrap_or_else(|| panic!("no section follows {heading:?} in {path}"));
-    page[from..from + 1 + to].to_string()
+    heading_section(&repo_file(path), heading)
+        .unwrap_or_else(|| panic!("{path} has no section {heading:?}"))
 }
 
 /// The first block of `lang` in `text` that holds `needle`.

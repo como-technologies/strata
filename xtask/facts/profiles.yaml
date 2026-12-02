@@ -318,7 +318,7 @@ facts:
       - src/api/palette/profiles.rs
       - src/snapshot/cluster.rs
       - src/ops/live.rs
-      - src/ops/mod.rs
+      - src/ops/snapshot.rs
 
   # The requests of the audit log and of the projects.
   - id: audit-log

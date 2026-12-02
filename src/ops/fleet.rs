@@ -562,7 +562,7 @@ where
 {
     let reference = Ref::cluster(&cluster.uid);
     let scope = scope_of(&cluster.project_uid);
-    let snap = super::snapshot_in(
+    let snap = super::snapshot::snapshot_in(
         &reference,
         &super::SnapshotOptions::default(),
         || connect(scope),
