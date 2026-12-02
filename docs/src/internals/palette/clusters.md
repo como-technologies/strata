@@ -471,6 +471,15 @@ cluster summary, `GET /v1/dashboard/spectroclusters/{uid}`, gives the profile
 at position 0 as `spec.clusterProfileTemplate`, so it then names that add-on
 profile. The rule `position-zero` of `strata preflight` warns about it.
 
+The rule names two effects of an add-on profile at position 0. A client that
+reads `spec.clusterProfileTemplate` gets that profile, and the FIPS guard of the
+console reads it in a FIPS tenant. The position of an add-on profile does not
+change the answer of the repave check. That check reads only the OS and the
+Kubernetes layers: see
+[The impact levels](../../reference/impact.md#the-impact-levels). An add-on
+profile holds neither layer: see
+[The gaps that strata fills](profiles.md#the-gaps-that-strata-fills).
+
 A cluster with no change keeps its stored order. Stage 4 of
 [order.sh](../../development/live-runs.md#ordersh) shows it, with a second
 cluster as the control. The stage also shows that an added profile goes to the
