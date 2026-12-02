@@ -688,8 +688,9 @@ that answer.
 ### The checks of an update
 
 No validate route checks two rules of a move: see
-[What the update checks](./validate-routes.md#what-the-update-checks). A team
-learns of a fault only at the update, or after it. So `behind` and
+[What the update checks](./validate-routes.md#what-the-update-checks). For a
+move to another version, a team learns of a fault only at the update, or after
+it. So `behind` and
 `compare --validate` check each rule for a move, and print a line before the
 answer of Palette. `compare` of two versions of one profile checks them too, with
 no request:
