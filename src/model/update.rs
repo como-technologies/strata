@@ -5,8 +5,10 @@
 //! with no request.
 //!
 //! Each required variable has a value or a default value. One upgrade moves the Kubernetes pack
-//! one minor version at most. Palette checks each rule only at the update, and no route answers it
-//! before the update. "The gaps that strata fills" in the book lists both checks.
+//! one minor version at most. No validate route checks either rule, and Palette refuses a move that
+//! breaks one at the update. It also refuses a skip of the minor step at the `PUT` of a draft and at
+//! the publish. It makes these two checks only for a profile version that a cluster runs.
+//! "The checks of an update" in the book lists both rules.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,8 +27,10 @@ const KUBERNETES_MINOR_STEP: u64 = 1;
 
 /// What strata checks about a move beside the answer of a validate route.
 ///
-/// It checks two rules that Palette checks only at the update: a value of each required variable,
-/// and the minor step of Kubernetes.
+/// It checks two rules that no validate route checks: a value of each required variable, and the
+/// minor step of Kubernetes. Palette refuses a move that breaks one at the update. It also refuses a
+/// skip of the minor step at the `PUT` of a draft and at the publish. It makes these two checks only
+/// for a profile version that a cluster runs. "The checks of an update" in the book lists both rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateChecks {
@@ -111,9 +115,9 @@ fn takes_a_default(v: &Variable) -> bool {
 
 /// A move of the Kubernetes pack of more than one minor version, or to a higher major version.
 ///
-/// Kubernetes moves one minor version at each upgrade, so strata names such a move. Palette checks
-/// the rule only at the update. An upgrade window that the pack declares can refuse the move
-/// first, with another code. So the line names the rule and no code: see
+/// Kubernetes moves one minor version at each upgrade, so strata names such a move. No validate
+/// route checks the rule, and Palette refuses the move at the update. An upgrade window that the
+/// pack declares can refuse the move first, with another code. So the line names the rule and no code: see
 /// [`K8S_UPGRADE_NOT_SUPPORTED_CODE`](crate::api::codes::K8S_UPGRADE_NOT_SUPPORTED_CODE).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

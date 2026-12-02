@@ -52,7 +52,6 @@ rules:
       infrastructure profile puts that profile last. Each reader then reads the wrong profile, in
       one case only. The FIPS guard of the console matters in a FIPS tenant, and the
       `clusterProfileTemplate` field of the dashboard API matters to a client that reads it. The
-      repave check of CNI and CSI matters when an add-on profile holds a CNI or a CSI pack. The
       check reads the record of the first profile of the entity, whose `type` must be `cluster` or
       `infra`.
     check:
@@ -61,15 +60,10 @@ rules:
         def addon: (.source.type // "") as $t | $t != "cluster" and $t != "infra";
         .clusterUid as $cluster
         | .entity.spec.profiles[0].uid as $first
-        | [ .profiles[] | select(addon) | .source.name as $p | (.packs // [])[]
-            | select(.layer == "cni" or .layer == "csi") | "the \(.layer) pack \(.name) of \($p)" ] as $layers
         | [ .profiles[] | select(.source.uid == $first) | select(addon) | .source.name as $p
             | "profile \($p) at position 0 is of type \(.source.type // "unknown"), not cluster or infra: a reader of position 0 reads \($p) as the infrastructure profile",
               "the FIPS guard of the console reads it in a FIPS tenant only",
               "only a client that reads the field clusterProfileTemplate of the dashboard API gets \($p)",
-              (if ($layers | length) > 0
-                then "the repave check of CNI and CSI can read \($layers | join(", "))"
-                else "no add-on profile holds a CNI or a CSI pack, so the repave check of CNI and CSI is right" end),
               (if $cluster == null
                 then "put the infrastructure profile at position 0 of spec.profiles of the create: it stays there until a new version of it goes to the end of the stored order"
                 else ("a PUT of the profiles in another order keeps the stored order of the cluster, and a new version of the infrastructure profile goes to the end",
@@ -82,7 +76,7 @@ rules:
         ref: a live run
         note: the FIPS guard of the console passes when position 0 is an add-on; reproduced against FIPS fixtures
       - kind: source
-        note: the position-0 reads and the first-match pack lookups
+        note: the reads of position 0
       - kind: source
         note: the console of Palette guards the FIPS choice when it shows the details of a cluster
       - kind: source
