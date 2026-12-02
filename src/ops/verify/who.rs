@@ -1,5 +1,7 @@
 //! `verify --who`: the writes to the object of a record, from the audit log of Palette.
 
+use std::collections::BTreeSet;
+
 use crate::api::{AuditKind, Palette, PaletteApi};
 use crate::diff::{AuditEntry, AuditResource, Diff};
 use crate::error::{Result, reason_words};
@@ -43,6 +45,8 @@ fn unread_note(reason: &str) -> String {
 /// The writes to the object of `recorded` since the record was taken, oldest first. It reads the
 /// audit log of the object, and that of each profile that `diff` shows as overwritten. One read
 /// that fails fails the whole list: a part of the list would read as the whole list.
+///
+/// The list holds each entry of the logs once, also when two pages give the same entry.
 fn who_wrote<A: PaletteApi>(
     recorded: &Snapshot,
     diff: &Diff,
@@ -79,6 +83,10 @@ fn who_wrote<A: PaletteApi>(
         }
         entries.extend(more);
     }
+    // two pages of a log can give the same entry, so keep the first entry of each uid. An entry
+    // with no uid names no entry to compare, so it stays.
+    let mut seen = BTreeSet::new();
+    entries.retain(|e| e.audit_uid.is_empty() || seen.insert(e.audit_uid.clone()));
     // oldest first over all the logs; each time has the same form, so the text sorts it
     entries.sort_by(|a, b| a.time.cmp(&b.time));
     Ok(entries)

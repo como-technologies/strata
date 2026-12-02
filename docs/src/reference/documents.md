@@ -243,8 +243,9 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     whose schema format is `password`. Strata does the same for the packs of a
     draft: see [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
     `valuesCanon`: the values as JSON with
-    sorted keys, or `null` when the values do not parse. `valuesHash`: the
-    sha256 of the canonical text of `valuesCanon` (see
+    sorted keys, or `null` when the values do not parse (see
+    [Numbers](../internals/hashes.md#numbers) for a number that is text).
+    `valuesHash`: the sha256 of the canonical text of `valuesCanon` (see
     [The canonical form](../internals/hashes.md#the-canonical-form)), or of the
     trimmed text when the values do not parse. `valuesParseError`, only then:
     why.

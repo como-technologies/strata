@@ -130,11 +130,13 @@ and of each wave, checks them.
      template of each newer version. See
      [A newer version of a profile](./internals/palette/profiles.md#a-newer-version-of-a-profile).
    - No validate route checks the minor step of the `k8s` layer, or a value of
-     a required variable. Palette checks both only at the update. `behind`,
+     a required variable. Palette refuses a move that breaks either rule at the
+     update. It also checks the minor step at the `PUT` of a draft and at the
+     publish, for a profile version that a cluster runs. `behind`,
      `compare --validate`, and `compare` of two versions of one profile check
      both for a move. The validate routes check the upgrade window that a pack
      declares, so strata prints their answer and copies no window. When a route
-     of Palette checks a rule before the update, strata removes its check. See
+     of Palette checks a rule before the update, strata removes its check: see
      [The checks of an update](./internals/palette/profiles.md#the-checks-of-an-update).
 2. **Do not repeat a status that Palette shows.** Palette shows flags and
    states in its console, its notifications, and its audit log. A record holds
