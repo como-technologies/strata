@@ -1201,7 +1201,7 @@ field, a value, an input, or an option is in the sections above.
 - **`position-zero` of `strata preflight` names two effects, not three.** It gives no message
   about the repave check now. That check of Palette reads no CNI or CSI layer, so an add-on
   profile at position 0 does not change its answer. Before, the fourth message named the repave
-  check of CNI and CSI. So the rule gives four messages for a create, and five for a cluster
+  check of CNI and CSI. Now the rule gives four messages for a create, and five for a cluster
   that Palette holds. A script that reads a message by its position must read the new
   positions. See [The order of the profiles of a
   cluster](../internals/palette/clusters.md#the-order-of-the-profiles-of-a-cluster).
