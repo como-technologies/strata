@@ -33,7 +33,7 @@ rules:
         elif ((.exec.stdout // []) | length) == 0 then ["container.googleapis.com is not enabled in project \(.entity.spec.cloudConfig.project)"]
         else [] end
     reproduce:
-      - "gcloud services list --enabled --project {{ .entity.spec.cloudConfig.project }} | grep -E 'container|compute'"
+      - "gcloud services list --enabled --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} | grep -E 'container|compute'"
     fix:
       owner: palette
       text: The GKE create calls the GCP property route, and the route checks Service Usage.
@@ -79,7 +79,7 @@ rules:
           | map(select(. as $s | ($on | index($s)) == null) | "\(.) is not enabled in the project")
         end
     reproduce:
-      - "gcloud services list --enabled --project {{ .entity.spec.cloudConfig.project }} --format='value(config.name)' | grep -E 'compute|cloudresourcemanager|iam.googleapis'"
+      - "gcloud services list --enabled --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format='value(config.name)' | grep -E 'compute|cloudresourcemanager|iam.googleapis'"
     fix:
       owner: palette
       text: Check Service Usage in the GCP property route.
@@ -119,8 +119,8 @@ rules:
         if .response.ok then []
         else ["Palette refuses the project or a zone of the GCP cluster: \(.response.body.code // .response.status): \(.response.body.message // "")"] end
     reproduce:
-      - "gcloud projects describe {{ .entity.spec.cloudConfig.project }} --format 'value(projectId,lifecycleState)'"
-      - "gcloud compute zones list --project {{ .entity.spec.cloudConfig.project }} --filter 'region:{{ .entity.spec.cloudConfig.region }}' --format 'value(name,status)'"
+      - "gcloud projects describe {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format 'value(projectId,lifecycleState)'"
+      - "gcloud compute zones list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'region:{{ .entity.spec.cloudConfig.region // \"<region>\" }}' --format 'value(name,status)'"
     fix:
       owner: palette
       text: Call the property route of GCP from the cluster validate route.
@@ -157,8 +157,8 @@ rules:
             else [] end
           end
     reproduce:
-      - "aws account get-region-opt-status --region-name {{ .entity.spec.cloudConfig.region }}"
-      - "aws ec2 describe-regions --all-regions --query \"Regions[?RegionName=='{{ .entity.spec.cloudConfig.region }}'].OptInStatus\" --output text"
+      - "aws account get-region-opt-status --region-name {{ .entity.spec.cloudConfig.region // \"<region>\" }}"
+      - "aws ec2 describe-regions --all-regions --query \"Regions[?RegionName=='{{ .entity.spec.cloudConfig.region // \"<region>\" }}'].OptInStatus\" --output text"
     fix:
       owner: palette
       text: Compare the region of the entity with the enabled regions in the AWS validate route.
@@ -184,7 +184,7 @@ rules:
       strata-preflight holds no credentials, so there is no check here.
     reproduce:
       - "kubectl get awscluster -A -o jsonpath='{.items[*].spec.s3Bucket.name}'   # on the management cluster, during the build: the bucket CAPA asks for"
-      - "aws s3api head-bucket --bucket <spec.s3Bucket.name> --region {{ .entity.spec.cloudConfig.region }}   # 404 before the build is right; 403 means another account holds the name"
+      - "aws s3api head-bucket --bucket <spec.s3Bucket.name> --region {{ .entity.spec.cloudConfig.region // \"<region>\" }}   # 404 before the build is right; 403 means another account holds the name"
       - "aws s3control get-public-access-block --account-id $(aws sts get-caller-identity --query Account --output text)"
     fix:
       owner: palette
@@ -249,7 +249,7 @@ rules:
               else ["location \($l) is not a region of subscription \($sub) for this account (\($names | length) regions listed): the create refuses it with CloudRegionInvalid after the validate route passed"] end
           end
     reproduce:
-      - "az account list-locations --subscription {{ .entity.spec.cloudConfig.subscriptionId }} --query \"[?name=='{{ .entity.spec.cloudConfig.location }}'].[name,displayName,metadata.regionType]\" --output table"
+      - "az account list-locations --subscription {{ .entity.spec.cloudConfig.subscriptionId // \"<subscription id>\" }} --query \"[?name=='{{ .entity.spec.cloudConfig.location // \"<location>\" }}'].[name,displayName,metadata.regionType]\" --output table"
     fix:
       owner: palette
       text: Run the region check in the validate route.
@@ -289,7 +289,7 @@ rules:
                 | "resource group \($rg) is not among the groups of subscription \($c.subscriptionId) in \($c.location): it does not exist, or its location is another region; the build puts the cluster and its storage account in it, and the console offers the groups of the location alone" ]
           end
     reproduce:
-      - "az group show --name {{ .entity.spec.cloudConfig.resourceGroup }} --subscription {{ .entity.spec.cloudConfig.subscriptionId }} --query '[name,location,properties.provisioningState]' --output tsv"
+      - "az group show --name {{ .entity.spec.cloudConfig.resourceGroup // \"<resource group>\" }} --subscription {{ .entity.spec.cloudConfig.subscriptionId // \"<subscription id>\" }} --query '[name,location,properties.provisioningState]' --output tsv"
     fix:
       owner: palette
       text: Read the resource group in the validate route.
@@ -340,7 +340,7 @@ rules:
                   else empty end ]
           end
     reproduce:
-      - "az provider list --subscription {{ .entity.spec.cloudConfig.subscriptionId }} --query \"[?namespace=='Microsoft.Compute' || namespace=='Microsoft.Network' || namespace=='Microsoft.Storage' || namespace=='Microsoft.ContainerService'].[namespace,registrationState]\" --output table"
+      - "az provider list --subscription {{ .entity.spec.cloudConfig.subscriptionId // \"<subscription id>\" }} --query \"[?namespace=='Microsoft.Compute' || namespace=='Microsoft.Network' || namespace=='Microsoft.Storage' || namespace=='Microsoft.ContainerService'].[namespace,registrationState]\" --output table"
     fix:
       owner: palette
       text: Read the registration state of the four providers in the Azure account validate.

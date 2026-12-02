@@ -316,14 +316,16 @@ impl Jq {
         Ok(())
     }
 
-    /// Fill each `{{ jq }}` of `template` with the first output of that program on `input`, as
-    /// text: a string stays as it is, and another value is its JSON. `item` is the value of
-    /// `$item` in each program.
+    /// Fill each `{{ jq }}` of `template` with the text of that program on `input`: see
+    /// [`Jq::text`]. `item` is the value of `$item` in each program.
+    ///
+    /// A program that gives no value fills no empty text. So a request or a command of a check
+    /// never runs with an empty value in place of one.
     ///
     /// # Errors
     ///
-    /// [`Error::Jq`] when `template` has a `{{` with no `}}`, and the errors of [`Jq::run`] for
-    /// each program of the template.
+    /// [`Error::Jq`] when `template` has a `{{` with no `}}`, and when a program of the template
+    /// gives no value. Also the errors of [`Jq::run`] for each program of the template.
     pub fn render(
         &self,
         rule: &str,
@@ -335,14 +337,25 @@ impl Jq {
         for part in parts(rule, template)? {
             match part {
                 Part::Text(text) => out.push_str(text),
-                Part::Program(program) => out.push_str(&self.text(rule, program, input, item)?),
+                Part::Program(program) => match self.text(rule, program, input, item)? {
+                    Some(text) => out.push_str(&text),
+                    None => {
+                        return Err(Error::Jq {
+                            rule: rule.to_string(),
+                            message: format!(
+                                "`{{{{ {program} }}}}` gives no value in the world, so the check does not run"
+                            ),
+                        });
+                    }
+                },
             }
         }
         Ok(out)
     }
 
     /// The text with which `program` fills a template: its first output on `input`. A string
-    /// stays as it is, `null` and no output are empty text, and another value is its JSON.
+    /// stays as it is, and another value is its JSON. `null`, an empty text, and no output are no
+    /// value, and give none.
     ///
     /// # Errors
     ///
@@ -353,11 +366,12 @@ impl Jq {
         program: &str,
         input: &Value,
         item: Option<&Value>,
-    ) -> Result<String> {
+    ) -> Result<Option<String>> {
         Ok(match self.first(rule, program, input, item)? {
-            Value::String(s) => s,
-            Value::Null => String::new(),
-            other => other.to_string(),
+            Value::String(s) if s.is_empty() => None,
+            Value::String(s) => Some(s),
+            Value::Null => None,
+            other => Some(other.to_string()),
         })
     }
 }
@@ -599,11 +613,34 @@ mod tests {
             "/v1/spectroclusters/gke/validate"
         );
         assert_eq!(
-            jq.render("t", "size {{.entity.spec.n}} {{ .missing }}!", &world, None)
+            jq.render("t", "size {{.entity.spec.n}} {{ .cloud }}!", &world, None)
                 .unwrap(),
-            "size 3 !"
+            "size 3 gke!"
         );
         assert!(jq.render("t", "{{ .cloud", &world, None).is_err());
+    }
+
+    /// The probe fills its `path` and `argv` with `render`. A program that gives `null`, an empty
+    /// text, or no output gives no value, and the template does not fill (#1044).
+    #[test]
+    fn a_template_with_a_program_that_gives_no_value_does_not_fill() {
+        let jq = Jq::new();
+        let world = json!({"cloud": "gke", "vpcId": ""});
+        for program in [".missing", ".vpcId", "empty", "[] | join(\",\")"] {
+            let template = format!("/v1/x/{{{{ {program} }}}}/y");
+            let err = jq.render("t", &template, &world, None).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                format!(
+                    "rule t: `{{{{ {program} }}}}` gives no value in the world, so the check does not run"
+                )
+            );
+        }
+        assert_eq!(
+            jq.render("t", "{{ .n // 0 }} {{ false }}", &world, None)
+                .unwrap(),
+            "0 false"
+        );
     }
 
     #[test]

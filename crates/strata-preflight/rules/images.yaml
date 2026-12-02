@@ -257,7 +257,7 @@ rules:
           then ["Palette refused the entity over an OCI pack image: \($r.body.code // $r.status): \($r.body.message // "")"]
           else [] end
     reproduce:
-      - "crane digest {{ [ .profiles[] | .packs[] | select(.type == \"oci\") | .images[]? ] | first // \"<image>\" }}"
+      - "crane digest {{ [ .profiles[] | .packs[] | select(.type == \"oci\") | .images[]? | strings ] | first // \"<image>\" }}"
       - "aws ecr describe-images --repository-name <repository> --image-ids imageTag=<version> --region {{ .entity.spec.cloudConfig.region // \"<region>\" }}"
     fix:
       owner: palette
@@ -549,7 +549,7 @@ rules:
       of the world, so the rule has no check; the reproduce lines use `govc` with the vCenter
       credentials.
     reproduce:
-      - "GOVC_URL=https://{{ .account.spec.vcenterServer // \"<vcenter>\" }} GOVC_USERNAME={{ .account.spec.username // \"<user>\" }} GOVC_PASSWORD=<password> GOVC_INSECURE=1 govc ls /{{ .entity.spec.cloudConfig.placement.datacenter }}/vm/{{ .entity.spec.cloudConfig.placement.imageTemplateFolder }}   # r_<os>-<k8s> must be listed, such as r_u-2204-0-k-1294-0"
+      - "GOVC_URL=https://{{ .account.spec.vcenterServer // \"<vcenter>\" }} GOVC_USERNAME={{ .account.spec.username // \"<user>\" }} GOVC_PASSWORD=<password> GOVC_INSECURE=1 govc ls /{{ .entity.spec.cloudConfig.placement.datacenter // \"<datacenter>\" }}/vm/{{ .entity.spec.cloudConfig.placement.imageTemplateFolder // \"<template folder>\" }}   # r_<os>-<k8s> must be listed, such as r_u-2204-0-k-1294-0"
       - "curl -sI https://vmwaregoldenimage-console.s3.amazonaws.com/<os_version>-<os_spectro_version>-<k8s_version>-<k8s_spectro_version>.ova | head -1   # from the PCG; the four values are annotations of the OS and Kubernetes packs"
     fix:
       owner: palette

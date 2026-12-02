@@ -62,10 +62,10 @@ rules:
             + [ $pools[] | select(.cpu == null) | "pool \(.name): the instance type route of Palette lists no cpu for the type \(.type) in region \($r). The check cannot count the vCPUs of the pool." ]
           end
     reproduce:
-      - "aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value   # on-demand standard vCPUs; L-34B43A08 is the spot vCPUs; L-0263D0A3 is the elastic IPs"
-      - "aws service-quotas get-service-quota --service-code vpc --quota-code L-F678F1CE --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value   # VPCs for each region; L-A4707A72 internet gateways; L-FE5A380F NAT gateways for each zone"
-      - "aws service-quotas get-service-quota --service-code elasticloadbalancing --quota-code L-E9E9831D --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value   # application load balancers; L-69A177A2 network load balancers"
-      - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region }} --query 'length(Vpcs)'; aws ec2 describe-addresses --region {{ .entity.spec.cloudConfig.region }} --query 'length(Addresses)'; aws ec2 describe-nat-gateways --region {{ .entity.spec.cloudConfig.region }} --query 'length(NatGateways)'   # the usage"
+      - "aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value   # on-demand standard vCPUs; L-34B43A08 is the spot vCPUs; L-0263D0A3 is the elastic IPs"
+      - "aws service-quotas get-service-quota --service-code vpc --quota-code L-F678F1CE --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value   # VPCs for each region; L-A4707A72 internet gateways; L-FE5A380F NAT gateways for each zone"
+      - "aws service-quotas get-service-quota --service-code elasticloadbalancing --quota-code L-E9E9831D --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value   # application load balancers; L-69A177A2 network load balancers"
+      - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'length(Vpcs)'; aws ec2 describe-addresses --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'length(Addresses)'; aws ec2 describe-nat-gateways --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'length(NatGateways)'   # the usage"
     fix:
       owner: palette
       text: A preflight route that reads the quotas and the usage, and reports "unknown" without the permission.
@@ -122,9 +122,9 @@ rules:
               | "pool \(.poolConfig.name) asks for \($n) nodes, and the quota L-BD136A63 (nodes for each managed node group) in \($r) is \($q)" ]
           end
     reproduce:
-      - "aws service-quotas get-service-quota --service-code eks --quota-code L-1194D53C --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value; aws eks list-clusters --region {{ .entity.spec.cloudConfig.region }} --query 'length(clusters)'   # clusters for each region, and the usage"
-      - "aws service-quotas get-service-quota --service-code eks --quota-code L-6D54EA21 --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value   # managed node groups for each cluster; the entity has {{ [ .entity.spec.machinepoolconfig[] | select((.poolConfig.isControlPlane // false) | not) ] | length | count_of(\"worker pool\") }}"
-      - "aws service-quotas get-service-quota --service-code eks --quota-code L-BD136A63 --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value   # nodes for each managed node group"
+      - "aws service-quotas get-service-quota --service-code eks --quota-code L-1194D53C --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value; aws eks list-clusters --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'length(clusters)'   # clusters for each region, and the usage"
+      - "aws service-quotas get-service-quota --service-code eks --quota-code L-6D54EA21 --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value   # managed node groups for each cluster; the entity has {{ [ .entity.spec.machinepoolconfig[]? | select((.poolConfig.isControlPlane // false) | not) ] | length | count_of(\"worker pool\") }}"
+      - "aws service-quotas get-service-quota --service-code eks --quota-code L-BD136A63 --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value   # nodes for each managed node group"
     fix:
       owner: palette
       text: A preflight route that reads the quotas and the usage, and reports "unknown" without the permission.
@@ -148,8 +148,8 @@ rules:
       exists before the build, so a check needs the groups of a cluster that runs: the reproduce lines
       read them. This is a reading of the source, not a run.
     reproduce:
-      - "aws service-quotas get-service-quota --service-code vpc --quota-code L-E79EC296 --region {{ .entity.spec.cloudConfig.region }} --query Quota.Value"
-      - "aws ec2 describe-security-groups --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/role --query 'SecurityGroups[].[GroupId,GroupName,length(IpPermissions),length(IpPermissionsEgress)]' --output table   # the groups CAPA made, during or after the build"
+      - "aws service-quotas get-service-quota --service-code vpc --quota-code L-E79EC296 --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query Quota.Value"
+      - "aws ec2 describe-security-groups --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/role --query 'SecurityGroups[].[GroupId,GroupName,length(IpPermissions),length(IpPermissionsEgress)]' --output table   # the groups CAPA made, during or after the build"
     fix:
       owner: palette
       text: Report the quota and the count of rules in a preflight route, with "unknown" without the permission.
@@ -213,8 +213,8 @@ rules:
             + [ $pools[] | select(.cpu == null) | "pool \(.name): the instance type route of Palette lists no cpu for the type \(.type) in region \($r). The check cannot count the CPUs of the pool." ]
           end
     reproduce:
-      - "gcloud compute regions describe {{ .entity.spec.cloudConfig.region }} --project {{ .entity.spec.cloudConfig.project }} --format='table(quotas.metric,quotas.limit,quotas.usage)' | grep -E 'CPUS|IN_USE_ADDRESSES|SSD_TOTAL_GB|INSTANCE_GROUPS'"
-      - "gcloud compute project-info describe --project {{ .entity.spec.cloudConfig.project }} --format='table(quotas.metric,quotas.limit,quotas.usage)' | grep -E 'NETWORKS|FIREWALLS|ROUTERS'"
+      - "gcloud compute regions describe {{ .entity.spec.cloudConfig.region // \"<region>\" }} --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format='table(quotas.metric,quotas.limit,quotas.usage)' | grep -E 'CPUS|IN_USE_ADDRESSES|SSD_TOTAL_GB|INSTANCE_GROUPS'"
+      - "gcloud compute project-info describe --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format='table(quotas.metric,quotas.limit,quotas.usage)' | grep -E 'NETWORKS|FIREWALLS|ROUTERS'"
     fix:
       owner: palette
       text: Read the region and project quotas in the GCP property route.
@@ -346,8 +346,8 @@ rules:
             + [ $pools[] | select(.cpu == null and .size > 0) | "pool \(.name): the instance type route of Palette lists no cpu for the size \(.type) in region \($loc). The check cannot count the vCPUs of the pool." ]
           end
     reproduce:
-      - "az vm list-usage --location {{ .entity.spec.cloudConfig.location }} --subscription {{ .entity.spec.cloudConfig.subscriptionId }} --query \"[?name.value=='cores' || contains(name.localizedValue, 'Family vCPUs')].[name.localizedValue,currentValue,limit]\" --output table"
-      - "az vm list-skus --location {{ .entity.spec.cloudConfig.location }} --size {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType }} --query '[].[name,family,capabilities[?name==`vCPUs`].value|[0]]' --output table"
+      - "az vm list-usage --location {{ .entity.spec.cloudConfig.location // \"<location>\" }} --subscription {{ .entity.spec.cloudConfig.subscriptionId // \"<subscription id>\" }} --query \"[?name.value=='cores' || contains(name.localizedValue, 'Family vCPUs')].[name.localizedValue,currentValue,limit]\" --output table"
+      - "az vm list-skus --location {{ .entity.spec.cloudConfig.location // \"<location>\" }} --size {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType // \"<instance type>\" }} --query '[].[name,family,capabilities[?name==`vCPUs`].value|[0]]' --output table"
     fix:
       owner: palette
       text: Read the usage of the region and the family in the validate route, with the vCPU count of the catalog.

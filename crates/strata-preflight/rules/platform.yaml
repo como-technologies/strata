@@ -264,8 +264,8 @@ rules:
       cloud inventory, not by a condition or by the time: 0 on every line of the inventory means
       the cloud is empty. No check reads this before a build; the reproduce lines are the inventory.
     reproduce:
-      - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id: the instances are gone"
-      - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Vpcs[].VpcId' --output text   # no id: the network, which goes last, is gone"
+      - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id: the instances are gone"
+      - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # no id: the network, which goes last, is gone"
     evidence:
       - kind: run
         ref: teardown lab
@@ -295,7 +295,7 @@ rules:
           then ["profile \($u): status.inUseClusters is empty; Palette gives an empty list on an error too, so it does not prove that no cluster runs the profile; strata consumers reads each cluster the key can list as well"]
           else [] end
     reproduce:
-      - "strata consumers {{ .entity.spec.profiles[0].uid }}   # each cluster that runs the version, from the list and from the clusters"
+      - "strata consumers {{ .entity.spec.profiles[0].uid // \"<profile uid>\" }}   # each cluster that runs the version, from the list and from the clusters"
     evidence:
       - kind: run
         ref: "#12"
@@ -412,7 +412,7 @@ rules:
               end
           end
     reproduce:
-      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/overlords/{{ .account.metadata.annotations.overlordUid }}\" | jq '{name: .metadata.name, state: .status.state, active: .status.isActive, ready: .status.isReady, health: .status.health.state, system: .spec.isSystem}'"
+      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/overlords/{{ .account.metadata.annotations.overlordUid // \"<pcg uid>\" }}\" | jq '{name: .metadata.name, state: .status.state, active: .status.isActive, ready: .status.isReady, health: .status.health.state, system: .spec.isSystem}'"
     fix:
       owner: palette
       text: Show the PCG state next to the cloud account in the console, and in the validate route of MAAS.
@@ -463,7 +463,7 @@ rules:
                 end
             end ]
     reproduce:
-      - "for h in {{ [ .edgeHosts[].host.hostUid ] | join(\" \") }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -r '[.metadata.uid, .status.health.agentVersion, .spec.version] | @tsv'; done"
+      - "for h in {{ [ .edgeHosts[].host.hostUid | strings ] | (select(length > 0) | join(\" \")) // \"<host uid>\" }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -r '[.metadata.uid, .status.health.agentVersion, .spec.version] | @tsv'; done"
     fix:
       owner: palette
       text: Warn in the validate route when the agent is older than the release, with the matrix as the source.

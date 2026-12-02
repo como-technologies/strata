@@ -1918,6 +1918,19 @@ fn lines_of_outcome(
     jq: &Jq,
 ) -> Vec<String> {
     let engine = rule.engines.first().map_or("aws", String::as_str);
+    lines_for_engine(catalog, rule, engine, outcome, world, out, jq)
+}
+
+/// The lines of [`lines_of_outcome`] for the engine `engine` of the rule.
+fn lines_for_engine(
+    catalog: &Catalog,
+    rule: &Rule,
+    engine: &str,
+    outcome: Outcome,
+    world: &serde_json::Value,
+    out: &Path,
+    jq: &Jq,
+) -> Vec<String> {
     let report = report::assemble(
         report::Assembly {
             catalog,
@@ -2010,7 +2023,7 @@ fn a_line_that_reads_the_prefix_of_the_account_fills_each_name_of_the_stack_with
         .filter(|r| r.reproduce.lines().any(|l| l.contains("namePrefix")));
     for rule in rules {
         for (world, prefix) in [(&world, ""), (&prefixed, "lab-")] {
-            let outcome = Outcome::not_run(Verdict::Skipped, "the test reads the lines");
+            let outcome = Outcome::not_run(Verdict::NotRun, "the test reads the lines");
             for line in lines_of_outcome(&catalog, rule, outcome, world, dir.path(), &jq) {
                 if !line.contains(stack) {
                     continue;
@@ -2030,6 +2043,157 @@ fn a_line_that_reads_the_prefix_of_the_account_fills_each_name_of_the_stack_with
         }
     }
     assert!(names >= 20, "the test reads {names} names of the stack");
+}
+
+/// A world from a file holds no value that Palette gives: no account, no cluster uid, and no
+/// record of a profile. The file of the test holds an empty `spec` and nothing more. So each
+/// program of each line of the catalog gives its placeholder, and no line becomes words (#1044).
+/// The test fills each line of each rule for each engine, as for a check that did not run.
+#[test]
+fn each_line_of_the_catalog_names_a_placeholder_for_each_value_that_a_world_from_a_file_lacks() {
+    let catalog = catalog::builtin().unwrap();
+    let jq = Jq::new();
+    let dir = folder_for_reproduce();
+    // the placeholders of #1041 and of #1044, which the rules name in the form `// "<name>"`
+    let mut named: BTreeSet<&str> = [
+        "<vpc id>",
+        "<host resource group arn>",
+        "<kms key arn>",
+        "<image>",
+        "<cluster uid>",
+        "<role arn>",
+        "<account id>",
+        "<partition>",
+        "<role name>",
+        "<subnet>",
+        "<irsa role>",
+        "<datacenter>",
+        "<template folder>",
+        "<network>",
+        "<compute cluster>",
+        "<vnet>",
+        "<storage account>",
+        "<resource group>",
+        "<client id>",
+    ]
+    .into();
+    let mut lines = 0;
+    let mut words = Vec::new();
+    for engine in world::clouds() {
+        let world = world::World {
+            cloud: engine.to_string(),
+            source: "cluster.json".into(),
+            entity: serde_json::json!({"spec": {}}),
+            ..world::World::default()
+        }
+        .to_value()
+        .unwrap();
+        for rule in catalog.rules().filter(|r| r.applies_to(engine)) {
+            let outcome = Outcome::not_run(Verdict::NotRun, "the test reads the lines");
+            for line in lines_for_engine(&catalog, rule, engine, outcome, &world, dir.path(), &jq) {
+                lines += 1;
+                if line.starts_with(report::reproduce::NO_VALUE) {
+                    words.push(format!("{engine}: {}: {line}", rule.id));
+                }
+                named.retain(|name| !line.contains(name));
+            }
+        }
+    }
+    assert!(words.is_empty(), "{}", words.join("\n"));
+    assert!(named.is_empty(), "no line names {named:?}");
+    assert!(lines >= 400, "the test fills {lines} lines");
+}
+
+/// Each list of texts of `value`, at each depth, with an empty text in front of each item.
+fn with_an_empty_text_in_each_list(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Array(items)
+            if !items.is_empty() && items.iter().all(|i| i.is_string()) =>
+        {
+            *items = std::mem::take(items)
+                .into_iter()
+                .flat_map(|item| [serde_json::json!(""), item])
+                .collect();
+        }
+        serde_json::Value::Array(items) => {
+            items.iter_mut().for_each(with_an_empty_text_in_each_list)
+        }
+        serde_json::Value::Object(fields) => fields
+            .values_mut()
+            .for_each(with_an_empty_text_in_each_list),
+        _ => {}
+    }
+}
+
+/// Each list of texts of `value`, at each depth, with no item.
+fn with_no_item_in_each_list(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Array(items)
+            if !items.is_empty() && items.iter().all(|i| i.is_string()) =>
+        {
+            items.clear();
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(with_no_item_in_each_list),
+        serde_json::Value::Object(fields) => {
+            fields.values_mut().for_each(with_no_item_in_each_list)
+        }
+        _ => {}
+    }
+}
+
+/// A line reads an empty text of the world as no value, also as an item of a list. So a program
+/// skips such an item: a string function over each item does not fail on it, and a join writes no
+/// `null` for it (#1044). The test puts an empty text in front of each item of each list of texts
+/// of each fixture, and the lines of the rule do not change. A rule reads a list of texts when its
+/// lines change for the fixture with no item in each such list.
+#[test]
+fn an_empty_text_in_a_list_of_the_world_changes_no_reproduce_line() {
+    let catalog = catalog::builtin().unwrap();
+    let jq = Jq::new();
+    let dir = folder_for_reproduce();
+    let mut read = BTreeSet::new();
+    for rule in catalog.rules() {
+        let fixtures = rule
+            .tests
+            .iter()
+            .flat_map(|t| [t.fault.as_ref(), t.clean.as_ref()])
+            .flatten();
+        for path in fixtures {
+            let world = FixtureBackend::split(fixture::load(path).unwrap()).1;
+            let lines = |world: &serde_json::Value| {
+                let outcome = Outcome::not_run(Verdict::NotRun, "the test reads the lines");
+                lines_of_outcome(&catalog, rule, outcome, world, dir.path(), &jq)
+            };
+            let before = lines(&world);
+            let mut empty_items = world.clone();
+            with_an_empty_text_in_each_list(&mut empty_items);
+            assert_eq!(
+                lines(&empty_items),
+                before,
+                "{}: {}",
+                rule.id,
+                path.display()
+            );
+            let mut no_items = world.clone();
+            with_no_item_in_each_list(&mut no_items);
+            if lines(&no_items) != before {
+                read.insert(rule.id.as_str());
+            }
+        }
+    }
+    for id in [
+        "ecr-token",
+        "crane-empty-password",
+        "eks-fargate-private",
+        "ntp-servers",
+        "ecr-oci-images",
+        "maas-tags",
+    ] {
+        assert!(
+            read.contains(id),
+            "no fixture of {id} has a list of texts that a line reads: {read:?}"
+        );
+    }
 }
 
 /// What the stand-in for Palette saw for one request: its `ApiKey` header, and the arguments of

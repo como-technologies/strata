@@ -444,59 +444,151 @@ fn the_folder_of_out_holds_the_value_of_a_variable_only_in_the_two_files_that_wo
 }
 
 /// The entity names no VPC, no host resource group, no KMS key, and no image: once with an empty
-/// `vpcId`, and once with none. Each line of the report that reads one of these values names its
-/// placeholder after the text in front of the value (#1041).
+/// `vpcId`, and once with none. So each rule that reads one of these values does not apply, and
+/// its check is `SKIP`. `report.json` holds no line to run by hand for a check with `SKIP`, as the
+/// other forms show none (#1044).
 #[test]
-fn a_reproduce_line_names_a_placeholder_for_a_value_that_the_entity_leaves_empty_or_omits() {
+fn a_check_with_skip_has_no_reproduce_line_in_report_json_or_in_another_form() {
     let dir = tempfile::tempdir().unwrap();
     let mut omits: serde_json::Value = serde_json::from_str(ENTITY).unwrap();
     omits["spec"]["cloudConfig"]
         .as_object_mut()
         .unwrap()
         .remove("vpcId");
-    // the id of the rule, the text in front of the value, the placeholder, and the count of lines
-    let forms = [
-        ("delete-blockers", "Name=vpc-id,Values=", "<vpc id>", 2),
-        ("private-egress", "Name=vpc-id,Values=", "<vpc id>", 1),
-        ("sg-name-collision", "Name=vpc-id,Values=", "<vpc id>", 1),
-        ("subnet-ips", "Name=vpc-id,Values=", "<vpc id>", 1),
-        (
-            "dedicated-hosts",
-            "for g in ",
-            "<host resource group arn>",
-            1,
-        ),
-        ("kms", "--key-id ", "<kms key arn>", 2),
-        ("ecr-token", "crane digest ", "<image>", 1),
+    let skipped = [
+        "delete-blockers",
+        "private-egress",
+        "sg-name-collision",
+        "subnet-ips",
+        "dedicated-hosts",
+        "kms",
+        "ecr-token",
+    ];
+    // a part of a line of `kms` and of `dedicated-hosts`, which no other rule has
+    let parts = [
+        "aws kms describe-key",
+        "aws resource-groups list-group-resources",
     ];
     for (file, entity) in [
         ("empty.json", ENTITY.to_string()),
         ("omits.json", omits.to_string()),
     ] {
         std::fs::write(dir.path().join(file), entity).unwrap();
-        let (code, out, err) = run(&[file, "--cloud", "aws", "--offline", "--json"], dir.path());
+        let (code, _, err) = run(
+            &[file, "--cloud", "aws", "--offline", "--out", "out"],
+            dir.path(),
+        );
         assert_eq!(code, 0, "{err}");
-        let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
-        for (id, before, placeholder, count) in forms {
+        let out = dir.path().join("out");
+        let json = std::fs::read_to_string(out.join("report.json")).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let checks = doc["checks"].as_array().unwrap();
+        for id in skipped {
+            let check = checks.iter().find(|c| c["id"] == id).unwrap();
+            assert_eq!(check["verdict"], "skipped", "{file}: {check:#}");
+        }
+        for check in checks.iter().filter(|c| c["verdict"] == "skipped") {
+            assert!(check.get("reproduce").is_none(), "{file}: {check:#}");
+        }
+        for form in ["report.json", "report.md", "report.html"] {
+            let text = std::fs::read_to_string(out.join(form)).unwrap();
+            for part in parts {
+                assert!(!text.contains(part), "{file}: {form} holds {part}");
+            }
+        }
+    }
+}
+
+/// A check of a probes file fills the path of its request and the arguments of its command from
+/// the entity, which names no VPC. The check sends no request with an empty value to the stand-in
+/// for Palette, and runs no command with one. The report says why, with the program (#1044).
+#[test]
+fn a_probe_with_a_template_that_gives_no_value_sends_and_runs_nothing_and_the_report_says_why() {
+    let probes = r#"
+section: landing-zone
+title: The landing zone of Example Corp
+rules:
+  - id: example-vpc-known
+    title: Palette knows the VPC of the cluster
+    engines: [aws]
+    tier: palette
+    status: proposed
+    what: Palette gives the VPC that the entity names.
+    check:
+      kind: palette
+      path: /v1/clouds/aws/regions/{{ .entity.spec.cloudConfig.region }}/vpcs/{{ .entity.spec.cloudConfig.vpcId }}
+      expr: .response.ok
+  - id: example-vpc-marked
+    title: A command marks the VPC of the cluster
+    engines: [aws]
+    tier: cloud
+    status: proposed
+    what: The command writes a file with the id of the VPC in its name.
+    check:
+      kind: exec
+      argv: [touch, "vpc-{{ .entity.spec.cloudConfig.vpcId }}"]
+      needs: [touch]
+      expr: .exec.exit == 0
+"#;
+    let (host, requests) = serve(|_, _| Some(HttpAnswer::json(200, "{}")));
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("vpc.yaml"), probes).unwrap();
+    let empty = r#"{"metadata": {"name": "payments"},
+        "spec": {"cloudConfig": {"region": "eu-west-3", "vpcId": ""}, "machinepoolconfig": []}}"#;
+    let mut omits: serde_json::Value = serde_json::from_str(empty).unwrap();
+    omits["spec"]["cloudConfig"]
+        .as_object_mut()
+        .unwrap()
+        .remove("vpcId");
+    let because = "`{{ .entity.spec.cloudConfig.vpcId }}` gives no value in the world, so the check does not run";
+    for (file, entity) in [
+        ("empty.json", empty.to_string()),
+        ("omits.json", omits.to_string()),
+    ] {
+        std::fs::write(dir.path().join(file), entity).unwrap();
+        let output = command_against(&host, Some("k"), dir.path())
+            .env("PALETTE_PROJECT_UID", "project-1")
+            .env_remove("PALETTE_PROJECT")
+            .args([file, "--cloud", "aws", "--probes", "vpc.yaml", "--json"])
+            .args([
+                "--rule",
+                "example-vpc-known",
+                "--rule",
+                "example-vpc-marked",
+            ])
+            .output_locked()
+            .unwrap();
+        let err = String::from_utf8_lossy(&output.stderr);
+        // a check that gives `ERROR` could not answer: exit 2
+        assert_eq!(output.status.code(), Some(2), "{file}: {err}");
+        let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(doc["summary"]["errors"], 2, "{file}: {:#}", doc["summary"]);
+        for id in ["example-vpc-known", "example-vpc-marked"] {
             let check = doc["checks"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .find(|c| c["id"] == id)
-                .unwrap_or_else(|| panic!("{file}: the report has no check {id}"));
-            let lines: Vec<&str> = check["reproduce"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(|line| line.as_str())
-                .filter(|line| line.contains(before))
-                .collect();
-            assert_eq!(lines.len(), count, "{file}: {id}: {check:#}");
-            let filled = format!("{before}{placeholder}");
-            for line in lines {
-                assert!(line.contains(&filled), "{file}: {id}: {line}");
-            }
+                .unwrap();
+            assert_eq!(check["verdict"], "error", "{file}: {check:#}");
+            assert_eq!(
+                check["messages"],
+                serde_json::json!([format!("rule {id}: {because}")]),
+                "{file}"
+            );
+            assert!(check.get("ran").is_none(), "{file}: {check:#}");
         }
+        let seen: Vec<String> = requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.target.clone())
+            .collect();
+        assert!(
+            !seen.iter().any(|t| t.contains("/vpcs")),
+            "{file}: {seen:?}"
+        );
+        assert!(!dir.path().join("vpc-").exists(), "{file}: touch ran");
     }
 }
 
