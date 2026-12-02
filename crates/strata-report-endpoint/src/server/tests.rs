@@ -26,7 +26,7 @@ fn post<'a>(sender: &'a str, body: &'a [u8]) -> Request<'a> {
     Request {
         method: "POST",
         path: "/",
-        content_type: Some("application/json"),
+        content_type: Some(JSON_TYPE),
         key: None,
         sender,
         body,

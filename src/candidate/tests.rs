@@ -391,7 +391,7 @@ fn served_with_values(layers: &[&str], clouds: &[Value], values: &str) -> Palett
             api,
             &l.name,
             json!([summary]),
-            json!({"tags": [{"tag": l.version, "packUid": uid}],
+            json!({"tags": [routes::tag_row(&l.version, &uid)],
                    "packValues": [{"packUid": uid, "values": values}]}),
             "r1",
         );

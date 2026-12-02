@@ -1,9 +1,10 @@
 //! The target of the endpoint of the report: the check of the body of a request.
 
+use strata::api::JSON_TYPE;
 use strata_report_endpoint::accept::parse;
 
 /// The content type that a sender of a report gives.
-pub(crate) const JSON: Option<&str> = Some("application/json");
+pub(crate) const JSON: Option<&str> = Some(JSON_TYPE);
 
 /// The statuses that the check gives for a body that it refuses.
 const REFUSALS: [u16; 4] = [400, 413, 415, 422];

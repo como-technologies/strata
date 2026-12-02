@@ -11,6 +11,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use strata::api::JSON_TYPE;
 use strata::closed_set::unknown::log::SCHEMA as LOG_SCHEMA;
 use strata::closed_set::unknown::report::{Report, SCHEMA as REPORT_SCHEMA};
 use strata::closed_set::unknown::send::post;
@@ -120,9 +121,7 @@ fn stand_in_github_behind(gate: Arc<Gate>) -> (String, Shared) {
             };
             let response = tiny_http::Response::from_string(answer.to_string())
                 .with_status_code(status)
-                .with_header(
-                    tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap(),
-                );
+                .with_header(tiny_http::Header::from_bytes("Content-Type", JSON_TYPE).unwrap());
             let _ = request.respond(response);
         }
     });
@@ -354,7 +353,7 @@ fn the_service_writes_with_the_token_and_the_token_is_in_no_issue_and_no_answer(
     post(&running.address, &report(&[entry("later", 1)]), 0).unwrap();
     let (status, answer) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 202);
@@ -382,7 +381,7 @@ fn a_report_with_another_field_is_refused_and_nothing_is_written() {
     let running = start_service(&github);
     let mut with = entry("later", 1);
     with["name"] = json!("payments-prod");
-    let (status, answer) = raw_post(&running.address, "application/json", &report_text(&[with]));
+    let (status, answer) = raw_post(&running.address, JSON_TYPE, &report_text(&[with]));
     assert_eq!(status, 422);
     assert!(
         answer["error"]
@@ -410,8 +409,7 @@ fn a_field_of_the_wrong_type_is_refused_and_the_answer_never_repeats_its_value()
     ] {
         let mut with = entry("later", 1);
         with[field] = value;
-        let (status, answer) =
-            raw_post(&running.address, "application/json", &report_text(&[with]));
+        let (status, answer) = raw_post(&running.address, JSON_TYPE, &report_text(&[with]));
         assert_eq!(status, 422, "{field}");
         let text = answer.to_string();
         for secret in ["hunter2", "my-secret-token", "payments-prod"] {
@@ -443,8 +441,7 @@ fn a_route_that_is_not_a_template_is_refused_and_nothing_is_written() {
     ] {
         let mut with = entry("later", 1);
         with["route"] = json!(route);
-        let (status, answer) =
-            raw_post(&running.address, "application/json", &report_text(&[with]));
+        let (status, answer) = raw_post(&running.address, JSON_TYPE, &report_text(&[with]));
         assert_eq!(status, 422, "{route:?}");
         assert!(
             answer["error"]
@@ -462,7 +459,7 @@ fn a_route_that_is_not_a_template_is_refused_and_nothing_is_written() {
     // the refusals above spent no request of the sender, so a template of a route passes
     let (status, _) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 202, "a template of a route passes");
@@ -474,11 +471,8 @@ fn a_request_that_is_not_json_or_not_a_report_is_refused_with_its_status() {
     let running = start_service(&github);
     let service = &running.address;
     assert_eq!(raw_post(service, "text/plain", "x").0, 415);
-    assert_eq!(raw_post(service, "application/json", "x").0, 400);
-    assert_eq!(
-        raw_post(service, "application/json", &"x".repeat(70_000)).0,
-        413
-    );
+    assert_eq!(raw_post(service, JSON_TYPE, "x").0, 400);
+    assert_eq!(raw_post(service, JSON_TYPE, &"x".repeat(70_000)).0, 413);
     assert_eq!(agent().get(service).call().unwrap().status().as_u16(), 405);
     assert_eq!(
         agent()
@@ -498,9 +492,9 @@ fn the_eleventh_request_of_a_sender_in_an_hour_gets_429() {
     let running = start_service(&github);
     let text = report_text(&[entry("later", 1)]);
     for _ in 0..10 {
-        assert_eq!(raw_post(&running.address, "application/json", &text).0, 202);
+        assert_eq!(raw_post(&running.address, JSON_TYPE, &text).0, 202);
     }
-    assert_eq!(raw_post(&running.address, "application/json", &text).0, 429);
+    assert_eq!(raw_post(&running.address, JSON_TYPE, &text).0, 429);
 }
 
 #[test]
@@ -556,7 +550,7 @@ fn a_github_that_refuses_the_token_gives_the_sender_a_502_and_no_detail() {
     let running = start_service(&github);
     let (status, answer) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 502);
@@ -588,7 +582,7 @@ fn post_from(service: &str, address: &str, body: &str) -> u16 {
     agent()
         .post(service)
         .header("X-Forwarded-For", address)
-        .content_type("application/json")
+        .content_type(JSON_TYPE)
         .send(body)
         .unwrap()
         .status()
@@ -668,7 +662,7 @@ fn more_issues_than_the_service_reads_give_502_and_no_second_issue_for_the_value
     let running = start_service(&github);
     let (status, _) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 502);
@@ -702,7 +696,7 @@ fn closed_issues_of_the_contract_run_do_not_count_toward_the_limit_of_the_servic
     let running = start_service(&github);
     let (status, _) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 202);
@@ -739,7 +733,7 @@ fn a_closed_issue_of_the_label_of_the_service_still_counts_toward_its_limit() {
     let running = start_service(&github);
     let (status, _) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 502);
@@ -797,14 +791,11 @@ fn a_request_that_a_check_refuses_is_answered_while_a_slow_github_holds_a_merge(
     // the agent gives up after ten seconds, so a service that waits for the merge fails the test
     let start = Instant::now();
     assert_eq!(agent().get(address).call().unwrap().status().as_u16(), 405);
-    assert_eq!(raw_post(address, "application/json", "junk").0, 400);
+    assert_eq!(raw_post(address, JSON_TYPE, "junk").0, 400);
     assert_eq!(raw_post(address, "text/plain", "x").0, 415);
     let mut wrong = entry("later", 1);
     wrong["uid"] = json!("x");
-    assert_eq!(
-        raw_post(address, "application/json", &report_text(&[wrong])).0,
-        422
-    );
+    assert_eq!(raw_post(address, JSON_TYPE, &report_text(&[wrong])).0, 422);
     assert!(
         start.elapsed() < Duration::from_secs(5),
         "{:?}",
@@ -830,7 +821,7 @@ fn a_request_over_the_most_at_once_gets_503_with_a_time_to_wait_and_is_taken_aft
     // the thread of the first report lives until its merge ends, after its answer
     let mut answer = agent()
         .post(&running.address)
-        .content_type("application/json")
+        .content_type(JSON_TYPE)
         .send(report_text(&[entry("other", 1)]))
         .unwrap();
     assert_eq!(answer.status().as_u16(), 503);
@@ -848,7 +839,7 @@ fn a_request_over_the_most_at_once_gets_503_with_a_time_to_wait_and_is_taken_aft
     let text = report_text(&[entry("other", 1)]);
     let mut status = 503;
     for _ in 0..100 {
-        status = raw_post(&running.address, "application/json", &text).0;
+        status = raw_post(&running.address, JSON_TYPE, &text).0;
         if status != 503 {
             break;
         }
@@ -959,7 +950,7 @@ fn an_issue_with_the_label_removed_gets_a_second_issue_when_a_user_sends_the_val
     let running = start_service(&github);
     let (status, _) = raw_post(
         &running.address,
-        "application/json",
+        JSON_TYPE,
         &report_text(&[entry("later", 1)]),
     );
     assert_eq!(status, 202);

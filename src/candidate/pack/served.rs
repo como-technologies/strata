@@ -106,10 +106,29 @@ fn points_at(t: &Value, e: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+    use crate::api::routes;
 
     #[test]
     fn the_states_query_names_each_state_that_a_listing_gives_and_not_absent() {
         assert_eq!(listed_states(), "deprecated,disabled,deleted");
+    }
+
+    /// The version of a row decides, also against its `packUid`. The `packUid` decides only for a
+    /// row with no version, such as each row of [`routes::tag_row`].
+    #[test]
+    fn a_tag_row_with_a_version_points_at_that_version_and_a_row_with_none_at_its_pack_uid() {
+        let entry = json!({"metadata": {"uid": "pk-2"}, "spec": {"version": "1.2.0"}});
+        let with_version = |pack: &str, version: &str| {
+            let mut row = routes::tag_row("1.x", pack);
+            row["version"] = json!(version);
+            row
+        };
+        assert!(points_at(&with_version("pk-other", "1.2.0"), &entry));
+        assert!(!points_at(&with_version("pk-2", "1.3.0"), &entry));
+        assert!(points_at(&routes::tag_row("1.x", "pk-2"), &entry));
+        assert!(!points_at(&routes::tag_row("1.x", "pk-3"), &entry));
     }
 }

@@ -1,7 +1,7 @@
 //! The lines that a person runs by hand to see what a check saw.
 
 use serde_json::Value;
-use strata::api::{Method, cluster_events_path};
+use strata::api::{JSON_TYPE, Method, cluster_events_path};
 use strata::config::{DEFAULT_BASE_URL, URL_VARS};
 
 use super::Subject;
@@ -130,13 +130,11 @@ pub(super) fn auto_reproduce(
                         "jq '{}' {dir}/world.json > {dir}/request.json",
                         tool_program("", program)
                     ));
-                    format!(
-                        " -X POST -H 'Content-Type: application/json' --data @{dir}/request.json"
-                    )
+                    format!(" -X POST -H 'Content-Type: {JSON_TYPE}' --data @{dir}/request.json")
                 }
-                (Method::Post, None) => format!(
-                    " -X POST -H 'Content-Type: application/json' --data @{dir}/entity.json"
-                ),
+                (Method::Post, None) => {
+                    format!(" -X POST -H 'Content-Type: {JSON_TYPE}' --data @{dir}/entity.json")
+                }
                 (Method::Get, _) => String::new(),
             };
             let mut line = code_line(&data, path, dir);

@@ -392,6 +392,15 @@ pub fn pack_entity_route(name: &str, registry: &str) -> String {
     format!("/v1/packs/{name}/registries/{registry}")
 }
 
+/// The [`pack_entity_route`] of the pack `name` in the registry `registry`, with the states query:
+/// the tags of its retired versions.
+pub fn pack_states_route(name: &str, registry: &str) -> String {
+    format!(
+        "{}?states=deprecated,disabled,deleted",
+        pack_entity_route(name, registry)
+    )
+}
+
 /// One row of the list `tags` of the answer of [`pack_entity_route`]. It holds the tag `tag` and
 /// the uid `pack` of the pack that the tag points at.
 pub fn tag_row(tag: &str, pack: &str) -> Value {

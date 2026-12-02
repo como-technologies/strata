@@ -45,10 +45,6 @@ use written::{
     profile_download,
 };
 
-/// The media type of the file of a download. The stand-in models Palette, and not the client that it
-/// tests, so it keeps its own copy of the type.
-pub(super) const FILE_TYPE: &str = "application/octet-stream";
-
 /// True when `target` asks for the download of a profile version.
 pub(super) fn is_download(target: &str) -> bool {
     let path = target.split_once('?').map_or(target, |(path, _)| path);
@@ -210,7 +206,7 @@ mod tests {
     use std::fs;
 
     use serde_json::json;
-    use strata::api::{MemoryApi, PROJECT_UID_HEADER, PackFile, Palette};
+    use strata::api::{FILE_TYPE, JSON_TYPE, MemoryApi, PROJECT_UID_HEADER, PackFile, Palette};
 
     use super::*;
     use crate::common_palette::pack_listing_answer;
@@ -334,14 +330,14 @@ mod tests {
         // a request that accepts JSON alone gets `{"Reader":{}}`, as for the export, and each
         // other request gets the file. A version that the tenant does not hold has no download
         assert_eq!(
-            answer(temp.path(), "u1", Some("application/json")),
+            answer(temp.path(), "u1", Some(JSON_TYPE)),
             (200, br#"{"Reader":{}}"#.to_vec())
         );
         let served_file = answer(temp.path(), "u1", Some(FILE_TYPE));
         assert_eq!(answer(temp.path(), "u1", Some("*/*")), served_file);
         assert_eq!(answer(temp.path(), "u1", None), served_file);
         assert_eq!(answer(temp.path(), "u2", Some(FILE_TYPE)).0, 404);
-        assert_eq!(answer(temp.path(), "u2", Some("application/json")).0, 404);
+        assert_eq!(answer(temp.path(), "u2", Some(JSON_TYPE)).0, 404);
         assert!(is_download(&format!("/{}", download_route("u1"))));
         assert!(!is_download("/v1/clusterprofiles/u1/export"));
     }

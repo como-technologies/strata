@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use strata::api::JSON_TYPE;
 use strata::closed_set::unknown::report::MOST_VALUES;
 use strata::closed_set::unknown::report::Report;
 use strata::closed_set::unknown::send::KEY_HEADER;
@@ -481,7 +482,7 @@ fn write_answer(request: tiny_http::Request, answer: &Answer) {
     let mut response =
         tiny_http::Response::from_string(answer.body.to_string()).with_status_code(answer.status);
     for (name, value) in [
-        ("Content-Type", "application/json".to_string()),
+        ("Content-Type", JSON_TYPE.to_string()),
         (
             "Retry-After",
             answer

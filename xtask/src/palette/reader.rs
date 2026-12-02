@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use strata::api::JSON_TYPE;
+
 use super::{Request, file_for};
 use crate::tenant::{downloaded_profile, exported_profile};
 
@@ -20,7 +22,7 @@ const FILE_FOR_JSON: &[u8] = br#"{"Reader":{}}"#;
 pub(super) fn accepts_json(request: &Request) -> bool {
     request
         .header("Accept")
-        .is_some_and(|accept| accept.trim().eq_ignore_ascii_case("application/json"))
+        .is_some_and(|accept| accept.trim().eq_ignore_ascii_case(JSON_TYPE))
 }
 
 /// The answer to a request for the export or the download of a profile that exists, when the
@@ -45,7 +47,7 @@ pub(super) fn file_reader(root: &Path, request: &Request) -> Option<Vec<u8>> {
 mod tests {
     use std::fs;
 
-    use strata::api::PROJECT_UID_HEADER;
+    use strata::api::{FILE_TYPE, PROJECT_UID_HEADER};
 
     use super::*;
     use crate::palette::served;
@@ -74,27 +76,18 @@ mod tests {
         let file = (200, r#"{"spec":{}}"#.to_string());
         let reader = (200, r#"{"Reader":{}}"#.to_string());
         let route = "/v1/clusterprofiles/u1/export?format=json";
-        assert_eq!(answer(route, Some("application/json")), reader);
+        assert_eq!(answer(route, Some(JSON_TYPE)), reader);
         assert_eq!(answer(route, Some(" Application/JSON ")), reader);
         assert_eq!(
-            answer(
-                "/v1/clusterprofiles/u1/export?format=yaml",
-                Some("application/json")
-            ),
+            answer("/v1/clusterprofiles/u1/export?format=yaml", Some(JSON_TYPE)),
             reader
         );
-        assert_eq!(answer(route, Some("application/octet-stream")), file);
+        assert_eq!(answer(route, Some(FILE_TYPE)), file);
         assert_eq!(answer(route, None), file);
         // another route under the same profile gives its own file, and a profile with no
         // document has no export
-        assert_eq!(
-            answer("/v1/clusterprofiles/u1", Some("application/json")).1,
-            "{}"
-        );
-        let missing = answer(
-            "/v1/clusterprofiles/u2/export?format=json",
-            Some("application/json"),
-        );
+        assert_eq!(answer("/v1/clusterprofiles/u1", Some(JSON_TYPE)).1, "{}");
+        let missing = answer("/v1/clusterprofiles/u2/export?format=json", Some(JSON_TYPE));
         assert_eq!(missing.0, 404);
     }
 }

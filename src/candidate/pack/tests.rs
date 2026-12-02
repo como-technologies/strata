@@ -3,10 +3,13 @@
 use serde_json::json;
 
 use super::*;
-use crate::api::MemoryApi;
+use crate::api::{MemoryApi, routes};
+use crate::model::layer::Layer;
 
 /// The route of the tags of `nginx` in the registry `reg-public`.
-const TAGS: &str = "/v1/packs/nginx/registries/reg-public";
+fn tags_route() -> String {
+    routes::pack_entity_route("nginx", "reg-public")
+}
 
 /// The listing entry of `nginx` at `version` in `registry`, in `state` when it is not empty.
 fn entry(registry: &str, version: &str, state: &str) -> Value {
@@ -20,13 +23,19 @@ fn entry(registry: &str, version: &str, state: &str) -> Value {
     entry
 }
 
-/// An API whose registry answer holds a tag for each of `tagged`.
+/// An API whose registry answer holds a tag for each of `tagged`. The tag of a version points at
+/// the uid of its [`entry`].
 fn tags_for(tagged: &[&str]) -> MemoryApi {
-    let tags: Vec<Value> = tagged
+    let uids: Vec<String> = tagged.iter().map(|v| format!("pk-{v}")).collect();
+    let tags: Vec<(&str, &str)> = tagged
         .iter()
-        .map(|v| json!({"packUid": format!("pk-{v}"), "version": v, "tag": v}))
+        .copied()
+        .zip(uids.iter().map(String::as_str))
         .collect();
-    MemoryApi::new().with(TAGS, json!({"layer": "addon", "tags": tags}))
+    MemoryApi::new().with(
+        tags_route(),
+        routes::layer_entity_answer(Layer::Addon, &tags),
+    )
 }
 
 /// The pick of `version` of `entries` in `reg-public`.
@@ -98,5 +107,5 @@ fn latest_asks_no_registry_that_has_no_version_of_the_pack() {
     let api = tags_for(&["1.29.0"]);
     let entries = [entry("reg-other", "1.29.0", "")];
     assert_eq!(picked(&api, &entries, LATEST), None);
-    assert_eq!(api.calls(TAGS), 0);
+    assert_eq!(api.calls(&tags_route()), 0);
 }
