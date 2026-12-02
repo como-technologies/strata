@@ -4,11 +4,16 @@ use crate::answer_tags::{
 };
 use crate::curl::Saves;
 use crate::probe::{Invocation, Ran};
+use crate::routes::{
+    aws_validate_route, cloud_account_validate_route, cluster_validate_repave_route,
+    create_validate_route,
+};
 use crate::rule::EvidenceKind;
 use code_block::outside_code_blocks;
 use code_span::without_code;
 use std::time::Duration;
 use strata::api::Method;
+use strata::model::cloud::Cloud;
 
 // The reads of the code blocks and of the code spans of markdown, in the files of the tests of
 // strata. A test here uses one read of each file, so the other reads are dead code here.
@@ -142,7 +147,10 @@ fn a_note_that_did_not_run_is_outside_the_readiness_as_a_note_that_ran_is() {
 
 #[test]
 fn the_reproduce_line_of_a_post_sends_the_body_the_check_sent() {
-    let section = r#"
+    let account = cloud_account_validate_route(Cloud::Aws.as_str());
+    let create = aws_validate_route();
+    let section = format!(
+        r#"
 section: identity
 title: I
 rules:
@@ -152,18 +160,19 @@ rules:
     tier: palette
     status: seen
     what: w
-    check: {kind: palette, method: POST, path: "/v1/clouds/aws/account/validate", body: ".account.spec", expr: "true"}
+    check: {{kind: palette, method: POST, path: "{account}", body: ".account.spec", expr: "true"}}
   - id: palette-validate
     title: t
     engines: [aws]
     tier: palette
     status: seen
     what: w
-    check: {kind: palette, method: POST, path: "/v1/spectroclusters/aws/validate", expr: "true"}
-"#;
+    check: {{kind: palette, method: POST, path: "{create}", expr: "true"}}
+"#
+    );
     let mut c = crate::rule::Catalog::default();
     c.push(
-        crate::rule::Catalog::parse_section(section, std::path::Path::new("i.yaml")).unwrap(),
+        crate::rule::Catalog::parse_section(&section, std::path::Path::new("i.yaml")).unwrap(),
         std::path::Path::new("i.yaml"),
     )
     .unwrap();
@@ -185,12 +194,7 @@ rules:
         }),
     };
     let with_body = c.rule("sts-account-not-assumable").unwrap();
-    let lines = auto_reproduce(
-        with_body,
-        &outcome("/v1/clouds/aws/account/validate"),
-        &subject,
-        Some("out"),
-    );
+    let lines = auto_reproduce(with_body, &outcome(&account), &subject, Some("out"));
     // the body holds the values of the variables. So it goes beside world.json, and not into the
     // current directory. So does the answer, which strata does not read for a value
     assert_eq!(
@@ -208,18 +212,9 @@ rules:
         "{}",
         lines[2]
     );
-    assert!(
-        lines[1].contains("/v1/clouds/aws/account/validate"),
-        "{}",
-        lines[1]
-    );
+    assert!(lines[1].contains(&account), "{}", lines[1]);
     let entity = c.rule("palette-validate").unwrap();
-    let lines = auto_reproduce(
-        entity,
-        &outcome("/v1/spectroclusters/aws/validate"),
-        &subject,
-        Some("out"),
-    );
+    let lines = auto_reproduce(entity, &outcome(&create), &subject, Some("out"));
     assert!(lines[0].contains("--data @out/entity.json"), "{}", lines[0]);
 }
 
@@ -228,7 +223,10 @@ rules:
 /// request has no comment (#717).
 #[test]
 fn the_line_of_a_request_at_which_palette_saves_something_says_what_it_saves() {
-    let section = r#"
+    let template = "/v1/spectroclusters/{{ .clusterUid }}/validate/repave";
+    let create = create_validate_route(Cloud::Eks.as_str());
+    let section = format!(
+        r#"
 section: kubernetes
 title: K
 rules:
@@ -238,18 +236,19 @@ rules:
     tier: palette
     status: seen
     what: w
-    check: {kind: palette, method: POST, path: "/v1/spectroclusters/{{ .clusterUid }}/validate/repave", body: "{profiles: .entity.spec.profiles}", saves: console-address, expr: "true"}
+    check: {{kind: palette, method: POST, path: "{template}", body: "{{profiles: .entity.spec.profiles}}", saves: console-address, expr: "true"}}
   - id: palette-validate
     title: t
     engines: [eks]
     tier: palette
     status: seen
     what: w
-    check: {kind: palette, method: POST, path: "/v1/spectroclusters/eks/validate", expr: "true"}
-"#;
+    check: {{kind: palette, method: POST, path: "{create}", expr: "true"}}
+"#
+    );
     let mut c = crate::rule::Catalog::default();
     c.push(
-        crate::rule::Catalog::parse_section(section, std::path::Path::new("k.yaml")).unwrap(),
+        crate::rule::Catalog::parse_section(&section, std::path::Path::new("k.yaml")).unwrap(),
         std::path::Path::new("k.yaml"),
     )
     .unwrap();
@@ -273,24 +272,15 @@ rules:
     let repave = c.rule("engine-repave-rules").unwrap();
     let lines = auto_reproduce(
         repave,
-        &outcome("/v1/spectroclusters/u-1/validate/repave"),
+        &outcome(&cluster_validate_repave_route("u-1")),
         &subject,
         Some("out"),
     );
     let comment = format!("\"){}", Saves::ConsoleAddress.comment());
     assert!(lines[1].ends_with(&comment), "{}", lines[1]);
     let validate = c.rule("palette-validate").unwrap();
-    let lines = auto_reproduce(
-        validate,
-        &outcome("/v1/spectroclusters/eks/validate"),
-        &subject,
-        Some("out"),
-    );
-    assert!(
-        lines[0].ends_with("/v1/spectroclusters/eks/validate\")"),
-        "{}",
-        lines[0]
-    );
+    let lines = auto_reproduce(validate, &outcome(&create), &subject, Some("out"));
+    assert!(lines[0].ends_with(&format!("{create}\")")), "{}", lines[0]);
 }
 
 #[test]

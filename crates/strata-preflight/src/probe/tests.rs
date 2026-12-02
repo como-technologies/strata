@@ -1,12 +1,17 @@
 use super::exec::run_command;
 use super::*;
 use crate::error::Result;
-use crate::routes::{access_denied_message, edge_host_route, error_body, profile_route};
+use crate::routes::{
+    access_denied_message, aws_properties_route, aws_validate_route, cloud_account_validate_route,
+    create_validate_route, edge_host_route, error_body, post, profile_route,
+};
 use crate::rule::{ExecCheck, Level, PaletteCheck, PaletteRead, Severity, Status};
 use serde_json::json;
 use std::time::Duration;
 use strata::api::codes::Denial;
 use strata::api::{Method, PaletteApi};
+use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 
 fn rule(check: Check) -> Rule {
     Rule {
@@ -100,8 +105,9 @@ fn a_program_that_gives_null_is_an_error_and_not_a_pass() {
 #[test]
 fn a_palette_check_reads_a_4xx_as_an_answer() {
     let jq = Jq::new();
+    let route = create_validate_route(Cloud::Gke.as_str());
     let (b, w) = fixture(json!({"cloud": "gke", "entity": {"spec": {}},
-            "_responses": {"POST /v1/spectroclusters/gke/validate": {"ok": false, "status": 400,
+            "_responses": {post(&route): {"ok": false, "status": 400,
                 "body": {"code": "InvalidParam", "message": "Node pool size should be multiple of 3"}}}}));
     let r = rule(Check::Palette(PaletteCheck {
             method: Method::Post,
@@ -118,10 +124,7 @@ fn a_palette_check_reads_a_4xx_as_an_answer() {
         out.messages,
         vec!["Palette: InvalidParam: Node pool size should be multiple of 3"]
     );
-    assert_eq!(
-        out.ran.text().as_deref(),
-        Some("POST /v1/spectroclusters/gke/validate")
-    );
+    assert_eq!(out.ran.text(), Some(post(&route)));
 }
 
 fn each_check(each: &str, path: &str, expr: &str) -> Rule {
@@ -299,20 +302,20 @@ fn a_401_a_403_and_a_429_are_errors_of_the_check_and_a_404_is_its_answer() {
 
 #[test]
 fn a_denial_of_the_create_names_the_permission_and_not_the_key_after_an_answer_of_the_run() {
-    let route = "/v1/spectroclusters/aws/validate";
+    let route = aws_validate_route();
     let denied = error_body(
         Denial::Route.as_str(),
         &access_denied_message("cluster.create", "project"),
     );
     let api = strata::api::MemoryApi::new()
         .with(profile_route("p1"), json!({"metadata": {"uid": "p1"}}))
-        .failing(format!("POST {route}"), 403, denied.as_str());
+        .failing(post(&route), 403, denied.as_str());
     let b = LiveBackend::new(Some(&api), false);
     // the read of the profile answers first, so the key is right
     b.palette(Method::Get, &profile_route("p1"), None, &[])
         .unwrap();
     let err = b
-        .palette(Method::Post, route, Some(&json!({})), &[])
+        .palette(Method::Post, &route, Some(&json!({})), &[])
         .unwrap_err()
         .to_string();
     assert!(
@@ -452,69 +455,44 @@ fn the_world_and_the_checks_share_the_answers_of_the_backend() {
 #[test]
 fn only_the_cluster_validate_route_has_its_refusal_with_http_500_as_an_answer() {
     let refusal = r#"{"code":"ClusterProfilesNotSupported","message":"not supported"}"#;
+    let (create, account) = (
+        aws_validate_route(),
+        cloud_account_validate_route(Cloud::Aws.as_str()),
+    );
     let api = strata::api::MemoryApi::new()
-        .failing("POST /v1/spectroclusters/aws/validate", 500, refusal)
-        .failing("POST /v1/clouds/aws/account/validate", 500, refusal);
+        .failing(post(&create), 500, refusal)
+        .failing(post(&account), 500, refusal);
     let b = LiveBackend::new(Some(&api), false);
     let body = json!({});
-    let answer = b
-        .palette(
-            Method::Post,
-            "/v1/spectroclusters/aws/validate",
-            Some(&body),
-            &[],
-        )
-        .unwrap();
+    let answer = b.palette(Method::Post, &create, Some(&body), &[]).unwrap();
     assert_eq!((answer.ok, answer.status), (false, 500));
     assert_eq!(answer.body["code"], "ClusterProfilesNotSupported");
     // the same body from another route is an error of Palette, not an answer
-    assert!(
-        b.palette(
-            Method::Post,
-            "/v1/clouds/aws/account/validate",
-            Some(&body),
-            &[]
-        )
-        .is_err()
-    );
+    assert!(b.palette(Method::Post, &account, Some(&body), &[]).is_err());
 }
 
 #[test]
 fn a_fixture_reads_the_refusal_of_the_cluster_validate_route_with_http_500_as_an_answer_with_no_codes()
  {
     let refusal = json!({"code": "ClusterProfilesNotSupported", "message": "not supported"});
+    let (create, account) = (
+        aws_validate_route(),
+        cloud_account_validate_route(Cloud::Aws.as_str()),
+    );
     let (b, _) = fixture(json!({"_responses": {
-        "POST /v1/spectroclusters/aws/validate":
-            {"ok": false, "status": 500, "body": refusal},
-        "POST /v1/clouds/aws/account/validate":
-            {"ok": false, "status": 500, "body": refusal}}}));
+        post(&create): {"ok": false, "status": 500, "body": refusal},
+        post(&account): {"ok": false, "status": 500, "body": refusal}}}));
     let body = json!({});
-    let answer = b
-        .palette(
-            Method::Post,
-            "/v1/spectroclusters/aws/validate",
-            Some(&body),
-            &[],
-        )
-        .unwrap();
+    let answer = b.palette(Method::Post, &create, Some(&body), &[]).unwrap();
     assert_eq!((answer.ok, answer.status), (false, 500));
     // the same body from another route is an error, as on a live run
-    assert!(
-        b.palette(
-            Method::Post,
-            "/v1/clouds/aws/account/validate",
-            Some(&body),
-            &[]
-        )
-        .is_err()
-    );
+    assert!(b.palette(Method::Post, &account, Some(&body), &[]).is_err());
 }
 
 /// What the property route of AWS answers for a key pair that the region lacks: HTTP 500 and this
 /// code.
 const KEY_PAIR_REFUSAL: &str =
     r#"{"code":"AwsKeyPairNotFound","message":"Aws KeyPair 'k' not found for region us-east-2"}"#;
-const PROPERTIES: &str = "/v1/clouds/aws/properties/validate";
 
 fn codes(names: &[&str]) -> Vec<String> {
     names.iter().map(ToString::to_string).collect()
@@ -524,7 +502,7 @@ fn codes(names: &[&str]) -> Vec<String> {
 fn properties_check(refusal_codes: &[&str]) -> Rule {
     rule(Check::Palette(PaletteCheck {
         method: Method::Post,
-        path: PROPERTIES.into(),
+        path: aws_properties_route(),
         body: Some("{}".into()),
         each: None,
         refusal_codes: codes(refusal_codes),
@@ -538,7 +516,7 @@ fn a_5xx_with_a_code_that_the_check_names_is_its_answer() {
     let body = json!({});
     for status in [500u16, 503] {
         let api = strata::api::MemoryApi::new().failing(
-            format!("POST {PROPERTIES}"),
+            post(&aws_properties_route()),
             status,
             KEY_PAIR_REFUSAL,
         );
@@ -546,14 +524,14 @@ fn a_5xx_with_a_code_that_the_check_names_is_its_answer() {
         let answer = b
             .palette(
                 Method::Post,
-                PROPERTIES,
+                &aws_properties_route(),
                 Some(&body),
                 &codes(&["AwsKeyPairNotFound"]),
             )
             .unwrap();
         assert_eq!((answer.ok, answer.status), (false, status));
         assert_eq!(answer.body["code"], "AwsKeyPairNotFound");
-        assert_eq!(api.calls(&format!("POST {PROPERTIES}")), 1);
+        assert_eq!(api.calls(&post(&aws_properties_route())), 1);
     }
 }
 
@@ -567,18 +545,23 @@ fn a_5xx_with_another_code_or_with_no_code_is_an_error_also_when_the_check_names
         "not json",
         "[]",
     ] {
-        let api = strata::api::MemoryApi::new().failing(format!("POST {PROPERTIES}"), 500, text);
+        let api = strata::api::MemoryApi::new().failing(post(&aws_properties_route()), 500, text);
         let b = LiveBackend::new(Some(&api), false);
         let named = codes(&["AwsKeyPairNotFound"]);
         for refusal_codes in [named.as_slice(), &[]] {
             let err = b
-                .palette(Method::Post, PROPERTIES, Some(&body), refusal_codes)
+                .palette(
+                    Method::Post,
+                    &aws_properties_route(),
+                    Some(&body),
+                    refusal_codes,
+                )
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("HTTP 500"), "{text}: {err}");
         }
         assert_eq!(
-            api.calls(&format!("POST {PROPERTIES}")),
+            api.calls(&post(&aws_properties_route())),
             2,
             "{text}: an error is asked again"
         );
@@ -588,18 +571,18 @@ fn a_5xx_with_another_code_or_with_no_code_is_an_error_also_when_the_check_names
 #[test]
 fn a_5xx_with_a_named_code_is_an_error_for_a_check_that_does_not_name_it() {
     let api =
-        strata::api::MemoryApi::new().failing(format!("POST {PROPERTIES}"), 500, KEY_PAIR_REFUSAL);
+        strata::api::MemoryApi::new().failing(post(&aws_properties_route()), 500, KEY_PAIR_REFUSAL);
     let b = LiveBackend::new(Some(&api), false);
     let body = json!({});
     assert!(
-        b.palette(Method::Post, PROPERTIES, Some(&body), &[])
+        b.palette(Method::Post, &aws_properties_route(), Some(&body), &[])
             .is_err(),
         "no code is named"
     );
     assert!(
         b.palette(
             Method::Post,
-            PROPERTIES,
+            &aws_properties_route(),
             Some(&body),
             &codes(&["AwsKeyPairNotFound"])
         )
@@ -607,16 +590,21 @@ fn a_5xx_with_a_named_code_is_an_error_for_a_check_that_does_not_name_it() {
     );
     // the backend keeps the answer, and a check that names no code reads the 500 as an error
     let err = b
-        .palette(Method::Post, PROPERTIES, Some(&body), &codes(&["Other"]))
+        .palette(
+            Method::Post,
+            &aws_properties_route(),
+            Some(&body),
+            &codes(&["Other"]),
+        )
         .unwrap_err();
     assert!(err.to_string().contains("HTTP 500"), "{err}");
-    let world = b.post_json(PROPERTIES, &body).unwrap_err();
+    let world = b.post_json(&aws_properties_route(), &body).unwrap_err();
     assert!(
         matches!(&world, strata::Error::Api { status: 500, .. }),
         "{world}"
     );
     assert_eq!(
-        api.calls(&format!("POST {PROPERTIES}")),
+        api.calls(&post(&aws_properties_route())),
         2,
         "one request for the error, one for the answer"
     );
@@ -627,14 +615,14 @@ fn a_key_a_rate_and_a_4xx_with_a_named_code_follow_the_rule_of_their_status() {
     let body = json!({});
     for (status, answer) in [(401u16, false), (403, false), (429, false), (404, true)] {
         let api = strata::api::MemoryApi::new().failing(
-            format!("POST {PROPERTIES}"),
+            post(&aws_properties_route()),
             status,
             KEY_PAIR_REFUSAL,
         );
         let b = LiveBackend::new(Some(&api), false);
         let got = b.palette(
             Method::Post,
-            PROPERTIES,
+            &aws_properties_route(),
             Some(&body),
             &codes(&["AwsKeyPairNotFound"]),
         );
@@ -647,7 +635,7 @@ fn a_check_with_refusal_codes_fails_on_the_5xx_that_it_names_and_errors_on_anoth
     let jq = Jq::new();
     let world = json!({});
     let run = |refusal_codes: &[&str], text: &str| {
-        let api = strata::api::MemoryApi::new().failing(format!("POST {PROPERTIES}"), 500, text);
+        let api = strata::api::MemoryApi::new().failing(post(&aws_properties_route()), 500, text);
         let b = LiveBackend::new(Some(&api), false);
         run_check(&properties_check(refusal_codes), &world, &b, &jq)
     };
@@ -655,7 +643,7 @@ fn a_check_with_refusal_codes_fails_on_the_5xx_that_it_names_and_errors_on_anoth
     assert_eq!(named.verdict, Verdict::Failed, "{:?}", named.messages);
     assert_eq!(named.messages, ["refused: AwsKeyPairNotFound"]);
     assert!(
-        matches!(&named.ran, Ran::Request(call) if call.line() == format!("POST {PROPERTIES} -> HTTP 500")),
+        matches!(&named.ran, Ran::Request(call) if call.line() == format!("{} -> HTTP 500", post(&aws_properties_route()))),
         "{:?}",
         named.ran
     );
@@ -673,7 +661,7 @@ fn a_check_with_refusal_codes_fails_on_the_5xx_that_it_names_and_errors_on_anoth
 #[test]
 fn a_fixture_5xx_is_an_answer_only_when_the_check_names_its_code_as_a_live_run_does() {
     let jq = Jq::new();
-    let doc = json!({"_responses": {format!("POST {PROPERTIES}"): {
+    let doc = json!({"_responses": {post(&aws_properties_route()): {
         "ok": false, "status": 500,
         "body": {"code": "AwsKeyPairNotFound", "message": "no key pair"}}}});
     let (b, w) = fixture(doc);
@@ -704,7 +692,7 @@ fn a_fixture_reads_each_status_that_is_not_2xx_as_a_live_run_does() {
         (500, false, true),
         (503, false, true),
     ] {
-        let key = format!("POST {PROPERTIES}");
+        let key = post(&aws_properties_route());
         let api = strata::api::MemoryApi::new().failing(&key, status, body.to_string());
         let live = LiveBackend::new(Some(&api), false);
         let (kept, _) = fixture(json!({"_responses": {
@@ -713,7 +701,12 @@ fn a_fixture_reads_each_status_that_is_not_2xx_as_a_live_run_does() {
             let sent = json!({});
             let asked = |backend: &dyn Backend| {
                 backend
-                    .palette(Method::Post, PROPERTIES, Some(&sent), refusal_codes)
+                    .palette(
+                        Method::Post,
+                        &aws_properties_route(),
+                        Some(&sent),
+                        refusal_codes,
+                    )
                     .is_ok()
             };
             assert_eq!(

@@ -423,8 +423,11 @@ fn percent_decode(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use strata::api::PROJECT_UID_HEADER;
+    use strata::closed_set::ClosedSet;
+    use strata::model::cloud::Cloud;
 
     use super::*;
+    use crate::common_palette::{aws_validate_route, create_validate_route};
     use crate::tenant::PROJECT_LISTING;
 
     /// The body of a search with one condition on `clusterProfiles`.
@@ -594,29 +597,24 @@ mod tests {
             profile_cloud_refusal(dir, &request)
                 .map(|body| serde_json::from_slice::<serde_json::Value>(&body).unwrap())
         };
-        let route = "/v1/spectroclusters/aws/validate";
-        assert_eq!(refusal(route, &["u-aws", "u-all"]), None);
-        let got = refusal(route, &["u-aws", "u-gcp"]).unwrap();
+        let route = aws_validate_route();
+        assert_eq!(refusal(&route, &["u-aws", "u-all"]), None);
+        let got = refusal(&route, &["u-aws", "u-gcp"]).unwrap();
         assert_eq!(got["code"], "ClusterProfilesNotSupported");
         assert_eq!(
             got["message"],
             "Cluster profiles 'gcp-stack' are not supported with 'aws' environment"
         );
         // the route of another cloud type, and another route under it, are not this check
-        assert_eq!(
-            refusal("/v1/spectroclusters/gcp/validate", &["u-gcp"]),
-            None
-        );
-        assert_eq!(
-            refusal("/v1/spectroclusters/aws/validate/packs", &["u-gcp"]),
-            None
-        );
+        let gcp = create_validate_route(Cloud::Gcp.as_str());
+        assert_eq!(refusal(&gcp, &["u-gcp"]), None);
+        assert_eq!(refusal(&format!("{route}/packs"), &["u-gcp"]), None);
         // Palette checks `cluster.create` before it reads the body. So a key that it refuses gets
         // the 403 of the route, and not the refusal of the profile
-        let validate = dir.join("p1/v1/spectroclusters/aws/validate.json");
+        let validate = file_for(dir, Some("p1"), &route).unwrap();
         fs::create_dir_all(validate.parent().unwrap()).unwrap();
         fs::write(refused(&validate, 403), "{}").unwrap();
-        assert_eq!(refusal(route, &["u-aws", "u-gcp"]), None);
+        assert_eq!(refusal(&route, &["u-aws", "u-gcp"]), None);
     }
 
     /// A file of a refusal gives its status, and the first status of [`REFUSALS`] wins.

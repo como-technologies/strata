@@ -14,7 +14,6 @@ use strata::api::codes::{
 };
 use strata::api::{JSON_TYPE, MASKED, Method, PROJECT_UID_HEADER};
 use strata::closed_set::ClosedSet;
-use strata::model::cloud::Cloud;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
 use strata::model::profile_type::ProfileType;
@@ -3719,15 +3718,17 @@ fn preflight_plan_sends_the_missing_key_pair_to_iaas_pod_identity_on_aws_and_to_
         .unwrap();
     let filter = &line[line.find('\'').unwrap() + 1..line.rfind('\'').unwrap()];
     let dir = tempfile::tempdir().unwrap();
+    let properties = post(&aws_properties_route());
+    let message = format!(r#"{properties} failed with HTTP 500: {{"code":"AwsKeyPairNotFound"}}"#);
+    let error = serde_json::json!({"checks": [{"id": "iaas-pod-identity", "verdict": "error",
+        "messages": [message]}]})
+    .to_string();
     for (report, status) in [
         (
             r#"{"checks":[{"id":"iaas-pod-identity","verdict":"failed","messages":["Palette refuses the properties of the AWS cluster: AwsKeyPairNotFound: Aws KeyPair 'strata-no-such-key' not found for region us-east-2"]}]}"#,
             Some(0),
         ),
-        (
-            r#"{"checks":[{"id":"iaas-pod-identity","verdict":"error","messages":["POST /v1/clouds/aws/properties/validate failed with HTTP 500: {\"code\":\"AwsKeyPairNotFound\"}"]}]}"#,
-            Some(1),
-        ),
+        (error.as_str(), Some(1)),
         (
             r#"{"checks":[{"id":"iaas-pod-identity","verdict":"failed","messages":["Palette refuses the properties of the AWS cluster: FeatureNotSupported"]}]}"#,
             Some(1),
@@ -10001,11 +10002,6 @@ const LAB_VPCS: &str = r#"{"vpcs":[
 /// The VPC route of the region of the lab.
 const LAB_VPCS_ROUTE: &str = "/v1/clouds/aws/regions/us-east-2/vpcs";
 
-/// The validate route of a create on AWS.
-fn aws_validate_route() -> String {
-    create_validate_route(Cloud::Aws.as_str())
-}
-
 /// Palette answers the POST of the validate route of AWS with `status` and `body`.
 fn answer_aws_validate(stage: &Stage, status: &str, body: &str) {
     stage.route(&aws_validate_route(), body);
@@ -10331,11 +10327,10 @@ fn route_bodies_sh_runs_validate_route_on_the_bodies_while_the_profiles_live_and
 #[test]
 fn route_bodies_sh_fails_cidr_overlap_code_when_the_route_gives_another_answer() {
     let other_code = r#"{"code":"InternalError","message":"boom"}"#;
-    let taken = r#"{"profiles":[],"machinePools":{"results":[]}}"#;
     for (status, body) in [
         ("400", cidr_overlap_answer()),
         ("500", other_code.to_string()),
-        ("200", taken.to_string()),
+        ("200", no_create_results().to_string()),
     ] {
         let stage = route_bodies_stage(&route_packs(true), &[]);
         answer_aws_validate(&stage, status, &body);

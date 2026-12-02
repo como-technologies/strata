@@ -17,7 +17,7 @@ model.
 | first | The two sides and their uids. A cluster side reads `<name>@<version> on cluster <cluster>`, with the cluster uid. The update that waits for a cluster reads `<name>@<version> pending for cluster <cluster>`. An edge host side reads `<name>@<version> on edge host <host>`, and a cluster group side reads `<name>@<version> pinned by cluster group <group>`. A pack side is its pack ref, such as `'pack:Public Repo/kubernetes@1.35.3'`, with the pack uid. |
 | `root` | The two roots, and `IDENTICAL`, `SAME CONTENT`, or `CHANGED`. |
 | `note` | A cause of the result. [strata compare](../commands/compare.md#notes-in-the-report) lists the notes. |
-| `palette` | Only with `--repave` or `--validate`: the answer of Palette for the cluster side, such as `no repave` or `accepts`. It is the answer of a check, so it is the last part of the report, after the diffs of `--full`. See [strata compare](../commands/compare/repave.md). |
+| `palette` | Only with `--repave` or `--validate`: the answer of Palette for the cluster side, such as `no repave` or `accepts`. It is the answer of a check, at the place that [The look of each line](#the-look-of-each-line) gives. See [strata compare](../commands/compare/repave.md). |
 | `images` | The number of images and charts that changed, and the number of packs that carry them. Below a changed pack, one line for each changed image or chart. |
 | `consumers` | The number of clusters that used each side. When one side is a cluster, a candidate, or a pack, the line is a sentence about the profile side alone: see [strata compare](../commands/compare/versions.md#compare-two-versions). Between two clusters, or two packs, there is no line. |
 | `variables` | `unchanged`, or `CHANGED` with one line for each added or removed variable, and one line for each changed field. Between two packs there is no line. |
@@ -26,7 +26,7 @@ model.
 | `<n> packs:` | The count of the packs, and the count of each status: `5 packs: 4 changed, 0 added, 0 removed, 1 unchanged`. The heading names the kind, so a row of a pack gives its layer and its name. |
 | a pack | The layer, the name, the version, and the flags. Below a changed pack: the upstream digest, the changed values, the manifest changes, and the impact. `upstream unknown` says that the pack has no upstream digest. |
 | `who:` | Only after `verify --who` on a record that drifted: the writes in the audit log since the record, one line each. |
-| `DRIFT:`, `UNVERIFIED:`, or `OK:` | Only after `verify`: the verdict. It is the last line. |
+| `DRIFT:`, `UNVERIFIED:`, or `OK:` | Only after `verify`: the verdict. [The look of each line](#the-look-of-each-line) gives its place. |
 
 The variable traits are `required`, `sensitive`, `hidden`, and `immutable`. A
 value in the `cluster values` block never changes `IDENTICAL`, because the
@@ -113,7 +113,7 @@ The answer of each check is the last line of the check:
 - `verify` of many records: the line of the counts.
 - `same-release`: the verdict, `SAME RELEASE:` or `NOT THE SAME RELEASE:`.
 - `compare --repave` and `compare --validate`: each `palette` line, after the
-  report.
+  report and the diffs of `--full`.
 - `behind`: the answer of Palette about the bump of a pin, as the last line of
   the lines of that pin.
 - `snapshot --validate`: the line `palette    accepts`, after the record and

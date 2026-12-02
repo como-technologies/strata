@@ -14,6 +14,7 @@ use super::report::{Entry, Report, SCHEMA as REPORT_SCHEMA};
 use super::sighting::shown;
 use super::{Watch, note, seen};
 use crate::api::registry::Registries;
+use crate::api::routes;
 use crate::api::{CLUSTER_TEMPLATE, MemoryApi, OCI_SUMMARY_TEMPLATE, PROFILE_TEMPLATE, Palette};
 use crate::json::opt_set;
 use crate::model::oci_provider::OciProvider;
@@ -509,9 +510,12 @@ fn a_line_of_another_schema_fails_the_read() {
 fn a_route_that_is_the_path_of_a_real_request_fails_the_read() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join(FILE);
+    // a uid of a profile, and a uid in capital letters in the place of the cloud type
+    let profile = routes::profile_route(routes::UID_A);
+    let validate = routes::create_validate_route(&routes::UID_A.to_uppercase());
     for route in [
-        "/v1/clusterprofiles/64f0000000000000000000a1",
-        "/v1/spectroclusters/64F0000000000000000000A1/validate",
+        profile.as_str(),
+        validate.as_str(),
         "/v1/things/123e4567-e89b-12d3-a456-426614174000",
         "v1/packs",
         "/packs",

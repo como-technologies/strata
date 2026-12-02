@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use crate::common_palette::{cloud_properties_validate_route, create_validate_route};
+
 // The routes of Palette, as the server names their files: the path, and the query after an `@`.
 // A route that two helpers write has one const or one fn here, and the server reads the same
 // one.
@@ -83,10 +85,21 @@ pub(super) fn cluster_route(uid: &str) -> String {
     format!("{CLUSTERS}/{uid}")
 }
 
+/// The route `route` of [`crate::common_palette`], as the stand-in names its file: with no first
+/// `/`.
+fn file_route(route: &str) -> String {
+    route.trim_start_matches('/').to_string()
+}
+
 /// The validate route of a create for the cloud type `cloud`,
 /// `POST /v1/spectroclusters/{cloudType}/validate`.
 pub fn cluster_validate_route(cloud: &str) -> String {
-    format!("{CLUSTERS}/{cloud}/validate")
+    file_route(&create_validate_route(cloud))
+}
+
+/// The property route of the cloud type `cloud`, `POST /v1/clouds/{cloud}/properties/validate`.
+pub(crate) fn properties_validate_route(cloud: &str) -> String {
+    file_route(&cloud_properties_validate_route(cloud))
 }
 
 /// The cloud type of the validate route of a create, `v1/spectroclusters/{cloudType}/validate`.

@@ -49,6 +49,11 @@ mod code_span;
 // filters. The tests of the contract also use `CLUSTER_LISTING`, the route of the cluster listing.
 // The stand-in, the test of its download route, and the chapter `fields` build the answer of the
 // pack listing with `pack_listing_answer`.
+//
+// The tenant takes the validate route of a create from `create_validate_route`, and the property
+// route of a cloud from `cloud_properties_validate_route`. The test of the stand-in uses
+// `aws_validate_route`. The chapter `loop` gives the answer of a body with no fault with
+// `no_create_results`.
 #[path = "../../tests/common/palette.rs"]
 #[allow(dead_code)]
 mod common_palette;
