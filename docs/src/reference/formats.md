@@ -194,6 +194,12 @@ on the terminal and in the markdown. Each line of the diff shows on its own
 line, with `\r` at its end. The field `unified` of the JSON keeps the text of
 the diff library.
 
+The two header lines of a diff of `--full` name the key of the pack and the
+name of the manifest. Each header is one line, also in the field `unified` of
+the JSON. So a header writes each control character and each mark of direction
+of these names as its escape, such as `\n`. The field `key` of the JSON keeps
+the name as Palette gave it.
+
 A line and a cell of the markdown write a `\` before the `\` of an escape, as
 before each `\` of a text. So GitHub shows the escape of the terminal. A code
 span, a fenced block, and the `<summary>` of a fold show the escape as it is:
@@ -211,8 +217,8 @@ command keeps its form, such as the `\d` of a pattern. To tell the two texts
 apart, use `--json`.
 
 `--json`, the records, and the JSON object of an error keep each text as Palette
-gave it. JSON writes a control character with an escape of its own, such as
-`\u001b`.
+gave it. Only the header lines of the field `unified` have the escapes. JSON
+writes a control character with an escape of its own, such as `\u001b`.
 
 ## The markdown comment
 

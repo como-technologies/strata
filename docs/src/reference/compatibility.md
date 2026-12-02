@@ -1214,12 +1214,23 @@ field, a value, an input, or an option is in the sections above.
 
 ### For a user of the command line or of a document
 
+- **A header line of `--full` is one line.** Each control character of a pack key or a
+  manifest name is an escape, such as `\n`. This holds on the terminal, in the markdown, and in
+  the field `unified` of `--json`. Before, a line break or a carriage return of such a name
+  started a new line in the header. The field `unified` held each name as Palette gave it. See
+  [A control character of a text of Palette](./formats.md#a-control-character-of-a-text-of-palette).
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the
   age, and a `stale` page says "Content" with the age. Before, the pill of a `lost` page gave no
   time, and the pill of a `stale` page said "Content not checked yet". See [The state of the
   page](../development/observer-api.md#the-state-of-the-page).
+
+### For a user of the library of strata
+
+- **`diff::ValuesDiff::unified` and `diff::ManifestChange::unified` have the same header
+  lines.** `render::Renderer::render` with `full` writes them, and so does `ops::verify_many`
+  with `full`. No signature changes.
 
 ## Release 0.39.0: changes that need action
 

@@ -493,7 +493,10 @@ and a named item is an object `{"name": ...}`. The schema gives each segment an
 `unified` is a string: the unified diff of the raw text, as `--full` prints it.
 It has no color and three lines of context. It starts with the two lines
 `--- a: <key> values` and `+++ b: <key> values`. For a manifest, the lines end
-with `manifest <name>` in place of `values`.
+with `manifest <name>` in place of `values`. The key and the name have the
+escapes of
+[A control character of a text of Palette](./formats.md#a-control-character-of-a-text-of-palette),
+so each header is one line.
 
 `compare --json --full` writes the field. So does `verify --json --full`, for one
 record. Without `--full`, the document has no `unified`.
