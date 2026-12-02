@@ -1227,9 +1227,9 @@ field, a value, an input, or an option is in the sections above.
 - **A cluster of a set that no read named has the name of its search.** `cluster.name` and
   `name` of its row give it. Before, they were empty until a read of the cluster ended
   well, and the page showed the uid.
-- **After a restart, a row of a set gives the time of the last good check of its
-  cluster.** The state keeps that time in the new field `checkedAt`. Before a good check
-  of a new process, `checkedAt` of the row gives the time of the run before. Before, it
+- **After a restart, a row of a set gives the time of its last check.** The state
+  keeps it in the new field `checkedAt`. Before a good check of a new process,
+  `checkedAt` of the row gives the time of the last good check of the run before. Before, it
   was `null`, and the page said "not yet". See [The
   state](../development/observer.md#the-state).
   - `strata-observer once` with `--clusters` reads its `--state` in the same way.
