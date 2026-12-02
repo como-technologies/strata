@@ -36,7 +36,8 @@ lines that `--full` adds:
 {{#include ../output/edited-verify-full.txt}}
 ```
 
-The verdict stays the last line. A record that did not drift has no diff to add.
+[The look of each line](../reference/formats.md#the-look-of-each-line) gives the
+place of the verdict. A record that did not drift has no diff to add.
 
 With `--json`, `--full` adds the field `unified` to each changed pack: see
 [See the full diff](compare/versions.md#see-the-full-diff). With many records, or
@@ -82,8 +83,9 @@ log holds no write since the record, the line is
 `who: no audit entry since the record`.
 
 `--who` prints each entry of the log once, also when two pages of the log give
-the same entry. The writes come before the verdict, so the verdict stays the
-last line.
+the same entry.
+[The look of each line](../reference/formats.md#the-look-of-each-line) gives the
+place of the writes and of the verdict.
 
 For a cluster record, strata reads the log by the uid of the cluster alone, with
 no kind. Palette logs the create and the delete of a virtual cluster under the

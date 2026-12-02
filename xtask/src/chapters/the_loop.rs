@@ -4,9 +4,10 @@ use super::edits::RETAIN;
 use super::ids::{
     A100, A100_PROD, A110, A110_PROD, DEV, PAYMENTS, PAYMENTS_PROD, PROD, PRODUCTION,
 };
-use super::preflight::{accepted_answer, aws_validate, preflight_entity, preflight_routes};
+use super::preflight::{aws_validate, preflight_entity, preflight_routes};
 use super::{CANDIDATE_YAML, GIT, payments_addons, payments_cluster};
 use crate::book::Runner;
+use crate::common_palette::no_create_results;
 use serde_json::json;
 
 /// The labels that put a cluster of the loop in its environment, and in the fleet of its filter.
@@ -214,7 +215,7 @@ fn loop_preflight(r: &mut Runner) {
         false,
         r#"jq '(.spec.machinepoolconfig[] | select(.poolConfig.name == "worker-pool") | .poolConfig.size) = 2' cluster.json > fixed.json && mv fixed.json cluster.json && jq -c '.spec.machinepoolconfig[].poolConfig | {name, size}' cluster.json"#,
     );
-    r.answer(PROD, &aws_validate(), &accepted_answer());
+    r.answer(PROD, &aws_validate(), &no_create_results());
     r.serve_here(); // state 4: Palette finds no fault in the body with two workers
     r.step(
         "loop-preflight-clean",

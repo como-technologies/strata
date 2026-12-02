@@ -458,7 +458,9 @@ fn to_json(v: &Val) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::routes::create_validate_route;
     use serde_json::json;
+    use strata::model::cloud::Cloud;
 
     #[test]
     fn semver_numbers_reads_a_version_as_strata_does() {
@@ -611,7 +613,7 @@ mod tests {
                 None
             )
             .unwrap(),
-            "/v1/spectroclusters/gke/validate"
+            create_validate_route(Cloud::Gke.as_str())
         );
         assert_eq!(
             jq.render("t", "size {{.entity.spec.n}} {{ .cloud }}!", &world, None)

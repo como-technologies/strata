@@ -387,8 +387,9 @@ Palette can refuse a move: see
 for the rule.
 
 For each pin that is behind, `behind` asks Palette about the move to the newest
-version. The answer is the answer of a check, so it is the last line of the lines
-of the pin, after the lines `pinned by`. A terminal shows it in bold:
+version. The answer is the answer of a check.
+[The look of each line](../reference/formats.md#the-look-of-each-line) gives its
+place and its look:
 
 ```text
 {{#include ../output/behind-refused.txt}}
@@ -491,8 +492,8 @@ Here the record pins `kubernetes` 1.34.9, and the newest version is 1.36.2:
 ```
 
 The line under the `bump to` line says that the move skips a minor version. The
-answer of Palette stays the last line of the pin. The skip line is a check of
-strata, and not an answer of Palette. It names the next step: the newest version
+skip line is a check of strata, and not an answer of Palette, so the answer of
+Palette keeps its place. The skip line names the next step: the newest version
 of the next minor version in the registry, here 1.35.6. When the registry has no
 such version, the line ends with `move to a version of 1.35 first`.
 

@@ -31,8 +31,8 @@ use strata_preflight::world::World;
 mod routes;
 
 use routes::{
-    cloud_config_route, cluster_route, cluster_variables_route, edge_host_route, manifests_route,
-    profile_route, variables_route,
+    aws_validate_route, cloud_config_route, cluster_route, cluster_variables_route,
+    edge_host_route, manifests_route, no_create_results, post, profile_route, variables_route,
 };
 
 /// A cluster of one profile that declares the variable `pod_cidr`, and a value for it.
@@ -50,8 +50,8 @@ fn api() -> MemoryApi {
             json!([{"profileUid": "p1", "variables": [{"name": "pod_cidr", "value": "10.244.0.0/16"}]}]),
         )
         .with(
-            "POST /v1/spectroclusters/aws/validate",
-            json!({"profiles": [], "machinePools": {"results": []}}),
+            post(&aws_validate_route()),
+            no_create_results(),
         )
 }
 
@@ -69,7 +69,7 @@ fn the_validate_route_gets_the_variable_values_of_the_cluster() {
     let posted: Vec<_> = api
         .posted()
         .into_iter()
-        .filter(|(path, _)| path == "/v1/spectroclusters/aws/validate")
+        .filter(|(path, _)| *path == aws_validate_route())
         .collect();
     assert_eq!(posted.len(), 1, "one request to the validate route");
     assert_eq!(
@@ -138,7 +138,7 @@ fn the_rules_that_ask_the_validate_route_send_it_one_request_with_the_name_of_th
     let posted: Vec<_> = api
         .posted()
         .into_iter()
-        .filter(|(path, _)| path == "/v1/spectroclusters/aws/validate")
+        .filter(|(path, _)| *path == aws_validate_route())
         .collect();
     assert_eq!(posted.len(), 1, "three rules, one request");
     assert_eq!(
@@ -219,7 +219,7 @@ fn the_world_reads_a_cluster_one_time_and_a_rule_that_reads_it_again_costs_no_re
 #[test]
 fn a_body_with_a_profile_of_another_cloud_type_fails_palette_validate_with_the_message_of_palette()
 {
-    let api = api().failing("POST /v1/spectroclusters/aws/validate", 500, CLOUD_MISMATCH);
+    let api = api().failing(post(&aws_validate_route()), 500, CLOUD_MISMATCH);
     let check = palette_validate(&api);
     assert_eq!(check.verdict, Verdict::Failed, "{:?}", check.messages);
     assert_eq!(
@@ -228,13 +228,13 @@ fn a_body_with_a_profile_of_another_cloud_type_fails_palette_validate_with_the_m
             "Palette refused the entity: ClusterProfilesNotSupported: Cluster profiles 'strata-route-cloud-mismatch' are not supported with 'aws' environment"
         ]
     );
-    assert_eq!(api.calls("POST /v1/spectroclusters/aws/validate"), 1);
+    assert_eq!(api.calls(&post(&aws_validate_route())), 1);
 }
 
 #[test]
 fn a_500_that_the_cluster_validate_route_does_not_refuse_is_an_error_of_palette_validate() {
     let api = api().failing(
-        "POST /v1/spectroclusters/aws/validate",
+        post(&aws_validate_route()),
         500,
         r#"{"code":"InternalError","message":"boom"}"#,
     );
@@ -297,7 +297,7 @@ fn refusing(variables: &[(&str, &str)], status: u16, code: &str, message: &str) 
             json!([{"profileUid": "p1", "variables": variables}]),
         )
         .failing(
-            "POST /v1/spectroclusters/aws/validate",
+            post(&aws_validate_route()),
             status,
             routes::error_body(code, message),
         )
@@ -343,7 +343,7 @@ fn a_refusal_of_a_variable_or_a_cidr_fails_palette_validate_with_the_message_of_
             );
             assert_eq!(check.messages, [said], "{code} {status}");
             assert_eq!(
-                api.calls("POST /v1/spectroclusters/aws/validate"),
+                api.calls(&post(&aws_validate_route())),
                 1,
                 "{code} {status}"
             );
@@ -376,7 +376,7 @@ fn each_refusal_code_of_the_cluster_validate_route_fails_palette_validate_at_htt
             );
             assert_eq!(check.messages, [said.as_str()], "{code} {status}");
             assert_eq!(
-                api.calls("POST /v1/spectroclusters/aws/validate"),
+                api.calls(&post(&aws_validate_route())),
                 1,
                 "{code} {status}"
             );
@@ -562,16 +562,12 @@ const VALIDATE_RULES: [&str; 3] = ["palette-validate", "worker-cpu-floor", "pack
 /// request, and each form of the report shows the error once, with the rules that it stopped.
 #[test]
 fn one_denial_of_the_validate_route_is_one_request_and_each_form_shows_it_once_with_the_rules() {
-    let api = api().failing(
-        "POST /v1/spectroclusters/aws/validate",
-        403,
-        no_cluster_create(),
-    );
+    let api = api().failing(post(&aws_validate_route()), 403, no_cluster_create());
     let report = run_report(&api, &VALIDATE_RULES);
     let posted = api
         .posted()
         .into_iter()
-        .filter(|(path, _)| path == "/v1/spectroclusters/aws/validate")
+        .filter(|(path, _)| *path == aws_validate_route())
         .count();
     assert_eq!(posted, 1, "three rules, one request, one denial");
     assert_eq!(report.checks.len(), 3, "{:?}", report.checks);
@@ -579,7 +575,7 @@ fn one_denial_of_the_validate_route_is_one_request_and_each_form_shows_it_once_w
         assert_eq!(check.verdict, Verdict::Error, "{}", check.id);
         assert_eq!(
             check.failed_request.as_ref().map(|call| call.ran()),
-            Some("POST /v1/spectroclusters/aws/validate".to_string()),
+            Some(post(&aws_validate_route())),
             "{}: the JSON names the request that stopped the check",
             check.id
         );
@@ -590,6 +586,10 @@ fn one_denial_of_the_validate_route_is_one_request_and_each_form_shows_it_once_w
         );
     }
     let text = report::render(&report, Format::Terminal, false, &Paint::off());
+    let pointer = format!(
+        "stopped by a request that failed: {}",
+        post(&aws_validate_route())
+    );
     for (form, out) in [("terminal", text.clone())]
         .into_iter()
         .chain(reports(report.clone()))
@@ -603,8 +603,7 @@ fn one_denial_of_the_validate_route_is_one_request_and_each_form_shows_it_once_w
         assert!(out.contains("Requests that failed"), "{form}\n{out}");
         assert!(out.contains("stopped 3 checks: "), "{form}\n{out}");
         assert_eq!(
-            out.matches("stopped by a request that failed: POST /v1/spectroclusters/aws/validate")
-                .count(),
+            out.matches(&pointer).count(),
             3,
             "{form}: each rule points to the request\n{out}"
         );

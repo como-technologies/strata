@@ -69,9 +69,10 @@ jq -e '.summary.packsAdded == 0 and .summary.packsRemoved == 0' report.json
 
 ## Read an error
 
-[Errors](../reference/errors.md) shows the line that strata writes to standard
-error for an error, as text and as JSON. It also lists each `kind` and its
-fields.
+[Errors](../reference/errors.md) shows the line that strata writes for an error,
+as text and as JSON. It also lists each `kind` and its fields.
+[The look of each line](../reference/formats.md#the-look-of-each-line) gives the
+stream of the line.
 
 ## Progress messages
 
