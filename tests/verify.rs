@@ -19102,6 +19102,70 @@ fn the_diff_of_full_shows_each_line_of_the_diff_on_its_own_line_after_a_lone_car
     }
 }
 
+/// The criterion of #992: the name of a pack and the name of its manifest hold a line break, or a
+/// lone carriage return. Each header line of `--full` writes the key of the pack and the name of
+/// the manifest on one line, as `terminal_text` writes them. This holds on the terminal, in the
+/// markdown, and in the JSON.
+#[test]
+fn the_diff_of_full_writes_a_key_and_a_manifest_name_with_a_line_end_on_one_header_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    common::make_fixtures(root);
+    for (case, end) in [("break", "\n"), ("return", "\r")] {
+        let name = format!("prometheus{end}operator");
+        let manifest = format!("extra{end}rules");
+        let side = |at: &str, changed: bool| {
+            edited_a(root, at, "prometheus-operator", |pack, entry| {
+                pack["name"] = Value::from(name.as_str());
+                entry["spec"]["name"] = Value::from(name.as_str());
+                let m = &mut entry["spec"]["manifests"][0];
+                m["name"] = Value::from(manifest.as_str());
+                if changed {
+                    let values = pack["values"].as_str().unwrap();
+                    pack["values"] = Value::from(format!("{values}\nadded: true\n"));
+                    let content = m["content"].as_str().unwrap().replace("5m", "10m");
+                    m["content"] = Value::from(content);
+                }
+            })
+        };
+        let a = side(&format!("key-{case}-a"), false);
+        let b = side(&format!("key-{case}-b"), true);
+        let d = ops::compare(&a, &b, "t1");
+        let pd = d.packs.iter().find(|p| p.name == name).unwrap();
+        let key = strata::text::terminal_text(&pd.key);
+        let manifest = strata::text::terminal_text(&manifest);
+        let headers = [
+            format!("--- a: {key} values\n+++ b: {key} values\n"),
+            format!("--- a: {key} manifest {manifest}\n+++ b: {key} manifest {manifest}\n"),
+        ];
+        for renderer in [common::terminal(), common::markdown()] {
+            let text = renderer.render(&d, &a, &b, true).unwrap();
+            for header in &headers {
+                assert!(text.contains(header.as_str()), "{header:?} in\n{text}");
+            }
+        }
+
+        // the field `unified` of the JSON starts with the same two header lines
+        let json: Value = serde_json::from_str(
+            &render::renderer(Format::Json, Paint::off(), true)
+                .render(&d, &a, &b, true)
+                .unwrap(),
+        )
+        .unwrap();
+        let pack = json["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name.as_str())
+            .unwrap();
+        let unified = [&pack["values"]["unified"], &pack["manifests"][0]["unified"]];
+        for (header, text) in headers.iter().zip(unified) {
+            let text = text.as_str().unwrap();
+            assert!(text.starts_with(header.as_str()), "{header:?} in\n{text}");
+        }
+    }
+}
+
 /// The criterion of #942: the tag and the values of a pack, as the answer gives them, hold control
 /// characters. The row and the fold of the pack, its diff of values, and its diff of `--full` show
 /// each one as a visible escape. Each diff keeps its own line breaks.

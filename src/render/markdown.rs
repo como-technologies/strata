@@ -10,9 +10,9 @@ use super::changes::{
 };
 use super::consumers::{consumer_count, consumer_counts, consumers_sentence};
 use super::list::{
-    applied_ref, cluster_count, list_count, list_scope, listed_registry, no_version_sentence,
-    pack_version, profile_marks, project_label, registry_count, registry_heading,
-    registry_kind_cell, side_projects, version_note, virtual_group, virtual_line,
+    applied_ref, cluster_count, filter_count, list_scope, listed_registry, no_version_sentence,
+    pack_version, profile_count, profile_marks, project_count, project_label, registry_count,
+    registry_heading, registry_kind_cell, side_projects, version_note, virtual_group, virtual_line,
 };
 use super::notes::{
     DiffNote, TierLine, diff_notes, invalid_mark, invalid_pack_sentences, pack_order_note,
@@ -516,7 +516,7 @@ impl Renderer for MarkdownRenderer {
 
 /// The table of the profile versions of a listing, with its count.
 fn list_profiles(o: &mut String, l: &Listing, profiles: &[ListedProfile]) {
-    let count = list_count(profiles.len(), "profile", l.pack.as_deref());
+    let count = profile_count(profiles.len(), l.pack.as_deref());
     o.push_str(&format!("**{}**\n\n", markdown_line(&count)));
     let with_packs = profiles
         .iter()
@@ -693,7 +693,7 @@ fn applied_cells(c: &ListedCluster) -> String {
 
 /// The table of the projects of a listing, with its count.
 fn list_projects(o: &mut String, projects: &[ListedProject]) {
-    o.push_str(&format!("**{}**\n\n", count_of(projects.len(), "project")));
+    o.push_str(&format!("**{}**\n\n", project_count(projects.len())));
     if !projects.is_empty() {
         o.push_str("| name | uid |\n|---|---|\n");
     }
@@ -709,10 +709,7 @@ fn list_projects(o: &mut String, projects: &[ListedProject]) {
 
 /// The table of the saved tag filters of a listing, with its count.
 fn list_filters(o: &mut String, filters: &[SavedFilter]) {
-    o.push_str(&format!(
-        "**{}**\n\n",
-        count_of(filters.len(), "saved tag filter")
-    ));
+    o.push_str(&format!("**{}**\n\n", filter_count(filters.len())));
     if !filters.is_empty() {
         o.push_str("| ref | uid | selects |\n|---|---|---|\n");
     }
