@@ -214,7 +214,7 @@ fn behind_refused(r: &mut Runner) {
 fn behind_skip(r: &mut Runner) {
     // aws-stack@1.1.20 pins kubernetes 1.34.9, two minor versions below 1.36.2, and the cluster
     // search runs it. The pack declares no upgrade window, so the route of the version and the
-    // route of the cluster accept the packs of the move. Only the update checks the rule of the
+    // route of the cluster accept the packs of the move. No validate route checks the rule of the
     // k8s layer (#1002)
     r.profile(
         DEV,

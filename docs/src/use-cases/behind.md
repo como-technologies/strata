@@ -115,10 +115,14 @@ the refusal.
 
 A field test ran `behind` on a pin of `kubernetes-eks` 1.31. It printed
 `bump to 1.37` and `palette accepts`, and a reader took that to mean that the move
-works. The route checks the packs. Kubernetes moves one minor version at each
-upgrade, and Palette checks that rule only at the update. The code of Palette
-shows it; no live run shows it yet. `aws-stack@1.1.20` pins `kubernetes` 1.34.9,
-and the newest version is 1.36.2:
+works. The route checks the packs.
+
+Kubernetes moves one minor version at each upgrade, and no validate route checks
+the minor step. Palette refuses the move at the update. It also refuses it at the
+`PUT` of a draft and at the publish, for a profile version that a cluster runs.
+The code of Palette shows it; no live run shows it yet. See
+[The checks of an update](../internals/palette/profiles.md#the-checks-of-an-update).
+`aws-stack@1.1.20` pins `kubernetes` 1.34.9, and the newest version is 1.36.2:
 
 ```text
 {{#include ../output/behind-skip.txt}}

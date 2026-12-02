@@ -73,9 +73,13 @@ profiles give no `ADDED` and no `REMOVED` line:
 {{#include ../../output/cluster-move-asks.txt}}
 ```
 
-The `note` line names a required variable that the move adds. Palette checks it
-only at the update: see
-[What the route does not check](./validate.md#what-the-route-does-not-check).
+The `note` line names a required variable that the move adds, and Palette
+checks it at the update. A `note` line also names a move of Kubernetes that
+skips a minor version. No validate route checks the minor step. Palette refuses
+the move at the update. It also refuses it at the `PUT` of a draft and at the
+publish, for a profile version that a cluster runs. See
+[The checks of an update](../../internals/palette/profiles.md#the-checks-of-an-update)
+and [What the route does not check](./validate.md#what-the-route-does-not-check).
 
 The version of an add-on that the cluster does not run replaces no profile,
 because the move adds it. Then the cluster side holds each profile of the
