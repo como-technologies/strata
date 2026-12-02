@@ -1029,6 +1029,7 @@ what it answered.
     [The reproduce lines](./preflight-rules.md#the-reproduce-lines). A line
     that starts with `#` is words: see
     [A value that is empty or not there](./preflight-rules.md#a-value-that-is-empty-or-not-there).
+    A check with `SKIP` has no `reproduce`: the rule does not apply to the run.
   - `fix` with `owner` and `text`; `evidence[]` with `kind`, `ref`, `note`.
     `owner` is `palette`, `provider`, `lab`, `strata`, `operator`, or `none`.
     `kind` is `run`, `source`, `doc`, or `report`. An entry with an empty

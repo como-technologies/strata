@@ -2142,9 +2142,9 @@ fn with_no_item_in_each_list(value: &mut serde_json::Value) {
 }
 
 /// A line reads an empty text of the world as no value, also as an item of a list. So a program
-/// skips such an item: a string function over each item does not fail on it, and a join writes no
-/// `null` for it (#1044). The test puts an empty text in front of each item of each list of texts
-/// of each fixture, and the lines of the rule do not change. A rule reads a list of texts when its
+/// skips such an item. A string function over each item does not fail on it, and a join writes no
+/// `null` for it (#1044). The test puts an empty text in front of each item of each list of texts.
+/// The lines of the rule on each fixture do not change. A rule reads a list of texts when its
 /// lines change for the fixture with no item in each such list.
 #[test]
 fn an_empty_text_in_a_list_of_the_world_changes_no_reproduce_line() {

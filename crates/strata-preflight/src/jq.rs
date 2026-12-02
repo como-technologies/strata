@@ -316,11 +316,12 @@ impl Jq {
         Ok(())
     }
 
-    /// Fill each `{{ jq }}` of `template` with the text of that program on `input`: see
-    /// [`Jq::text`]. `item` is the value of `$item` in each program.
+    /// Fill each `{{ jq }}` of `template` with the first output of that program on `input`, as
+    /// text: a string stays as it is, and another value is its JSON. `item` is the value of
+    /// `$item` in each program.
     ///
-    /// A program that gives no value fills no empty text. So a request or a command of a check
-    /// never runs with an empty value in place of one.
+    /// A program that gives `null`, an empty text, or no output gives no value, and fills no empty
+    /// text. So a request or a command of a check never runs with an empty value in place of one.
     ///
     /// # Errors
     ///

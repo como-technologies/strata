@@ -79,7 +79,7 @@ yet. The `reproduce:` lines say what to run by hand. Each line reads, and change
 nothing, with one exception. At `validate/repave`, Palette can save the address
 of the console of a pack of virtual machines, and the line says so: see
 [The reproduce lines](../reference/preflight-rules.md#the-reproduce-lines).
-A value that the file does not give is a placeholder, such as `<vpc id>`: see
+A value that the file does not give is a placeholder, such as `<cluster uid>`: see
 [A value that is empty or not there](../reference/preflight-rules.md#a-value-that-is-empty-or-not-there).
 
 The fix of the CPU floor is on the person: two workers, or a larger type. Change

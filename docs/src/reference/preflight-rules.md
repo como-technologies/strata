@@ -57,7 +57,7 @@ rules:
 | `when` | a jq program | When the rule applies: `.before != null` for a change, `.clusterUid != null` for an existing cluster, `.account != null` for the cloud account. A rule that does not apply is `SKIP`. |
 | `check` | see below | The check. A rule with none is a row: `NOT CHECKED` with its `reproduce` lines. |
 | `fix` | `owner`, `text` | The fix for good. `owner` is one of six values, and the loader refuses another: `palette`, `provider`, `lab`, `strata`, `operator`, or `none`. |
-| `reproduce` | commands | What a person runs to see the same thing. `{{ jq }}` templates over the world are filled in the report. A line reads and changes nothing, with one exception that the line names: see [The reproduce lines](#the-reproduce-lines). |
+| `reproduce` | commands | What a person runs to see the same thing. `{{ jq }}` templates over the world are filled in the report. A line reads and changes nothing, with one exception that the line names: see [The reproduce lines](#the-reproduce-lines). A check with `SKIP` has no line. |
 | `evidence` | `kind`, `ref`, `note` | `kind` is one of four values, and the loader refuses another. `run`: an issue or a run id. `source`: the source or the documentation of Palette shows it. `doc`: a page. `report`: a findings report and its finding. |
 | `evidence` of `kind` `source` | `ref`, `note` | A `source` entry has a `note` that states what Palette does. It quotes no code of Palette, and names no file, function, or commit of it. Its `ref` is empty, or a file of this repository. |
 | `promotion` | `bar`, `runs` | For a preflight check: the bar its bounds met, `0.8`, and the run ids of the promotion. |
@@ -132,6 +132,12 @@ header `ProjectUid`, and the line gives the address as
 `"${PALETTE_API:-https://api.spectrocloud.com}/v1/..."`. Run the line in bash or
 zsh, which have `[[ ]]` and `<( )`.
 
+The report gives the lines of each check that applies. A check with `SKIP` does
+not apply, so no form of the report gives a line for it, also `report.json`. The
+terminal, the markdown, and the page show the lines of a check that failed, is
+not checked, or gave an error. `report.json` also holds the lines of a check
+that passed or did not run.
+
 ### A value that is empty or not there
 
 The report fills each `{{ jq }}` of a line from the world. It reads an empty
@@ -140,17 +146,33 @@ gives no value when its output is `null` or an empty text, when it gives no
 output, or when it fails. The report never fills a line with an empty text,
 because the line then runs another check, or fails.
 
-A program that can give no value names a placeholder after `//`, as
-`{{ .entity.spec.cloudConfig.vpcId // "<vpc id>" }}` does. The placeholder fills
-a `vpcId` that is empty and a `vpcId` that is not there. When the provider makes
-the VPC, read its id after the build, and put it in place of the placeholder. A
-list with no item gives no output before the `//`:
+Each program of a line of the catalog that can give no value names a placeholder
+after `//`, as `{{ .entity.spec.cloudConfig.vpcId // "<vpc id>" }}` does. The
+placeholder fills a `vpcId` that is empty and a `vpcId` that is not there. When
+the provider makes the VPC, read its id after the build, and put it in place of
+the placeholder. A list with no item gives no output before the `//`:
 `(select(length > 0) | join(" ")) // "<host resource group arn>"`.
+
+A file gives no value that only Palette holds, such as the uid of a cluster.
+With `--offline`, the world has no cloud account. So a placeholder names each
+such value, such as `<cluster uid>`, `<role arn>`, or `<account id>`. A test of
+the catalog fills each line of each rule from a world with an empty `spec` and
+nothing more. No line becomes words.
+
+An empty text that is an item of a list is no value too, so the item is `null`.
+A program keeps only the texts of the list with `strings`, before a function of
+text such as `test`:
+`(.images // [])[] | strings | select(test("\\.dkr\\.ecr\\."))`. With no
+`strings`, `test` fails on the item, and `join` writes `null` for it. A test of
+the catalog puts an empty text in front of each item of each list of a fixture,
+and the lines do not change.
 
 When a program gives no value and names no placeholder, the line becomes words.
 The words start with `# no value in the world:`, and the program stays in the
-line as the rule writes it. The entity of this run names no KMS key and no
-subnet:
+line as the rule writes it. A line of a file of `--probes` can become words. In
+this run, the line of the probe reads the `vpcId`, which the entity leaves
+empty. `kms` does not apply, so it has no line, and the file gives no cluster
+uid:
 
 ```text
 {{#include ../output/preflight-no-value.txt}}
@@ -199,6 +221,13 @@ The fields of a check of kind `exec`:
 - `palette` is a `path` with templates: see
   [A read of Palette before the command](#a-read-of-palette-before-the-command).
 - `also` is the second command: see [A second command](#a-second-command).
+
+A check fills each template of `path`, `argv`, and `also`, and of the `path` of
+`palette`, from the world. A program that gives no value fills no empty text:
+its output is `null` or an empty text, or it gives no output. The check then
+sends no request and runs no command. Its verdict is `ERROR`, and the message
+names the program. Give the rule a `when` that is false for a world with no such
+value, as `kms` does for an entity with no KMS key.
 
 jq is jaq 3, which runs the programs of jq 1.7 with a small number of
 differences. Two to know: `false // x` gives `x`, so read a boolean with
@@ -265,7 +294,8 @@ check:
 
 A check with no `each` makes one request. A list with no item makes no request,
 and `responses` is empty. The verdict is `ERROR` when `each` does not output a
-list, when a template fails, or when Palette does not answer one request.
+list, when a template fails or gives no value, or when Palette does not answer
+one request.
 
 `$item` is a variable of `path` and `body` only. The loader compiles each
 program of a rule file that you give with `--probes`, with the variables that
