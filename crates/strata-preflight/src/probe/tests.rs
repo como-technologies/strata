@@ -1188,8 +1188,8 @@ fn the_cut_of_the_body_of_an_error_leaves_no_part_of_a_value_of_a_variable() {
 
 /// A check fills the `path` of a request and the `argv` of a command from the world. A program
 /// that gives no value there stops the check before its request or its command, and the message
-/// names the program. The fixture has no answer and no output, so a request or a command that went
-/// out gives another error (#1044).
+/// names the program. The fixture has no answer and no output, so a request that the check sends,
+/// or a command that it runs, gives another error (#1044).
 #[test]
 fn a_check_whose_template_gives_no_value_sends_no_request_runs_no_command_and_says_why() {
     let jq = Jq::new();

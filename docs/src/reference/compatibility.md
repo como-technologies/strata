@@ -1210,27 +1210,25 @@ field, a value, an input, or an option is in the sections above.
   that Palette holds. A script that reads a message by its position must read the new
   positions. See [The order of the profiles of a
   cluster](../internals/palette/clusters.md#the-order-of-the-profiles-of-a-cluster).
-- **A check of `strata preflight` with `SKIP` has no `reproduce` line in `report.json`.** The
-  other forms showed no line for such a check, and now `report.json` holds none too. Before,
-  `report.json` held the lines of a rule that does not apply. A script that reads the lines of a
-  check must read its `verdict` too. See
+- **A check of `strata preflight` with `SKIP` has no `reproduce` line in `report.json`.** No
+  other form showed one. Before, `report.json` held the lines of a rule that does not apply. A
+  script that reads the lines of a check must read its `verdict` too. See
   [The reproduce lines](./preflight-rules.md#the-reproduce-lines).
-- **Each `reproduce` line of the catalog of `strata preflight` names a placeholder for a value
-  that is not there.** Before, such a line became words that start with
-  `# no value in the world:`. These were the lines of `{{ .clusterUid }}` on a file, of the role
-  of the account offline, of the subnets, and of fields of vSphere and Azure, with others. Now
-  they name a placeholder, such as `<cluster uid>`, `<role arn>`, `<subnet>`, or
-  `<datacenter>`. An empty text in a list now writes no `null` in a line, and makes no line
-  words. A script that runs a line must put a value in place of each placeholder. See
+- **Each `reproduce` line of the catalog names a placeholder for a value that is not there.**
+  Before, such a line became words. Examples are `{{ .clusterUid }}` on a file, the role of the
+  account offline, the subnets, and fields of vSphere and Azure. Now each one names a
+  placeholder, such as `<cluster uid>`, `<role arn>`, or `<subnet>`. An empty text in a list now
+  writes no `null` in a line, and makes no line words. A script that runs a line must put a
+  value in place of each placeholder. See
   [A value that is empty or not there](./preflight-rules.md#a-value-that-is-empty-or-not-there).
-- **A check of `strata preflight` runs with no empty value in place of a value.** A program of
-  `path`, `argv`, or `also` that gives no value stops the check before its request or its
-  command. The verdict is `ERROR`, the message names the program, and the run exits `2`.
+- **A check of `strata preflight` never runs with an empty value in place of a value.** Now it
+  stops before its request or its command. A program of `path`, `argv`, or `also` that gives no
+  value stops it. The verdict is `ERROR`, the message names the program, and the run exits `2`.
   Before, the check filled an empty text, so it sent another request or ran another command. A
   rule of a file of `--probes` with such a program needs a `when` that is false for such a
   world. See [The checks](./preflight-rules.md#the-checks).
-  - The argument of a role or a policy of the CAPA stack fills the whole name in one program,
-    as each `reproduce` line does since 0.37.0. An account with no `namePrefix` gives the names
+  - An argument of a role or a policy of the CAPA stack fills the whole name in one program.
+    Each `reproduce` line does so since 0.37.0. An account with no `namePrefix` gives the names
     with no prefix, as before.
 
 ### For a user of the library of strata-preflight
