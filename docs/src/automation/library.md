@@ -132,6 +132,7 @@ A program starts from these items:
 | `world::clouds`, `world::cloud_list` | The texts of the engines of a run, in the order of the help screen. An engine is a cloud of Palette, or `edge`, which Palette names `edge-native`. |
 | `rule::Tier`, `rule::Level`, `rule::Severity`, `rule::Status`, `rule::EvidenceKind`, `rule::CheckKind`, `rule::Owner`, `curl::Saves`, `confidence::RunResult`, `probe::Verdict` | The closed sets of the rule format and of the report. Each is a `strata::closed_set::ClosedSet`, so `as_str` gives the text that a rule file and the report use. |
 | `curl::KEY_LINE_BREAK` | The message of a `reproduce` line that runs no `curl`, because the key of Palette holds a line break. |
+| `report::reproduce::NO_VALUE` | The start of a `reproduce` line in which a program of the rule gives no value. The rest of the line is words: the line as the rule writes it. |
 | `curl::Saves::comment` | The end of a `reproduce` line that sends a request at which Palette saves something. The comment says what Palette saves. The filter `saves_comment` gives it to a line of a rule. |
 | `error::Error` | The one error type. A run that cannot answer is an `Err`, and the command gives exit code `2` for it. |
 

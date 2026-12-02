@@ -16,26 +16,26 @@ rules:
       read AWS and GCP by the cluster name; for another cloud, a company reads its own estate.
     reproduce:
       aws:
-        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
-        - "aws ec2 describe-volumes --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Volumes[].VolumeId' --output text   # no id before a force delete"
-        - "aws elb describe-load-balancers --region {{ .entity.spec.cloudConfig.region }} --query \"LoadBalancerDescriptions[?LoadBalancerName=='{{ .entity.metadata.name }}-apiserver'].LoadBalancerName\" --output text   # no name before a force delete"
-        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Vpcs[].VpcId' --output text   # the network goes last, minutes after the instances"
+        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
+        - "aws ec2 describe-volumes --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Volumes[].VolumeId' --output text   # no id before a force delete"
+        - "aws elb describe-load-balancers --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query \"LoadBalancerDescriptions[?LoadBalancerName=='{{ .entity.metadata.name // \"<cluster>\" }}-apiserver'].LoadBalancerName\" --output text   # no name before a force delete"
+        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # the network goes last, minutes after the instances"
       eks:
-        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
-        - "aws ec2 describe-volumes --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Volumes[].VolumeId' --output text   # no id before a force delete"
-        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Vpcs[].VpcId' --output text   # the network goes last, minutes after the instances"
-        - "aws eks describe-cluster --name {{ .entity.metadata.name }} --region {{ .entity.spec.cloudConfig.region }} --query cluster.status   # ResourceNotFoundException means no cluster of the name"
+        - "aws ec2 describe-instances --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down --query 'Reservations[].Instances[].InstanceId' --output text   # no id before a force delete"
+        - "aws ec2 describe-volumes --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Volumes[].VolumeId' --output text   # no id before a force delete"
+        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # the network goes last, minutes after the instances"
+        - "aws eks describe-cluster --name {{ .entity.metadata.name // \"<cluster>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query cluster.status   # ResourceNotFoundException means no cluster of the name"
       gcp:
-        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^{{ .entity.metadata.name }}' --format 'value(name)'   # no line before a force delete"
-        - "gcloud compute disks list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^{{ .entity.metadata.name }}' --format 'value(name)'   # no line before a force delete"
-        - "gcloud compute forwarding-rules list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^{{ .entity.metadata.name }}' --format 'value(name)'   # the load balancer: no line before a force delete"
-        - "gcloud compute networks list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^{{ .entity.metadata.name }}' --format 'value(name)'   # the network goes last, minutes after the instances"
+        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^{{ .entity.metadata.name // \"<cluster>\" }}' --format 'value(name)'   # no line before a force delete"
+        - "gcloud compute disks list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^{{ .entity.metadata.name // \"<cluster>\" }}' --format 'value(name)'   # no line before a force delete"
+        - "gcloud compute forwarding-rules list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^{{ .entity.metadata.name // \"<cluster>\" }}' --format 'value(name)'   # the load balancer: no line before a force delete"
+        - "gcloud compute networks list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^{{ .entity.metadata.name // \"<cluster>\" }}' --format 'value(name)'   # the network goes last, minutes after the instances"
       gke:
-        - "gcloud container clusters list --project {{ .entity.spec.cloudConfig.project }} --filter 'name={{ .entity.metadata.name }}' --format 'value(name,status)'   # no line means no cluster of the name"
-        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^gke-{{ .entity.metadata.name }}-' --format 'value(name)'   # the nodes: no line before a force delete"
-        - "gcloud compute disks list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^gke-{{ .entity.metadata.name }}-' --format 'value(name)'   # no line before a force delete"
+        - "gcloud container clusters list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name={{ .entity.metadata.name // \"<cluster>\" }}' --format 'value(name,status)'   # no line means no cluster of the name"
+        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^gke-{{ .entity.metadata.name // \"<cluster>\" }}-' --format 'value(name)'   # the nodes: no line before a force delete"
+        - "gcloud compute disks list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^gke-{{ .entity.metadata.name // \"<cluster>\" }}-' --format 'value(name)'   # no line before a force delete"
       all:
-        - "# strata-preflight has no line for this cloud: count what the cloud holds under the cluster name {{ .entity.metadata.name }}, and find nothing before a force delete"
+        - "# strata-preflight has no line for this cloud: count what the cloud holds under the cluster name {{ .entity.metadata.name // \"<cluster>\" }}, and find nothing before a force delete"
     fix:
       owner: palette
       text: Warn, or refuse a force delete while the cloud holds resources of the cluster.
@@ -76,7 +76,7 @@ rules:
           end
     reproduce:
       gcp:
-        - "gcloud compute networks list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^{{ .entity.metadata.name }}' --format json   # the network goes last"
+        - "gcloud compute networks list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^{{ .entity.metadata.name // \"<cluster>\" }}' --format json   # the network goes last"
     fix:
       owner: none
     evidence:
@@ -146,15 +146,15 @@ rules:
         end
     reproduce:
       aws:
-        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Vpcs[].VpcId' --output text   # no id before a build"
+        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # no id before a build"
       eks:
-        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name }} --query 'Vpcs[].VpcId' --output text   # no id before a build"
-        - "aws eks describe-cluster --name {{ .entity.metadata.name }} --region {{ .entity.spec.cloudConfig.region }} --query cluster.status   # ResourceNotFoundException means no cluster of the name"
+        - "aws ec2 describe-vpcs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=tag-key,Values=sigs.k8s.io/cluster-api-provider-aws/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --query 'Vpcs[].VpcId' --output text   # no id before a build"
+        - "aws eks describe-cluster --name {{ .entity.metadata.name // \"<cluster>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query cluster.status   # ResourceNotFoundException means no cluster of the name"
       gcp:
-        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^{{ .entity.metadata.name }}' --format json"
+        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^{{ .entity.metadata.name // \"<cluster>\" }}' --format json"
       gke:
-        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project }} --filter 'name ~ ^gke-{{ .entity.metadata.name }}-' --format json"
-        - "gcloud container clusters list --project {{ .entity.spec.cloudConfig.project }} --filter 'name={{ .entity.metadata.name }}' --format 'value(name,status)'   # no line means no cluster of the name"
+        - "gcloud compute instances list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name ~ ^gke-{{ .entity.metadata.name // \"<cluster>\" }}-' --format json"
+        - "gcloud container clusters list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter 'name={{ .entity.metadata.name // \"<cluster>\" }}' --format 'value(name,status)'   # no line means no cluster of the name"
     fix:
       owner: lab
       text: Run the inventory before each build, and stop while a line is not 0.

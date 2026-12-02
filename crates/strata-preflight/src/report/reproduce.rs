@@ -15,8 +15,9 @@ use crate::rule::{Check, ExecCheck, PaletteCheck, Rule};
 const RESPONSE_OF_CURL: &str =
     "{ok: (($code | tonumber) < 300), status: ($code | tonumber), body: ($body[0] // null)}";
 
-/// The start of a line of a rule with a program that gives no value: see [`rule_line`].
-const NO_VALUE: &str = "# no value in the world: ";
+/// The start of a `reproduce` line in which a program of the rule gives no value. The line as the
+/// rule writes it follows, and the whole line is words.
+pub const NO_VALUE: &str = "# no value in the world: ";
 
 /// A copy of `world` with `null` in place of each empty text, for [`rule_lines`].
 ///
@@ -61,7 +62,7 @@ fn rule_line(id: &str, line: &str, world: &Value, jq: &Jq) -> String {
         match part {
             Part::Text(text) => out.push_str(text),
             Part::Program(program) => match jq.text(id, program, world, None) {
-                Ok(text) if !text.is_empty() => out.push_str(&text),
+                Ok(Some(text)) => out.push_str(&text),
                 // a program that fails on the world, such as `split` of a value that is not
                 // there, gives no value too
                 _ => {

@@ -351,6 +351,11 @@ starts the verdict of `same-release`, such as `SAME RELEASE`, and the line `NOT 
 `same-release --labels`: `SAME`, `DIFFERENT`, or `NOT CHECKED`. Each has `ALL`, `as_str`, and
 `from_text`, from one table. The output does not change.
 
+After 0.38.0, the module `report::reproduce` of `strata-preflight` is public.
+`report::reproduce::NO_VALUE` is the start of a `reproduce` line in which a program of the rule
+gives no value. `jq::Jq::render` changes: see
+[Release 0.39.0](#release-0390-changes-that-need-action).
+
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.
 It ignored `full` before. `ops::behind` gives `Error::Usage` for a `pin` that no record pins from a
@@ -1238,6 +1243,26 @@ field, a value, an input, or an option is in the sections above.
   - `same-release` of the two gives `NOT THE SAME RELEASE` and exit `1`.
   - Take each such record again with 0.39.0. A record with no such number keeps
     its root.
+- **A check of `strata preflight` with `SKIP` has no `reproduce` line in `report.json`.** No
+  other form showed one. Before, `report.json` held the lines of a rule that does not apply. A
+  script that reads the lines of a check must read its `verdict` too. See
+  [The reproduce lines](./preflight-rules.md#the-reproduce-lines).
+- **Each `reproduce` line of the catalog names a placeholder for a value that is not there.**
+  Before, such a line became words. Examples are `{{ .clusterUid }}` on a file, the role of the
+  account offline, the subnets, and fields of vSphere and Azure. Now each one names a
+  placeholder, such as `<cluster uid>`, `<role arn>`, or `<subnet>`. An empty text in a list now
+  writes no `null` in a line, and makes no line words. A script that runs a line must put a
+  value in place of each placeholder. See
+  [A value that is empty or not there](./preflight-rules.md#a-value-that-is-empty-or-not-there).
+- **A check of `strata preflight` never runs with an empty value in place of a value.** Now it
+  stops before its request or its command. A program of `path`, `argv`, or `also` that gives no
+  value stops it. The verdict is `ERROR`, the message names the program, and the run exits `2`.
+  Before, the check filled an empty text, so it sent another request or ran another command. A
+  rule of a file of `--probes` with such a program needs a `when` that is false for such a
+  world. See [The checks](./preflight-rules.md#the-checks).
+  - An argument of a role or a policy of the CAPA stack fills the whole name in one program.
+    Each `reproduce` line does so since 0.37.0. An account with no `namePrefix` gives the names
+    with no prefix, as before.
 
 ### For a user of the CI drop-ins
 
@@ -1252,6 +1277,13 @@ field, a value, an input, or an option is in the sections above.
   - `promote-gate.yml` installed strata, and then `same-release` stopped with exit `2` and its
     usage line.
   - `retire-gate.yml` installed strata, and then gave `strata consumers` an empty ref.
+
+### For a user of the library of strata-preflight
+
+- **`jq::Jq::render` gives `Error::Jq` for a program that gives no value.** Its output is `null`
+  or an empty text, or it gives no output. The message names the program. Before, `render`
+  filled an empty text. A program that must fill an empty text puts it in one program with the
+  text after it.
 
 ## Release 0.38.0: changes that need action
 

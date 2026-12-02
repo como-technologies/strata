@@ -126,7 +126,7 @@ rules:
         if .exec.exit == 0 then []
         else ["crane digest \(image) failed: \(.exec.stderr | tostring | .[:200]); an ECR login lasts 12 hours, log in again"] end
     reproduce:
-      - "crane digest {{ [ .profiles[] | .packs[] | (.images // [])[] | select(test(\"\\\\.dkr\\\\.ecr\\\\.\")) ] | .[0] // \"<image>\" }}"
+      - "crane digest {{ [ .profiles[] | .packs[] | (.images // [])[] | strings | select(test(\"\\\\.dkr\\\\.ecr\\\\.\")) ] | .[0] // \"<image>\" }}"
     fix:
       owner: lab
       text: Log in to the registry at the start of each run.
@@ -162,8 +162,8 @@ rules:
         if .exec.exit == 0 then []
         else ["crane digest \(image) failed: \(.exec.stderr | tostring | .[:200]); the stored login is not valid, log in again with a password that is not empty"] end
     reproduce:
-      - "aws ecr get-login-password --region {{ .entity.spec.cloudConfig.region }}   # must print a token; an empty output makes a login that reports a success with no password"
-      - "crane digest {{ [ .profiles[] | .packs[] | (.images // [])[] ] | .[0] // \"<image>\" }}"
+      - "aws ecr get-login-password --region {{ .entity.spec.cloudConfig.region // \"<region>\" }}   # must print a token; an empty output makes a login that reports a success with no password"
+      - "crane digest {{ [ .profiles[] | .packs[] | (.images // [])[] | strings ] | .[0] // \"<image>\" }}"
     fix:
       owner: lab
       text: Check the login with `crane digest`, not with the exit code of `crane auth login`.

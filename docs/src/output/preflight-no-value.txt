@@ -1,3 +1,4 @@
-$ strata preflight cluster.json --cloud aws --offline --json --quiet --rule kms --rule static-subnets | jq -r '.checks[].reproduce[0]'
-# no value in the world: aws ec2 describe-subnets --region us-east-2 --subnet-ids {{ [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique | join(" ") }} --query 'Subnets[].[SubnetId,VpcId,AvailabilityZone]' --output table
-aws kms describe-key --key-id <kms key arn> --region us-east-2 --query 'KeyMetadata.[KeyState,KeyUsage,KeyManager]' --output text
+$ strata preflight cluster.json --cloud aws --offline --json --quiet --probes flow-logs.yaml --rule kms --rule zarf-password-log --rule example-flow-logs | jq -r '.checks[] | "\(.id) (\(.verdict)): \(.reproduce[0] // "no line")"'
+kms (skipped): no line
+zarf-password-log (not-checked): kubectl -n cluster-<cluster uid> logs deploy/palette-controller-manager | grep 'downloading zarf'
+example-flow-logs (not-checked): # no value in the world: aws ec2 describe-flow-logs --region us-east-2 --filter Name=resource-id,Values={{ .entity.spec.cloudConfig.vpcId }}

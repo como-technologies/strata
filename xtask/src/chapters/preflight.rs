@@ -340,14 +340,17 @@ fn preflight_report(r: &mut Runner) {
         "strata preflight cluster.json --cloud aws --no-exec --json --quiet \
   | jq '.checks[] | select(.id == \"worker-cpu-floor\") | {id, tier, level, verdict, messages, reproduce}'",
     );
-    // the entity names no KMS key and no subnet: the key gets a placeholder, and the line of the
-    // subnets becomes words (#1041)
+    // the line of the probe reads the empty `vpcId`, so it becomes words. `kms` does not apply,
+    // so it has no line. A file gives no cluster uid, so the line of `zarf-password-log` names
+    // its placeholder (#1041, #1044)
+    r.write_file("flow-logs.yaml", FLOW_LOGS);
     r.step(
         "preflight-no-value",
         0,
         false,
-        "strata preflight cluster.json --cloud aws --offline --json --quiet --rule kms --rule static-subnets \
-  | jq -r '.checks[].reproduce[0]'",
+        "strata preflight cluster.json --cloud aws --offline --json --quiet --probes flow-logs.yaml \
+  --rule kms --rule zarf-password-log --rule example-flow-logs \
+  | jq -r '.checks[] | \"\\(.id) (\\(.verdict)): \\(.reproduce[0] // \"no line\")\"'",
     );
     r.step(
         "preflight-json-summary",
@@ -422,6 +425,21 @@ rules:
         .entity.spec.cloudConfig.region as $r
         | if (["us-east-2", "eu-west-1"] | index($r)) != null then []
           else ["region \($r) is not in the landing zone"] end
+"#;
+
+/// A rule of a company with no check. Its `reproduce` line reads the `vpcId`, and names no
+/// placeholder for it.
+const FLOW_LOGS: &str = r#"section: landing-zone
+title: The landing zone
+rules:
+  - id: example-flow-logs
+    title: The VPC of the cluster keeps its flow logs
+    engines: [aws]
+    tier: cloud
+    status: proposed
+    what: The landing zone keeps the flow logs of each VPC.
+    reproduce:
+      - "aws ec2 describe-flow-logs --region {{ .entity.spec.cloudConfig.region }} --filter Name=resource-id,Values={{ .entity.spec.cloudConfig.vpcId }}"
 "#;
 
 /// A ledger of one run of the rule `example-region`: the run made the fault, and a clean run

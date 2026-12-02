@@ -25,7 +25,7 @@ use crate::rule::{Catalog, Evidence, Fix, Level, Rule, Severity, Status, Tier};
 
 pub(crate) mod label;
 mod markdown;
-mod reproduce;
+pub mod reproduce;
 pub(crate) mod scorecard;
 mod terminal;
 
@@ -185,7 +185,8 @@ pub struct CheckResult {
     /// kind `exec` with `palette` has one entry, the read of Palette, beside `ran` and `answer`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requests: Vec<Call>,
-    /// What a person runs by hand to see the same thing.
+    /// What a person runs by hand to see the same thing. A check with `SKIP` has no line: the
+    /// rule does not apply to the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reproduce: Vec<String>,
     /// The fix for good.
@@ -592,7 +593,12 @@ pub fn assemble(a: Assembly<'_>, jq: &Jq) -> Report {
     let mut checks = Vec::with_capacity(a.outcomes.len());
     for (rule, outcome) in &a.outcomes {
         let counts_as_failure = counts_as_failure(rule, outcome.verdict, a.options.strict);
-        let mut reproduce = rule_lines(rule, &a.subject.cloud, &line_world, jq);
+        // a rule that does not apply has no line to run, as each other form shows
+        let mut reproduce = if outcome.verdict == Verdict::Skipped {
+            Vec::new()
+        } else {
+            rule_lines(rule, &a.subject.cloud, &line_world, jq)
+        };
         if matches!(
             outcome.verdict,
             Verdict::Failed | Verdict::Passed | Verdict::Error

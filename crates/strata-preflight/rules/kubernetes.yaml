@@ -32,7 +32,7 @@ rules:
       owner: palette
       text: Backport the three fixes of the default channel to the 4.10 line.
     reproduce:
-      - "gcloud logging read 'protoPayload.methodName=\"google.container.v1.ClusterManager.CreateCluster\" severity>=WARNING' --project {{ .entity.spec.cloudConfig.project }} --freshness=1h --limit 3 --format='value(timestamp,protoPayload.status.message)'"
+      - "gcloud logging read 'protoPayload.methodName=\"google.container.v1.ClusterManager.CreateCluster\" severity>=WARNING' --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --freshness=1h --limit 3 --format='value(timestamp,protoPayload.status.message)'"
     evidence:
       - kind: run
         ref: "#90"
@@ -103,7 +103,7 @@ rules:
             end
         end
     reproduce:
-      - "gcloud container get-server-config --location {{ .entity.spec.cloudConfig.managedClusterConfig.location // .entity.spec.cloudConfig.region }} --project {{ .entity.spec.cloudConfig.project }} --format json | jq '.channels[] | {channel, validVersions}'"
+      - "gcloud container get-server-config --location {{ .entity.spec.cloudConfig.managedClusterConfig.location // .entity.spec.cloudConfig.region // \"<region>\" }} --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format json | jq '.channels[] | {channel, validVersions}'"
     fix:
       owner: palette
       text: Call getServerConfig in the GKE validate route, and refuse a version the channel does not offer.
@@ -152,7 +152,7 @@ rules:
             end
         end
     reproduce:
-      - "aws eks describe-cluster-versions --region {{ .entity.spec.cloudConfig.region }} --query 'clusterVersions[].[clusterVersion,status]' --output table"
+      - "aws eks describe-cluster-versions --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'clusterVersions[].[clusterVersion,status]' --output table"
     fix:
       owner: palette
       text: Check the version against eks:DescribeClusterVersions in the EKS validate route.
@@ -213,7 +213,7 @@ rules:
             else [] end
         end
     reproduce:
-      - "aws eks describe-addon-versions --kubernetes-version {{ [ (.profiles // [])[] | .packs[] | select(.layer == \"k8s\") | .version ] | .[0] | semver_numbers // split(\".\") | .[:2] | map(tostring) | join(\".\") }} --addon-name <addon> --region {{ .entity.spec.cloudConfig.region }} --query 'addons[].addonVersions[].[addonVersion,compatibilities[0].defaultVersion]' --output table"
+      - "aws eks describe-addon-versions --kubernetes-version {{ ([ (.profiles // [])[] | .packs[] | select(.layer == \"k8s\") | .version | strings ] | .[0] | strings | semver_numbers // split(\".\") | .[:2] | map(tostring) | join(\".\")) // \"<kubernetes version>\" }} --addon-name <addon> --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'addons[].addonVersions[].[addonVersion,compatibilities[0].defaultVersion]' --output table"
     fix:
       owner: palette
       text: Ask eks:DescribeAddonVersions in the EKS validate route, for each addon and for the pod identity agent.
@@ -329,7 +329,7 @@ rules:
           then ["Palette repaves the \($c) cluster for this change, and its answer is the truth on \($c), not the impact table of strata: \(reasons)"]
           else [] end
     reproduce:
-      - "{{ palette_curl }} -X POST -H 'Content-Type: application/json' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid }}/validate/repave\" -d @<(jq '{profiles: .spec.profiles}' entity.json) | jq '{isRepaveRequired, reasons: [.reasons[] | {code, message}]}'{{ saves_comment(\"console-address\") }}"
+      - "{{ palette_curl }} -X POST -H 'Content-Type: application/json' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid // \"<cluster uid>\" }}/validate/repave\" -d @<(jq '{profiles: .spec.profiles}' entity.json) | jq '{isRepaveRequired, reasons: [.reasons[] | {code, message}]}'{{ saves_comment(\"console-address\") }}"
     fix:
       owner: strata
       text: Scope the impact table to the kubeadm engine, and print the answer of Palette on the others.
@@ -373,7 +373,7 @@ rules:
                 else empty end ]
         end
     reproduce:
-      - "{{ palette_curl }} -X POST -H 'Content-Type: application/json' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid }}/validate/repave\" -d @<(jq '{profiles: .spec.profiles}' entity.json) | jq '{isRepaveRequired, reasons: [.reasons[] | {code, message}]}'{{ saves_comment(\"console-address\") }}"
+      - "{{ palette_curl }} -X POST -H 'Content-Type: application/json' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid // \"<cluster uid>\" }}/validate/repave\" -d @<(jq '{profiles: .spec.profiles}' entity.json) | jq '{isRepaveRequired, reasons: [.reasons[] | {code, message}]}'{{ saves_comment(\"console-address\") }}"
     evidence:
       - kind: run
         ref: "#89"
@@ -415,7 +415,7 @@ rules:
                 else empty end ]
         end
     reproduce:
-      - "{{ palette_curl }} -X POST -H 'Content-Type: application/json' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid }}/validate/repave\" -d @<(jq '{profiles: .spec.profiles}' entity.json) | jq '{isRepaveRequired, reasons: [.reasons[] | {code, message}]}'{{ saves_comment(\"console-address\") }}"
+      - "{{ palette_curl }} -X POST -H 'Content-Type: application/json' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid // \"<cluster uid>\" }}/validate/repave\" -d @<(jq '{profiles: .spec.profiles}' entity.json) | jq '{isRepaveRequired, reasons: [.reasons[] | {code, message}]}'{{ saves_comment(\"console-address\") }}"
     evidence:
       - kind: run
         ref: "#90"

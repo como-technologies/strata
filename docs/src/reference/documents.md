@@ -1022,7 +1022,8 @@ what it answered.
     `answer`. A rule with `each` has one entry for each item, in the order of
     the list, and no `ran` and no `answer` of its own. A check of kind `exec`
     with `palette` has one entry, the read of Palette, beside `ran` and `answer`.
-  - `reproduce[]`: the lines a person runs to see the same thing. Each line
+  - `reproduce[]`: the lines a person runs to see the same thing, and none for a
+    check with `SKIP`. Each line
     reads, and changes nothing, with one exception. At `validate/repave`,
     Palette can save the address of the console of a pack of virtual
     machines. A line that sends that route says so in a comment. A line that

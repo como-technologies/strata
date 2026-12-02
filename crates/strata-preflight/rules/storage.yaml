@@ -149,9 +149,9 @@ rules:
               + [ if ($k.KeyUsage // "ENCRYPT_DECRYPT") != "ENCRYPT_DECRYPT" then "KMS key \($k.KeyId // $arn) has KeyUsage \($k.KeyUsage), not ENCRYPT_DECRYPT" else empty end ]
           end
     reproduce:
-      - "aws kms describe-key --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }} --region {{ .entity.spec.cloudConfig.region }} --query 'KeyMetadata.[KeyState,KeyUsage,KeyManager]' --output text"
-      - "aws kms get-key-policy --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }} --policy-name default --region {{ .entity.spec.cloudConfig.region }} --output text"
-      - "{{ palette_curl }} -o /dev/null -w '%{http_code}\\n' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/clouds/aws/regions/{{ .entity.spec.cloudConfig.region }}/kmskeys/validate?cloudAccountUid={{ .entity.spec.cloudAccountUid }}&keyArn={{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }}\""
+      - "aws kms describe-key --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'KeyMetadata.[KeyState,KeyUsage,KeyManager]' --output text"
+      - "aws kms get-key-policy --key-id {{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }} --policy-name default --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --output text"
+      - "{{ palette_curl }} -o /dev/null -w '%{http_code}\\n' \"${PALETTE_API:-https://api.spectrocloud.com}/v1/clouds/aws/regions/{{ .entity.spec.cloudConfig.region // \"<region>\" }}/kmskeys/validate?cloudAccountUid={{ .entity.spec.cloudAccountUid // \"<cloud account uid>\" }}&keyArn={{ .entity.spec.cloudConfig.encryptionConfig.provider // \"<kms key arn>\" }}\""
     fix:
       owner: palette
       text: Read the state of the key and the kms:CreateGrant permission in the validate route, not only the list of keys, and answer with a 4xx, not 500, when the role has no kms:ListKeys.
@@ -305,9 +305,9 @@ rules:
               end
           end
     reproduce:
-      - "aws ec2 describe-volumes --filters Name=tag-key,Values=kubernetes.io/cluster/{{ .entity.metadata.name }} --region {{ .entity.spec.cloudConfig.region }} --query 'Volumes[].[VolumeId,State,Size]' --output table"
-      - "aws resourcegroupstaggingapi get-resources --tag-filters Key=kubernetes.io/cluster/{{ .entity.metadata.name }} --resource-type-filters elasticloadbalancing:loadbalancer ec2:volume --region {{ .entity.spec.cloudConfig.region }} --query 'ResourceTagMappingList[].ResourceARN' --output text"
-      - "aws elbv2 describe-load-balancers --region {{ .entity.spec.cloudConfig.region }} --query 'LoadBalancers[].[LoadBalancerName,LoadBalancerArn]' --output table"
+      - "aws ec2 describe-volumes --filters Name=tag-key,Values=kubernetes.io/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'Volumes[].[VolumeId,State,Size]' --output table"
+      - "aws resourcegroupstaggingapi get-resources --tag-filters Key=kubernetes.io/cluster/{{ .entity.metadata.name // \"<cluster>\" }} --resource-type-filters elasticloadbalancing:loadbalancer ec2:volume --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'ResourceTagMappingList[].ResourceARN' --output text"
+      - "aws elbv2 describe-load-balancers --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'LoadBalancers[].[LoadBalancerName,LoadBalancerArn]' --output table"
     evidence:
       - kind: doc
         ref: https://docs.aws.amazon.com/eks/latest/userguide/delete-cluster.html
@@ -344,7 +344,7 @@ rules:
                   else ["storage account \($sa) is not in resource group \($c.resourceGroup) (it has \($names | join(", "))): the docs say to make it before the cluster; Palette then falls back to an account of its own name with no error, and the custom account is never used"] end
               end )
     reproduce:
-      - "az storage account show --name {{ .entity.spec.cloudConfig.storageAccountName }} --resource-group {{ .entity.spec.cloudConfig.resourceGroup }} --subscription {{ .entity.spec.cloudConfig.subscriptionId }} --query '[name,location,kind,provisioningState]' --output tsv"
+      - "az storage account show --name {{ .entity.spec.cloudConfig.storageAccountName // \"<storage account>\" }} --resource-group {{ .entity.spec.cloudConfig.resourceGroup // \"<resource group>\" }} --subscription {{ .entity.spec.cloudConfig.subscriptionId // \"<subscription id>\" }} --query '[name,location,kind,provisioningState]' --output tsv"
     fix:
       owner: palette
       text: Fail the build when a named storage account is missing, instead of the fallback.

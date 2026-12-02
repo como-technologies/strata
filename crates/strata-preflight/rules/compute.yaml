@@ -45,13 +45,13 @@ rules:
           end
     reproduce:
       aws:
-        - "aws ec2 describe-instance-type-offerings --location-type availability-zone --filters Name=instance-type,Values={{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType }} --region {{ .entity.spec.cloudConfig.region }} --query 'InstanceTypeOfferings[].Location' --output text   # each zone of the pools must be in the list"
+        - "aws ec2 describe-instance-type-offerings --location-type availability-zone --filters Name=instance-type,Values={{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType // \"<instance type>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'InstanceTypeOfferings[].Location' --output text   # each zone of the pools must be in the list"
       eks:
-        - "aws ec2 describe-instance-type-offerings --location-type availability-zone --filters Name=instance-type,Values={{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType }} --region {{ .entity.spec.cloudConfig.region }} --query 'InstanceTypeOfferings[].Location' --output text   # each zone of the pools must be in the list"
+        - "aws ec2 describe-instance-type-offerings --location-type availability-zone --filters Name=instance-type,Values={{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType // \"<instance type>\" }} --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'InstanceTypeOfferings[].Location' --output text   # each zone of the pools must be in the list"
       gcp:
-        - "gcloud compute machine-types describe {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType }} --zone {{ .entity.spec.machinepoolconfig[0].cloudConfig.azs[0] // \"<zone>\" }} --project {{ .entity.spec.cloudConfig.project }} --format 'value(name,zone)'"
+        - "gcloud compute machine-types describe {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType // \"<instance type>\" }} --zone {{ [ (.entity.spec.machinepoolconfig[0].cloudConfig.azs // [])[] | strings ] | .[0] // \"<zone>\" }} --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format 'value(name,zone)'"
       gke:
-        - "gcloud compute machine-types list --filter 'name={{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType }}' --project {{ .entity.spec.cloudConfig.project }} --format 'value(zone)' | grep {{ .entity.spec.cloudConfig.region }}   # each zone of the region that offers the type"
+        - "gcloud compute machine-types list --filter 'name={{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType // \"<instance type>\" }}' --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --format 'value(zone)' | grep {{ .entity.spec.cloudConfig.region // \"<region>\" }}   # each zone of the region that offers the type"
     fix:
       owner: palette
       text: Refuse a pool whose zone is in nonSupportedZones of its type in the validate route.
@@ -156,8 +156,8 @@ rules:
                 else empty end ]
           end
     reproduce:
-      - "aws ec2 describe-images --region {{ .entity.spec.cloudConfig.region }} --image-ids {{ [ .entity.spec.machinepoolconfig[] | .cloudConfig.awsLaunchTemplate.ami.id // \"\" | select(. != \"\") ] | unique | join(\" \") }} --query 'Images[].[ImageId,State,Name]' --output table"
-      - "aws ec2 describe-launch-template-versions --region {{ .entity.spec.cloudConfig.region }} --launch-template-name <name of the node group> --versions '$Latest' --output json   # during the build; CAPA names the template after the node group"
+      - "aws ec2 describe-images --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --image-ids {{ [ .entity.spec.machinepoolconfig[]? | .cloudConfig.awsLaunchTemplate.ami.id // \"\" | select(. != \"\") ] | unique | (select(length > 0) | join(\" \")) // \"<ami>\" }} --query 'Images[].[ImageId,State,Name]' --output table"
+      - "aws ec2 describe-launch-template-versions --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --launch-template-name <name of the node group> --versions '$Latest' --output json   # during the build; CAPA names the template after the node group"
     fix:
       owner: palette
       text: Describe the AMI of the launch template in the validate route.
@@ -210,8 +210,8 @@ rules:
              | unique
         end
     reproduce:
-      - "aws ec2 describe-route-tables --region {{ .entity.spec.cloudConfig.region }} --filters Name=association.subnet-id,Values={{ [ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] ] | unique | join(\",\") }} --query 'RouteTables[].[Associations[].SubnetId,Routes[].GatewayId]' --output json"
-      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }} --subnet-ids {{ [ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] ] | unique | join(\" \") }} --query 'Subnets[].[SubnetId,MapPublicIpOnLaunch]' --output table"
+      - "aws ec2 describe-route-tables --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=association.subnet-id,Values={{ [ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] | strings ] | unique | (select(length > 0) | join(\",\")) // \"<subnet>\" }} --query 'RouteTables[].[Associations[].SubnetId,Routes[].GatewayId]' --output json"
+      - "aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --subnet-ids {{ [ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] | strings ] | unique | (select(length > 0) | join(\" \")) // \"<subnet>\" }} --query 'Subnets[].[SubnetId,MapPublicIpOnLaunch]' --output table"
     fix:
       owner: palette
       text: Read the route tables of the subnets of a Fargate profile in the validate route.
@@ -262,7 +262,7 @@ rules:
           elif ((.exec.stdout.Images // []) | length) == 0 then ["no image named \($name) in \(.entity.spec.cloudConfig.region): the image condition of the cluster fails, and the build waits"]
           else [] end
     reproduce:
-      - "aws ec2 describe-images --region {{ .entity.spec.cloudConfig.region }} --filters Name=name,Values=<os_version>-<os_spectro_version>-<k8s_version>-<k8s_spectro_version> --query 'Images[].[ImageId,OwnerId,Name,State]' --output table   # the four values are annotations of the OS and Kubernetes packs"
+      - "aws ec2 describe-images --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --filters Name=name,Values=<os_version>-<os_spectro_version>-<k8s_version>-<k8s_spectro_version> --query 'Images[].[ImageId,OwnerId,Name,State]' --output table   # the four values are annotations of the OS and Kubernetes packs"
     fix:
       owner: palette
       text: Move the image lookup from after the create into the validate route.
@@ -313,7 +313,7 @@ rules:
           else [] end
     reproduce:
       - "gcloud compute images describe <os_version>-<os_spectro_version>-<k8s_version>-<k8s_spectro_version> --project spectro-image-build   # the four values are annotations of the OS and Kubernetes packs; a 403 with compute.images.useReadOnly means the image is not shared"
-      - "gcloud logging read 'protoPayload.status.message:\"compute.images.useReadOnly\"' --project {{ .entity.spec.cloudConfig.project }} --limit 5 --freshness 1h"
+      - "gcloud logging read 'protoPayload.status.message:\"compute.images.useReadOnly\"' --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --limit 5 --freshness 1h"
     fix:
       owner: palette
       text: Describe the image at create, before the URL goes into the cluster.
@@ -357,8 +357,8 @@ rules:
               | "pool \(.poolConfig.name) has rootDeviceSize \(.cloudConfig.rootDeviceSize) GB, and the snapshot of \($ami) is \($snap) GB" ]
           end
     reproduce:
-      - "aws ec2 describe-images --region {{ .entity.spec.cloudConfig.region }} --image-ids <ami> --query 'Images[].BlockDeviceMappings[].Ebs.VolumeSize' --output text   # the snapshot size; rootDeviceSize of each pool must be as large"
-      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/clouds/aws/imageIds/<ami>/volumeSize?region={{ .entity.spec.cloudConfig.region }}&cloudAccountUid={{ .entity.spec.cloudAccountUid }}\""
+      - "aws ec2 describe-images --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --image-ids <ami> --query 'Images[].BlockDeviceMappings[].Ebs.VolumeSize' --output text   # the snapshot size; rootDeviceSize of each pool must be as large"
+      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/clouds/aws/imageIds/<ami>/volumeSize?region={{ .entity.spec.cloudConfig.region // \"<region>\" }}&cloudAccountUid={{ .entity.spec.cloudAccountUid // \"<cloud account uid>\" }}\""
     fix:
       owner: palette
       text: Compare rootDeviceSize with the volume size of the image in the validate route.
@@ -399,8 +399,8 @@ rules:
             then "pool \($p.poolConfig.name): the group \($p.cloudConfig.hostResourceGroupArn) has \($r.body.availableCapacity // 0 | count_of("free \($p.cloudConfig.instanceType) slot")), and the pool asks for \($p.poolConfig.size): \($r.body.message // "")"
             else empty end ]
     reproduce:
-      - "for g in {{ [ .entity.spec.machinepoolconfig[] | .cloudConfig.hostResourceGroupArn // empty | select(. != \"\") ] | unique | (select(length > 0) | join(\" \")) // \"<host resource group arn>\" }}; do aws resource-groups list-group-resources --region {{ .entity.spec.cloudConfig.region }} --group $g --query 'Resources[].Identifier.ResourceArn' --output text; done"
-      - "aws ec2 describe-hosts --region {{ .entity.spec.cloudConfig.region }} --host-ids <host ids of the group> --query 'Hosts[].AvailableCapacity.AvailableInstanceCapacity' --output json"
+      - "for g in {{ [ .entity.spec.machinepoolconfig[]? | .cloudConfig.hostResourceGroupArn // empty | select(. != \"\") ] | unique | (select(length > 0) | join(\" \")) // \"<host resource group arn>\" }}; do aws resource-groups list-group-resources --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --group $g --query 'Resources[].Identifier.ResourceArn' --output text; done"
+      - "aws ec2 describe-hosts --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --host-ids <host ids of the group> --query 'Hosts[].AvailableCapacity.AvailableInstanceCapacity' --output json"
     fix:
       owner: palette
       text: Call the capacity route for each host resource group pool at create.
@@ -606,7 +606,7 @@ rules:
         end
     reproduce:
       - "maas $PROFILE tags read | jq -r '.[].name'"
-      - "maas $PROFILE tag machines {{ .entity.spec.machinepoolconfig[0].cloudConfig.tags[0] // \"<tag>\" }} | jq -r '.[] | [.hostname, .status_name, .pool.name] | @tsv'"
+      - "maas $PROFILE tag machines {{ [ (.entity.spec.machinepoolconfig[0].cloudConfig.tags // [])[] | strings ] | .[0] // \"<tag>\" }} | jq -r '.[] | [.hostname, .status_name, .pool.name] | @tsv'"
     fix:
       owner: palette
       text: Read the tags in the validate route.
@@ -664,7 +664,7 @@ rules:
       the reproduce lines count with the CLI. The field names are those of the MAAS API; no run
       confirms them.
     reproduce:
-      - "maas $PROFILE machines read | jq --arg pool {{ .entity.spec.machinepoolconfig[0].cloudConfig.resourcePool }} '[ .[] | select(.status_name == \"Ready\" and .pool.name == $pool) | {hostname, zone: .zone.name, tag_names, cpu_count, memory} ]'   # count >= the pool size; zone in {{ (.entity.spec.machinepoolconfig[0].cloudConfig.azs // []) | join(\",\") }}; tag_names hold {{ (.entity.spec.machinepoolconfig[0].cloudConfig.tags // []) | join(\",\") }}; cpu_count >= {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType.minCPU }}; memory (MB) >= {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType.minMemInMB }}"
+      - "maas $PROFILE machines read | jq --arg pool {{ .entity.spec.machinepoolconfig[0].cloudConfig.resourcePool // \"<resource pool>\" }} '[ .[] | select(.status_name == \"Ready\" and .pool.name == $pool) | {hostname, zone: .zone.name, tag_names, cpu_count, memory} ]'   # count >= the pool size; zone in {{ [ (.entity.spec.machinepoolconfig[0].cloudConfig.azs // [])[] | strings ] | (select(length > 0) | join(\",\")) // \"<zone>\" }}; tag_names hold {{ [ (.entity.spec.machinepoolconfig[0].cloudConfig.tags // [])[] | strings ] | (select(length > 0) | join(\",\")) // \"<tag>\" }}; cpu_count >= {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType.minCPU // \"<cpu>\" }}; memory (MB) >= {{ .entity.spec.machinepoolconfig[0].cloudConfig.instanceType.minMemInMB // \"<memory in MB>\" }}"
       - "maas $PROFILE machines read | jq '[ .[] | .status_name ] | group_by(.) | map({state: .[0], n: length})'"
     fix:
       owner: palette
@@ -750,7 +750,7 @@ rules:
               | if ($used | length) > 0 then "edge host \($u) (\($r.body.metadata.name // "")) is \($s.state // "?") and part of \($used | length | count_of("cluster")) (\($used | join(", "))): Palette refuses it with EdgeHostDeviceAlreadyInUse" else empty end
             end ]
     reproduce:
-      - "for h in {{ [ .edgeHosts[].host.hostUid ] | join(\" \") }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -c '{uid: .metadata.uid, name: .metadata.name, state: .status.state, health: .status.health.state, inUse: [.status.inUseClusters[]?.name]}'; done"
+      - "for h in {{ [ .edgeHosts[].host.hostUid | strings ] | (select(length > 0) | join(\" \")) // \"<host uid>\" }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -c '{uid: .metadata.uid, name: .metadata.name, state: .status.state, health: .status.health.state, inUse: [.status.inUseClusters[]?.name]}'; done"
     fix:
       owner: palette
       text: Read each host in the validate route.
@@ -829,7 +829,7 @@ rules:
               | if $have != $want then "edge host \($u) is \($have), and pool \($pool.name) is \($want): Palette refuses the create with EdgeHostDoesNotBelongToArchType; an empty architecture counts as amd64" else empty end
             end ]
     reproduce:
-      - "for h in {{ [ .edgeHosts[].host.hostUid ] | join(\" \") }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -r '[.metadata.uid, .spec.device.archType] | @tsv'; done"
+      - "for h in {{ [ .edgeHosts[].host.hostUid | strings ] | (select(length > 0) | join(\" \")) // \"<host uid>\" }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -r '[.metadata.uid, .spec.device.archType] | @tsv'; done"
     fix:
       owner: palette
       text: Run the architecture check of the create in the validate route.
@@ -867,7 +867,7 @@ rules:
                 ( if $disk < 150 then "edge host \($u) has a \($disk) GB main disk; the hardware page needs 150 GB on an SSD, and the architecture page says 100 GB" else empty end )
             end ]
     reproduce:
-      - "for h in {{ [ .edgeHosts[].host.hostUid ] | join(\" \") }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -c '{uid: .metadata.uid, cores: .spec.device.cpu.cores, memMB: .spec.device.memory.sizeInMB, disksGB: [.spec.device.disks[].size]}'; done"
+      - "for h in {{ [ .edgeHosts[].host.hostUid | strings ] | (select(length > 0) | join(\" \")) // \"<host uid>\" }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/edgehosts/$h\" | jq -c '{uid: .metadata.uid, cores: .spec.device.cpu.cores, memMB: .spec.device.memory.sizeInMB, disksGB: [.spec.device.disks[].size]}'; done"
     fix:
       owner: palette
       text: Compare the device with the floors of the docs in the validate route, and make the two pages agree.
@@ -975,7 +975,7 @@ rules:
               end
           end
     reproduce:
-      - "GOVC_URL=https://{{ .account.spec.vcenterServer // \"<vcenter>\" }} GOVC_USERNAME={{ .account.spec.username // \"<user>\" }} GOVC_PASSWORD=<password> GOVC_INSECURE=1 govc ls /{{ .entity.spec.cloudConfig.placement.datacenter }}/host /{{ .entity.spec.cloudConfig.placement.datacenter }}/vm/{{ .entity.spec.cloudConfig.placement.imageTemplateFolder }}"
+      - "GOVC_URL=https://{{ .account.spec.vcenterServer // \"<vcenter>\" }} GOVC_USERNAME={{ .account.spec.username // \"<user>\" }} GOVC_PASSWORD=<password> GOVC_INSECURE=1 govc ls /{{ .entity.spec.cloudConfig.placement.datacenter // \"<datacenter>\" }}/host /{{ .entity.spec.cloudConfig.placement.datacenter // \"<datacenter>\" }}/vm/{{ .entity.spec.cloudConfig.placement.imageTemplateFolder // \"<template folder>\" }}"
     fix:
       owner: palette
       text: Read the datacenter and the folders in the validate route.
@@ -1024,7 +1024,7 @@ rules:
                 ( if $w.resourcePool != "" and $w.resourcePool != "Resources" and (($cc.resourcePools // []) | index($w.resourcePool)) == null then "pool \($w.pool): resource pool \($w.resourcePool) is not in compute cluster \($i.cluster) (\(($cc.resourcePools // []) | join(", ")))" else empty end )
             end ]
     reproduce:
-      - "for c in {{ [ .entity.spec.cloudConfig.placement.cluster // empty, (.entity.spec.machinepoolconfig[] | (.cloudConfig.placements // [])[] | .cluster // empty) ] | unique | join(\" \") }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/cloudaccounts/vsphere/{{ .entity.spec.cloudAccountUid }}/properties/computecluster/resources?datacenter={{ .entity.spec.cloudConfig.placement.datacenter }}&computecluster=$c\" | jq .computecluster; done"
+      - "for c in {{ [ .entity.spec.cloudConfig.placement.cluster // empty, (.entity.spec.machinepoolconfig[]? | (.cloudConfig.placements // [])[] | .cluster // empty) ] | unique | (select(length > 0) | join(\" \")) // \"<compute cluster>\" }}; do {{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/cloudaccounts/vsphere/{{ .entity.spec.cloudAccountUid // \"<cloud account uid>\" }}/properties/computecluster/resources?datacenter={{ .entity.spec.cloudConfig.placement.datacenter // \"<datacenter>\" }}&computecluster=$c\" | jq .computecluster; done"
     fix:
       owner: palette
       text: Read the resources of each placement in the validate route.

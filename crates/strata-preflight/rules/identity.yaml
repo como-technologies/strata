@@ -45,9 +45,9 @@ rules:
         - --resource-arns
         - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(":") | .[4] }}:cluster/{{ .entity.metadata.name }}'
         - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(":") | .[4] }}:nodegroup/{{ .entity.metadata.name }}/{{ [ .entity.spec.machinepoolconfig[] | select((.poolConfig.isControlPlane // false) | not) | .poolConfig.name ] | .[0] // "worker-pool" }}/00000000-0000-0000-0000-000000000000'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}control-plane.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}nodes.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}controllers.cluster-api-provider-aws.sigs.k8s.io'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "control-plane.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "nodes.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "controllers.cluster-api-provider-aws.sigs.k8s.io" }}'
         - --output
         - json
       expr: |
@@ -57,8 +57,8 @@ rules:
         else [ (.exec.stdout.EvaluationResults // [])[] | select(allowed | not)
                | "\(.EvalActionName) is \(.EvalDecision) for the role on each resource of the build (\(per_resource)); the simulator has no request context, so read this as a warning: the role of #89 builds clusters and gets implicitDeny on eks:CreateCluster" ] end
     reproduce:
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names eks:CreateCluster eks:CreateNodegroup eks:DescribeCluster iam:PassRole --resource-arns arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(\":\") | .[4] }}:cluster/{{ .entity.metadata.name }} arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalDecision,ResourceSpecificResults[].EvalResourceDecision]' --output json"
-      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.sts.arn // \"\") | split(\"/\") | .[-1] }} --query 'AttachedPolicies[].PolicyName' --output text   # the EKS policy of Palette must be among them"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn // \"<role arn>\" }} --action-names eks:CreateCluster eks:CreateNodegroup eks:DescribeCluster iam:PassRole --resource-arns arn:{{ (.account.spec.sts.arn | strings | split(\":\") | .[1]) // \"<partition>\" }}:eks:{{ .entity.spec.cloudConfig.region // \"<region>\" }}:{{ (.account.spec.sts.arn | strings | split(\":\") | .[4]) // \"<account id>\" }}:cluster/{{ .entity.metadata.name // \"<cluster>\" }} arn:{{ (.account.spec.sts.arn | strings | split(\":\") | .[1]) // \"<partition>\" }}:iam::{{ (.account.spec.sts.arn | strings | split(\":\") | .[4]) // \"<account id>\" }}:role/{{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalDecision,ResourceSpecificResults[].EvalResourceDecision]' --output json"
+      - "aws iam list-attached-role-policies --role-name {{ (.account.spec.sts.arn | strings | split(\"/\") | .[-1]) // \"<role name>\" }} --query 'AttachedPolicies[].PolicyName' --output text   # the EKS policy of Palette must be among them"
     fix:
       owner: palette
       text: A permission check for each cloud type (SimulatePrincipalPolicy) in the validate route.
@@ -141,8 +141,8 @@ rules:
                  | select(.EvalActionName as $a | ($need | index($a)) != null)
                  | "\(.EvalActionName) is \(.EvalDecision) for the role on the resource *, and this build calls it; the simulator has no request context, so read this as a warning" ] end
     reproduce:
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names ec2:RunInstances ec2:CreateVpc ec2:CreateSecurityGroup ec2:CreateNatGateway cloudformation:DescribeStacks --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output table"
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names iam:PassRole --resource-arns arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"control-plane.cluster-api-provider-aws.sigs.k8s.io\" }} arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} arn:aws:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]' --output table"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn // \"<role arn>\" }} --action-names ec2:RunInstances ec2:CreateVpc ec2:CreateSecurityGroup ec2:CreateNatGateway cloudformation:DescribeStacks --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output table"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn // \"<role arn>\" }} --action-names iam:PassRole --resource-arns arn:aws:iam::{{ (.account.spec.sts.arn | strings | split(\":\") | .[4]) // \"<account id>\" }}:role/{{ (.account.spec.namePrefix // \"\") + \"control-plane.cluster-api-provider-aws.sigs.k8s.io\" }} arn:aws:iam::{{ (.account.spec.sts.arn | strings | split(\":\") | .[4]) // \"<account id>\" }}:role/{{ (.account.spec.namePrefix // \"\") + \"nodes.cluster-api-provider-aws.sigs.k8s.io\" }} arn:aws:iam::{{ (.account.spec.sts.arn | strings | split(\":\") | .[4]) // \"<account id>\" }}:role/{{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]' --output table"
     fix:
       owner: palette
       text: A permission check for each cloud type (SimulatePrincipalPolicy) in the validate route, with the actions of the documented policies and the resources of the build.
@@ -226,7 +226,7 @@ rules:
       `sts-account-not-assumable` calls the account validate route before the build, and finds the
       role while it still fails.
     reproduce:
-      - "aws iam get-role --role-name {{ (.account.spec.sts.arn // \"\") | split(\"/\") | .[-1] }} --query Role.CreateDate --output text"
+      - "aws iam get-role --role-name {{ (.account.spec.sts.arn | strings | split(\"/\") | .[-1]) // \"<role name>\" }} --query Role.CreateDate --output text"
       - "sleep 30; strata-preflight cluster.json --cloud eks --rule sts-account-not-assumable"
     fix:
       owner: lab
@@ -334,7 +334,7 @@ rules:
                    end ]
           end
     reproduce:
-      - "aws cloudformation describe-stacks --stack-name cluster-api-provider-aws-sigs-k8s-io --region {{ .entity.spec.cloudConfig.region }} --query 'Stacks[].[StackStatus,DriftInformation.StackDriftStatus]' --output table"
+      - "aws cloudformation describe-stacks --stack-name cluster-api-provider-aws-sigs-k8s-io --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'Stacks[].[StackStatus,DriftInformation.StackDriftStatus]' --output table"
       - "aws iam get-role --role-name {{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query Role.Arn --output text"
     fix:
       owner: palette
@@ -450,19 +450,19 @@ rules:
         - iam:AddRoleToInstanceProfile
         - iam:RemoveRoleFromInstanceProfile
         - --resource-arns
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}control-plane.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}controllers.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}nodes.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}eks-controlplane.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}eks-nodegroup.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ .account.spec.namePrefix // "" }}eks-fargate.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ .account.spec.namePrefix // "" }}control-plane.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ .account.spec.namePrefix // "" }}nodes.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ .account.spec.namePrefix // "" }}controllers.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ .account.spec.namePrefix // "" }}controllers-eks.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:instance-profile/{{ .account.spec.namePrefix // "" }}control-plane.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:instance-profile/{{ .account.spec.namePrefix // "" }}controllers.cluster-api-provider-aws.sigs.k8s.io'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:instance-profile/{{ .account.spec.namePrefix // "" }}nodes.cluster-api-provider-aws.sigs.k8s.io'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "control-plane.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "controllers.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "nodes.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "eks-controlplane.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "eks-nodegroup.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "eks-fargate.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ (.account.spec.namePrefix // "") + "control-plane.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ (.account.spec.namePrefix // "") + "nodes.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ (.account.spec.namePrefix // "") + "controllers.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:policy/{{ (.account.spec.namePrefix // "") + "controllers-eks.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:instance-profile/{{ (.account.spec.namePrefix // "") + "control-plane.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:instance-profile/{{ (.account.spec.namePrefix // "") + "controllers.cluster-api-provider-aws.sigs.k8s.io" }}'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:instance-profile/{{ (.account.spec.namePrefix // "") + "nodes.cluster-api-provider-aws.sigs.k8s.io" }}'
         - --output
         - json
       expr: |
@@ -484,8 +484,8 @@ rules:
                  end ]
         end
     reproduce:
-      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn }} --action-names iam:UpdateAssumeRolePolicy iam:DetachRolePolicy iam:AttachRolePolicy iam:TagRole --resource-arns arn:{{ .account.spec.sts.arn | split(\":\") | .[1] }}:iam::{{ .account.spec.sts.arn | split(\":\") | .[4] }}:role/{{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text"
-      - "aws cloudformation describe-stack-events --stack-name cluster-api-provider-aws-sigs-k8s-io --region {{ .entity.spec.cloudConfig.region }} --query 'StackEvents[?contains(ResourceStatus, `FAILED`)].[Timestamp,LogicalResourceId,ResourceStatusReason]' --output text   # after a failed update: the action that AWS refused"
+      - "aws iam simulate-principal-policy --policy-source-arn {{ .account.spec.sts.arn // \"<role arn>\" }} --action-names iam:UpdateAssumeRolePolicy iam:DetachRolePolicy iam:AttachRolePolicy iam:TagRole --resource-arns arn:{{ (.account.spec.sts.arn | strings | split(\":\") | .[1]) // \"<partition>\" }}:iam::{{ (.account.spec.sts.arn | strings | split(\":\") | .[4]) // \"<account id>\" }}:role/{{ (.account.spec.namePrefix // \"\") + \"controllers.cluster-api-provider-aws.sigs.k8s.io\" }} --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text"
+      - "aws cloudformation describe-stack-events --stack-name cluster-api-provider-aws-sigs-k8s-io --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --query 'StackEvents[?contains(ResourceStatus, `FAILED`)].[Timestamp,LogicalResourceId,ResourceStatusReason]' --output text   # after a failed update: the action that AWS refused"
     fix:
       owner: palette
       text: Name each IAM action that an update of the CAPA stack needs in the documented policies, and simulate them in the validate route before an update. Until then, grant the actions, or manage the stack by hand (`manageCloudFormationStackManually`) so that a create does not change it.
@@ -525,7 +525,7 @@ rules:
         - iam
         - list-role-tags
         - --role-name
-        - '{{ .account.spec.namePrefix // "" }}controllers.cluster-api-provider-aws.sigs.k8s.io'
+        - '{{ (.account.spec.namePrefix // "") + "controllers.cluster-api-provider-aws.sigs.k8s.io" }}'
         - --output
         - json
       expr: |
@@ -762,8 +762,8 @@ rules:
               ( if ((.policies // []) | length) == 0 then "IRSA role \($n) names no policy" else empty end ),
               ( (.policies // [])[] | select(startswith("arn:") | not) | "IRSA role \($n): policy \(.) is not an ARN" ) ]
     reproduce:
-      - "aws iam get-role --role-name {{ [ .profiles[] | .packs[] | select(.layer == \"k8s\") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] | .name ] | .[0] }} --query 'Role.[Arn,Tags,AssumeRolePolicyDocument]'"
-      - "aws iam list-attached-role-policies --role-name {{ [ .profiles[] | .packs[] | select(.layer == \"k8s\") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] | .name ] | .[0] }} --query 'AttachedPolicies[].PolicyArn'"
+      - "aws iam get-role --role-name {{ [ .profiles[] | .packs[] | select(.layer == \"k8s\") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] | .name | strings ] | .[0] // \"<irsa role>\" }} --query 'Role.[Arn,Tags,AssumeRolePolicyDocument]'"
+      - "aws iam list-attached-role-policies --role-name {{ [ .profiles[] | .packs[] | select(.layer == \"k8s\") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] | .name | strings ] | .[0] // \"<irsa role>\" }} --query 'AttachedPolicies[].PolicyArn'"
     fix:
       owner: palette
       text: Check the names and the policies in the validate route, and read the role in IAM.
@@ -874,7 +874,7 @@ rules:
               else [] end
           end
     reproduce:
-      - "aws ec2 describe-key-pairs --region {{ .entity.spec.cloudConfig.region }} --key-names {{ .entity.spec.cloudConfig.sshKeyName }} --query 'KeyPairs[].KeyName' --output text"
+      - "aws ec2 describe-key-pairs --region {{ .entity.spec.cloudConfig.region // \"<region>\" }} --key-names {{ .entity.spec.cloudConfig.sshKeyName // \"<key pair>\" }} --query 'KeyPairs[].KeyName' --output text"
     fix:
       owner: palette
       text: Call the key pair route from the property route of EKS when the VPC is dynamic.
@@ -928,8 +928,8 @@ rules:
               end
           end
     reproduce:
-      - "gcloud projects get-iam-policy {{ .entity.spec.cloudConfig.project }} --flatten='bindings[].members' --filter='bindings.members:serviceAccount' --format='table(bindings.members,bindings.role)'"
-      - "gcloud projects test-iam-permissions {{ .entity.spec.cloudConfig.project }} --permissions=compute.instances.create,container.clusters.create,iam.serviceAccounts.actAs,iam.serviceAccounts.getAccessToken,storage.objects.get --impersonate-service-account=<email of the cloud account>"
+      - "gcloud projects get-iam-policy {{ .entity.spec.cloudConfig.project // \"<project>\" }} --flatten='bindings[].members' --filter='bindings.members:serviceAccount' --format='table(bindings.members,bindings.role)'"
+      - "gcloud projects test-iam-permissions {{ .entity.spec.cloudConfig.project // \"<project>\" }} --permissions=compute.instances.create,container.clusters.create,iam.serviceAccounts.actAs,iam.serviceAccounts.getAccessToken,storage.objects.get --impersonate-service-account=<email of the cloud account>"
     fix:
       owner: palette
       text: Call testIamPermissions with the documented list in the GCP account and property routes; the role has the permission.
@@ -983,8 +983,8 @@ rules:
               else [] end
           end
     reproduce:
-      - "gcloud projects get-iam-policy {{ .entity.spec.cloudConfig.project }} --flatten='bindings[].members' --filter='bindings.members ~ -compute@developer.gserviceaccount.com' --format='value(bindings.role)'"
-      - "gcloud resource-manager org-policies describe iam.automaticIamGrantsForDefaultServiceAccounts --project {{ .entity.spec.cloudConfig.project }} --effective"
+      - "gcloud projects get-iam-policy {{ .entity.spec.cloudConfig.project // \"<project>\" }} --flatten='bindings[].members' --filter='bindings.members ~ -compute@developer.gserviceaccount.com' --format='value(bindings.role)'"
+      - "gcloud resource-manager org-policies describe iam.automaticIamGrantsForDefaultServiceAccounts --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --effective"
     fix:
       owner: palette
       text: Check the roles of the default service account in the GCP property route.
@@ -1029,7 +1029,7 @@ rules:
               else [ $sa[] | select(.disabled // false) | "the Compute Engine default service account \(.email) is disabled: an instance or a node pool that runs as it cannot be made" ] end
           end
     reproduce:
-      - "gcloud iam service-accounts list --project {{ .entity.spec.cloudConfig.project }} --filter='email ~ -compute@developer.gserviceaccount.com' --format='table(email,disabled)'"
+      - "gcloud iam service-accounts list --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --filter='email ~ -compute@developer.gserviceaccount.com' --format='table(email,disabled)'"
     fix:
       owner: palette
       text: Read the service account in the validate route.
@@ -1057,8 +1057,8 @@ rules:
       strata-preflight runs one command for a rule. So this rule has no check. The reproduce line
       describes each of the five.
     reproduce:
-      - "for c in compute.trustedImageProjects compute.vmExternalIpAccess gcp.resourceLocations compute.restrictLoadBalancerCreationForTypes compute.requireOsLogin; do gcloud org-policies describe $c --project {{ .entity.spec.cloudConfig.project }} --effective; done"
-      - "gcloud resource-manager org-policies describe compute.trustedImageProjects --project {{ .entity.spec.cloudConfig.project }} --effective"
+      - "for c in compute.trustedImageProjects compute.vmExternalIpAccess gcp.resourceLocations compute.restrictLoadBalancerCreationForTypes compute.requireOsLogin; do gcloud org-policies describe $c --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --effective; done"
+      - "gcloud resource-manager org-policies describe compute.trustedImageProjects --project {{ .entity.spec.cloudConfig.project // \"<project>\" }} --effective"
     fix:
       owner: palette
       text: Read the effective policy of each constraint in the validate route; the documented role holds orgpolicy.policy.get.
@@ -1085,7 +1085,7 @@ rules:
       cannot report it as the result of the rule. The reproduce line lists the macro keys that
       resolve.
     reproduce:
-      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid }}/packs/resolvedValues\" | jq -r '[.profiles[].resolved | to_entries[] | select(.key | test(\"spectro.macro\")) | \"\\(.key) = \\(.value)\"] | unique[]'"
+      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/spectroclusters/{{ .clusterUid // \"<cluster uid>\" }}/packs/resolvedValues\" | jq -r '[.profiles[].resolved | to_entries[] | select(.key | test(\"spectro.macro\")) | \"\\(.key) = \\(.value)\"] | unique[]'"
     fix:
       owner: palette
       text: Read access to the system macros for a tenant administrator, with no write access.
@@ -1116,7 +1116,7 @@ rules:
         | [ ( if $age < 120 then "the cloud account \(.account.metadata.name) was made \($age) s ago (\(.account.metadata.creationTimestamp)): IAM changes propagate for some seconds, and the #89 lab waits 30 s; wait until it is 2 minutes old, or run sts-account-not-assumable first" else empty end ),
             ( if $state != "" and ($state | ascii_downcase) != "active" then "the cloud account \(.account.metadata.name) has status.state \($state), not Active" else empty end ) ]
     reproduce:
-      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/cloudaccounts/{{ .accountKind }}/{{ .entity.spec.cloudAccountUid }}\" | jq '{made: .metadata.creationTimestamp, state: .status.state}'"
+      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/cloudaccounts/{{ .accountKind }}/{{ .entity.spec.cloudAccountUid // \"<cloud account uid>\" }}\" | jq '{made: .metadata.creationTimestamp, state: .status.state}'"
     fix:
       owner: palette
       text: Set status.state of a cloud account after its first validate, and show the age in the console.
@@ -1235,7 +1235,7 @@ rules:
               else ["the service principal \($id) holds no role on subscription \($sub) or resource group \($rg); it holds \([ (.exec.stdout // [])[] | "\(.roleDefinitionName) on \(.scope)" ] | join(", ") | if . == "" then "nothing" else . end): the docs give it a custom role on the subscription or the group, and Palette checks the subscription list alone"] end
           end
     reproduce:
-      - "az role assignment list --assignee {{ .account.spec.clientId }} --all --query '[].[roleDefinitionName,scope]' --output table"
+      - "az role assignment list --assignee {{ .account.spec.clientId // \"<client id>\" }} --all --query '[].[roleDefinitionName,scope]' --output table"
       - "az role definition list --custom-role-only true --query \"[?contains(roleName, 'Palette')].[roleName,permissions[0].actions]\" --output json"
     fix:
       owner: palette

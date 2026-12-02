@@ -1506,3 +1506,62 @@ fn the_report_names_the_folder_of_the_world_only_when_world_wrote_it_there() {
     assert_eq!(nowhere.world_dir(), None);
     assert!(scorecard::written_text(&nowhere).starts_with("No file written; "));
 }
+
+/// A rule that does not apply to the run has no line to run by hand in the JSON form, as in each
+/// other form. A check that applies and did not run keeps its lines in the JSON form (#1044).
+#[test]
+fn a_check_with_skip_has_no_reproduce_line_in_any_form_and_a_check_that_did_not_run_keeps_its_lines()
+ {
+    let section = r#"
+section: networking
+title: Networking
+rules:
+  - id: vpc-subnets
+    title: The subnets of the VPC are there
+    engines: [aws]
+    tier: static
+    status: seen
+    what: w
+    check: {kind: static, expr: "true"}
+    reproduce: ["aws ec2 describe-subnets --region {{ .entity.spec.cloudConfig.region }}"]
+"#;
+    let mut catalog = Catalog::default();
+    catalog
+        .push(
+            Catalog::parse_section(section, std::path::Path::new("n.yaml")).unwrap(),
+            std::path::Path::new("n.yaml"),
+        )
+        .unwrap();
+    let rule = catalog.rules().next().unwrap();
+    let world = serde_json::json!({"cloud": "aws",
+        "entity": {"spec": {"cloudConfig": {"region": "us-east-2"}}}});
+    let line = "aws ec2 describe-subnets --region us-east-2";
+    for (verdict, lines) in [(Verdict::Skipped, 0), (Verdict::NotRun, 1)] {
+        let report = assemble(
+            Assembly {
+                catalog: &catalog,
+                outcomes: vec![(rule, Outcome::not_run(verdict, "the test reads the lines"))],
+                confidence: BTreeMap::new(),
+                world: &world,
+                subject: Subject {
+                    cloud: "aws".into(),
+                    release: None,
+                    source: "c.json".into(),
+                    name: "fred".into(),
+                    cluster_uid: None,
+                },
+                options: options(),
+                cluster_gone: false,
+                generated_at: "2026-12-02T00:00:00Z".into(),
+            },
+            &Jq::new(),
+        );
+        assert_eq!(report.checks[0].reproduce.len(), lines, "{verdict:?}");
+        let json = render(&report, Format::Json, true, &Paint::off());
+        assert_eq!(json.contains(line), lines > 0, "{verdict:?}: {json}");
+        for format in [Format::Terminal, Format::Markdown, Format::Html] {
+            let text = render(&report, format, false, &Paint::off());
+            assert!(!text.contains(line), "{verdict:?} {format:?}: {text}");
+        }
+    }
+}

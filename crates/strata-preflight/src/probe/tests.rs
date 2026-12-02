@@ -1185,3 +1185,64 @@ fn the_cut_of_the_body_of_an_error_leaves_no_part_of_a_value_of_a_variable() {
         );
     }
 }
+
+/// A check fills the `path` of a request and the `argv` of a command from the world. A program
+/// that gives no value there stops the check before its request or its command, and the message
+/// names the program. The fixture has no answer and no output, so a request that the check sends,
+/// or a command that it runs, gives another error (#1044).
+#[test]
+fn a_check_whose_template_gives_no_value_sends_no_request_runs_no_command_and_says_why() {
+    let jq = Jq::new();
+    let vpc = "{{ .vpcId }}";
+    let exec = |argv: &[&str], palette: Option<&str>, also: &[&str]| {
+        rule(Check::Exec(ExecCheck {
+            argv: argv.iter().map(|a| a.to_string()).collect(),
+            needs: vec!["aws".into()],
+            timeout: None,
+            palette: palette.map(|path| PaletteRead { path: path.into() }),
+            also: also.iter().map(|a| a.to_string()).collect(),
+            expr: "true".into(),
+        }))
+    };
+    let path = format!("/v1/clouds/aws/vpcs/{vpc}");
+    let checks = [
+        (
+            rule(Check::Palette(PaletteCheck {
+                method: Method::Get,
+                path: path.clone(),
+                body: None,
+                each: None,
+                refusal_codes: Vec::new(),
+                saves: None,
+                expr: "true".into(),
+            })),
+            vpc,
+        ),
+        (
+            each_check(".subnets", "/v1/clouds/aws/subnets/{{ $item.id }}", "true"),
+            "{{ $item.id }}",
+        ),
+        (exec(&["aws", "ec2", "--vpc-id", vpc], None, &[]), vpc),
+        (exec(&["aws", "ec2"], Some(&path), &[]), vpc),
+        (exec(&["aws", "ec2"], None, &["aws", "--vpc-id", vpc]), vpc),
+    ];
+    for world in [
+        json!({"vpcId": "", "subnets": [{"id": ""}], "_tools": ["aws"]}),
+        json!({"subnets": [{}], "_tools": ["aws"]}),
+    ] {
+        let (b, w) = fixture(world.clone());
+        for (check, program) in &checks {
+            let out = run_check(check, &w, &b, &jq);
+            assert_eq!(out.verdict, Verdict::Error, "{world}: {:?}", out.messages);
+            assert_eq!(
+                out.messages,
+                vec![format!(
+                    "rule t: `{program}` gives no value in the world, so the check does not run"
+                )],
+                "{world}"
+            );
+            assert!(out.ran.requests().is_empty(), "{world}: {:?}", out.ran);
+            assert_eq!(out.ran.text(), None, "{world}: {:?}", out.ran);
+        }
+    }
+}
