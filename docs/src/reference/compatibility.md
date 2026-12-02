@@ -1213,11 +1213,10 @@ field, a value, an input, or an option is in the sections above.
 
 ### For a user of the command line or of a document
 
-- **Each header line of a diff of `--full` is one line.** The key of a pack and the name of a
-  manifest in the header lines have the escapes of a text of one line, such as `\n` for a line
-  break. This holds on the terminal, in the markdown, and in the field `unified` of `--json`.
-  Before, a line break or a carriage return of a name started a new line in the header. The
-  field `unified` held each name as Palette gave it. See
+- **A header line of `--full` is one line.** Each control character of a pack key or a
+  manifest name is an escape, such as `\n`. This holds on the terminal, in the markdown, and in
+  the field `unified` of `--json`. Before, a line break or a carriage return of such a name
+  started a new line in the header. The field `unified` held each name as Palette gave it. See
   [A control character of a text of Palette](./formats.md#a-control-character-of-a-text-of-palette).
 
 ### For a user of the library of strata
