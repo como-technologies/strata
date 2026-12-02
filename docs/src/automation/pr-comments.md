@@ -153,11 +153,11 @@ permissions:
   pull-requests: write
 jobs:
   strata:
-    uses: como-technologies/strata/.github/workflows/comment.yml@v0.37.0
+    uses: como-technologies/strata/.github/workflows/comment.yml@v0.38.0
     with:
       a: releases/1.1.0/dev.json
       b: releases/1.1.1/dev.json
-      strata-version: v0.37.0
+      strata-version: v0.38.0
     secrets:
       palette-api-key: ${{ secrets.PALETTE_API_KEY }}   # only when a ref is not a snapshot file
 ```
