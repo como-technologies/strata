@@ -11,6 +11,9 @@ just docs-lint         # test each link with mdbook-lint
 just api-docs          # build the rustdoc of the public items into target/doc/ and print the path of the HTML
 ```
 
+`mdbook` warns on a search index larger than 10,000,000 bytes, so the search does not include
+`development/live-runs.md`, which grows at each live window.
+
 The book needs `mdbook`, `mdbook-mermaid`, and `mdbook-gruvbox`. `just
 docs-lint` needs `mdbook-lint`:
 

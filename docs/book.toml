@@ -27,6 +27,12 @@ default-theme = "gruvbox"
 preferred-dark-theme = "gruvbox"
 additional-css = ["gruvbox/css/variables.css", "gruvbox/highlight.css", "playground.css"]
 
+# mdbook warns when the search index is larger than 10,000,000 bytes, and build-book.sh fails on
+# each warning. live-runs.md is a page for development, and it grows at each live window. So the
+# search does not include it.
+[output.html.search.chapter]
+"development/live-runs.md" = { enable = false }
+
 [output.html.redirect]
 # The page was development/walkthrough.md before its name said preflight.
 "/development/walkthrough.html" = "preflight-walkthrough.html"
