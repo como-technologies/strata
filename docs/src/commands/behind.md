@@ -477,11 +477,13 @@ reads that document one time in each project: see
 ## A move that skips a minor version
 
 `palette accepts` covers the packs of the move. Kubernetes moves one minor
-version at each upgrade. No validate route checks the rule: Palette checks it
-only at the update, with `K8sUpgradeNotSupported`. The code of Palette shows it;
-no live run shows it yet. So strata makes the check, and Palette at the update is
-the owner of the rule: see
-[The gaps that strata fills](../internals/palette/profiles.md#the-checks-of-an-update).
+version at each upgrade, and no validate route checks the minor step. Palette
+refuses the move at the update, with `K8sUpgradeNotSupported`. It also refuses
+it at the `PUT` of a draft and at the publish, for a profile version that a
+cluster runs. The code of Palette shows it; no live run shows it yet. So strata
+makes the check, and Palette is the owner of the rule: see
+[The checks of an update](../internals/palette/profiles.md#the-checks-of-an-update).
+
 Here the record pins `kubernetes` 1.34.9, and the newest version is 1.36.2:
 
 ```text

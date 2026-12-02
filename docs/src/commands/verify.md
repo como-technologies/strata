@@ -81,7 +81,9 @@ person added a note to the entry, the line ends with `; note: <note>`. When the
 log holds no write since the record, the line is
 `who: no audit entry since the record`.
 
-The writes come before the verdict, so the verdict stays the last line.
+`--who` prints each entry of the log once, also when two pages of the log give
+the same entry. The writes come before the verdict, so the verdict stays the
+last line.
 
 For a cluster record, strata reads the log by the uid of the cluster alone, with
 no kind. Palette logs the create and the delete of a virtual cluster under the

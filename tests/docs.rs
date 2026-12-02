@@ -362,6 +362,57 @@ fn the_book_lists_each_refusal_of_the_update_that_strata_names_first() {
     assert_eq!(book, kept);
 }
 
+/// Four pages and two doc comments state the minor step of Kubernetes. Each block says that no
+/// validate route checks it, and names the update, the `PUT` of a draft, and the publish. Each
+/// block of a page links to the checks of an update (#1029).
+#[test]
+fn the_blocks_of_the_minor_step_name_the_update_the_put_of_a_draft_and_the_publish() {
+    let link = "profiles.md#the-checks-of-an-update)";
+    let mut blocks = Vec::new();
+    for (page, anchor) in [
+        (BOUNDARY_PAGE, "No validate route checks the minor step"),
+        (BEHIND_PAGE, "no validate route checks the minor step"),
+        (
+            "commands/compare/clusters.md",
+            "No validate route checks the minor step",
+        ),
+        (
+            BEHIND_USE_CASE_PAGE,
+            "no validate route checks the minor step",
+        ),
+    ] {
+        let found = block(&read(&docs().join(page)), anchor);
+        assert!(
+            found.contains(link),
+            "{page}: the block lacks {link}: {found}"
+        );
+        blocks.push((page, found));
+    }
+    let update = "src/model/update.rs";
+    for anchor in [
+        "No validate route checks either rule",
+        "It checks two rules that no validate route checks",
+    ] {
+        blocks.push((update, comment(update, anchor)));
+    }
+    for (place, found) in blocks {
+        assert!(
+            !found.contains("only at the update"),
+            "{place}: the block says \"only at the update\": {found}"
+        );
+        for words in [
+            "at the update",
+            "at the `PUT` of a draft and at the publish",
+            "a profile version that a cluster runs",
+        ] {
+            assert!(
+                found.contains(words),
+                "{place}: the block lacks {words:?}: {found}"
+            );
+        }
+    }
+}
+
 /// The fields that release 0.18.0 added to a record, with no new schema id. A reader of an older
 /// record must know the release, and what a field that is absent or null means.
 const RELEASE_0_18_0_FIELDS: &[&str] = &[
@@ -1129,7 +1180,7 @@ const WAVE_8_PAGES: [&str; 31] = [
     "automation/merge-gate.md",
     "automation/pr-comments.md",
     "automation/preflight.md",
-    "commands/behind.md",
+    BEHIND_PAGE,
     "commands/consumers.md",
     "commands/packs.md",
     SAME_RELEASE_PAGE,
@@ -2001,6 +2052,15 @@ const PALETTE_PROFILES_PAGE: &str = "internals/palette/profiles.md";
 /// The command page of `strata list`.
 const LIST_PAGE: &str = "commands/list.md";
 
+/// The command page of `strata behind`.
+const BEHIND_PAGE: &str = "commands/behind.md";
+
+/// The use case of `strata behind`.
+const BEHIND_USE_CASE_PAGE: &str = "use-cases/behind.md";
+
+/// The page of the scope of strata and of its rules.
+const BOUNDARY_PAGE: &str = "boundary.md";
+
 /// The page of the observer of a set of clusters.
 const OBSERVER_CLUSTERS_PAGE: &str = "automation/observer-clusters.md";
 
@@ -2429,11 +2489,8 @@ fn the_row_of_packs_palette_latest_states_the_result_of_the_live_window_of_wave_
 fn the_behind_pages_link_the_version_that_palette_calls_the_latest_from_the_pre_release() {
     let link = "(../internals/palette/packs.md#the-version-that-palette-calls-the-latest)";
     for (page, anchor) in [
-        ("commands/behind.md", "A pipeline can publish a pre-release"),
-        (
-            "use-cases/behind.md",
-            "A pipeline can publish a pre-release",
-        ),
+        (BEHIND_PAGE, "A pipeline can publish a pre-release"),
+        (BEHIND_USE_CASE_PAGE, "A pipeline can publish a pre-release"),
     ] {
         let found = block(&read(&docs().join(page)), anchor);
         assert!(
@@ -3601,7 +3658,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
             &[],
         ),
         (
-            "boundary.md",
+            BOUNDARY_PAGE,
             &["Strata answers each question for each cluster alone. It models no dependency"],
             &[],
         ),
@@ -3628,7 +3685,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
                 "A live run shows the teardown of both clusters",
             ][..],
         ),
-        ("boundary.md", &["A dependency between two clusters"][..]),
+        (BOUNDARY_PAGE, &["A dependency between two clusters"][..]),
         (
             LIVE_RUNS_PAGE,
             &[
@@ -4188,7 +4245,7 @@ fn the_book_names_palette_as_the_owner_of_the_event_and_the_condition_that_remov
     ] {
         assert!(gaps.contains(fact), "the list of the gaps lacks {fact:?}");
     }
-    let boundary = one_line(&read(&docs().join("boundary.md")));
+    let boundary = one_line(&read(&docs().join(BOUNDARY_PAGE)));
     for fact in [
         "[An event when a published version changes](./internals/palette/profiles.md#an-event-when-a-published-version-changes)",
         "Palette owns the event, and strata removes the news `drift` of the published kinds when Palette adds it.",
@@ -4398,10 +4455,13 @@ fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_o
 
     let opening = &page[..page.find("\n## The documents").unwrap()];
     assert!(
-        one_line(opening).contains("Nine sections list the changes that need action"),
-        "the opening does not name nine sections"
+        one_line(opening).contains("Twelve sections list the changes that need action"),
+        "the opening does not name twelve sections"
     );
     for anchor in [
+        "(#release-0390-changes-that-need-action)",
+        "(#release-0380-changes-that-need-action)",
+        "(#release-0370-changes-that-need-action)",
         "(#release-0360-changes-that-need-action)",
         "(#release-0350-changes-that-need-action)",
         "(#release-0340-changes-that-need-action)",
@@ -5861,7 +5921,7 @@ fn the_book_states_the_order_of_the_crate_versions_where_palette_gives_none() {
             "strata follows the order of the Rust crate `versions` 8.0.1: see",
         ),
         (
-            "commands/behind.md",
+            BEHIND_PAGE,
             "So `--pre-release` names it as newer than `1.65.0`.",
         ),
         (
@@ -8026,7 +8086,7 @@ fn the_loop_and_the_boundary_link_to_the_page_of_your_own_pipeline() {
         how_it_works.contains("(./internals/sample-pipeline.md)"),
         "How it works does not list the page of your own pipeline"
     );
-    for page in ["loop.md", "boundary.md"] {
+    for page in ["loop.md", BOUNDARY_PAGE] {
         assert!(
             read(&docs().join(page)).contains("(./internals/sample-pipeline.md"),
             "{page} does not link the page of your own pipeline"
