@@ -161,8 +161,8 @@ const (
 	checkTheLink   = reachPalette + readTheLog
 )
 
-// noGoodSinceRestart and lastGoodCheck are the words of a cluster of a set whose row gives the time of its last good check
-// from the state, before a good check of the new process.
+// noGoodSinceRestart and lastGoodCheck are the words of the screen of a cluster of a set after a restart. Its row gives the
+// time of its last good check from the state.
 const (
 	noGoodSinceRestart = "No check since the restart has ended well"
 	lastGoodCheck      = "The last good check ended"
