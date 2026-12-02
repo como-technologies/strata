@@ -23,7 +23,9 @@ use server::{HttpAnswer, serve};
 #[allow(dead_code)]
 mod process;
 use process::CommandExt;
+use strata::closed_set::ClosedSet;
 use strata::term::color::{ColorMode, LineClass, Paint, Stream};
+use strata_preflight::probe::Verdict;
 
 fn bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_strata-preflight"))
@@ -485,9 +487,16 @@ fn a_check_with_skip_has_no_reproduce_line_in_report_json_or_in_another_form() {
         let checks = doc["checks"].as_array().unwrap();
         for id in skipped {
             let check = checks.iter().find(|c| c["id"] == id).unwrap();
-            assert_eq!(check["verdict"], "skipped", "{file}: {check:#}");
+            assert_eq!(
+                check["verdict"],
+                Verdict::Skipped.as_str(),
+                "{file}: {check:#}"
+            );
         }
-        for check in checks.iter().filter(|c| c["verdict"] == "skipped") {
+        for check in checks
+            .iter()
+            .filter(|c| c["verdict"] == Verdict::Skipped.as_str())
+        {
             assert!(check.get("reproduce").is_none(), "{file}: {check:#}");
         }
         for form in ["report.json", "report.md", "report.html"] {
@@ -570,7 +579,11 @@ rules:
                 .iter()
                 .find(|c| c["id"] == id)
                 .unwrap();
-            assert_eq!(check["verdict"], "error", "{file}: {check:#}");
+            assert_eq!(
+                check["verdict"],
+                Verdict::Error.as_str(),
+                "{file}: {check:#}"
+            );
             assert_eq!(
                 check["messages"],
                 serde_json::json!([format!("rule {id}: {because}")]),

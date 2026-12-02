@@ -2181,19 +2181,25 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_reproduce_line() {
             }
         }
     }
-    for id in [
-        "ecr-token",
-        "crane-empty-password",
-        "eks-fargate-private",
-        "ntp-servers",
-        "ecr-oci-images",
-        "maas-tags",
-    ] {
-        assert!(
-            read.contains(id),
-            "no fixture of {id} has a list of texts that a line reads: {read:?}"
-        );
-    }
+    // each rule with a fixture whose line for its first engine keeps the texts of a list
+    let keeps_texts: BTreeSet<&str> = catalog
+        .rules()
+        .filter(|r| !r.tests.is_empty())
+        .filter(|r| {
+            let engine = r.engines.first().map_or("aws", String::as_str);
+            let lines = r.reproduce.for_engine(engine);
+            lines
+                .iter()
+                .any(|l| l.contains("[] | strings") || l.contains("[]? | strings"))
+        })
+        .map(|r| r.id.as_str())
+        .collect();
+    assert!(keeps_texts.len() >= 6, "{keeps_texts:?}");
+    assert!(
+        keeps_texts.is_subset(&read),
+        "no fixture has a list of texts that a line reads: {:?}",
+        keeps_texts.difference(&read).collect::<Vec<_>>()
+    );
 }
 
 /// What the stand-in for Palette saw for one request: its `ApiKey` header, and the arguments of
