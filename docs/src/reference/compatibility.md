@@ -15,7 +15,8 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Twelve sections list the changes that need action. The newest are
+Thirteen sections list the changes that need action. The newest are
+[Release 0.40.0](#release-0400-changes-that-need-action),
 [Release 0.39.0](#release-0390-changes-that-need-action),
 [Release 0.38.0](#release-0380-changes-that-need-action),
 [Release 0.37.0](#release-0370-changes-that-need-action),
@@ -1203,6 +1204,22 @@ field that it does not know. `scripts/ci/merge-gate.sh` reads `versionMove`, and
 it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
+
+## Release 0.40.0: changes that need action
+
+Release 0.40.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **After a restart, the pill of the content check gives the time of the row.** It does so
+  on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
+  as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the
+  age, and a `stale` page says "Content" with the age. Before, the pill of a `lost` page gave no
+  time, and the pill of a `stale` page said "Content not checked yet". See [The state of the
+  page](../development/observer-api.md#the-state-of-the-page).
 
 ## Release 0.39.0: changes that need action
 

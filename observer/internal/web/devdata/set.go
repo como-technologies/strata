@@ -17,10 +17,15 @@ import (
 // the answer of /v1/shared in shared.json, and the rules of the alerts of the set. The directory members holds one set
 // of each cluster, by its uid, and each one names a set of one cluster in its base. Each one also holds member.json,
 // with the project of the cluster, and here for the cluster that runs the observer. No route serves that file: a test
-// of the rows reads it. The cluster quarry-1 runs the observer and holds the finding of ok. The copy of
-// wilma-gateway@3.1.2 on ledger differs from its record, so its row is differs, and ledger has one cause of Not
-// checked. The key of the project of search is refused after a restart. So the row of search gives the time of the
-// check of the run before, from checkedAt of its member.json. A second selector selects no cluster.
+// of the rows reads it.
+//
+// The cluster quarry-1 runs the observer and holds the finding of ok. The copy of wilma-gateway@3.1.2 on ledger differs
+// from its record, so its row is differs. ledger also runs edge-agent@1.0.0, which has no record, so ledger has two
+// causes of Not checked. The key of the project of search is refused after a restart. So the row of search gives the
+// time of the check of the run before, from checkedAt of its member.json. A second selector selects no cluster.
+//
+// shared.json is the list that model.SharedOf gives for the clusters of the set. prod has no shared version, because
+// no check of search ended well since the restart.
 const StateFleet State = "fleet"
 
 // SetStates lists the sets of a set of clusters. They are not in States: the routes of one cluster of a set are under

@@ -92,9 +92,9 @@ func membersOf(t *testing.T, s *SetData, state State) []model.Member {
 }
 
 // Each row of a set of clusters is the row that the model gives for the set of its cluster. The rows are in the order of
-// the model, and the counts are the counts of the model. Each profile version of shared.json that a cluster runs has the
-// copies that the model counts, and shared.json lists each copy that differs. So a copy that differs makes the row of
-// its cluster differ.
+// the model, and the counts are the counts of the model. shared.json is the list of the profile versions that the model
+// gives for the clusters of the set, with their records and their copies. So a copy that differs makes the row of its
+// cluster differ.
 func TestEachRowOfASetOfClustersIsTheRowThatTheModelGivesForItsCluster(t *testing.T) {
 	for _, state := range SetStates {
 		s := loadSet(t, state)
@@ -104,19 +104,7 @@ func TestEachRowOfASetOfClustersIsTheRowThatTheModelGivesForItsCluster(t *testin
 		if s.Summary.Counts != want.Counts {
 			t.Errorf("%s: counts %+v, and the model gives %+v", state, s.Summary.Counts, want.Counts)
 		}
-		listed := map[string]model.Copies{}
-		for _, sh := range s.SharedList.Shared {
-			listed[sh.UID] = sh.Copies
-		}
-		for _, sh := range model.SharedOf(members) {
-			copies, ok := listed[sh.UID]
-			switch {
-			case ok:
-				testkit.SamePlain(t, string(state)+": the copies of "+sh.UID, copies, sh.Copies)
-			case len(sh.Copies.Differ) > 0:
-				t.Errorf("%s: the copy of %s differs on %v, and shared.json does not list it", state, sh.UID, sh.Copies.Differ)
-			}
-		}
+		testkit.SamePlain(t, string(state)+": "+fileShared, s.SharedList.Shared, model.SharedOf(members))
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/como-technologies/strata/observer/internal/api"
+	"github.com/como-technologies/strata/observer/internal/docs"
 	"github.com/como-technologies/strata/observer/internal/model"
 	"github.com/como-technologies/strata/observer/internal/testkit"
 	"github.com/como-technologies/strata/observer/internal/web/devdata"
@@ -20,12 +21,14 @@ import (
 is the page of one cluster, and the tests of the other files hold it. */
 
 // The clusters of the set fleet: quarry-1 runs the observer and has a drift. The copy of wilma-gateway@3.1.2 on ledger
-// differs from its record, and ledger has one cause of Not checked. The key of the project of search is refused.
+// differs from its record. ledger has two causes of Not checked, and one is edge-agent@1.0.0, which has no record. The
+// key of the project of search is refused.
 const (
 	quarryHash = "#c-" + testkit.ClusterUID
 	ledgerUID  = "c-ledger"
 	ledgerHash = "#c-" + ledgerUID
-	searchHash = "#c-c-search"
+	searchUID  = "c-search"
+	searchHash = "#c-" + searchUID
 	// wilmaShared is the profile version whose copy on ledger differs from its record, by its uid.
 	wilmaShared = "u-wilma-gateway-312"
 )
@@ -87,24 +90,24 @@ func causesLine(count string) string {
 	return `<div class="small mut">` + count + " in " + wordNotChecked + "</div>"
 }
 
-// The copy of ledger differs, with one cause of Not checked, and quarry-1 has a drift with two causes. Each row keeps the
+// The copy of ledger differs, and quarry-1 has a drift. Each of the two has two causes of Not checked. Each row keeps the
 // status of its content and names the count of its causes. The code gives two causes to search, whose key is refused:
 // its row is not checked, and it names no cause.
 func TestARowOfACheckedClusterKeepsTheStatusOfItsContentAndNamesTheCountOfItsCauses(t *testing.T) {
 	html := screenOf(t, crawl(t, devdata.StateFleet), "#clusters")
-	mustHold(t, "the row of ledger", rowTo(t, html, ledgerHash+"/overview"), badge("r", "Differs"), causesLine("1 cause"))
+	mustHold(t, "the row of ledger", rowTo(t, html, ledgerHash+"/overview"), badge("r", "Differs"), causesLine("2 causes"))
 	mustHold(t, "the row of quarry-1", rowTo(t, html, quarryHash+"/overview"), badge("r", "Drift 1"), causesLine("2 causes"))
-	causes := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", `D.set.clusters.find(c => c.uid === "c-search").notChecked = 2`)
+	causes := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", `D.set.clusters.find(c => c.uid === "`+searchUID+`").notChecked = 2`)
 	search := rowTo(t, causes, searchHash+"/overview")
 	mustHold(t, "the row of search", search, badge("y", wordNotChecked))
 	mustNotHold(t, "the row of search", search, causesLine("2 causes"))
 }
 
-// The code keeps the row of ledger alone, with the selector that selects it, and makes it OK with no finding. ledger has
-// one cause of Not checked, so the screen of the clusters does not read calm. With no cause, the same screen reads calm.
+// The code keeps the row of ledger alone, with the selector that selects it. It makes the row OK, with no finding and one
+// cause of Not checked. So the screen of the clusters does not read calm. With no cause, the same screen reads calm.
 func TestACauseOfNotCheckedOfACheckedClusterKeepsTheCalmAwayFromTheScreenOfTheClusters(t *testing.T) {
 	alone := `D.set.clusters = D.set.clusters.filter(c => c.uid === "` + ledgerUID + `"); D.set.selectors = D.set.selectors.filter(s => s.clusters > 0);
-		Object.assign(D.set.clusters[0], {status: "ok", drift: 0}); D.cluster.counts.findings = 0; D.cluster.counts.notChecked = 0;`
+		Object.assign(D.set.clusters[0], {status: "ok", drift: 0, notChecked: 1}); D.cluster.counts.findings = 0; D.cluster.counts.notChecked = 0;`
 	withCause := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", alone)
 	mustHold(t, "ledger with one cause", withCause, badge("g", "OK"), "None in what was checked", causesLine("1 cause"))
 	mustNotHold(t, "ledger with one cause", withCause, calmChanged)
@@ -132,6 +135,39 @@ func TestTheScreenOfAClusterOfASetWithNoGoodCheckSinceTheRestartGivesTheTimeOfIt
 	html := pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock)
 	mustHold(t, "the screen of search", html, lostTitle, noGoodSinceRestart+", and "+noClear+". "+lastGoodCheck+" 52m ago, at 11:08Z.")
 	mustNotHold(t, "the screen of search", html, noGoodCheck)
+}
+
+// memberCluster gives the script that changes each answer of the route of the cluster uid of a set. change is the code that
+// edits that answer, c, before the page reads it.
+func memberCluster(uid, change string) string {
+	return `const pass = fetch; fetch = async (u, o) => { const r = await pass(u, o); if (u !== "` + testkit.MemberPath(uid, api.PatternCluster) +
+		`") return r; const c = await r.json(); ` + change + ` return {ok: true, status: 200, json: async () => c}; };`
+}
+
+// The test shows the screen of search after a restart, with the clock of the page at 12:00. search is lost, because its key
+// is refused. The code also makes it stale with an error that is no loss of Palette, and a first load with no failed check.
+// On a lost or a stale page, the chip gives the age of the last good check of the row, as the splash does. The splash of a
+// first load gives no such time, and its chip says that no check ended yet.
+func TestTheChipOfAClusterOfASetAfterARestartGivesTheTimeOfItsRowWhenTheSplashGivesIt(t *testing.T) {
+	const kept = lastGoodCheck + " 52m ago, at 11:08Z."
+	for _, c := range []struct {
+		name, change, fact, chip string
+		kept                     bool
+	}{
+		{"lost", "", noGoodSinceRestart, `<span class="dot r"></span>Palette <b>lost</b> · content checked <b>52m ago</b>`, true},
+		{"stale", `c.page = "` + string(model.PageStale) + `"; c.content.lastError = {kind: "` + docs.KindUnknown + `"};`, noGoodSinceRestart,
+			`<span class="dot a"></span>Content <b>52m ago</b> · every 15m`, true},
+		{"first load", `c.page = "` + string(model.PageFirstLoad) + `"; c.content.failedRuns = 0; c.content.lastError = null;`, firstCheck,
+			`<span class="dot a"></span>Content <b>not checked yet</b> · every 15m`, false},
+	} {
+		html := pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock+"; "+memberCluster(searchUID, c.change))
+		mustHold(t, c.name, html, c.fact, cycleMenu+"content"+chipSummary, c.chip)
+		if c.kept {
+			mustHold(t, c.name, html, kept)
+		} else {
+			mustNotHold(t, c.name, html, lastGoodCheck)
+		}
+	}
 }
 
 func TestTheScreenOfTheSharedVersionsCountsTheClustersAndLinksEachCopyThatDiffers(t *testing.T) {
@@ -178,13 +214,20 @@ func TestEachRowOfProjectScopeOfTheSharedVersionsOfTheStandInNamesItsProject(t *
 	}
 }
 
+// prod has no shared version, because no check of search, its one cluster, ended well since the restart. The choice of
+// prod keeps search and no version of dev, and the choice of dev keeps the versions of dev.
 func TestTheChoiceOfAProjectFiltersTheClustersAndTheSharedVersions(t *testing.T) {
+	// noVersion is the line of the screen of the shared versions when it has no row.
+	const noVersion = "No cluster of the set runs a profile version yet."
 	clusters := pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", `S.project = "p-prod"`)
 	mustHold(t, "the clusters of prod", clusters, ">search<", `<option value="p-prod" selected>prod</option>`)
 	mustNotHold(t, "the clusters of prod", clusters, ">ledger<", ">quarry-1<")
 	shared := pageWith(t, "testdata/api", devdata.StateFleet, "#shared", `S.project = "p-prod"`)
-	mustHold(t, "the shared versions of prod", shared, "edge-agent")
-	mustNotHold(t, "the shared versions of prod", shared, "wilma-gateway")
+	mustHold(t, "the shared versions of prod", shared, noVersion)
+	mustNotHold(t, "the shared versions of prod", shared, "wilma-gateway", "edge-agent")
+	dev := pageWith(t, "testdata/api", devdata.StateFleet, "#shared", `S.project = "p-dev"`)
+	mustHold(t, "the shared versions of dev", dev, "wilma-gateway", "edge-agent")
+	mustNotHold(t, "the shared versions of dev", dev, noVersion)
 }
 
 // A set serves no route of one cluster at the top. So the first read of the page gets 404, and the page reads the set. Each
