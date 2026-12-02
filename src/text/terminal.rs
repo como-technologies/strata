@@ -20,7 +20,8 @@ pub const DIRECTION_MARKS: [char; 12] = [
 /// start a new line in a one-line text. A mark of direction can change the order of the text. Each
 /// line that strata writes on a terminal puts a text of Palette here before it paints the text.
 /// The markdown of strata writes each text in the same way, because a person can read it on a
-/// terminal too. The JSON documents and the records keep the text as Palette gave it.
+/// terminal too. The JSON documents and the records keep the text as Palette gave it. Only the
+/// header lines of a unified diff of `--full` write it here in the JSON too.
 ///
 /// A `\` stays as it is. So a text with the two characters `\n` and a text with a line break show
 /// the same. A `\` of a value or of a command keeps its form, such as the `\d` of a pattern.

@@ -3,14 +3,19 @@
 
 use super::{Diff, PackDiff, Status};
 use crate::snapshot::{Pack, Snapshot};
+use crate::text::terminal_text;
 
 /// The unified diff of `old` and `new`, with three lines of context. `title_a` and `title_b` are
 /// the two header lines.
+///
+/// Each title is [`terminal_text`], because it holds the key of a pack and the name of a manifest
+/// as Palette gives them. So a line break or a carriage return of a name starts no new line in the
+/// header. The text of each side stays as it is.
 fn unified_text(title_a: &str, title_b: &str, old: &str, new: &str) -> String {
     similar::TextDiff::from_lines(old, new)
         .unified_diff()
         .context_radius(3)
-        .header(title_a, title_b)
+        .header(&terminal_text(title_a), &terminal_text(title_b))
         .to_string()
 }
 
