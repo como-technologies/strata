@@ -176,6 +176,10 @@ The screen does not say "Nothing changed" while a cluster has such a cause.
   row gives the time of the last good check of its cluster, from the state. A
   cycle of `strata-observer once` reads its `--state` in the same way. A cluster
   that no read named yet has the name of its last search.
+- **After a restart, the screen of a cluster agrees with its row.** Until a check
+  of the new process ends well, the screen of the cluster says "No check since the
+  restart has ended well". Then it says "The last good check ended", with the age
+  that the row gives and the clock time.
 - **With no state, the clusters of a refused key are not known.** `projects` of the
   summary gives the error of the project, and no row is in it. This is the first
   cycle of a new pod, or of `once` with an empty `--state`. The next good search of

@@ -161,6 +161,13 @@ const (
 	checkTheLink   = reachPalette + readTheLog
 )
 
+// noGoodSinceRestart and lastGoodCheck are the words of a cluster of a set whose row gives the time of its last good check
+// from the state, before a good check of the new process.
+const (
+	noGoodSinceRestart = "No check since the restart has ended well"
+	lastGoodCheck      = "The last good check ended"
+)
+
 // The markup of the page with a span that the tests of more than one file read. publishedNow and clusterCopy name the
 // published side and the side of the cluster in the card of a pack.
 var (

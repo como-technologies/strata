@@ -1236,6 +1236,8 @@ field, a value, an input, or an option is in the sections above.
   - A check that reads `checkedAt` of a row as a check of this process must read `status`
     too. `content.checkedAt` of the summary of the cluster stays `null` until a good
     check of the new process.
+  - The screen of such a cluster says "No check since the restart has ended well", with
+    the time of its row. Before, it said "No check has ended well".
 
 ## Release 0.37.0: changes that need action
 

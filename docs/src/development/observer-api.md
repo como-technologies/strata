@@ -298,6 +298,11 @@ state over the list "Needs attention", and no splash. Each finding of the list h
 names the cluster with the name that the state keeps. The other screens show the splash. The first
 good check reads each finding again, and the badge goes.
 
+On a cluster of a set, the row of the cluster gives the time of its last good check from the
+state. So the splash and the bar of its screen say "No check since the restart has ended well".
+Then they say "The last good check ended", with the age of the row and the clock time. See [When
+a read fails](../automation/observer-clusters.md#when-a-read-fails).
+
 A good check after a restart can fail to read a part of a record. The memory then holds no last
 answer of that part, so the finding of that part comes from the state. It keeps the badge "Not
 read now" until a check reads the part. The page shows its data, and no bar of the state.

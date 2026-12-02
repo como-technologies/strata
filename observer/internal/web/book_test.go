@@ -20,6 +20,7 @@ const (
 	checksPage  = "../../../docs/src/development/observer.md"
 	serverPage  = "../../../docs/src/development/observer-api.md"
 	useCasePage = "../../../docs/src/use-cases/observer.md"
+	setPage     = "../../../docs/src/automation/observer-clusters.md"
 )
 
 // askSection is the section of servicePage about the button "Ask Palette", and askMove is its heading with no level.
@@ -198,6 +199,19 @@ func TestTheBookQuotesTheWordsOfTheColumnPaletteAndOfTheCardMoveTo(t *testing.T)
 		mustHold(t, "the scripts", script, words(row[0]), words(row[1]))
 	}
 	mustHold(t, "the scripts", script, `<th class="narrow-hide" title="${ASK_WHAT}">Palette</th>`, askAgain, "${ASK_COVERS}", "It changes nothing.", notYourValues)
+}
+
+// The page of a set and the page of the server say what the screen of a cluster of a set shows after a restart. They quote the
+// words of the scripts.
+func TestTheBookQuotesTheWordsOfTheScreenOfAClusterOfASetAfterARestart(t *testing.T) {
+	script := readScripts(t)
+	for _, place := range []struct{ page, heading string }{{setPage, "## When a read fails"}, {serverPage, "### The state of the page"}} {
+		section := unwrapped(sectionOf(t, place.page, place.heading))
+		for _, quote := range []string{noGoodSinceRestart, lastGoodCheck} {
+			mustHold(t, place.page, section, `"`+quote+`"`)
+			mustHold(t, "the scripts", script, quote)
+		}
+	}
 }
 
 // The table of the splashes in the page of the server holds the headline of each splash of the scripts, and no other. A place with a

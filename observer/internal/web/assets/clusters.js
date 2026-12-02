@@ -59,6 +59,9 @@ const wrongCluster = () => SET && D.wanted !== clusterOfHash(location.hash);
 // rowOfCluster finds the row of a cluster of the set. here says that the observer runs on the cluster of the screen, so only it reads pods.
 const rowOfCluster = uid => D.set.clusters.find(c => c.uid === uid);
 const elsewhere = () => SET && S.cluster !== null && !(rowOfCluster(S.cluster) || {}).here;
+// keptCheck gives the time of the last good check that the row of the cluster of the screen holds. The state keeps that time
+// through a restart. It gives "" after a good check of this process, and on a page of one cluster.
+const keptCheck = () => SET && S.cluster !== null && neverChecked() ? (rowOfCluster(S.cluster) || {}).checkedAt || "" : "";
 // inProject says that the project of the choice of the project holds a cluster or a shared version.
 const inProject = uid => !S.project || uid === S.project;
 

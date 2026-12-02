@@ -317,6 +317,10 @@ const ago = iso => {
 // neverChecked says that no content check has ended well, as at the first start or after a restart in an
 // outage. The counts of the page are then 0 because nothing was read, and not because nothing is wrong.
 const neverChecked = () => !D.cluster.content.checkedAt;
+// noGoodCheck says that no content check ended well. After a restart, the row of a cluster of a set gives the time of its
+// last good check from the state: see keptCheck. Then the words name the restart, and keptWords gives that time as the row does.
+const noGoodCheck = () => keptCheck() ? "No check since the restart has ended well" : "No check has ended well";
+const keptWords = () => { const at = keptCheck(); return at ? ` The last good check ended ${ago(at)} ago, at ${clock(at)}.` : ""; };
 const hasChecks = () => D.cluster.page !== PAGE.FIRST_LOAD && D.cluster.page !== PAGE.NO_RECORDS && !neverChecked();
 // heldOnly says that the page is lost or stale with no good check since the start, and that the state holds findings. A restart in
 // an outage gives this. No check read the findings now, and no finding clears until a check proves it, so the page names them.
@@ -622,10 +626,10 @@ function stateSplash() {
       return splash(TONE.OFF, "Nothing to compare against yet", "A record is the copy of a profile that the observer checks against. Start with what the cluster runs now, and let your pipeline approve records later.",
         h`<p class="sub"><b>Start now.</b> An install with the chart runs a job that records what each profile of this cluster holds now. Its log says what it did.</p>${cmd(SEED_LOG_COMMAND)}<p class="sub">With no chart, this command records the same. No pipeline approved that content.</p>${cmd(firstSeenCommand())}<p class="sub"><b>From your pipeline.</b> Publish the records that a review approved.</p>${cmd(RECORDS_COMMAND)}`);
     case PAGE.LOST:
-      return splash(TONE.LOST, "We lost the signal from Palette", h`${failedChecks()}No check has ended well, and no finding clears until a check proves it.`,
+      return splash(TONE.LOST, "We lost the signal from Palette", h`${failedChecks()}${noGoodCheck()}, and no finding clears until a check proves it.${keptWords()}`,
         next(lostNext(c.content.lastError), cmd(LOG_COMMAND)));
     case PAGE.STALE:
-      return splash(TONE.WARN, "Checks stopped before one ended well", h`${failedChecks()}The content check runs every ${c.content.every}. No check has ended well, so this page has nothing to show yet.`,
+      return splash(TONE.WARN, "Checks stopped before one ended well", h`${failedChecks()}The content check runs every ${c.content.every}. ${noGoodCheck()}, so this page has nothing to show yet.${keptWords()}`,
         next("Read the log.", cmd(LOG_COMMAND)));
     default:
       return splash(TONE.BUILD, "Reading the layers", "The first check is running, and this page fills in when it ends. The observer reads each record, then asks Palette for the same version.");
