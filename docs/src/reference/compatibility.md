@@ -1189,6 +1189,20 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.39.0: changes that need action
+
+Release 0.39.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`verify --who` prints each entry of the audit log once.** An entry on two pages gets one
+  line. `verify.who` of `--json` has one item for its `auditUid`. Before, the output gave
+  that write twice, and the count of the line `who: <n> writes` counted it twice. See
+  [Who changed it](../commands/verify.md#who-changed-it).
+
 ## Release 0.38.0: changes that need action
 
 Release 0.38.0 is a minor release, so it can change the API of the library. This
