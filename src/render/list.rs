@@ -210,12 +210,23 @@ pub(crate) fn no_version_sentence(l: &PackListing) -> Option<String> {
 }
 
 /// `2 profiles`, or, with the `--pack` filter, `2 profiles with a pack matching 'cilium'`.
-pub(crate) fn list_count(n: usize, singular: &str, pack: Option<&str>) -> String {
-    let count = count_of(n, singular);
+pub(crate) fn profile_count(n: usize, pack: Option<&str>) -> String {
+    let count = count_of(n, "profile");
     match pack {
         Some(text) => format!("{count} with a pack matching '{text}'"),
         None => count,
     }
+}
+
+/// `2 projects`, `1 project`, or `no projects`: the heading of the projects of a listing.
+pub(crate) fn project_count(n: usize) -> String {
+    count_of(n, "project")
+}
+
+/// `2 saved tag filters`, `1 saved tag filter`, or `no saved tag filters`: the heading of the
+/// saved tag filters of a listing.
+pub(crate) fn filter_count(n: usize) -> String {
+    count_of(n, "saved tag filter")
 }
 
 /// `2 registries`, `1 registry`, or `no registries`: the heading of the registries of a listing.

@@ -1385,6 +1385,35 @@ fn list_takes_the_singular_of_each_kind_and_does_what_the_plural_does() {
     assert_eq!(names, ["dev", "prod"], "{document}");
 }
 
+/// Issue #1034. `list projects` runs with no project, one project, and two projects, in the
+/// terminal and with `--format markdown`. Each run gives the count of the projects on a line.
+#[test]
+fn list_projects_gives_the_same_count_of_the_projects_in_the_terminal_and_in_markdown() {
+    use strata::closed_set::ClosedSet;
+    use strata::ops::ListKind;
+    use strata::render::Format;
+    let projects = [("dev", "p-dev"), ("prod", "p-prod")];
+    for (n, count) in [(0, "no projects"), (1, "1 project"), (2, "2 projects")] {
+        let routes = std::collections::BTreeMap::from([(
+            PROJECT_LISTING.to_string(),
+            project_listing(&projects[..n]),
+        )]);
+        let stand = Stand::new(routes, "");
+        for format in [Format::Terminal, Format::Markdown] {
+            let r = stand.run(&[
+                "list",
+                ListKind::Projects.as_str(),
+                "--format",
+                format.as_str(),
+            ]);
+            assert_eq!(r.code, 0, "{:?}", r.err);
+            // markdown puts the count in bold: `**2 projects**`
+            let lines: Vec<&str> = r.out.lines().map(|l| l.trim_matches('*')).collect();
+            assert!(lines.contains(&count), "{format:?}: {:?}", r.out);
+        }
+    }
+}
+
 #[test]
 fn consumers_refuses_a_cluster_ref_with_a_structured_error() {
     let r = run(&["consumers", "--json", "cluster:c1"]);
