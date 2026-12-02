@@ -1239,6 +1239,20 @@ field, a value, an input, or an option is in the sections above.
   - Take each such record again with 0.39.0. A record with no such number keeps
     its root.
 
+### For a user of the CI drop-ins
+
+- **An empty required input stops `comment.yml`, `preflight.yml`, `promote-gate.yml`, and
+  `retire-gate.yml` before the install.** The first step of each workflow stops the job with
+  exit `2`. A value of only spaces and new lines is empty too. The message names the input and the
+  form of its value. The inputs are `a` and `b` of `comment.yml`, `source` of `preflight.yml`,
+  `records` of `promote-gate.yml`, and `version` of `retire-gate.yml`. See
+  [The reusable workflows](../install.md#the-reusable-workflows).
+  - Before, `comment.yml` installed strata, and then the script gave strata an empty ref.
+  - `preflight.yml` installed strata, and then the script stopped with exit `2`.
+  - `promote-gate.yml` installed strata, and then `same-release` stopped with exit `2` and its
+    usage line.
+  - `retire-gate.yml` installed strata, and then gave `strata consumers` an empty ref.
+
 ## Release 0.38.0: changes that need action
 
 Release 0.38.0 is a minor release, so it can change the API of the library. This

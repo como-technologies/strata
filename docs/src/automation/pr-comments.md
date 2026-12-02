@@ -164,7 +164,7 @@ jobs:
 
 | Input | Required | Function |
 | --- | --- | --- |
-| `a`, `b` | yes | The two refs, in the checkout of the caller. |
+| `a`, `b` | yes | The two refs, in the checkout of the caller. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `strata-version` | yes | The strata release, a tag of this repository. |
 | `label` | no | The label. Default `repave`. |
 | `threshold` | no | The impact that earns the label. Default `repave`. |

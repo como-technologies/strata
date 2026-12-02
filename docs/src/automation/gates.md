@@ -41,9 +41,9 @@ or the version as the input:
 
 | Input | Gate | Function |
 | --- | --- | --- |
-| `records` | promotion | The records, in promotion order, separated by spaces. |
+| `records` | promotion | The records, in promotion order, separated by spaces. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `allow` | promotion | The differences to accept, separated by spaces or new lines: `registry-move`, `renumber`, and `no-digest`. See [Which pairs pass](../commands/same-release.md#which-pairs-pass). |
-| `version` | retire | The version to retire, as `name@version` or a profile uid. |
+| `version` | retire | The version to retire, as `name@version` or a profile uid. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `project` | both | The project that holds a ref such as `name@version`, by name; empty is tenant scope. A record that is a file needs none. |
 | `palette-api` | both | A self-hosted Palette; empty is `https://api.spectrocloud.com`. |
 | `strata-version` | both | The strata release, a tag of this repository. |

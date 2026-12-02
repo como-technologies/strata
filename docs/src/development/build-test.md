@@ -226,9 +226,12 @@ script or command gets a new option, `tests/ci_scripts.rs` fails until the
 table `WRAPPERS` names it. For each option, the table gives an input and a
 variable, a value that the workflow sets, or the reason to omit it.
 The same test file checks that a script passes the options of `verify` and
-`behind` that a pipeline sets. `tests/workflows.rs` runs the `run` script of
-each such step with a stand-in for the tool, because `act` is not in every
-container. The expressions of GitHub (`${{ ... }}`) do not run there.
+`behind` that a pipeline sets.
+
+`tests/workflows.rs` runs the `run` script of each such step with a stand-in for
+the tool, because `act` is not in every container. The expressions of GitHub
+(`${{ ... }}`) do not run there. It also runs the first step of each workflow
+that installs strata, with each required input empty.
 
 `tests/ci_scripts.rs` also runs the install lines of the GitLab drop-in, as a
 job runs them. A stand-in `curl` serves the release, and the test gives no
