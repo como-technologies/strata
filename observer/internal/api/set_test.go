@@ -26,7 +26,7 @@ func (s setStub) Member(uid string) (Source, bool) {
 }
 func (s setStub) Alerts() alert.View { return alert.Unset() }
 func (s setStub) StartCycle(string) (model.Start, bool) {
-	return model.Start{Cycle: "content", State: model.StartStarted}, true
+	return model.Start{Cycle: model.CycleContent, State: model.StartStarted}, true
 }
 
 // setRoutes are the routes of the set itself. Each other route of a set is a route of one cluster under its uid.

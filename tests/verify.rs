@@ -32,9 +32,9 @@ use strata::term::progress::Progress;
 use common::CommandExt;
 use common::{
     APP_PROFILE_LISTING, CLUSTER_LISTING, CLUSTER_SEARCH, CLUSTER_SEARCH_SCHEMA, CLUSTER_UID,
-    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, OCI_REGISTRY_SUMMARY, PROFILE_LISTING,
-    PROFILE_SEARCH, PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING,
-    SECRET_VALUE, TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
+    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, PROFILE_LISTING, PROFILE_SEARCH,
+    PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING, SECRET_VALUE,
+    TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
     app_profile_route, app_tiers_route, behind_of, candidate_snapshot, cluster_manifests_route,
     cluster_namespaces_route, cluster_notifications_route, cluster_rbacs_route, cluster_ref,
     cluster_repave_route, cluster_resolved_values_route, cluster_route,
@@ -44,7 +44,7 @@ use common::{
     manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message, no_template,
     no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
     pack_listing_route, pack_states_route, pin_bump, post, profile_audits_route, profile_document,
-    profile_route, project_listing, rbacs_answer, read_json, registry_summary_route,
+    profile_route, project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
     resolved_values_route, serve_cluster, serve_fixture, serve_pack_listing, serve_profile,
     serve_registry_pack, snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command,
     system_rbacs, tag_row, template, template_validate_repave_route, update_validate_packs_route,
@@ -1662,7 +1662,10 @@ fn verify_reports_a_tag_renamed_in_place_as_drift_with_no_node_impact() {
     );
     assert!(!text.contains("repave"), "{text}");
     let verdict = common::terminal().verdict(&v.diff).unwrap();
-    assert!(verdict.starts_with("DRIFT: "), "{verdict}");
+    assert!(
+        verdict.starts_with(&record_line(RecordStatus::Drifted, "")),
+        "{verdict}"
+    );
 }
 
 #[test]
@@ -8124,7 +8127,7 @@ fn verify_of_an_oci_pack_record_reads_the_oci_listing_one_time() {
             &[("reg-public", public_entity()), ("reg-mirror", mirror)],
         )
         .with(
-            OCI_REGISTRY_SUMMARY,
+            registry_summary_route(RegistryKind::Oci),
             serde_json::json!({"items": [{"metadata": {"uid": "reg-mirror", "name": "Mirror"},
                 "spec": {"providerType": "helm"}}]}),
         )
@@ -8134,7 +8137,7 @@ fn verify_of_an_oci_pack_record_reads_the_oci_listing_one_time() {
     let v = ops::verify(&recorded, &Palette::new(&live), "t1", &Progress::silent()).unwrap();
     assert!(v.unchanged);
     // the record and the sync note use one cache of the listings of the command
-    assert_eq!(live.calls(OCI_REGISTRY_SUMMARY), 1);
+    assert_eq!(live.calls(&registry_summary_route(RegistryKind::Oci)), 1);
     assert_eq!(live.calls(REGISTRY_LISTING), 1);
 }
 
@@ -8475,7 +8478,7 @@ fn verify_who_reads_every_page_of_the_audit_log_and_lists_the_writes_oldest_firs
             "who: 2 writes in the audit log since the record\n  \
              2026-09-18T14:02:11.482Z  John Doe (user)  update\n  \
              2026-09-18T15:00:00.000Z  system (service)  update: strata pack version is updated 1.0.1 > 1.0.2\n"
-        ) && verdict.lines().last().is_some_and(|l| l.starts_with("DRIFT: ")),
+        ) && verdict.lines().last().is_some_and(|l| l.starts_with(&record_line(RecordStatus::Drifted, ""))),
         "{verdict}"
     );
     let json = serde_json::to_value(&v.diff).unwrap();
@@ -8996,7 +8999,7 @@ fn verify_who_keeps_the_verdict_when_palette_refuses_the_audit_read_with_403_or_
         assert!(
             line.lines()
                 .last()
-                .is_some_and(|l| l.starts_with("DRIFT: ")),
+                .is_some_and(|l| l.starts_with(&record_line(RecordStatus::Drifted, ""))),
             "{line}"
         );
         assert!(
@@ -11758,7 +11761,7 @@ fn a_record_of_a_pack_from_an_oci_registry_names_its_provider_type() {
         &[("reg-public", public_entity()), ("reg-mirror", mirror)],
     );
     let listed = api.clone().with(
-        OCI_REGISTRY_SUMMARY,
+        registry_summary_route(RegistryKind::Oci),
         serde_json::json!({"items": [
             {"metadata": {"uid": "reg-mirror", "name": "Mirror"}, "spec": {"providerType": "helm"}},
         ]}),
@@ -11778,13 +11781,17 @@ fn a_record_of_a_pack_from_an_oci_registry_names_its_provider_type() {
     let spectro = snapshot_of(&listed, "pack:Public Repo/csi-aws-ebs@1.65.0").unwrap();
     assert_eq!(spectro.packs[0].registry_provider_type, None);
     assert_eq!(
-        listed.calls(OCI_REGISTRY_SUMMARY),
+        listed.calls(&registry_summary_route(RegistryKind::Oci)),
         1,
         "one read for the two records"
     );
     // a 5xx of the listing is an error of the record. The provider type is content, so a record
     // with none in its place is wrong (#327)
-    let broken = api.failing(OCI_REGISTRY_SUMMARY, 500, r#"{"code":"InternalError"}"#);
+    let broken = api.failing(
+        registry_summary_route(RegistryKind::Oci),
+        500,
+        r#"{"code":"InternalError"}"#,
+    );
     let err = snapshot_of(&broken, "pack:Mirror/csi-aws-ebs@1.64.0").unwrap_err();
     assert!(matches!(err, Error::Api { status: 500, .. }), "{err}");
 }
@@ -12055,7 +12062,8 @@ fn verify_names_a_new_image_id_in_the_diff_and_not_in_the_verdict_when_the_root_
     assert!(ver.image_ids_changed.is_empty());
     let verdict = common::terminal().verdict(&v.diff).unwrap();
     assert!(
-        verdict.starts_with("DRIFT: ") && verdict.contains("differs from"),
+        verdict.starts_with(&record_line(RecordStatus::Drifted, ""))
+            && verdict.contains("differs from"),
         "{verdict}"
     );
 }
@@ -15077,7 +15085,7 @@ fn serve_two_packs_of_the_oci_registry() -> MemoryApi {
             .with(pack_entity_route(name, "reg-mirror"), entity)
     };
     let api = serve_registry(vec![], &[("reg-public", public_entity())]).with(
-        OCI_REGISTRY_SUMMARY,
+        registry_summary_route(RegistryKind::Oci),
         serde_json::json!({"items": [{"metadata": {"uid": "reg-mirror", "name": "Mirror"},
             "spec": {"providerType": "helm"}}]}),
     );
@@ -15143,7 +15151,7 @@ fn behind_and_packs_read_each_registry_listing_one_time_for_two_packs_of_one_reg
     assert!(r.pins[0].bump.is_some(), "the impact read the two versions");
     assert_eq!(*connects.borrow(), 1, "one client for the one scope");
     assert_eq!(api.calls(REGISTRY_LISTING), 1);
-    assert_eq!(api.calls(OCI_REGISTRY_SUMMARY), 1);
+    assert_eq!(api.calls(&registry_summary_route(RegistryKind::Oci)), 1);
 
     // packs reads the listing of the one pack that it names
     let api = serve_two_packs_of_the_oci_registry();
@@ -17711,7 +17719,10 @@ fn verify_ends_the_verdict_of_a_cluster_record_with_a_state_other_than_running()
     let v = ops::verify(&recorded, &Palette::new(moved), "t1", &Progress::silent()).unwrap();
     assert!(!v.unchanged);
     let line = verdict_of(&v);
-    assert!(line.starts_with("DRIFT: "), "{line}");
+    assert!(
+        line.starts_with(&record_line(RecordStatus::Drifted, "")),
+        "{line}"
+    );
     assert!(line.ends_with("; the cluster is Error"), "{line}");
 
     // over several records, the line of each record names the state
@@ -17762,7 +17773,11 @@ fn verify_reports_a_gone_edge_host_or_cluster_group_as_drift_and_not_as_an_error
         assert_eq!(verdict_of(&v), line);
         // the markdown escapes the whole line as a quoted text, so the uid is in no code span
         let md = common::markdown().verdict(&v.diff).unwrap();
-        assert_eq!(md, format!("\n**DRIFT**: {}", &line["DRIFT: ".len()..]));
+        let detail = line
+            .strip_prefix(&record_line(RecordStatus::Drifted, ""))
+            .unwrap();
+        let drift = render::record_word(RecordStatus::Drifted);
+        assert_eq!(md, format!("\n**{drift}**: {detail}"));
     }
 
     // a host that is not in a cluster, and a group that is not active, say their state
@@ -18495,7 +18510,7 @@ fn verify_reports_each_pack_that_palette_marks_invalid_now_and_keeps_the_status_
         verdict
             .lines()
             .last()
-            .is_some_and(|l| l.starts_with("OK: ")),
+            .is_some_and(|l| l.starts_with(&record_line(RecordStatus::Unchanged, ""))),
         "{verdict}"
     );
     assert!(

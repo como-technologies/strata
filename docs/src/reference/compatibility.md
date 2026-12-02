@@ -357,6 +357,10 @@ After 0.38.0, the module `report::reproduce` of `strata-preflight` is public.
 gives no value. `jq::Jq::render` changes: see
 [Release 0.39.0](#release-0390-changes-that-need-action).
 
+After 0.39.0, `render::record_word` is public. It gives the word of the verdict of a record of
+`verify` for an `ops::RecordStatus`: `OK`, `DRIFT`, `UNVERIFIED`, or `ERROR`. The output does not
+change.
+
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.
 It ignored `full` before. `ops::behind` gives `Error::Usage` for a `pin` that no record pins from a

@@ -161,7 +161,7 @@ func TestTheChipOfAClusterOfASetAfterARestartGivesTheTimeOfItsRowWhenTheSplashGi
 			`<span class="dot a"></span>Content <b>not checked yet</b> · every 15m`, false},
 	} {
 		html := pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock+"; "+memberCluster(searchUID, c.change))
-		mustHold(t, c.name, html, c.fact, cycleMenu+"content"+chipSummary, c.chip)
+		mustHold(t, c.name, html, c.fact, cycleMenu+model.CycleContent+chipSummary, c.chip)
 		if c.kept {
 			mustHold(t, c.name, html, kept)
 		} else {

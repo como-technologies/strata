@@ -37,7 +37,7 @@ pub use consumers::Reading;
 pub use json::JsonRenderer;
 pub use list::{invalid_pack_warnings, secret_like_notes, set_counts_line};
 pub use markdown::MarkdownRenderer;
-pub use same_release::LabelWord;
+pub use same_release::{LabelWord, record_word};
 pub use terminal::TerminalRenderer;
 pub use validate::{acceptance_line, refusal_lines};
 pub use verdict::Verdict;

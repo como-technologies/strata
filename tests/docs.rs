@@ -25,7 +25,7 @@ use strata::api::codes::{
 use strata::content::canonical_json;
 use strata::diff::ChangeFlag;
 use strata::model::scope::ProfileScope;
-use strata::ops::ConsumerKind;
+use strata::ops::{ConsumerKind, RecordStatus};
 use strata::reference::version::compare;
 use strata::reference::{
     APP_PROFILE_PREFIX, CLUSTER_GROUP_PREFIX, CLUSTER_PREFIX, EDGE_HOST_PREFIX, PACK_PREFIX,
@@ -8841,6 +8841,7 @@ fn each_row_that_strata_prints_in_an_output_of_the_book_names_the_kind_of_its_th
 
 /// The faults of the answer of the check of `run`: a check whose answer is not its last line.
 fn answer_faults(run: &StrataRun) -> Option<String> {
+    use strata::closed_set::ClosedSet;
     let last = run.last()?;
     // an error stops the check, and it is the last line
     if last.starts_with(&common::error_text("")) {
@@ -8852,9 +8853,15 @@ fn answer_faults(run: &StrataRun) -> Option<String> {
         Verdict::SameRelease.line(""),
         Verdict::NotSameRelease.line(""),
     );
+    // a record that strata could not check ends in an error, which the check above takes
+    let records: Vec<String> = RecordStatus::ALL
+        .iter()
+        .filter(|s| **s != RecordStatus::Error)
+        .map(|s| common::record_line(*s, ""))
+        .collect();
     let answers: Vec<&str> = match args.as_slice() {
         ["verify", ..] if run.many_records() => vec![" record: ", " records: "],
-        ["verify", ..] => vec!["OK: ", "DRIFT: ", "UNVERIFIED: "],
+        ["verify", ..] => records.iter().map(String::as_str).collect(),
         ["same-release", ..] => vec![&same, &not_same],
         ["compare", ..] if run.has("--validate") || run.has("--repave") => vec![&palette],
         ["snapshot", ..] if run.has("--validate") => vec![&accepts],

@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use common::*;
-use strata::api::codes::{Denial, UPGRADE_NOT_SUPPORTED_CODE};
+use strata::api::codes::{Denial, OPERATION_FORBIDDEN_CODE, UPGRADE_NOT_SUPPORTED_CODE};
+use strata::config::KEY_VARS;
 use strata::model::update::MinorSkip;
 
 /// The scripts a release carries. The release workflow installs the published tag and runs the
@@ -5022,10 +5023,28 @@ case "$*" in
 esac
 "#;
 
+/// Run the bash `probe` as the script `probe.sh` of `root`, where `tofu` is the stand-in
+/// `fake_tofu`, which logs each call to `tf.log`. `env` adds variables. The probe sources lib.sh,
+/// so it gets a key and a strata.
+fn lib_probe(root: &Path, fake_tofu: &str, probe: &str, env: &[(&str, &str)]) -> Output {
+    let bin = fake_bin(root, &[("tofu", fake_tofu)]);
+    let script = root.join("probe.sh");
+    executable(&script, &format!("#!/usr/bin/env bash\n{probe}\n"));
+    Command::new(&script)
+        .env("PATH", path_with(&bin))
+        .env("WORK", root)
+        .env("HOME", root)
+        .env(KEY_VARS[0], "k")
+        .env("STRATA_BIN", "/bin/true")
+        .env("FAKE_TF_LOG", root.join("tf.log"))
+        .envs(env.iter().copied())
+        .output_locked()
+        .unwrap()
+}
+
 #[test]
 fn live_applies_take_the_script_flag_and_the_baseline_restore_turns_it_off() {
     let root = tempfile::tempdir().unwrap();
-    let bin = fake_bin(root.path(), &[("tofu", FAKE_TOFU_APPLY)]);
     let log = root.path().join("tf.log");
     for flag in ["true", "false"] {
         let _ = std::fs::remove_file(&log);
@@ -5033,16 +5052,7 @@ fn live_applies_take_the_script_flag_and_the_baseline_restore_turns_it_off() {
             "cd \"$WORK\" && script=probe flag={flag} && . \"{}\" && hold_versions && apply -var addon_version=1.0.1 && apply_baseline && echo done",
             live_script("lib.sh").display()
         );
-        let o = Command::new("bash")
-            .args(["-c", &probe])
-            .env("PATH", path_with(&bin))
-            .env("WORK", root.path())
-            .env("HOME", root.path())
-            .env("PALETTE_API_KEY", "k")
-            .env("STRATA_BIN", "/bin/true")
-            .env("FAKE_TF_LOG", &log)
-            .output_locked()
-            .unwrap();
+        let o = lib_probe(root.path(), FAKE_TOFU_APPLY, &probe, &[]);
         assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
         let calls = lines_of(&log);
         // each call starts with tf.sh's -chdir
@@ -5064,6 +5074,74 @@ fn live_applies_take_the_script_flag_and_the_baseline_restore_turns_it_off() {
             ],
             "hold_versions and apply take the flag with no -target, read serially, and apply_baseline turns it off: {calls:?}"
         );
+    }
+}
+
+/// A `tofu` for lib.sh's applies that refuses a read with `OperationForbidden`: on each apply with
+/// `FAKE_TF_ALWAYS` set, and else on each odd apply. It logs each call and has no outputs.
+const FAKE_TOFU_REFUSED_READ: &str = r#"#!/usr/bin/env bash
+echo "$*" >> "$FAKE_TF_LOG"
+case "$*" in
+  *"output -json"*) echo '{}' ;;
+  *" apply "*)
+    applies=$(grep -c ' apply ' "$FAKE_TF_LOG")
+    if [ -n "${FAKE_TF_ALWAYS:-}" ] || [ $((applies % 2)) = 1 ]; then
+      echo "Error: OperationForbidden"
+      exit 1
+    fi
+    echo "Apply complete! Resources: 0 added, 0 changed, 0 destroyed." ;;
+esac
+"#;
+
+/// `tf_apply` and `try_apply` of lib.sh run the apply of `tofu_apply`, which runs it again one
+/// time after a refused read. `tf_apply` prints each line of a step, and `try_apply` prints only
+/// the output of tofu. A second refusal is the result.
+#[test]
+fn tf_apply_and_try_apply_run_the_apply_again_one_time_after_a_refused_read() {
+    let probe = format!(
+        "cd \"$WORK\" && script=probe flag=false && . \"{lib}\" && EXPECTED_FAILURE={OPERATION_FORBIDDEN_CODE} tf_apply false -var a=1; echo \"apply $?\"; try_apply -var b=2 > try.txt; echo \"try $?\"",
+        lib = live_script("lib.sh").display()
+    );
+    let again = format!("tofu apply again: Palette refused a read with {OPERATION_FORBIDDEN_CODE}");
+    for always in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let env: &[(&str, &str)] = if always {
+            &[("FAKE_TF_ALWAYS", "1")]
+        } else {
+            &[]
+        };
+        let o = lib_probe(root.path(), FAKE_TOFU_REFUSED_READ, &probe, env);
+        // the output of tofu: the refusal, and then the second answer
+        let output = std::fs::read_to_string(root.path().join("try.txt")).unwrap();
+        let refusals = output
+            .lines()
+            .filter(|l| l.contains(OPERATION_FORBIDDEN_CODE))
+            .count();
+        assert_eq!(
+            (output.lines().count(), refusals),
+            (2, if always { 2 } else { 1 }),
+            "always: {always}: {output}"
+        );
+        let code = u8::from(always);
+        let apply = format!("tofu apply -var immutable_profiles=false -var a=1\n{again}\n{output}");
+        assert_eq!(
+            text(&o.stdout),
+            format!("{apply}apply {code}\ntry {code}\n"),
+            "always: {always}: {}",
+            text(&o.stderr)
+        );
+        let try_steps =
+            format!("tofu apply -var immutable_profiles=false -var b=2\n{again}\n{output}");
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("steps.log")).unwrap(),
+            format!("{apply}{try_steps}"),
+            "always: {always}"
+        );
+        let applies = lines_of(&root.path().join("tf.log"))
+            .iter()
+            .filter(|c| c.contains(" apply "))
+            .count();
+        assert_eq!(applies, 4, "always: {always}: two applies for each call");
     }
 }
 

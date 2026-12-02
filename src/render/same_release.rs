@@ -27,7 +27,7 @@ pub(crate) fn pair_word(status: PairStatus) -> &'static str {
 
 /// The status word of a record, as the text reports print it: on the line of its verdict, and in
 /// the row of the summary.
-pub(crate) fn record_word(status: RecordStatus) -> &'static str {
+pub fn record_word(status: RecordStatus) -> &'static str {
     match status {
         RecordStatus::Unchanged => "OK",
         RecordStatus::Drifted => "DRIFT",

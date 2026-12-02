@@ -1232,7 +1232,7 @@ const versionsUnread = "D.cluster.versions.readAt = null; "
 // While a cycle runs, its pill shows a ring of its progress and how much is done, with the age of the
 // last good cycle of its kind. A cycle that knows no work yet has an open ring and says "checking".
 func TestThePillOfACycleThatRunsShowsItsProgress(t *testing.T) {
-	page := overviewWith(t, runningJS("versions", "Date.now() - 120000", 3, 8)+" "+runningJS("content", "", 0, 1))
+	page := overviewWith(t, runningJS(model.CycleVersions, "Date.now() - 120000", 3, 8)+" "+runningJS(model.CycleContent, "", 0, 1))
 	mustHold(t, "the pill of the versions", page, `<svg class="ring" viewBox="0 0 16 16"`, `Versions <b>checking 3 of 8</b> · last `)
 	mustHold(t, "the pill of the content", page, `<svg class="ring open" viewBox="0 0 16 16"`, `Content <b>checking</b> · last `)
 	mustNotHold(t, "the pills", page, "every 15m", "every 6h")
@@ -1244,7 +1244,7 @@ func TestNewerVersionsShowADashUntilTheFirstReadOfTheVersions(t *testing.T) {
 	unread := overviewWith(t, versionsUnread+"D.cluster.versions.running = null;")
 	mustHold(t, "unread", unread, tileLabel(newerVersions)+tileValue("-")+tileSub(notReadYet),
 		navCount(newerVersions, "", "-"))
-	reading := overviewWith(t, versionsUnread+runningJS("versions", "", 0, 1))
+	reading := overviewWith(t, versionsUnread+runningJS(model.CycleVersions, "", 0, 1))
 	mustHold(t, "reading", reading, tileValue("-")+tileSub("Reading the registries"))
 	read := shown(t, devdata.StateOK, "#overview")[0]
 	mustNotHold(t, "read", read, tileLabel(newerVersions)+tileValue("-"))

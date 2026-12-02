@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/como-technologies/strata/observer/internal/docs"
+	"github.com/como-technologies/strata/observer/internal/model"
 	"github.com/como-technologies/strata/observer/internal/runner"
 	"github.com/como-technologies/strata/observer/internal/testkit"
 )
@@ -53,6 +55,24 @@ type fleetCall struct {
 	keyed bool
 }
 
+// The HTTP statuses of the errors of the fake. Each error has the kind api.
+const (
+	// refusedStatus answers each run with a key that Palette refuses.
+	refusedStatus = http.StatusForbidden
+	// brokenStatus answers each read of a broken cluster.
+	brokenStatus = http.StatusInternalServerError
+)
+
+// fakeError says that err is an error of the fake: the kind api with the HTTP status.
+func fakeError(err *model.ErrorRef, status int) bool {
+	return err != nil && err.Kind == docs.KindAPI && err.Status == status
+}
+
+// refused says that err is the refusal of a key of the fake.
+func refused(err *model.ErrorRef) bool {
+	return fakeError(err, refusedStatus)
+}
+
 // fleet is the fake strata of a set.
 type fleet struct {
 	mu sync.Mutex
@@ -61,14 +81,14 @@ type fleet struct {
 	selected map[string][]string
 	// records gives the name and the version of each record by uid, for the read of a cluster.
 	records map[string][2]string
-	// refused holds the projects whose key Palette refuses: each run with that key gets HTTP 403.
+	// refused holds the projects whose key Palette refuses: each run with that key gets refusedStatus.
 	refused map[string]bool
 	// drifted holds the uid of each record whose published version changed. differs holds each copy of a cluster
 	// that differs from its record, as "<cluster>/<record uid>".
 	drifted map[string]bool
 	differs map[string]bool
 	// unverified holds the uid of each record that `verify` cannot verify, such as for a pack with no upstream digest.
-	// broken holds each cluster whose read gets HTTP 500.
+	// broken holds each cluster whose read gets brokenStatus.
 	unverified map[string]bool
 	broken     map[string]bool
 	calls      []fleetCall
@@ -87,7 +107,7 @@ func (f *fleet) Run(ctx context.Context, dir string, args ...string) (runner.Res
 	refused := keyed && f.refused[key.Project]
 	f.mu.Unlock()
 	if refused {
-		return runner.Result{}, &runner.RunError{Kind: docs.KindAPI, Status: 403}
+		return runner.Result{}, &runner.RunError{Kind: docs.KindAPI, Status: refusedStatus}
 	}
 	switch args[0] {
 	case runner.CmdList:
@@ -199,7 +219,7 @@ func (f *fleet) snapshot(dir string, args []string) (runner.Result, error) {
 	broken := f.broken[uid]
 	f.mu.Unlock()
 	if broken {
-		return runner.Result{}, &runner.RunError{Kind: docs.KindAPI, Status: 500}
+		return runner.Result{}, &runner.RunError{Kind: docs.KindAPI, Status: brokenStatus}
 	}
 	if !ok {
 		return runner.Result{}, fmt.Errorf("the fake has no cluster %q", uid)

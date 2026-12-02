@@ -73,6 +73,13 @@ type Running struct {
 	Total     int       `json:"total"`
 }
 
+// The names of the two cycles. The route of the click "Check now", Start.Cycle, the log, the progress, and the
+// context of a cycle hold them.
+const (
+	CycleContent  = "content"
+	CycleVersions = "versions"
+)
+
 // The states of an answer to the click "Check now".
 const (
 	// StartStarted says that the cycle starts now.

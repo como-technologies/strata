@@ -293,6 +293,12 @@ func MemberPath(uid, path string) string {
 	return "/v1/clusters/" + uid + strings.TrimPrefix(path, "/v1")
 }
 
+// CyclePath gives the route of the click "Check now" on the cycle name, such as model.CycleVersions. testkit cannot
+// import internal/api, so a test of api holds the route against the pattern of the server.
+func CyclePath(name string) string {
+	return "/v1/cycles/" + name
+}
+
 // packRoute gives the route of the pack key of the profile. The routes of its question and of its diff start with it.
 func packRoute(profile, key string) string {
 	return "/v1/packs/" + profile + "/" + key

@@ -12,10 +12,11 @@ use serde_json::{Value, json};
 use strata::TOOL_VERSION;
 use strata::closed_set::unknown::log::{FILE, SCHEMA as LOG_SCHEMA, SENT_FILE};
 use strata::closed_set::unknown::report::SCHEMA as REPORT_SCHEMA;
+use strata::model::registry_kind::RegistryKind;
 use strata::ops::{ReportOptions, mark_reported, report_link, unknown_report};
 
 use crate::common::{
-    LATER_TYPE, OCI_REGISTRY_SUMMARY, PROFILE_TEMPLATE, Run, log_in, log_line, log_line_of,
+    LATER_TYPE, PROFILE_TEMPLATE, Run, log_in, log_line, log_line_of, registry_summary_route,
     report_command, write_lines, write_log,
 };
 
@@ -546,7 +547,11 @@ fn sent_marks_the_lines_so_that_the_next_report_holds_only_the_new_lines() {
     );
     // a new line is the only line of the next report; --all holds each line again
     let mut lines = two_values();
-    lines.push(log_line("OciProvider", "oras", OCI_REGISTRY_SUMMARY));
+    lines.push(log_line(
+        "OciProvider",
+        "oras",
+        &registry_summary_route(RegistryKind::Oci),
+    ));
     write_log(home.path(), &lines);
     let third = report(home.path(), &[]);
     assert!(

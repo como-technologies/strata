@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/como-technologies/strata/observer/internal/docs"
 	"github.com/como-technologies/strata/observer/internal/model"
 	"github.com/como-technologies/strata/observer/internal/runner"
 	"github.com/como-technologies/strata/observer/internal/testkit"
@@ -33,6 +32,16 @@ func rowOf(t *testing.T, sum model.SetSummary, uid string) model.ClusterRow {
 		t.Fatalf("the set has no row of %s: %+v", uid, sum.Clusters)
 	}
 	return sum.Clusters[i]
+}
+
+// projectError gives the error of a project in the summary of a set, and fails the test when no row names the project.
+func projectError(t *testing.T, sum model.SetSummary, uid string) *model.ErrorRef {
+	t.Helper()
+	i := slices.IndexFunc(sum.Projects, func(p model.Project) bool { return p.UID == uid })
+	if i < 0 {
+		t.Fatalf("the set has no project %s: %+v", uid, sum.Projects)
+	}
+	return sum.Projects[i].LastError
 }
 
 // contentOnce runs one content cycle of the set, and fails the test on an error.
@@ -137,7 +146,7 @@ func TestARefusedKeyLeavesOnlyTheClustersOfItsProjectNotCheckedWithTheStatus(t *
 	}
 	sum := s.Clusters()
 	row := rowOf(t, sum, cSearch)
-	if row.Status != model.RowNotChecked || row.LastError == nil || row.LastError.Kind != docs.KindAPI || row.LastError.Status != 403 {
+	if row.Status != model.RowNotChecked || !refused(row.LastError) {
 		t.Errorf("the cluster of the refused key: %+v", row)
 	}
 	for _, uid := range []string{cPayments, cLedger} {
@@ -145,8 +154,7 @@ func TestARefusedKeyLeavesOnlyTheClustersOfItsProjectNotCheckedWithTheStatus(t *
 			t.Errorf("%s: %+v", uid, row)
 		}
 	}
-	i := slices.IndexFunc(sum.Projects, func(p model.Project) bool { return p.UID == other })
-	if i < 0 || sum.Projects[i].LastError == nil || sum.Projects[i].LastError.Status != 403 {
+	if !refused(projectError(t, sum, other)) {
 		t.Errorf("projects %+v", sum.Projects)
 	}
 	if sum.Page != model.PageOK {
@@ -182,7 +190,7 @@ func TestAReadOfAClusterThatFailsLeavesOnlyItsRowNotCheckedWithTheError(t *testi
 	contentOnce(t, s)
 	sum := s.Clusters()
 	row := rowOf(t, sum, cLedger)
-	if row.Status != model.RowNotChecked || row.CheckedAt == nil || row.LastError == nil || row.LastError.Kind != docs.KindAPI || row.LastError.Status != 500 {
+	if row.Status != model.RowNotChecked || row.CheckedAt == nil || !fakeError(row.LastError, brokenStatus) {
 		t.Errorf("the cluster whose read failed: %+v", row)
 	}
 	for _, uid := range []string{cPayments, cSearch} {
@@ -204,7 +212,7 @@ func TestEachKeyRefusedMakesTheCycleFailAndThePageLost(t *testing.T) {
 			t.Fatal("a cycle with each key refused ended well")
 		}
 	}
-	if sum := s.Clusters(); sum.Page != model.PageLost || sum.Content.LastError == nil || sum.Content.LastError.Status != 403 {
+	if sum := s.Clusters(); sum.Page != model.PageLost || !refused(sum.Content.LastError) {
 		t.Errorf("page %s, content %+v", sum.Page, sum.Content)
 	}
 }

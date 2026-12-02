@@ -346,26 +346,35 @@ md() { jq -rn --arg t "$2" "$markdown_jq \$t | $1"; }
 # the one that restores the baseline (apply_baseline).
 
 applies=$(ls apply-*.txt 2>/dev/null | wc -l)
-# tf_apply FLAG ARG...: tofu apply with immutable_profiles=FLAG; the output goes to
-# apply-<n>.txt. A failed apply saves diagnostics and stops the script. With EXPECTED_FAILURE=TEXT,
-# a failed apply whose output holds TEXT returns 1, and the script continues.
-tf_apply() {
-  local with=$1
-  shift
+# step_lines HOW: append the lines of stdin to steps.log. With HOW print, it prints them too.
+step_lines() { if [ "$1" = print ]; then tee -a steps.log; else cat >> steps.log; fi; }
+# tofu_apply HOW FLAG ARG...: tofu apply with immutable_profiles=FLAG; the output goes to
+# apply-<n>.txt, and each line of a step goes to step_lines HOW. The exit code is tofu's.
+tofu_apply() {
+  local how=$1 with=$2
+  shift 2
   applies=$((applies + 1))
-  echo "tofu apply -var immutable_profiles=$with $*" | tee -a steps.log
+  echo "tofu apply -var immutable_profiles=$with $*" | step_lines "$how"
   "$live/tf.sh" apply -input=false -auto-approve -no-color -var "immutable_profiles=$with" "$@" \
     > "apply-$applies.txt" 2>&1
   local code=$?
   # Palette now and then refuses one read of a profile with OperationForbidden and no cause, and
   # the next read passes. One apply again, when that was the failure.
   if [ "$code" != 0 ] && command grep -q 'OperationForbidden' "apply-$applies.txt"; then
-    echo "tofu apply again: Palette refused a read with OperationForbidden" | tee -a steps.log
+    echo "tofu apply again: Palette refused a read with OperationForbidden" | step_lines "$how"
     "$live/tf.sh" apply -input=false -auto-approve -no-color -var "immutable_profiles=$with" "$@" \
       >> "apply-$applies.txt" 2>&1
     code=$?
   fi
-  command grep -E '^(Plan|Apply complete|Error)' "apply-$applies.txt" | tee -a steps.log
+  command grep -E '^(Plan|Apply complete|Error)' "apply-$applies.txt" | step_lines "$how"
+  return "$code"
+}
+# tf_apply FLAG ARG...: tofu_apply, which prints each line of a step. A failed apply saves
+# diagnostics and stops the script. With EXPECTED_FAILURE=TEXT, a failed apply whose output holds
+# TEXT returns 1, and the script continues.
+tf_apply() {
+  tofu_apply print "$@"
+  local code=$?
   if [ "$code" != 0 ]; then
     [ -z "${EXPECTED_FAILURE:-}" ] || ! command grep -qF "$EXPECTED_FAILURE" "apply-$applies.txt" || return 1
     "$live/diagnose.sh" "$PWD/diagnostics" >&2
@@ -375,22 +384,12 @@ tf_apply() {
 }
 # apply ARG...: an apply with the script's flag
 apply() { tf_apply "$flag" "$@"; }
-# try_apply ARG...: an apply whose refusal is the result. The exit code is tofu's, the output goes
-# to stdout, and the script goes on; a check judges the code. An OperationForbidden read runs it
-# again, as tf_apply does.
+# try_apply ARG...: an apply with the script's flag, whose refusal is the result. The exit code is
+# tofu's, the output goes to stdout, and the script goes on; a check judges the code. The lines of
+# a step go to steps.log only, so the output of tofu is all that stdout holds.
 try_apply() {
-  applies=$((applies + 1))
-  echo "tofu apply -var immutable_profiles=$flag $*" >> steps.log
-  "$live/tf.sh" apply -input=false -auto-approve -no-color -var "immutable_profiles=$flag" "$@" \
-    > "apply-$applies.txt" 2>&1
+  tofu_apply quiet "$flag" "$@"
   local code=$?
-  if [ "$code" != 0 ] && command grep -q 'OperationForbidden' "apply-$applies.txt"; then
-    echo "tofu apply again: Palette refused a read with OperationForbidden" >> steps.log
-    "$live/tf.sh" apply -input=false -auto-approve -no-color -var "immutable_profiles=$flag" "$@" \
-      >> "apply-$applies.txt" 2>&1
-    code=$?
-  fi
-  command grep -E '^(Plan|Apply complete|Error)' "apply-$applies.txt" >> steps.log
   cat "apply-$applies.txt"
   load_outputs
   return "$code"

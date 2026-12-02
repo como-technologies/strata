@@ -1415,7 +1415,7 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
 }
 
 #[test]
-fn common_sh_defines_die_usage_and_pages_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
+fn common_sh_defines_die_usage_pages_and_aws_text_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
  {
     // lib.sh stops on a stale binary of strata. common.sh is for a script that runs no strata, so
     // it holds no check
@@ -1438,7 +1438,7 @@ fn common_sh_defines_die_usage_and_pages_and_nothing_else_and_it_prints_nothing_
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         text(&o.stdout),
-        "declare -f die\ndeclare -f pages\ndeclare -f usage\nThe demo of common.sh.\n\n  demo.sh\n"
+        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\nThe demo of common.sh.\n\n  demo.sh\n"
     );
     assert_eq!(text(&o.stderr), "demo: it failed\n");
 }
@@ -1507,9 +1507,10 @@ pages "$MAX" '/v1/things?limit=2' page
 }
 
 #[test]
-fn die_and_usage_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_source_it() {
+fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_source_it()
+{
     // the same two lines were in lib.sh, contract.sh, and contract-profiles.sh, and then in the
-    // scripts that run no strata
+    // scripts that run no strata. aws-inventory.sh and aws-cleanup.sh each had a read of AWS
     let common = repo_file("examples/live/common.sh");
     let die = r#"die() { echo "$script: $*" >&2; exit 2; }"#;
     assert!(common.lines().any(|l| l == die), "common.sh has die");
@@ -1519,7 +1520,11 @@ fn die_and_usage_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_s
             .any(|l| l.starts_with("usage() { sed -n '2,/^set -uo/p'")),
         "common.sh has usage"
     );
-    // any head of the two functions is a copy, also one with another text or an indent
+    assert!(
+        common.lines().any(|l| l == "aws_text() {"),
+        "common.sh has aws_text"
+    );
+    // any head of the three functions is a copy, also one with another text or an indent
     for dir in ["examples/live", "deploy"] {
         for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
             if path.extension().is_none_or(|e| e != "sh")
@@ -1531,9 +1536,11 @@ fn die_and_usage_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_s
             assert!(
                 !script.lines().any(|l| {
                     let l = l.trim_start();
-                    l.starts_with("die()") || l.starts_with("usage()")
+                    ["die()", "usage()", "aws_text()"]
+                        .iter()
+                        .any(|head| l.starts_with(head))
                 }),
-                "{} defines die or usage again: source common.sh",
+                "{} defines die, usage, or aws_text again: source common.sh",
                 path.display()
             );
         }
@@ -1548,6 +1555,8 @@ fn die_and_usage_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_s
         ("examples/live/api.sh", ". \"$live/common.sh\"\n"),
         ("examples/live/tenant.sh", ". \"$live/common.sh\"\n"),
         ("examples/live/tofu-install.sh", ". \"$live/common.sh\"\n"),
+        ("examples/live/aws-inventory.sh", ". \"$live/common.sh\"\n"),
+        ("examples/live/aws-cleanup.sh", ". \"$live/common.sh\"\n"),
         (
             "deploy/contract/timer.sh",
             ". \"$repo/examples/live/common.sh\"\n",
@@ -2521,15 +2530,25 @@ fn baseline_sh_passes_only_when_every_condition_holds_and_names_each_that_does_n
     );
 }
 
-/// An `aws` for aws-inventory.sh: it logs each call and answers `<service> <operation>` with the
-/// ids in `$FAKE_AWS/<operation>`, or nothing when that file is absent.
+/// An `aws` for the AWS scripts of the live example. It logs each call, and answers `<service>
+/// <operation>` with the ids in `$FAKE_AWS/<operation>`, or nothing when that file is absent. With
+/// the file `$FAKE_AWS/<operation>.error`, it prints that error and fails, as the AWS CLI does.
 const FAKE_AWS: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_AWS/calls.log"
+if [ -f "$FAKE_AWS/$2.error" ]; then cat "$FAKE_AWS/$2.error" >&2; exit 254; fi
 [ -f "$FAKE_AWS/$2" ] && cat "$FAKE_AWS/$2"
 exit 0
 "#;
 
+/// Run aws-inventory.sh for fred in us-east-2 with `options`, against [`FAKE_AWS`] with `answers`.
+/// Gives what it printed, and each call to `aws`.
 fn aws_inventory(options: &[&str], answers: &[(&str, &str)]) -> (Output, String) {
+    aws_script("aws-inventory.sh", options, answers)
+}
+
+/// Run the AWS script `script` of the live example for fred in us-east-2 with `options`, against
+/// [`FAKE_AWS`] with `answers`. Gives what it printed, and each call to `aws`.
+fn aws_script(script: &str, options: &[&str], answers: &[(&str, &str)]) -> (Output, String) {
     let root = tempfile::tempdir().unwrap();
     let bin = fake_bin(root.path(), &[("aws", FAKE_AWS)]);
     let fake = root.path().join("aws");
@@ -2538,7 +2557,7 @@ fn aws_inventory(options: &[&str], answers: &[(&str, &str)]) -> (Output, String)
         std::fs::write(fake.join(op), ids).unwrap();
     }
     let o = Command::new("bash")
-        .arg(live_script("aws-inventory.sh"))
+        .arg(live_script(script))
         .args(["fred", "us-east-2"])
         .args(options)
         .env("PATH", path_with(&bin))
@@ -3029,6 +3048,31 @@ fn aws_cleanup_takes_yes_in_any_position_and_keeps_the_name_and_the_region() {
         "{}",
         text(&o.stderr)
     );
+}
+
+/// `aws-inventory.sh` and `aws-cleanup.sh` read AWS through `aws_text` of `common.sh`. When AWS
+/// refuses the first read, each script stops with exit 2. The message names the script, the label
+/// of the read, and the error of AWS.
+#[test]
+fn aws_inventory_and_aws_cleanup_stop_with_exit_2_at_the_first_read_that_aws_refuses() {
+    let error = "An error occurred (UnauthorizedOperation)";
+    for (script, read, label) in [
+        ("aws-inventory.sh", "describe-instances", "instances"),
+        ("aws-cleanup.sh", "list-clusters", "eks cluster"),
+    ] {
+        let refusal = format!("{read}.error");
+        let (o, calls) = aws_script(script, &[], &[(refusal.as_str(), error)]);
+        assert_eq!(o.status.code(), Some(2), "{script}: {}", text(&o.stdout));
+        let name = script.trim_end_matches(".sh");
+        assert_eq!(text(&o.stderr), format!("{name}: {label}: {error}\n"));
+        assert_eq!(calls.lines().count(), 1, "{script}: {calls}");
+        assert!(
+            calls
+                .trim_end()
+                .ends_with("--region us-east-2 --output text"),
+            "{script}: {calls}"
+        );
+    }
 }
 
 /// `record` of preflight-plan.sh keeps a result the ledger does not know out of the entry. The
@@ -16455,7 +16499,10 @@ fn observer_role_routes() -> [(&'static str, String); 16] {
             "registry-helm-summary",
             registry_summary_route(RegistryKind::Helm),
         ),
-        ("registry-oci-summary", OCI_REGISTRY_SUMMARY.to_string()),
+        (
+            "registry-oci-summary",
+            registry_summary_route(RegistryKind::Oci),
+        ),
         ("packs", pack_listing_route(name)),
         ("pack-tags", pack_entity_route(name, registry)),
     ]
