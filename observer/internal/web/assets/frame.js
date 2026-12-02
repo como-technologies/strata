@@ -71,10 +71,12 @@ function runningPill(label, r, last) {
 function contentPill(content, lost, stale) {
   const r = runningOf("content", content);
   if (r && !lost) return runningPill("Content", r, content.checkedAt);
-  if (lost) return ["chip", content.checkedAt || "", h`<span class="dot r"></span>Palette <b>lost</b>${content.checkedAt ? h` · content checked <b>${ago(content.checkedAt)} ago</b>` : ""}`];
-  if (!content.checkedAt) return ["chip", "", h`<span class="dot a"></span>Content <b>not checked yet</b> · every ${content.every}`];
+  // A lost or a stale page gives the time of the last good check from keptCheck, as its bar does.
+  const at = content.checkedAt || (lost || stale ? keptCheck() : "");
+  if (lost) return ["chip", at, h`<span class="dot r"></span>Palette <b>lost</b>${at ? h` · content checked <b>${ago(at)} ago</b>` : ""}`];
+  if (!at) return ["chip", "", h`<span class="dot a"></span>Content <b>not checked yet</b> · every ${content.every}`];
   const dot = stale || content.failedRuns > 0 ? "a" : "";
-  return ["chip", content.checkedAt, h`<span class="dot ${dot}"></span>Content <b>${ago(content.checkedAt)} ago</b> · every ${content.every}`];
+  return ["chip", at, h`<span class="dot ${dot}"></span>Content <b>${ago(at)} ago</b> · every ${content.every}`];
 }
 
 function versionsPill(versions) {

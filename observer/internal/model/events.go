@@ -31,6 +31,11 @@ func (k Kind) Reason() string {
 	return eventKinds[k].reason
 }
 
+// ListedSentence tells that a registry lists the version of a pack, as the event of the listing does.
+func ListedSentence(pack, version string) string {
+	return fmt.Sprintf("%s@%s is listed.", pack, version)
+}
+
 // The reasons of the events that no kind of finding names.
 const (
 	ReasonProfileUpdated = "ProfileUpdated"
@@ -104,7 +109,7 @@ func versionEvents(vs *Versions) []Event {
 		if pin.Behind && len(pin.Newer) > 0 {
 			if t, ok := parseTime(pin.Newer[0].Listed); ok {
 				out = append(out, Event{Type: EventNewer, Reason: ReasonNewVersion, Time: t, Object: strings.Join(profiles, ", "),
-					Message: fmt.Sprintf("%s@%s is listed.", pin.Name, pin.Newer[0].Version)})
+					Message: ListedSentence(pin.Name, pin.Newer[0].Version)})
 			}
 		}
 		if pin.RegistrySync == nil {

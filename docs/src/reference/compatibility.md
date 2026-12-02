@@ -15,7 +15,8 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Twelve sections list the changes that need action. The newest are
+Thirteen sections list the changes that need action. The newest are
+[Release 0.40.0](#release-0400-changes-that-need-action),
 [Release 0.39.0](#release-0390-changes-that-need-action),
 [Release 0.38.0](#release-0380-changes-that-need-action),
 [Release 0.37.0](#release-0370-changes-that-need-action),
@@ -1227,6 +1228,12 @@ field, a value, an input, or an option is in the sections above.
   - `rules[].check.argv` of `leftovers-before-build` holds the same template. The check fills
     it, and runs the same command as before.
   - A script that fills a line of `--rules --json` itself must fill the new template.
+- **After a restart, the pill of the content check gives the time of the row.** It does so
+  on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
+  as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the
+  age, and a `stale` page says "Content" with the age. Before, the pill of a `lost` page gave no
+  time, and the pill of a `stale` page said "Content not checked yet". See [The state of the
+  page](../development/observer-api.md#the-state-of-the-page).
 
 ### For a user of the library of strata
 

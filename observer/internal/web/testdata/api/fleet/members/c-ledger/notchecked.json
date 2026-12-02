@@ -1,6 +1,7 @@
 {
   "notChecked": [
-    {"cause":"no-upstream-digest","profiles":["gazoo-backup@1.2.0"],"packs":["addon/velero"],"registry":""}
+    {"cause":"no-upstream-digest","profiles":["gazoo-backup@1.2.0"],"packs":["addon/velero"],"registry":""},
+    {"cause":"no-record","profiles":["edge-agent@1.0.0"],"packs":[],"registry":""}
   ],
   "limits": {"imagesNamedByATag":88,"helmPacks":6,"maskedPaths":0}
 }

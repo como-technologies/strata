@@ -639,6 +639,16 @@
       ],
       "findings": [],
       "who": []
+    },
+    {
+      "uid": "u-edge-agent-100",
+      "name": "edge-agent",
+      "version": "1.0.0",
+      "type": "add-on",
+      "status": "no-record",
+      "packs": [],
+      "findings": [],
+      "who": []
     }
   ]
 }

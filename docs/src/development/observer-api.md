@@ -303,6 +303,11 @@ state. So the splash and the bar of its screen say "No check ended well since th
 Then they say "The last good check ended", with the age of the row and the clock time. See [When
 a read fails](../automation/observer-clusters.md#when-a-read-fails).
 
+On a `lost` or a `stale` page of such a cluster, the pill of the content check gives the same
+age. A `lost` page says "Palette lost · content checked" with the age, and a `stale` page says
+"Content" with the age. The splash of a first load after the restart gives no time, so its pill
+says "Content not checked yet".
+
 A good check after a restart can fail to read a part of a record. The memory then holds no last
 answer of that part, so the finding of that part comes from the state. It keeps the badge "Not
 read now" until a check reads the part. The page shows its data, and no bar of the state.
@@ -666,15 +671,22 @@ the page are those of the data.
   the observer on a stand-in and makes sure of this.
 - The set `fleet` is the page of a set of three clusters in two projects. It holds
   `clusters.json`, `shared.json`, and the rules of the alerts. Each cluster has a set in
-  `members/`, under its uid, that names a set of one cluster in a file `base`. `quarry-1`
-  runs the observer and holds the finding of `ok`. The copy of `wilma-gateway@3.1.2` on
-  `ledger` differs from its record, so the row of `ledger` is `differs`. The key of the
-  project of `search` is refused, and one selector selects no cluster.
+  `members/`, under its uid, that names a set of one cluster in a file `base`. The key of
+  the project of `search` is refused, and one selector selects no cluster.
+- In `fleet`, `quarry-1` runs the observer and holds the finding of `ok`. The copy of
+  `wilma-gateway@3.1.2` on `ledger` differs from its record, so the row of `ledger` is
+  `differs`. `ledger` also runs `edge-agent@1.0.0`, which has no record. The project
+  `prod` has no shared version, because no check of `search` ended well since the restart.
 - A test makes sure that each row of `fleet` is the row that the model gives for its
   cluster. The set of each cluster holds `member.json`, which no route serves: the project
   of the cluster, and `here` for the cluster of the observer. The test reads them there, so
   a wrong project or a wrong `here` in `clusters.json` fails it. The counts of `fleet` are
-  the counts of the model too.
+  the counts of the model too. `shared.json` is the list that the model gives for the
+  clusters of the set.
+- Two tests make sure that the events of a drift and of a newer version in each set are
+  those of the model. The message of a drift is the sentence of the kind of its finding.
+  Each row of `newer.json` that is new gives one event of its listing. The set holds no
+  other event of a newer version.
 - The sets `images`, `images-split`, `images-off`, and `images-unread` differ in
   `images.json`, the document `strata-observed/1`. `images` holds one moved tag, and
   `images-split` holds one tag with two digests. `images-off` has the state `off`.
