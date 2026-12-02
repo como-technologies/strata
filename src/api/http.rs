@@ -18,13 +18,16 @@ pub const API_KEY_HEADER: &str = "ApiKey";
 pub const PROJECT_UID_HEADER: &str = "ProjectUid";
 
 /// The media type of a JSON document, for `Accept` and for the body of a `POST`. The send of the
-/// report and the servers of the tests give it to a body too. The endpoint of the report, the
-/// stand-in of Palette, and the `curl` lines of `strata-preflight` name it too.
+/// report and the servers of the tests give it to a body too.
+///
+/// The endpoint of the report, the stand-in of Palette, and the `curl` lines of `strata-preflight`
+/// name it too.
 pub const JSON_TYPE: &str = "application/json";
 
 /// The media type that a request for a file accepts. Palette sends a file, such as the download of
-/// a profile version, only to a request that accepts a file. The stand-in of Palette gives it to
-/// the file that it sends.
+/// a profile version, only to a request that accepts a file.
+///
+/// The stand-in of Palette gives it to the file that it sends.
 pub const FILE_TYPE: &str = "application/octet-stream";
 
 /// The most bytes that strata reads of one answer.
