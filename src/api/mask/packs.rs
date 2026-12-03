@@ -6,15 +6,18 @@
 //! over each value whose key names a password, by the rule of the mask of a cluster group: see
 //! [`mask_password_keys`](super::mask_password_keys). The params of a pack get the same mask, such
 //! as the properties of a tier of an app profile. It also writes the mask over the console address
-//! of a pack of virtual machines: see [`console`](super::console). So a record and a saved
-//! directory hold no such value in clear, whatever the schema of the pack says.
+//! of a pack of virtual machines: see [`console`](super::console). It writes it over each value of
+//! a Secret in the content of a manifest too: see [`manifests`](super::manifests). So a record and
+//! a saved directory hold no such value in clear, whatever the schema of the pack says.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
 use super::console::{ConsolePack, console_address};
+use super::manifests::{mask_entities, mask_manifests};
 use super::{
     MASKED, PASSWORD, documents_yaml, edit_line, mask_documents, masked_copy, readable,
     scalar_yaml, untagged_documents,
@@ -58,6 +61,15 @@ impl PackForm {
             PackForm::Manifests => None,
         }
     }
+
+    /// The pointer of the manifests of a pack in this form. A pack of a template names each
+    /// manifest with no content.
+    fn manifests_at(self) -> &'static str {
+        match self {
+            PackForm::Template => "/manifests",
+            PackForm::Manifests => "/spec/manifests",
+        }
+    }
 }
 
 /// True when the text `values` can hold a key that the mask of a pack covers. Each pack of virtual
@@ -96,9 +108,14 @@ pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) 
 
 /// Write the mask of [`mask_pack`] over the values of each pack of `packs`, a list of packs in the
 /// form `form`. Write the mask of [`mask_password_keys`](super::mask_password_keys) over the params
-/// of each pack too, such as the properties of a tier of an app profile. True when the mask
-/// changed a value.
-fn mask_packs(packs: Option<&mut Value>, form: PackForm) -> Result<bool> {
+/// of each pack too, such as the properties of a tier of an app profile. Write the mask of
+/// [`mask_manifests`] over the manifests of each pack, with the uids of the masked manifests in
+/// `masked`. True when the mask changed a value.
+fn mask_packs(
+    packs: Option<&mut Value>,
+    form: PackForm,
+    masked: &mut BTreeSet<String>,
+) -> Result<bool> {
     let mut changed = false;
     let packs = packs.and_then(Value::as_array_mut);
     for pk in packs.into_iter().flatten() {
@@ -120,31 +137,36 @@ fn mask_packs(packs: Option<&mut Value>, form: PackForm) -> Result<bool> {
             *params = masked;
             changed = true;
         }
+        changed |= mask_manifests(pk.pointer_mut(form.manifests_at()), &name, masked)?;
     }
     Ok(changed)
 }
 
 /// `raw` with the mask of [`mask_pack`] over the values of each pack: in each template of the
-/// profile, and in the answer of `packs/manifests`. A profile with no such secret gives `raw` as
-/// it is.
+/// profile, and in the answer of `packs/manifests`. The manifests get the mask of
+/// [`mask_manifests`], in that answer, in [`RawProfile::manifest_entities`], and in each template.
+/// A profile with no such secret gives `raw` as it is.
 ///
 /// Each record of a profile, of a draft, of a cluster, and of a candidate comes from such
 /// documents, so it holds the mask. So does each saved directory of a profile.
 ///
 /// # Errors
 ///
-/// The errors of [`mask_pack`].
+/// The errors of [`mask_pack`] and of [`mask_manifests`].
 pub(crate) fn mask_profile(raw: &RawProfile) -> Result<Cow<'_, RawProfile>> {
     let mut out = raw.clone();
-    let mut changed = false;
-    for t in [Template::Published, Template::Draft] {
-        let packs = out.profile.pointer_mut(&format!("/spec/{t}/packs"));
-        changed |= mask_packs(packs, PackForm::Template)?;
-    }
-    changed |= mask_packs(
+    // the manifests with content come first: a template names the masked manifests by uid
+    let mut masked = BTreeSet::new();
+    let mut changed = mask_packs(
         out.manifests.pointer_mut("/spec/packs"),
         PackForm::Manifests,
+        &mut masked,
     )?;
+    changed |= mask_entities(out.manifest_entities.as_mut(), &mut masked)?;
+    for t in [Template::Published, Template::Draft] {
+        let packs = out.profile.pointer_mut(&format!("/spec/{t}/packs"));
+        changed |= mask_packs(packs, PackForm::Template, &mut masked)?;
+    }
     Ok(if changed {
         Cow::Owned(out)
     } else {
@@ -153,24 +175,32 @@ pub(crate) fn mask_profile(raw: &RawProfile) -> Result<Cow<'_, RawProfile>> {
 }
 
 /// Write the mask of [`mask_pack`] over the values of each pack in the documents of a cluster, as a
-/// saved directory keeps them. `cluster` is the answer of `GET /v1/spectroclusters/{uid}`, and
-/// `manifests` the answer of its `profiles/packs/manifests`.
+/// saved directory keeps them, and the mask of [`mask_manifests`] over the content of each
+/// manifest. `cluster` is the answer of `GET /v1/spectroclusters/{uid}`, and `manifests` the
+/// answer of its `profiles/packs/manifests`.
 ///
 /// # Errors
 ///
-/// The errors of [`mask_pack`].
+/// The errors of [`mask_pack`] and of [`mask_manifests`].
 pub(crate) fn mask_cluster(cluster: &mut Value, manifests: &mut Value) -> Result<()> {
-    let templates = cluster
-        .pointer_mut("/spec/clusterProfileTemplates")
-        .and_then(Value::as_array_mut);
-    for template in templates.into_iter().flatten() {
-        mask_packs(template.pointer_mut("/packs"), PackForm::Template)?;
-    }
+    // the manifests with content come first: a template names the masked manifests by uid
+    let mut masked = BTreeSet::new();
     let profiles = manifests
         .pointer_mut("/profiles")
         .and_then(Value::as_array_mut);
     for profile in profiles.into_iter().flatten() {
-        mask_packs(profile.pointer_mut("/spec/packs"), PackForm::Manifests)?;
+        let packs = profile.pointer_mut("/spec/packs");
+        mask_packs(packs, PackForm::Manifests, &mut masked)?;
+    }
+    let templates = cluster
+        .pointer_mut("/spec/clusterProfileTemplates")
+        .and_then(Value::as_array_mut);
+    for template in templates.into_iter().flatten() {
+        mask_packs(
+            template.pointer_mut("/packs"),
+            PackForm::Template,
+            &mut masked,
+        )?;
     }
     Ok(())
 }

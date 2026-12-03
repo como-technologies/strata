@@ -1,10 +1,13 @@
-//! The tests of the masks of a secret: the values of a pack, of a cluster group, and of an answer.
+//! The tests of the masks of a secret: the values of a pack, of a cluster group, and of an answer,
+//! and the content of a manifest.
 
 use super::console::ConsolePack;
 use super::packs::{self, mask_cluster, question_values};
 use super::*;
 use crate::api::raw::RawProfile;
 use crate::api::routes as palette;
+use crate::api::{RawCluster, ReadErrors};
+use crate::content::canon::hash_yaml;
 use crate::snapshot::Snapshot;
 use serde_json::json;
 
@@ -610,9 +613,18 @@ fn record_of(raw: &RawProfile) -> Result<Snapshot> {
 /// Save `raw` with `save_dir`. The text of each saved file, and the raw profile that the directory
 /// loads as. A save that fails writes no file, and gives its error.
 fn save_and_load(raw: &RawProfile) -> Result<(Vec<String>, RawProfile)> {
+    save_in_scratch(|dir| raw.save_dir(dir, "t0"), RawProfile::load_dir)
+}
+
+/// Save with `save` into a new directory. The text of each saved file, and what `load` reads from
+/// the directory. A save that fails writes no file, and gives its error.
+fn save_in_scratch<T>(
+    save: impl FnOnce(&Path) -> Result<()>,
+    load: impl FnOnce(&Path) -> Result<T>,
+) -> Result<(Vec<String>, T)> {
     let dir = tempfile::tempdir().unwrap();
     let saved = dir.path().join("raw");
-    if let Err(e) = raw.save_dir(&saved, "t0") {
+    if let Err(e) = save(&saved) {
         assert!(!saved.exists(), "a save that fails writes a file: {e}");
         return Err(e);
     }
@@ -620,7 +632,7 @@ fn save_and_load(raw: &RawProfile) -> Result<(Vec<String>, RawProfile)> {
         .unwrap()
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
         .collect();
-    Ok((texts, RawProfile::load_dir(&saved).unwrap()))
+    Ok((texts, load(&saved).unwrap()))
 }
 
 #[test]
@@ -845,4 +857,268 @@ fn a_param_of_a_pack_whose_name_names_a_password_gets_the_mask_in_a_record_and_a
         assert!(!text.contains(CLEAR), "{text}");
     }
     assert_eq!(record_of(&saved).unwrap().root, snap.root);
+}
+
+/// The base64 of [`CLEAR`], as `data` of a Secret holds it.
+const CLEAR_BASE64: &str = "czNjcjN0LW9mLWEtZm9ybQ==";
+
+/// The digest that a manifest with a value of a Secret has in the documents of a test.
+const CLEAR_DIGEST: &str = "digest-of-a-secret";
+
+/// The content of a manifest with no Secret. It keeps its digest, [`PLAIN_DIGEST`].
+const PLAIN_MANIFEST: &str = "kind: ConfigMap\ndata:\n  password: plain\n";
+
+/// The digest of [`PLAIN_MANIFEST`] in the documents of a test.
+const PLAIN_DIGEST: &str = "digest-of-a-config";
+
+/// The content of a manifest with the values [`CLEAR`] and [`CLEAR_BASE64`] in a Secret, in each
+/// form of YAML that the tests of the mask of a pack use. The parser reads each one.
+fn forms_of_manifests() -> Vec<String> {
+    let (s, b) = (CLEAR, CLEAR_BASE64);
+    vec![
+        // block style, comments, and a map that is no Secret before the Secret
+        format!(
+            "# the app\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app\ndata:\n  \
+             mode: open\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: db # the database\n\
+             type: Opaque\ndata:\n  password: {b}\nstringData:\n  token: \"{s}\" # keep it\n"
+        ),
+        // the kind after the values, in quotes, and a third document
+        format!("data:\n  password: {b}\nkind: \"Secret\"\n---\nkind: Service\n"),
+        format!("{{kind: Secret, data: {{password: {b}}}, stringData: {{token: {s}}}}}\n"),
+        format!("{{\"kind\": \"Secret\", \"stringData\": {{\"token\": \"{s}\"}}}}\n"),
+        // an item of a list of objects
+        format!("apiVersion: v1\nkind: List\nitems:\n- kind: Secret\n  data:\n    password: {b}\n"),
+        // a tag on the kind, on a field, and on a value
+        format!(
+            "kind: !!str Secret\n!!str data:\n  password: {b}\nstringData:\n  token: !!str {s}\n"
+        ),
+        // two keys that differ only in a tag
+        format!("kind: Secret\nstringData:\n  !custom token: {s}\n  token: {s}-2\n"),
+        // a block scalar, a map under a field, and a number
+        format!(
+            "kind: Secret\nstringData:\n  key.pem: |\n    {s}\n  nested:\n    token: {s}\n  pin: 1234\n"
+        ),
+    ]
+}
+
+/// True when `text` holds no value of a Secret of [`forms_of_manifests`] in clear, and no digest of
+/// a content that holds one.
+fn no_secret_in_clear(text: &str) -> bool {
+    [CLEAR, CLEAR_BASE64, CLEAR_DIGEST]
+        .iter()
+        .all(|clear| !text.contains(clear))
+}
+
+/// A raw profile whose published template holds the manifest pack `secrets` with two manifests:
+/// `db`, with `content` and [`CLEAR_DIGEST`], and `config`, with [`PLAIN_MANIFEST`]. The template
+/// names each manifest with its uid and its digest, and the answer of `packs/manifests` gives each
+/// one with its content too.
+fn manifest_profile(content: &str) -> RawProfile {
+    let mut raw = published_profile("secrets", "");
+    let refs = json!([
+        {"name": "db", "uid": "mu1", "digest": CLEAR_DIGEST},
+        {"name": "config", "uid": "mu2", "digest": PLAIN_DIGEST}]);
+    let pack = &mut raw.profile["spec"]["published"]["packs"][0];
+    pack["type"] = json!("manifest");
+    pack["manifests"] = refs.clone();
+    let mut manifests = refs;
+    manifests[0]["content"] = json!(content);
+    manifests[1]["content"] = json!(PLAIN_MANIFEST);
+    raw.manifests["spec"]["packs"][0]["spec"]["manifests"] = manifests;
+    raw
+}
+
+/// The raw documents of a cluster that runs the profile of [`manifest_profile`] with `content`.
+fn manifest_cluster(content: &str) -> RawCluster {
+    let profile = manifest_profile(content);
+    let published = &profile.profile["spec"]["published"];
+    let mut entry = profile.manifests.clone();
+    entry["metadata"] = json!({"uid": "u1", "name": "barney"});
+    RawCluster {
+        cluster: json!({"metadata": {"uid": "c1", "name": "wilma"}, "spec": {
+            "clusterProfileTemplates": [{"uid": "u1", "name": "barney", "profileVersion": "1.0.0",
+                "type": published["type"], "cloudType": published["cloudType"],
+                "packs": published["packs"]}]}}),
+        manifests: json!({"profiles": [entry]}),
+        variables: json!([]),
+        variables_unavailable: false,
+        project_uid: None,
+        fetched_at: None,
+        notifications: None,
+        repave: None,
+        resolved_values: None,
+        cloud_config: None,
+        rbacs: None,
+        namespaces: None,
+        errors: ReadErrors::default(),
+    }
+}
+
+#[test]
+fn each_value_of_a_secret_in_each_form_of_the_content_of_a_manifest_gets_the_mask() {
+    for content in forms_of_manifests() {
+        let masked = manifests::mask_manifest(&content, "a test").unwrap();
+        assert!(no_secret_in_clear(&masked), "{content}\n{masked}");
+        assert_eq!(
+            documents(&masked).len(),
+            documents(&content).len(),
+            "{masked}"
+        );
+        // a second mask changes nothing
+        assert_eq!(manifests::mask_manifest(&masked, "a test").unwrap(), masked);
+    }
+    // only the line of each value changes, so each comment and the map that is no Secret stay
+    let content = &forms_of_manifests()[0];
+    assert_eq!(
+        manifests::mask_manifest(content, "a test").unwrap(),
+        content
+            .replace(CLEAR_BASE64, &quoted_mask())
+            .replace(&format!("\"{CLEAR}\" # keep it"), &quoted_mask())
+    );
+}
+
+#[test]
+fn a_value_of_a_secret_that_is_empty_or_holds_a_variable_or_a_macro_stays_and_so_does_a_map_that_is_no_secret()
+ {
+    for content in [
+        "kind: Secret\nstringData:\n  empty: ''\n  none:\n  db: '{{ .spectro.var.db }}'\n  \
+         admin: '{{ .spectro.macro.admin }}'\n",
+        PLAIN_MANIFEST,
+        "kind: Secret\nmetadata:\n  name: db\n  labels:\n    data: x\n",
+        "",
+    ] {
+        assert_eq!(
+            manifests::mask_manifest(content, "a test").unwrap(),
+            content
+        );
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_profile_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
+    for content in forms_of_manifests() {
+        let mut raw = manifest_profile(&content);
+        for app_tier in [false, true] {
+            if app_tier {
+                // the read of an app profile gives the manifests of a tier with no metadata
+                raw.manifests["spec"]["packs"][0]["metadata"].take();
+            }
+            let snap = record_of(&raw).unwrap();
+            let record = snap.to_json(false).unwrap();
+            assert!(no_secret_in_clear(&record), "{content}\n{record}");
+            let digests: Vec<&str> = snap.packs[0]
+                .manifests
+                .iter()
+                .map(|m| m.digest.as_str())
+                .collect();
+            assert_eq!(digests, [PLAIN_DIGEST, MASKED], "{record}");
+            let (texts, saved) = save_and_load(&raw).unwrap();
+            for text in texts {
+                assert!(no_secret_in_clear(&text), "{content}\n{text}");
+            }
+            // the template names the manifest with the mask over its digest, and no other
+            let refs = &saved.profile["spec"]["published"]["packs"][0]["manifests"];
+            assert_eq!(refs[0]["digest"], MASKED);
+            assert_eq!(refs[1]["digest"], PLAIN_DIGEST);
+            // the record of the saved directory is the record of the read
+            assert_eq!(record_of(&saved).unwrap().root, snap.root, "{content}");
+        }
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
+    let content = &forms_of_manifests()[0];
+    let mut raw = manifest_profile(content);
+    // a profile that was never published: the route of the manifest gives its two contents, and
+    // `packs/manifests` gives the published content
+    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
+    raw.manifest_entities = Some(json!({"mu1": {"metadata": {"name": "db", "uid": "mu1"},
+        "spec": {"published": {"content": content, "digest": CLEAR_DIGEST},
+            "draft": {"content": content.replace("name: db", "name: db-2"), "digest": CLEAR_DIGEST}}}}));
+    let snap = record_of(&raw).unwrap();
+    let record = snap.to_json(false).unwrap();
+    assert!(no_secret_in_clear(&record), "{record}");
+    assert!(
+        record.contains("db-2"),
+        "the record reads the draft: {record}"
+    );
+    let (texts, saved) = save_and_load(&raw).unwrap();
+    for text in texts {
+        assert!(no_secret_in_clear(&text), "{text}");
+    }
+    assert_eq!(record_of(&saved).unwrap().root, snap.root);
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_cluster_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
+    for content in forms_of_manifests() {
+        let raw = manifest_cluster(&content);
+        let record =
+            |raw: &RawCluster| Snapshot::from_cluster(raw, None, "cluster:c1", "t0").unwrap();
+        let snap = record(&raw);
+        let text = snap.to_json(false).unwrap();
+        assert!(no_secret_in_clear(&text), "{content}\n{text}");
+        // the copy of the cluster has the pack of the version
+        let version = record_of(&manifest_profile(&content)).unwrap();
+        assert_eq!(snap.packs[0].hash.node, version.packs[0].hash.node);
+        let (texts, saved) =
+            save_in_scratch(|dir| raw.save_dir(dir, "t0"), RawCluster::load_dir).unwrap();
+        for text in texts {
+            assert!(no_secret_in_clear(&text), "{content}\n{text}");
+        }
+        assert_eq!(record(&saved).root, snap.root, "{content}");
+    }
+}
+
+#[test]
+fn the_content_of_a_manifest_that_the_parser_cannot_read_and_that_can_hold_a_secret_gives_serialize()
+ {
+    for content in [
+        format!("kind: Secret\nstringData:\n  token: {CLEAR}\n  token: b\n"),
+        format!("kind: Secret\nstringData:\n  token: {CLEAR}\nbroken: [\n"),
+        // a kind with an escape, after a line that does not parse
+        format!("broken: [\nkind: \"\\x53ecret\"\nstringData:\n  token: {CLEAR}\n"),
+    ] {
+        let raw = manifest_profile(&content);
+        let err = record_of(&raw).unwrap_err();
+        let message = err.to_string();
+        assert!(matches!(err, Error::Serialize(_)), "{content}: {message}");
+        assert!(
+            message.contains("the manifest db of the pack secrets"),
+            "{message}"
+        );
+        assert!(!message.contains(CLEAR), "{message}");
+        // the save stops at the same mask, and writes no file
+        assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+        let raw = manifest_cluster(&content);
+        assert!(matches!(
+            mask_cluster(&mut raw.cluster.clone(), &mut raw.manifests.clone()),
+            Err(Error::Serialize(_))
+        ));
+    }
+    // content that cannot hold a Secret stays as it is
+    let broken = "kind: ConfigMap\nbroken: [\n";
+    let snap = record_of(&manifest_profile(broken)).unwrap();
+    let manifest = &snap.packs[0].manifests[1];
+    assert_eq!(manifest.content, broken);
+    assert!(manifest.content_parse_error.is_some());
+}
+
+#[test]
+fn the_root_of_a_version_covers_the_mask_of_a_secret_of_a_manifest_and_not_the_value() {
+    let content = |value: &str| format!("kind: Secret\nstringData:\n  token: {value}\n");
+    let record = |value: &str| record_of(&manifest_profile(&content(value))).unwrap();
+    assert_eq!(record(CLEAR).root, record("another-secret").root);
+    assert_eq!(record(CLEAR).root, record(&quoted_mask()).root);
+    // the hash of the content covers the mask and not the value, as for the values of a pack
+    let snap = record(CLEAR);
+    let hash = &snap.packs[0].manifests[1].content_hash;
+    assert_eq!(*hash, hash_yaml(&content(&quoted_mask())).0);
+    assert_ne!(*hash, hash_yaml(&content(CLEAR)).0);
+    // a variable is no secret, so it stays, and the root covers it
+    assert_ne!(
+        record(CLEAR).root,
+        record("'{{ .spectro.var.token }}'").root
+    );
 }

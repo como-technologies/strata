@@ -1,5 +1,6 @@
 //! The targets of the mask: the values of a draft pack, and the documents of a raw directory of a
-//! cluster and of a profile.
+//! cluster and of a profile. The documents of a profile hold the values of a pack and the content
+//! of a manifest.
 //!
 //! The mask is not public. The draft target reaches it as a program does: through the read of a
 //! profile that has a draft. The raw directory targets reach it through the save of a cluster and
@@ -437,6 +438,118 @@ pub(crate) fn pack(bytes: &[u8]) -> bool {
 fn a_saved_profile_keeps_no_password_of_its_pack_values_in_clear() {
     bolero::check!().for_each(|bytes| {
         pack(bytes);
+    });
+}
+
+/// The one manifest of a saved directory of the profile of [`raw_profile`] whose manifest holds
+/// `content`, from the answer of `packs/manifests`. `None` when the save refused the content with
+/// a kind.
+fn save_manifest(content: &str) -> Option<Value> {
+    let out = scratch().join("raw");
+    answer(raw_profile("", content).save_dir(&out, AT))?;
+    let saved = answer(RawProfile::load_dir(&out)).expect("a directory that strata wrote loads");
+    let manifest = saved.manifests.pointer("/spec/packs/0/spec/manifests/0");
+    Some(
+        manifest
+            .expect("the saved directory keeps the manifest")
+            .clone(),
+    )
+}
+
+/// The text of a key or of a value with no tag.
+fn text_of(node: &Yaml) -> Option<&str> {
+    match node {
+        Yaml::Tagged(tagged) => text_of(&tagged.value),
+        node => node.as_str(),
+    }
+}
+
+/// The path of each value of a Secret that stays in clear in `doc`. A Secret is a map whose `kind`
+/// is `Secret`, at each depth. Its values are the scalars under `data` and `stringData`, at each
+/// depth. A value stays in clear when it has text, no `{{`, and no mask.
+fn unmasked_data(doc: &Yaml, path: &str, under_data: bool, out: &mut Vec<String>) {
+    match doc {
+        Yaml::Tagged(tagged) => unmasked_data(&tagged.value, path, under_data, out),
+        Yaml::Mapping(map) => {
+            let kind = map
+                .iter()
+                .any(|(k, v)| text_of(k) == Some("kind") && text_of(v) == Some("Secret"));
+            for (key, value) in map {
+                let name = text_of(key);
+                let data = under_data || (kind && matches!(name, Some("data" | "stringData")));
+                unmasked_data(value, &format!("{path}/{}", name.unwrap_or("?")), data, out);
+            }
+        }
+        Yaml::Sequence(items) => {
+            for (i, item) in items.iter().enumerate() {
+                unmasked_data(item, &format!("{path}/{i}"), under_data, out);
+            }
+        }
+        value => {
+            let clear = scalar_text(value)
+                .is_some_and(|t| !t.is_empty() && !t.contains("{{") && t != MASKED);
+            if under_data && clear {
+                out.push(path.to_string());
+            }
+        }
+    }
+}
+
+/// Make sure that `saved`, a saved manifest whose content was `content`, keeps no value of a
+/// Secret in clear when serde_yaml reads it. Its digest stays only with its content.
+#[track_caller]
+fn check_manifest(content: &str, saved: &Value) {
+    let text = saved["content"]
+        .as_str()
+        .expect("the manifest keeps its content");
+    let want = if text == content { "d" } else { MASKED };
+    assert_eq!(
+        saved["digest"], want,
+        "the save of {content:?} keeps the wrong digest"
+    );
+    let docs: Option<Vec<Yaml>> = serde_yaml::Deserializer::from_str(text)
+        .map(Yaml::deserialize)
+        .collect::<Result<_, _>>()
+        .ok();
+    let Some(docs) = docs else { return };
+    let mut clear = Vec::new();
+    for doc in &docs {
+        unmasked_data(doc, "", false, &mut clear);
+    }
+    assert!(
+        clear.is_empty(),
+        "the save of {content:?} keeps {clear:?} in clear:\n{text}"
+    );
+}
+
+/// Save a profile whose one manifest holds `content`, and check the saved manifest. Return true
+/// when the save wrote the directory.
+fn save_manifest_and_check(content: &str) -> bool {
+    let Some(saved) = save_manifest(content) else {
+        return false;
+    };
+    check_manifest(content, &saved);
+    let text = saved["content"]
+        .as_str()
+        .expect("the manifest keeps its content");
+    let again = save_manifest(text).expect("a saved content saves again");
+    assert_eq!(
+        again["content"], saved["content"],
+        "the save of {content:?} is not idempotent"
+    );
+    true
+}
+
+/// Save a profile whose one manifest holds the text of `bytes`. Return true when the save wrote
+/// the directory.
+pub(crate) fn manifest(bytes: &[u8]) -> bool {
+    utf8(bytes).is_some_and(save_manifest_and_check)
+}
+
+#[test]
+fn a_saved_profile_keeps_no_value_of_a_secret_of_its_manifests_in_clear() {
+    bolero::check!().for_each(|bytes| {
+        manifest(bytes);
     });
 }
 

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::mask::packs::{mask_cluster, mask_profile};
-use super::mask::{MASKED, saved_group_values};
+use super::mask::{mask_field, saved_group_values};
 use crate::content::number::exact_json;
 use crate::error::{Error, Result};
 use crate::json::{arr, flag, opt_text, str_at, take_items, value_or_null};
@@ -221,17 +221,6 @@ fn masked_repave(repave: &Value) -> Value {
     out
 }
 
-/// Put the mask over `field` of `object`, when the field holds a value. A null or empty value
-/// stays as it is, so the directory still says that it held none.
-fn mask_field(object: &mut serde_json::Value, field: &str) {
-    if let Some(v) = object
-        .get_mut(field)
-        .filter(|v| !v.is_null() && v.as_str() != Some(""))
-    {
-        *v = Value::String(MASKED.to_string());
-    }
-}
-
 /// A copy of `cluster` with `********` over each password in the values of a cluster group, as
 /// the record masks them. Palette gives the values of a group with no mask. The document of a
 /// cluster has no such values, and stays as it is. `file` is the saved file of `cluster`, which
@@ -327,7 +316,7 @@ impl RawProfile {
             (VARIABLES_FILE, &self.variables),
             (SCOPE_FILE, &scope),
         ];
-        if let Some(entities) = &self.manifest_entities {
+        if let Some(entities) = &masked.manifest_entities {
             files.push((MANIFEST_ENTITIES_FILE, entities));
         }
         if let Some(r) = &self.resolved_values {
