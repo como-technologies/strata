@@ -115,6 +115,8 @@ opens no issue for it. See
 A run finds its issues by the label. So an empty `--label`, or one of only
 spaces, stops the script with exit `2` before any call. The message names
 `--label`.
+An option with no value after it also stops the script with exit `2`, and the
+message names the option.
 
 The script is in this repository, at `scripts/ci/verify-report.sh`. It needs
 `strata`, `jq`, the Palette API key, and the tool of the host: a `gh` with a

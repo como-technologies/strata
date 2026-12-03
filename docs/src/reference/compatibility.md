@@ -1484,6 +1484,9 @@ field, a value, an input, or an option is in the sections above.
   before any call.** The script exits `2`, and the message names `--label`. A label of only
   spaces is empty too. Before, the script went on with the empty label. `pr-comment.sh` posted the
   comment and set no label. See [Pull request comments](../automation/pr-comments.md#options).
+  - An option with no value after it, such as `--label` at the end of the line, stops the three
+    scripts with exit `2` too. The message names the option. Before, bash stopped the script with
+    exit `1` and `unbound variable`. Exit `1` of a report script means a drift, or a pin behind.
 - **A source of only spaces stops `preflight.sh` with exit `2`.** The message names the variable
   of the source, as for an empty value. Before, strata got a source of only spaces. See
   [On another host](../automation/preflight.md#on-another-host).

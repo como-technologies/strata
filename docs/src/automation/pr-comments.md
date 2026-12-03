@@ -120,6 +120,8 @@ no report, and the comment of the last push stays as it is.
 An empty `--label`, or one of only spaces, names no label. So the script stops
 with exit `2` before it calls strata or the host, and the message names
 `--label`.
+An option with no value after it also stops the script with exit `2`, and the
+message names the option.
 
 The script is in this repository, at `scripts/ci/pr-comment.sh`. It needs `strata`
 (or `STRATA_BIN`), `jq`, and the tool of the host: a `gh` with a login, or

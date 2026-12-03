@@ -115,6 +115,35 @@ fn help_of(name: &str) -> String {
     text(&o.stdout)
 }
 
+/// The words of the usage lines of the help of the script `name`, in order. A usage line is
+/// `  scripts/ci/NAME <ref>... [--a] [--b X]`, with the indented lines that continue it.
+fn usage_tokens(name: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut in_usage = false;
+    for line in help_of(name).lines() {
+        let begins = line.starts_with(' ') && line.trim_start().starts_with("scripts/ci/");
+        in_usage = begins || (in_usage && line.starts_with(' '));
+        if in_usage {
+            tokens.extend(line.split_whitespace().map(str::to_string));
+        }
+    }
+    tokens
+}
+
+/// The options of the script `name` that take a value. In its usage lines, such an option has a
+/// placeholder after it, such as `[--label NAME]` or `--preflight FILE`.
+fn options_with_a_value(name: &str) -> BTreeSet<String> {
+    usage_tokens(name)
+        .windows(2)
+        .filter_map(|pair| {
+            let flag = pair[0].trim_start_matches('[');
+            let takes =
+                flag.starts_with("--") && !flag.ends_with(']') && !pair[1].starts_with(['-', '[']);
+            takes.then(|| flag.to_string())
+        })
+        .collect()
+}
+
 #[test]
 fn the_ci_drop_ins_name_only_scripts_that_ship() {
     for file in DROP_INS {
@@ -298,16 +327,7 @@ impl Listed {
         };
         match self {
             Listed::Script(name) => {
-                // `  scripts/ci/NAME <ref>... [--a] [--b X]`, and the indented lines that continue
-                let mut in_usage = false;
-                for line in help_of(name).lines() {
-                    let begins =
-                        line.starts_with(' ') && line.trim_start().starts_with("scripts/ci/");
-                    in_usage = begins || (in_usage && line.starts_with(' '));
-                    if in_usage {
-                        found.extend(line.split_whitespace().filter_map(flag_of));
-                    }
-                }
+                found.extend(usage_tokens(name).iter().filter_map(|token| flag_of(token)));
             }
             Listed::Command(name) => {
                 let help = repo_file(&format!("{OUTPUT_FOLDER}/help-{name}.txt"));
@@ -6002,15 +6022,15 @@ fn a_dry_run_on_gitlab_needs_no_token_in_each_script_that_has_a_host() {
     assert!(text(&o.stderr).contains("set GITLAB_TOKEN"));
 }
 
-/// An empty `--label`, or one of only spaces, names no label. Each script that ships with the
-/// option runs with such a label: the two scripts of the issues, and the script of the comment. It
-/// stops with exit 2 before it calls strata or a host, and its one line of error names `--label`.
-#[test]
-fn each_script_that_takes_a_label_stops_on_an_empty_label_before_any_call_and_names_the_option() {
-    let reports = [Report::verify(), Report::upstream()];
-    let report_names: Vec<&str> = reports
-        .iter()
-        .map(|r| r.script.file_name().and_then(|n| n.to_str()).unwrap())
+/// The scripts that ship with `--label`. The first is the script of the comment, which runs on
+/// [`host`]. The others are the two scripts of the issues, each with its name and its [`Report`].
+fn scripts_with_a_label() -> (&'static str, Vec<(String, Report)>) {
+    let reports: Vec<(String, Report)> = [Report::verify(), Report::upstream()]
+        .into_iter()
+        .map(|r| {
+            let name = r.script.file_name().and_then(|n| n.to_str()).unwrap();
+            (name.to_string(), r)
+        })
         .collect();
     let with_label: Vec<&str> = SHIPPED
         .into_iter()
@@ -6019,34 +6039,72 @@ fn each_script_that_takes_a_label_stops_on_an_empty_label_before_any_call_and_na
     let [comment] = with_label
         .iter()
         .copied()
-        .filter(|name| !report_names.contains(name))
+        .filter(|name| !reports.iter().any(|(report, _)| report == name))
         .collect::<Vec<_>>()[..]
     else {
         panic!("one script with --label opens no issue: {with_label:?}");
     };
     assert_eq!(with_label.len(), reports.len() + 1, "{with_label:?}");
-    let stops = |name: &str, label: &str, o: &Output| {
-        let err = text(&o.stderr);
-        let stem = Path::new(name)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap();
-        assert_eq!(o.status.code(), Some(2), "{name} {label:?}: {err}");
-        assert!(
-            err.lines().count() == 1
-                && err.starts_with(&format!("{stem}: "))
-                && err.contains("--label"),
-            "{name} {label:?}: {err}"
-        );
-    };
+    (comment, reports)
+}
+
+/// The run `o` of the script `name` with the arguments `given` stopped with exit 2. Its standard
+/// error is one line of the script that holds `says`.
+fn assert_stops_and_says(name: &str, given: &str, o: &Output, says: &str) {
+    let err = text(&o.stderr);
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2), "{name} {given}: {err}");
+    assert!(
+        err.lines().count() == 1 && err.starts_with(&format!("{stem}: ")) && err.contains(says),
+        "{name} {given}: {err}"
+    );
+}
+
+/// An empty `--label`, or one of only spaces, names no label. Each script that ships with the
+/// option runs with such a label. It stops with exit 2 before it calls strata or a host, and its
+/// one line of error names `--label`.
+#[test]
+fn each_script_that_takes_a_label_stops_on_an_empty_label_before_any_call_and_names_the_option() {
+    let (comment, reports) = scripts_with_a_label();
     for label in ["", " "] {
+        let given = format!("--label {label:?}");
         let h = host();
         let o = h.run(&[&h.a, &h.b, "--pr", "7", "--repo", "o/r", "--label", label]);
-        stops(comment, label, &o);
+        assert_stops_and_says(comment, &given, &o, "--label");
         assert!(h.calls().is_empty(), "{:?}", h.calls());
-        for (name, report) in report_names.iter().zip(&reports) {
+        for (name, report) in &reports {
             let o = report.run(&["releases/*.json", "--repo", "o/r", "--label", label]);
-            stops(name, label, &o);
+            assert_stops_and_says(name, &given, &o, "--label");
+            for log in ["gh.log", "strata.log"] {
+                assert!(report.log(log).is_empty(), "{name}: {:?}", report.log(log));
+            }
+        }
+    }
+}
+
+/// Each script that ships with `--label` runs with each option that takes a value at the end of
+/// the line. The script stops with exit 2 before it calls strata or a host, and its message names
+/// the option.
+#[test]
+fn each_script_that_takes_a_label_stops_on_an_option_with_no_value_and_names_the_option() {
+    let (comment, reports) = scripts_with_a_label();
+    let options = options_with_a_value(comment);
+    assert!(options.contains("--label"), "{options:?}");
+    let h = host();
+    for option in &options {
+        let o = h.run(&[&h.a, &h.b, option]);
+        assert_stops_and_says(comment, option, &o, &format!("{option} needs a value"));
+        assert!(h.calls().is_empty(), "{option}: {:?}", h.calls());
+    }
+    for (name, report) in &reports {
+        let options = options_with_a_value(name);
+        assert!(options.contains("--label"), "{name}: {options:?}");
+        for option in &options {
+            let o = report.run(&["releases/*.json", option]);
+            assert_stops_and_says(name, option, &o, &format!("{option} needs a value"));
             for log in ["gh.log", "strata.log"] {
                 assert!(report.log(log).is_empty(), "{name}: {:?}", report.log(log));
             }
@@ -6060,8 +6118,9 @@ fn each_script_that_takes_a_label_stops_on_an_empty_label_before_any_call_and_na
 /// options, the options, and the line of usage differ.
 #[test]
 fn the_host_layer_of_the_two_report_scripts_differs_only_in_the_lines_of_their_options() {
-    const OWN: [&str; 12] = [
+    const OWN: [&str; 13] = [
         "default_label=",
+        "--repo|--host|--label",
         "label=",
         "label_description=",
         "allow=(",

@@ -128,6 +128,10 @@ preflight=""
 marker="<!-- strata -->"
 compare_only=""
 while [ $# -gt 0 ]; do
+  # an option at the end of the line has no value, and set -u stops on $2 with no message of ours
+  case "$1" in
+    --pr|--repo|--host|--label|--threshold|--preflight) [ $# -ge 2 ] || die "$1 needs a value" ;;
+  esac
   case "$1" in
     --pr) pr=$2; shift 2 ;;
     --repo) repo=$2; shift 2 ;;

@@ -100,6 +100,8 @@ scripts/ci/upstream-report.sh 'releases/**/*.json'
 A run finds its issues by the label. So an empty `--label`, or one of only
 spaces, stops the script with exit `2` before any call. The message names
 `--label`.
+An option with no value after it also stops the script with exit `2`, and the
+message names the option.
 
 | Exit | Meaning |
 | --- | --- |
