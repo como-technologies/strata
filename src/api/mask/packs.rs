@@ -11,9 +11,13 @@
 use std::borrow::Cow;
 
 use serde_json::Value;
+use serde_yaml::Value as Yaml;
 
 use super::console::{ConsolePack, console_address};
-use super::{PASSWORD, mask_password_documents, readable};
+use super::{
+    MASKED, PASSWORD, documents_yaml, edit_line, mask_password_documents, readable, scalar_yaml,
+    untagged_documents,
+};
 use crate::api::raw::RawProfile;
 use crate::error::Result;
 use crate::json::{first_nonempty, str_at};
@@ -157,33 +161,124 @@ pub(crate) fn mask_cluster(cluster: &mut Value, manifests: &mut Value) -> Result
 /// The values that a question to Palette sends for the pack `name` of a record, in place of its
 /// `values`. `None` when the values go as they are.
 ///
-/// At `validate/repave`, Palette reads `********` as a value, and compares it with the value that
-/// the cluster runs. So a question sends no mask of strata where it can send the value of the
-/// cluster. `held` is the values of the pack as the cluster runs it, when it runs the pack.
+/// A mask is no value of the cluster. So a question sends the value of the cluster in place of a
+/// mask where it can. `held` is the values of the pack as the cluster runs it, when it runs the
+/// pack.
 ///
 /// - When `held` with the mask of [`mask_pack`] is `values`, the question sends `held`.
-/// - Else the question sends `values` with the console address of `held` in place of its mask:
-///   see [`console_address`]. Each other mask of strata stays, as a mask of Palette stays.
+/// - Else the question sends `values` with the value of `held` in place of each mask at the same
+///   path: see [`held_in_place_of_masks`]. A console address that `held` does not give is empty:
+///   see [`console_address`].
 ///
 /// # Errors
 ///
 /// [`Error::Serialize`](crate::Error::Serialize) when strata cannot write the values with the
-/// console address.
+/// values of the cluster.
 pub(crate) fn question_values(
     name: &str,
     values: &str,
     held: Option<&str>,
 ) -> Result<Option<String>> {
     let console = ConsolePack::from_text(name);
+    let Some(held) = held else {
+        return match console {
+            Some(pack) => console_address(pack, values, None),
+            None => Ok(None),
+        };
+    };
+    if held == values {
+        return Ok(None);
+    }
     // held values that strata cannot mask are no values of a record, so they are not `values`
-    if let Some(held) = held
-        && held != values
-        && mask_pack(name, console, held).is_ok_and(|masked| masked == values)
-    {
+    if mask_pack(name, console, held).is_ok_and(|masked| masked == values) {
         return Ok(Some(held.to_string()));
     }
-    match console {
-        Some(pack) => console_address(pack, values, held),
-        None => Ok(None),
+    let restored = held_in_place_of_masks(values, held)?;
+    let Some(pack) = console else {
+        return Ok(restored);
+    };
+    let current = restored.as_deref().unwrap_or(values);
+    Ok(console_address(pack, current, Some(held))?.or(restored))
+}
+
+/// `values` with the value of `held` in place of each mask at the same path. `None` when `held`
+/// gives no value for a mask.
+///
+/// A path goes through the keys of maps and the items of lists, in the same document. `held`
+/// gives a scalar that is not the mask, and the value keeps its type. Strata changes only the line
+/// of each value. When it cannot change one line, for example in a list, it writes the values again
+/// from the parsed YAML.
+///
+/// # Errors
+///
+/// [`Error::Serialize`](crate::Error::Serialize) when strata cannot write the values again.
+fn held_in_place_of_masks(values: &str, held: &str) -> Result<Option<String>> {
+    let (Some(mut docs), Some(held_docs)) = (untagged_documents(values), untagged_documents(held))
+    else {
+        return Ok(None);
+    };
+    let mut lines = Vec::new();
+    let mut changed = false;
+    for (doc, held_doc) in docs.iter_mut().zip(&held_docs) {
+        changed |= put_held(doc, held_doc, Some(Vec::new()), &mut lines);
+    }
+    if !changed {
+        return Ok(None);
+    }
+    let edited = lines
+        .iter()
+        .try_fold(values.to_string(), |text, (path, scalar)| {
+            let path: Vec<&str> = path.iter().map(String::as_str).collect();
+            edit_line(&text, &path, scalar)
+        })
+        .filter(|text| untagged_documents(text).is_some_and(|read| read == docs));
+    match edited {
+        Some(text) => Ok(Some(text)),
+        None => documents_yaml(&docs, "the values of a question to Palette").map(Some),
+    }
+}
+
+/// Put the value of `held` in place of each mask of `doc` at the same path. `keys` is the path of
+/// `doc` through keys of text, or `None` under an item of a list or a key that is not text. Each
+/// value under such a path goes into `lines`, with its YAML text, for the edit of its line. True
+/// when a value changed.
+fn put_held(
+    doc: &mut Yaml,
+    held: &Yaml,
+    keys: Option<Vec<String>>,
+    lines: &mut Vec<(Vec<String>, String)>,
+) -> bool {
+    match (doc, held) {
+        (Yaml::Mapping(map), Yaml::Mapping(held_map)) => {
+            let mut changed = false;
+            for (k, v) in map.iter_mut() {
+                if let Some(h) = held_map.get(k) {
+                    let path = keys.clone().zip(k.as_str()).map(|(mut path, key)| {
+                        path.push(key.to_string());
+                        path
+                    });
+                    changed |= put_held(v, h, path, lines);
+                }
+            }
+            changed
+        }
+        (Yaml::Sequence(items), Yaml::Sequence(held_items)) => {
+            let mut changed = false;
+            for (v, h) in items.iter_mut().zip(held_items) {
+                changed |= put_held(v, h, None, lines);
+            }
+            changed
+        }
+        (slot, held) if slot.as_str() == Some(MASKED) && held.as_str() != Some(MASKED) => {
+            let Some(scalar) = scalar_yaml(held) else {
+                return false;
+            };
+            *slot = held.clone();
+            if let Some(path) = keys {
+                lines.push((path, scalar));
+            }
+            true
+        }
+        _ => false,
     }
 }

@@ -1286,8 +1286,9 @@ field, a value, an input, or an option is in the sections above.
   - The `valuesHash`, `hash.authored`, `hash.node`, `contentDigest`, and `root`
     of a record with such a value change, because the values hold the mask now.
     `verify` of an older such record shows a change.
-  - `compare --repave` sends the values of the cluster in place of the mask,
-    when the cluster runs the values of the record.
+  - `compare --repave` sends the value of the cluster in place of each such
+    mask. See
+    [A password of a pack](../commands/compare/repave.md#a-password-of-a-pack).
 - **A pack with values that the parser cannot read gives `serialize` when the
   values can hold a password.** Their text holds `password`, in capitals or
   not, or a backslash. The values of a pack of virtual machines can hold the

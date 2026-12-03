@@ -2,7 +2,8 @@
 //! `charts.<pack>.appConfig.clusterInfo.consoleBaseAddress`. Palette serves it in clear. A record
 //! of a cluster, of a profile, and of a draft, and each answer that `--raw-dir` saves, hold
 //! `********` in its place (#741). A question to Palette sends the address of the cluster in place
-//! of the mask. So the question does not move the console to the mask.
+//! of the mask. So the question does not move the console to the mask. It also sends the value of
+//! the cluster in place of the mask of a key that names a password.
 
 use serde_json::{Value, json};
 
@@ -49,6 +50,11 @@ struct Packs {
 
 /// The packs `packs`, each with its name, its version, and its values.
 fn packs_of(packs: &[(&str, &str, String)]) -> Packs {
+    packs_in("addon", packs)
+}
+
+/// The packs `packs` of the layer `layer`, each with its name, its version, and its values.
+fn packs_in(layer: &str, packs: &[(&str, &str, String)]) -> Packs {
     let uids: Vec<String> = packs
         .iter()
         .map(|(name, ..)| format!("uid-{name}"))
@@ -57,7 +63,7 @@ fn packs_of(packs: &[(&str, &str, String)]) -> Packs {
         .iter()
         .zip(&uids)
         .map(|((name, version, values), uid)| {
-            PackFixture::public(name, "addon", version, uid, "", values)
+            PackFixture::public(name, layer, version, uid, "", values)
         })
         .collect();
     Packs {
@@ -323,6 +329,41 @@ fn a_question_for_a_cluster_that_does_not_run_the_pack_sends_an_empty_console_ad
     let text = body.to_string();
     assert!(text.contains(&console_address_line("")), "{text}");
     assert!(!text.contains(MASKED), "{text}");
+}
+
+#[test]
+fn a_question_for_a_changed_pack_of_the_os_sends_the_password_of_the_cluster_in_place_of_the_mask()
+{
+    let password = "hunter2-of-the-node";
+    let os = |extra: &str| {
+        let values =
+            format!("pack:\n  rootPassword: {password} # the root login\n  timezone: UTC\n{extra}");
+        packs_in("os", &[("ubuntu-aws", "22.04", values)])
+    };
+    let doc = cluster_doc(&os(""));
+    let raw = RawCluster {
+        cluster: doc.clone(),
+        ..cluster_raw()
+    };
+    let api = repave_api(doc, &cluster_validate_repave_route(CLUSTER_UID));
+    // the version changes the values of the pack of the os, and its record masks the password
+    let target = profile_record(&published_raw(&os("ntp: time.invalid\n")));
+    assert!(!serde_json::to_string(&target).unwrap().contains(password));
+    ops::palette_repave(
+        &Palette::new(&api),
+        &cluster_record(&raw),
+        &target,
+        ImpactLevel::InPlace,
+    )
+    .unwrap();
+    let (_, body) = api.posted().pop().unwrap();
+    let sent = values_named(&body["profiles"][0]["packValues"], "ubuntu-aws");
+    assert!(
+        sent.contains(&format!("rootPassword: '{password}'")),
+        "{sent}"
+    );
+    assert!(sent.contains("ntp: time.invalid"), "{sent}");
+    assert!(!sent.contains(MASKED), "{sent}");
 }
 
 #[test]

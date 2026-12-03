@@ -739,23 +739,29 @@ fn a_record_and_a_saved_directory_of_a_draft_keep_no_secret_of_two_keys_that_dif
 }
 
 #[test]
-fn a_question_sends_the_values_of_the_cluster_in_place_of_the_mask_of_a_password() {
+fn a_question_sends_the_values_of_the_cluster_in_place_of_each_mask_of_a_password() {
     let held = format!("password: {CLEAR}\nreplicas: 1\n");
     let masked = packs::mask_pack("grafana", None, &held).unwrap();
+    // values that the cluster runs, with the mask or as they are
     assert_eq!(
         question_values("grafana", &masked, Some(&held)).unwrap(),
         Some(held.clone())
     );
-    // values that the cluster does not run keep the mask, as a mask of Palette stays
+    assert_eq!(
+        question_values("grafana", &held, Some(&held)).unwrap(),
+        None
+    );
+    // values that change take the value of the cluster in place of each mask, on its line
     let other = masked.replace("replicas: 1", "replicas: 2");
     assert_eq!(
         question_values("grafana", &other, Some(&held)).unwrap(),
-        None
+        Some(format!("password: '{CLEAR}'\nreplicas: 2\n"))
     );
-    assert_eq!(question_values("grafana", &masked, None).unwrap(), None);
-    // values that the cluster runs go as they are
+    // a mask with no value of the cluster stays, and so does a mask that the cluster holds too
+    assert_eq!(question_values("grafana", &other, None).unwrap(), None);
+    let both = format!("password: {}\nreplicas: 1\n", quoted_mask());
     assert_eq!(
-        question_values("grafana", &held, Some(&held)).unwrap(),
+        question_values("grafana", &other, Some(&both)).unwrap(),
         None
     );
     // a pack of virtual machines gets its password and its address back
@@ -772,5 +778,27 @@ fn a_question_sends_the_values_of_the_cluster_in_place_of_the_mask_of_a_password
     assert_eq!(
         question_values(vmo, &masked, Some(&held)).unwrap(),
         Some(held)
+    );
+}
+
+#[test]
+fn the_value_of_the_cluster_in_a_question_keeps_its_type_and_its_place_in_a_list() {
+    let held = format!(
+        "dbPassword: 1234\nusers:\n- name: fred\n  password: {CLEAR}\nreplicas: 1\n---\n\
+         password: {CLEAR}-2\n"
+    );
+    let masked = packs::mask_pack("grafana", None, &held).unwrap();
+    assert!(
+        !masked.contains(CLEAR) && !masked.contains("1234"),
+        "{masked}"
+    );
+    let other = masked.replace("replicas: 1", "replicas: 2");
+    let sent = question_values("grafana", &other, Some(&held))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        documents(&sent),
+        documents(&held.replace("replicas: 1", "replicas: 2")),
+        "{sent}"
     );
 }

@@ -237,7 +237,7 @@ fn put_values(
         }
         changed = true;
         text = text
-            .and_then(|t| edit_line(&t, &path, value))
+            .and_then(|t| edit_line(&t, &path, &single_quoted(value)))
             .filter(|t| untagged_documents(t).is_some_and(|read| read == docs));
     }
     match (changed, text) {
@@ -515,9 +515,10 @@ fn holds_variable(text: &str) -> bool {
     })
 }
 
-/// `text` with the value of the key at `path` changed to `value` in single quotes on its line.
-/// `None` when that key is not on a line of its own in block style.
-fn edit_line(text: &str, path: &[&str], value: &str) -> Option<String> {
+/// `text` with the value of the key at `path` changed to `scalar` on its line. `scalar` is the
+/// YAML text of the value, such as [`single_quoted`] gives. `None` when that key is not on a line
+/// of its own in block style.
+fn edit_line(text: &str, path: &[&str], scalar: &str) -> Option<String> {
     let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
     let mut level = 0;
     // the indent of the key that holds the current level, and of the keys of that level
@@ -552,11 +553,26 @@ fn edit_line(text: &str, path: &[&str], value: &str) -> Option<String> {
         }
         let end = if line.ends_with('\r') { "\r" } else { "" };
         let raw_key = &body[..body.len() - rest.len() - 1];
-        let quoted = value.replace('\'', "''");
-        lines[i] = format!("{}{raw_key}: '{quoted}'{end}", &line[..indent]);
+        lines[i] = format!("{}{raw_key}: {scalar}{end}", &line[..indent]);
         return Some(lines.join("\n"));
     }
     None
+}
+
+/// `text` as a YAML scalar in single quotes, with each quote twice.
+fn single_quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+/// The YAML text of a scalar of a document, with its type: a string in single quotes, a number,
+/// or a boolean. `None` for a map, a list, and a null.
+fn scalar_yaml(node: &Yaml) -> Option<String> {
+    match node {
+        Yaml::String(s) => Some(single_quoted(s)),
+        Yaml::Number(n) => Some(n.to_string()),
+        Yaml::Bool(b) => Some(b.to_string()),
+        _ => None,
+    }
 }
 
 /// The key of a `key: value` line, with no quotes, and the text after its colon.
