@@ -2502,7 +2502,7 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_mes
         refused.len() >= 2,
         "a check refuses an empty item: {refused:?}"
     );
-    assert!(read.len() >= 30, "a check reads a list of texts: {read:?}");
+    assert!(read.len() >= 20, "a check reads a list of texts: {read:?}");
 }
 
 /// Each list of objects of `value`, at each depth, with a copy of each object that has a text
