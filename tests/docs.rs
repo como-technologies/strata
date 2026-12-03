@@ -1541,14 +1541,10 @@ fn a_rule_that_waits_for_the_route_says_why_and_a_rule_that_the_route_answers_do
             "a case with no result gives no reason: {row}"
         );
     }
-    let row = route
-        .lines()
-        .find(|l| l.starts_with("| `eks-ami-type-al2`"))
-        .expect("validate-route.sh has a row for the cases of eks-ami-type");
+    let row = rows_with_a_result(route, &["| `eks-ami-type-al2`"])[0];
     for needle in ["UnsupportedAmiType", "IsValidValue"] {
         assert!(row.contains(needle), "{row}");
     }
-    assert!(!row.to_lowercase().contains("no result yet"), "{row}");
 }
 
 // ---- the everyday loop -------------------------------------------------------------------------
