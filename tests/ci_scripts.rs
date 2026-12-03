@@ -2476,7 +2476,7 @@ fn install_with(d: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
         .args(args)
         .current_dir(d)
         .env("STRATA_API", "https://host.example/api")
-        .env("STRATA_REPO", "o/r")
+        .env(REPO_VARIABLE, "o/r")
         .envs(envs.iter().copied())
         .output_locked()
         .unwrap()
@@ -3147,6 +3147,10 @@ fn gitlab_drop_in_variables(gitlab: &serde_yaml::Value) -> Vec<(&str, &str)> {
 /// reports. The drop-in gives it no default.
 const RECORDS_VARIABLE: &str = "STRATA_RECORDS";
 
+/// The variable of the repository of the strata releases. The GitLab drop-in sets it, and the
+/// installer reads it.
+const REPO_VARIABLE: &str = "STRATA_REPO";
+
 /// The variables of the two refs of the comment job of the GitLab drop-in. The drop-in gives them
 /// no default.
 const COMMENT_REFS: [&str; 2] = ["STRATA_A", "STRATA_B"];
@@ -3328,7 +3332,7 @@ fn the_gitlab_comment_job_with_no_strata_a_or_strata_b_stops_before_the_install_
 
 /// The variables of the GitLab drop-in that are in the address of a download: the installer of
 /// strata, and kubectl. The drop-in gives each one a default, and a pipeline can set it empty.
-const DOWNLOAD_VARIABLES: [&str; 3] = ["STRATA_VERSION", "STRATA_REPO", "STRATA_KUBECTL_VERSION"];
+const DOWNLOAD_VARIABLES: [&str; 3] = [VERSION_VARIABLE, REPO_VARIABLE, "STRATA_KUBECTL_VERSION"];
 
 /// [`DOWNLOAD_VARIABLES`] holds each variable of the drop-in in an address. Each job that reads
 /// such a variable runs as GitLab runs it, with the variable empty and only a space. The job stops
@@ -3460,8 +3464,8 @@ fn the_gitlab_drop_in_installs_strata_with_no_token() {
 
     let gitlab = gitlab_drop_in();
     let (repo, version) = (
-        gitlab_drop_in_variable(&gitlab, "STRATA_REPO"),
-        gitlab_drop_in_variable(&gitlab, "STRATA_VERSION"),
+        gitlab_drop_in_variable(&gitlab, REPO_VARIABLE),
+        gitlab_drop_in_variable(&gitlab, VERSION_VARIABLE),
     );
     let calls = std::fs::read_to_string(d.join("curl.log")).unwrap();
     let calls: Vec<&str> = calls.lines().collect();
