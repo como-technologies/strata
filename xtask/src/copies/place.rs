@@ -15,19 +15,20 @@ const CASE_NAMES: [&str; 4] = ["name", "case", "desc", "title"];
 /// `testkit.HoldsAll`.
 pub const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
 
-/// The names of a parameter that holds a word of a sentence, such as `noun` of `count_of`.
-const NOUN_NAMES: [&str; 2] = ["noun", "nouns"];
+/// The names of a parameter, of a field, or of an element of a row that holds words of a sentence,
+/// such as `noun` of `count_of`.
+const WORD_NAMES: [&str; 3] = ["noun", "nouns", "phrase"];
 
 /// For each function of a tree by name, the class of its argument at each position that
 /// [`role_of`] gives a class.
 pub type Roles = BTreeMap<String, BTreeMap<usize, Class>>;
 
 /// The class of an argument for the parameter `param`. A name of [`LABEL_NAMES`] gives a label,
-/// and a name of [`NOUN_NAMES`] gives a word. Another name gives `None`.
+/// and a name of [`WORD_NAMES`] gives a word. Another name gives `None`.
 pub fn role_of(param: &str) -> Option<Class> {
     if LABEL_NAMES.contains(&param) {
         Some(Class::Label)
-    } else if NOUN_NAMES.contains(&param) {
+    } else if WORD_NAMES.contains(&param) {
         Some(Class::Word)
     } else {
         None
@@ -115,7 +116,8 @@ pub enum Class {
     Label,
     /// The tag of a field of a Go struct.
     Tag,
-    /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`.
+    /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`, or a field
+    /// or an element of a row named `phrase`.
     Word,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
@@ -512,15 +514,13 @@ fn in_statement(tokens: &[Token], at: usize) -> Option<Class> {
         .then_some(Class::Value)
 }
 
-/// The class of a field or of an element named `name`: a case or a label for their names, and
-/// `otherwise` for another name.
+/// The class of a field or of an element named `name`: a case, a label, or a word for their names,
+/// and `otherwise` for another name.
 fn by_name(name: &str, otherwise: Class) -> Class {
     if CASE_NAMES.contains(&name) {
         Class::Case
-    } else if LABEL_NAMES.contains(&name) {
-        Class::Label
     } else {
-        otherwise
+        role_of(name).unwrap_or(otherwise)
     }
 }
 

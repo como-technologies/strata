@@ -227,6 +227,8 @@ fn the_label_of_a_failure_is_each_argument_of_a_failure_and_of_a_parameter_for_a
     }
 }
 
+/// A row takes the name of its field. The name of a case gives a case, and the name of a label
+/// gives a label. The element `phrase` holds words of a sentence, so it is a word (#974).
 #[test]
 fn a_row_takes_the_name_of_its_field_and_a_field_name_is_a_case() {
     for (lang, code, class) in [
@@ -264,6 +266,11 @@ fn a_row_takes_the_name_of_its_field_and_a_field_name_is_a_case() {
             Lang::Rust,
             "fn t() {\n    for word in [\"mark\"] {}\n}\n",
             Class::Row(Some("word".to_string())),
+        ),
+        (
+            Lang::Rust,
+            "fn t() {\n    for (file, phrase) in [(\"a.md\", \"mark\")] {}\n}\n",
+            Class::Word,
         ),
         (
             Lang::Rust,

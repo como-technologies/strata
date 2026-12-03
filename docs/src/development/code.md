@@ -316,7 +316,8 @@ apart, and they are no findings:
   message of `assert!`, or the argument `where` of a check.
 - `tag`: the tag of a field of a Go struct.
 - `word`: a word of a sentence: an argument for a parameter `noun` or `nouns`,
-  such as the noun of `count_of`.
+  such as the noun of `count_of`, or a field or an element of a row named
+  `phrase`.
 
 Each line of a finding names the file, the line, the class, the literal, and
 each declaration that holds the value. Replace the copy with that declaration.
