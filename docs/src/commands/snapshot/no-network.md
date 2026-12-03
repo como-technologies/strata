@@ -45,7 +45,8 @@ manifest. Before the save, strata writes `********` over each value of `data`
 and `stringData` of each Secret in the content. It writes `********` over the
 digest of such a manifest too, also in `profile.json` and `cluster.json`. When
 the parser cannot read content that can hold a Secret, the save gives
-`serialize`, which names the manifest. See
+`serialize`, which names the manifest. A key that holds a copy of a masked
+value gives it too. See
 [A Secret in the content of a manifest](../../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
 
 `notifications.json` keeps the notifications of a cluster. Palette serves the

@@ -256,8 +256,8 @@ fn mask_each_value(value: &mut Yaml, values: &mut Vec<Yaml>) {
 ///
 /// An anchor, `&name`, gives a node a name, and an alias, `*name`, is a copy of that node. The
 /// parser gives each copy as a node of its own. So a value that a Secret gets through an alias is
-/// also at its anchor, and the reverse. Strata cannot tell a copy from an equal value, so the mask
-/// goes over each one.
+/// also at its anchor, and the reverse. Strata does not know if an equal value is a copy, so the
+/// mask goes over each one.
 ///
 /// # Errors
 ///

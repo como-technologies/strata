@@ -158,6 +158,22 @@ fields. As for a pack, strata does not mask an empty value, or a value that
 holds a variable or a user macro. Strata changes only the line of each value,
 and writes the content again only when it cannot change one line.
 
+Kubernetes reads a manifest with go-yaml, which applies a merge key `<<`. A map
+gets each entry of the map under its merge key, or of each map of a list under
+it. So a Secret can get its `kind`, `data`, or `stringData` from a merged map,
+at each depth. Strata reads each merged map too. When a map and a merged map
+both have a `kind`, the readers of YAML do not all give the same one. So strata
+masks the map when one of them is `Secret`.
+
+An anchor, `&name`, gives a node a name, and an alias, `*name`, is a copy of
+that node. So a value of a Secret can also be at its anchor, or at an alias
+outside of the Secret. Strata reads a `*` at the start of a line, or after `-`,
+`?`, `:`, `[`, `{`, or `,` and spaces, as an alias. When the content has such a
+`*`, strata writes `********` over each scalar of a document that is the same as
+a masked value. Strata does not know if an equal value is a copy, so it masks
+each one. A key that is such a copy gives `serialize`, which names the manifest,
+because strata cannot write the mask over a key.
+
 Strata writes this mask over each manifest of a published version, of a draft,
 and of a cluster. The manifests of an edge host, of a cluster group, of a tier
 of an app profile, and of a candidate get it too. Each record and each answer

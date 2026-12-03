@@ -251,8 +251,8 @@ const YAML_FILES: [&str; 8] = [
     ".github/workflows/session-image.yml",
 ];
 
-/// The content of a manifest with a Secret, in the forms that the mask of a manifest reads, also
-/// with a merge key and an alias.
+/// The content of a manifest with a Secret, in the forms that the mask of a manifest reads. The
+/// last two have an alias, and one of them also has a merge key.
 const MANIFEST_CASES: [&str; 6] = [
     "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ntype: Opaque\ndata:\n  password: \
      aHVudGVyMg==\nstringData:\n  token: s3cr3t # keep it\n---\nkind: ConfigMap\ndata:\n  mode: open\n",

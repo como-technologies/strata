@@ -1330,6 +1330,10 @@ field, a value, an input, or an option is in the sections above.
     `Secret` or a backslash. The message names the manifest. Strata writes no
     record, and `--raw-dir` and `save_dir` save no file. Each release before
     0.40.0 kept such content as it is.
+  - The mask reads a merge key `<<` and an alias as Kubernetes reads them. When
+    the content can hold an alias, each scalar of a document that is the same
+    as a masked value gets the mask too. A key that is such a copy gives
+    `serialize`, which names the manifest.
 - **Save each such directory again with 0.40.0, and take each such record
   again.** Then search each repository that holds one. Look for a value in
   clear under a key that names a password, and in `data` or `stringData` of a

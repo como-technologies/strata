@@ -514,8 +514,8 @@ fn unmasked_data(doc: &Yaml, path: &str, merged: bool, under_data: bool, out: &m
 }
 
 /// Make sure that `saved`, a saved manifest whose content was `content`, keeps no value of a
-/// Secret in clear when serde_yaml reads it with each merge key. Its digest stays only with its
-/// content.
+/// Secret in clear. serde_yaml reads it, and the check reads each merge key. Its digest stays only
+/// with its content.
 #[track_caller]
 fn check_manifest(content: &str, saved: &Value) {
     let text = saved["content"]
