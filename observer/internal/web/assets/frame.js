@@ -46,11 +46,14 @@ function ring(r) {
 }
 
 // CYCLES are the two cycles that a person can start from the menu of their pill. Each holds the field of the end of the last good
-// cycle, and the words of the menu.
+// cycle, and the words of the menu. kept gives the end that the state kept through a restart.
 const CYCLES = {
-  content: {at: "checkedAt", label: "Content", run: "Check the content now", does: "Compares the records with the cluster and with Palette."},
-  versions: {at: "readAt", label: "Versions", run: "Read the versions now", does: "Reads the registries for newer versions of each pack."},
+  content: {at: "checkedAt", kept: () => keptCheck(), label: "Content", run: "Check the content now", does: "Compares the records with the cluster and with Palette."},
+  versions: {at: "readAt", kept: () => "", label: "Versions", run: "Read the versions now", does: "Reads the registries for newer versions of each pack."},
 };
+// lastEnd gives the end of the last good cycle of name that its pill and its menu give. With no good cycle of this process, it gives
+// the time that the state kept, as the bar does.
+const lastEnd = name => D.cluster[name][CYCLES[name].at] || CYCLES[name].kept();
 // NOW_WAIT_MS ends the wait of the page for the cycle of a click when no read of the observer shows that cycle.
 const NOW_WAIT_MS = 60000;
 const menuKey = name => `cycle-${name}`;
@@ -69,10 +72,8 @@ function runningPill(label, r, last) {
 }
 
 function contentPill(content, lost, stale) {
-  const r = runningOf("content", content);
-  if (r && !lost) return runningPill("Content", r, content.checkedAt);
-  // A lost or a stale page gives the time of the last good check from keptCheck, as its bar does.
-  const at = content.checkedAt || (lost || stale ? keptCheck() : "");
+  const r = runningOf("content", content), at = lastEnd("content");
+  if (r && !lost) return runningPill("Content", r, at);
   if (lost) return ["chip", at, h`<span class="dot r"></span>Palette <b>lost</b>${at ? h` · content checked <b>${ago(at)} ago</b>` : ""}`];
   if (!at) return ["chip", "", h`<span class="dot a"></span>Content <b>not checked yet</b> · every ${content.every}`];
   const dot = stale || content.failedRuns > 0 ? "a" : "";
@@ -95,14 +96,15 @@ function periodMs(every) {
 }
 
 // cyclePanel is the menu of a cycle: the facts of its timer, what it does, and the button that starts it now. The button is off
-// while the cycle runs, while a click waits for its cycle, and for a minute after a cycle ends. A note says why.
+// while the cycle runs, while a click waits for its cycle, and for a minute after a cycle ends. A note says why. The next cycle
+// counts from the last good end of this process, so the time that the state kept gives no next cycle.
 function cyclePanel(name) {
-  const m = CYCLES[name], c = D.cluster[name], last = c[m.at], r = runningOf(name, c);
+  const m = CYCLES[name], c = D.cluster[name], own = c[m.at], last = lastEnd(name), r = runningOf(name, c);
   const facts = [["Last good end", last ? `${ago(last)} ago · ${clock(last)}` : "none yet"], ["Every", c.every]];
   if (r) {
     facts.push(["Now", r.total > 1 || r.done > 0 ? `checking ${r.done} of ${r.total}` : "checking"]);
-  } else if (last && !Number.isNaN(periodMs(c.every))) {
-    facts.push(["Next", `about ${clock(new Date(when(last) + periodMs(c.every)).toISOString())}`]);
+  } else if (own && !Number.isNaN(periodMs(c.every))) {
+    facts.push(["Next", `about ${clock(new Date(when(own) + periodMs(c.every)).toISOString())}`]);
   }
   if (c.failedRuns > 0) facts.push(["Failed runs", h`${c.failedRuns}${c.lastError ? h` · ${errorWords(c.lastError)}` : ""}`]);
   const left = S.nowWait[name] ? Math.ceil((S.nowWait[name] - Date.now()) / 1000) : 0;

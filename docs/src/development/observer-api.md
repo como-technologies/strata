@@ -312,8 +312,13 @@ a read fails](../automation/observer-clusters.md#when-a-read-fails).
 
 On a `lost` or a `stale` page of such a cluster, the pill of the content check gives the same
 age. A `lost` page says "Palette lost · content checked" with the age, and a `stale` page says
-"Content" with the age. The splash of a first load after the restart gives no time, so its pill
-says "Content not checked yet".
+"Content" with the age. While a cycle runs on a `stale` page, the pill gives the same age after
+"last". The splash of a first load after the restart gives no time. So its pill says "Content not
+checked yet", and it gives no age while the first cycle runs.
+
+The menu of the pill gives the same time as "Last good end", and it gives no "Next". The page
+counts "Next" from the last good end of this process, and no cycle of this process ended well. On
+a first load after the restart, the menu says "none yet", because its pill gives no time.
 
 A good check after a restart can fail to read a part of a record. The memory then holds no last
 answer of that part, so the finding of that part comes from the state. It keeps the badge "Not
