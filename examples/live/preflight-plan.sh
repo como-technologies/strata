@@ -273,7 +273,7 @@ check clean-scorecard 0 "the section scorecard of the clean entity" -- \
 # is because the provider returns at its own end, and the watch is about the build itself.
 if [ -n "$build" ]; then
   echo "== 4. the build of cluster A on $engine, watched" | tee -a steps.log
-  cluster_name=$(var cluster_name); cluster_name=${cluster_name:-fred}
+  cluster_name=$(var_or_default cluster_name)
   echo "tofu apply -var cloud=$engine (in the background)" | tee -a steps.log
   "$live/tf.sh" apply -input=false -auto-approve -no-color -var "cloud=$engine" > apply.txt 2>&1 &
   apply_pid=$!
@@ -358,11 +358,14 @@ if [ -n "$build" ]; then
     check destroy 0 "tofu destroy of the example ends with exit 0" -- test "$destroy_exit" = 0
     # shellcheck disable=SC2086
     "$live/api.sh" delete-named $names > delete-named.txt 2>&1 || echo "delete-named: $(tail -n 1 delete-named.txt)" | tee -a steps.log
+    # one check of the inventory, so that the summary names it once: the engine gives its command
+    counted=
     case "$engine" in
-      aws|eks) check inventory 0 "the inventory of AWS for $cluster_name is 0 on every line" -- "$live/aws-inventory.sh" "$cluster_name" "$region" ;;
-      gcp) check inventory 0 "the inventory of GCP for $cluster_name is 0 on every line" -- "$live/gcp-inventory.sh" "$project" "$cluster_name" ;;
-      gke) check inventory 0 "the inventory of GCP for $cluster_name is 0 on every line, the GKE cluster counted" -- "$live/gcp-inventory.sh" "$project" "$cluster_name" --gke ;;
+      aws|eks) cloud=AWS inventory=("$live/aws-inventory.sh" "$cluster_name" "$region") ;;
+      gcp) cloud=GCP inventory=("$live/gcp-inventory.sh" "$project" "$cluster_name") ;;
+      gke) cloud=GCP counted=", the GKE cluster counted" inventory=("$live/gcp-inventory.sh" "$project" "$cluster_name" --gke) ;;
     esac
+    check inventory 0 "the inventory of $cloud for $cluster_name is 0 on every line$counted" -- "${inventory[@]}"
   else
     echo "the cluster $C stays: run just live-down" | tee -a steps.log
   fi

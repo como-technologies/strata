@@ -15,7 +15,7 @@ use strata_report_endpoint::settings::DEFAULT_LABEL;
 
 mod common;
 
-use common::code_block::section;
+use common::code_block::{headings, section};
 use common::read;
 
 fn page() -> String {
@@ -40,10 +40,7 @@ fn variables_of_the_code() -> Vec<String> {
 #[test]
 fn no_two_sections_of_the_page_have_the_same_heading() {
     let page = page();
-    let mut headings: Vec<&str> = page
-        .lines()
-        .filter(|line| line.starts_with("## "))
-        .collect();
+    let mut headings = headings(&page, 2);
     let total = headings.len();
     headings.sort_unstable();
     headings.dedup();

@@ -734,7 +734,7 @@ fn deny_list_passes_a_symlink_with_a_clean_target_also_when_the_file_at_the_targ
 /// symlink whose target holds an entry. The test runs the loop of the page, with the list as `$1`.
 #[test]
 fn the_loop_of_the_page_of_the_deny_list_prints_each_symlink_whose_target_holds_an_entry() {
-    let page = repo_file("docs/src/development/build-test.md");
+    let page = repo_file(&book_file(BUILD_TEST_PAGE));
     let looped =
         block_with(&page, "bash", "git cat-file blob").replace("<file of the list>", "\"$1\"");
     let lists = tempfile::tempdir().unwrap();

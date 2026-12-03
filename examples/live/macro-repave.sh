@@ -28,6 +28,7 @@ script=macro-repave
 flag=false
 from=${1:-1}
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+. "$live/palette-curl.sh"
 case "$from" in 1|2|3|4|5) ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
 
@@ -56,7 +57,7 @@ CN=$(out cluster_names | jq -r .a)
 export PALETTE_PROJECT_UID=$P
 
 open_notifications() {
-  "$live/api.sh" get "/v1/notifications/spectrocluster/$C" \
+  "$live/api.sh" get "$(notifications_route "$C")" \
     | jq -c '[.items[]? | select(.action.isDone == false) | [.action.events[]? | .message]]'
 }
 resolved() {
@@ -106,7 +107,7 @@ if stage 2 "a macro in an infrastructure layer"; then
   check macro-edit 0 "the Kubernetes pack of the release version reads it in postKubeadmCommands" -- \
     "$live/api.sh" edit "$R" "$kubeadm_from" "$edit_to"
   check edit-notification 0 "Palette opens a notification for the edit of the profile" -- \
-    bash -c "sleep 15; \"$live/api.sh\" get /v1/notifications/spectrocluster/$C | jq -e '[.items[]? | select(.action.isDone == false)] | length > 0'"
+    bash -c "sleep 15; \"$live/api.sh\" get $(notifications_route "$C") | jq -e '[.items[]? | select(.action.isDone == false)] | length > 0'"
   check macro-accept 0 "cluster A takes the update" -- "$live/api.sh" apply "$C"
   hold accepted "$stable"
   check accepted-instances 0 "the machines after the update" -- instances

@@ -94,20 +94,22 @@ fn added_lines(
 /// git writes a name that holds a space with a tab at its end, also after the end quote. It writes
 /// a name that holds a control character, a `"`, a `\`, or a character that is not ASCII in quotes,
 /// with the escapes of C. A name in quotes that does not decode to UTF-8 is an error for a file
-/// of `reads`. Another such name gives no path.
+/// of `reads`. Another such name gives no path. `reads` gets the path without the prefix `b/`, as
+/// the tree names it.
 fn new_path(name: &str, reads: &dyn Fn(&str) -> bool) -> Result<Option<String>, String> {
     let name = name.strip_suffix('\t').unwrap_or(name);
-    let path = if name.starts_with('"') {
-        let bytes = quoted::unquote(name).map_err(|e| format!("git diff: {e}"))?;
-        match String::from_utf8(bytes) {
-            Ok(path) => path,
-            Err(e) if !reads(&String::from_utf8_lossy(e.as_bytes())) => return Ok(None),
-            Err(_) => return Err(format!("git diff: the file name {name} is not UTF-8")),
-        }
-    } else {
-        name.to_string()
+    if !name.starts_with('"') {
+        return Ok(name.strip_prefix("b/").map(str::to_string));
+    }
+    let bytes = quoted::unquote(name).map_err(|e| format!("git diff: {e}"))?;
+    let Some(path) = bytes.strip_prefix(b"b/") else {
+        return Ok(None);
     };
-    Ok(path.strip_prefix("b/").map(str::to_string))
+    match String::from_utf8(path.to_vec()) {
+        Ok(path) => Ok(Some(path)),
+        Err(e) if !reads(&String::from_utf8_lossy(e.as_bytes())) => Ok(None),
+        Err(_) => Err(format!("git diff: the file name {name} is not UTF-8")),
+    }
 }
 
 /// The lines of the new side of a hunk, from its header without the first `@@ `. The header

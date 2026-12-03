@@ -41,8 +41,8 @@ use common::{
     cluster_validate_packs_route, cluster_validate_repave_route, cluster_variables_route,
     clusters_denied, edge_host_route, error_body, fetch_examples, filters_denied,
     group_resolved_values_route, group_route, layer_entity_answer, listing, manifest_route,
-    manifests_route, no_manifests, no_pack_results, no_repave, no_roles_message, no_template,
-    no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
+    manifests_route, merged, no_manifests, no_pack_results, no_repave, no_roles_message,
+    no_template, no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
     pack_listing_route, pack_states_route, pin_bump, post, profile_audits_route, profile_document,
     profile_route, project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
     resolved_values_route, serve_cluster, serve_fixture, serve_pack_listing, serve_profile,
@@ -17596,9 +17596,7 @@ fn a_snapshot_of_a_set_reads_a_registry_listing_that_palette_does_not_have_one_t
 fn cluster_in_state(dir: &Path, state: &str, extra: Value) -> MemoryApi {
     let mut doc = read_json(&dir.join("cluster-a/cluster.json"));
     doc["status"]["state"] = Value::from(state);
-    for (k, v) in extra.as_object().unwrap() {
-        doc["metadata"][k] = v.clone();
-    }
+    doc["metadata"] = merged(doc["metadata"].take(), extra);
     serve_cluster(MemoryApi::new(), dir, "cluster-a").with(cluster_route(CLUSTER_UID), doc)
 }
 

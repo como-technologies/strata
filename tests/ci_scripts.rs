@@ -1014,7 +1014,7 @@ fn variables_in(path: &str) -> Vec<&str> {
     path.split('$')
         .skip(1)
         .map(|rest| rest.trim_start_matches('{'))
-        .map(|rest| rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '_'))
+        .map(|rest| rest.split(|c: char| !name_char(c)))
         .filter_map(|mut name| name.next())
         .filter(|name| !name.is_empty())
         .collect()
@@ -2683,7 +2683,7 @@ fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missi
         ],
     );
     assert!(o.status.success(), "{}", text(&o.stderr));
-    let section = page_section("docs/src/install.md", "## Check an install");
+    let section = page_section(&book_file(INSTALL_PAGE), "## Check an install");
     let check = block_with(&section, "bash", "sha256sum --check");
     let work = d.join("work");
     std::fs::create_dir(&work).unwrap();
@@ -7056,7 +7056,7 @@ fn observer_records_sh_accepts_the_records_that_the_loop_page_names_on_the_layou
     job.file("fleet/prod/payments.json", &cluster);
 
     let command = block_with(
-        &repo_file("docs/src/loop.md"),
+        &repo_file(&book_file(LOOP_PAGE)),
         "bash",
         "observer-records.sh",
     );
@@ -7095,7 +7095,7 @@ fn observer_records_sh_accepts_the_folder_of_records_that_the_install_steps_name
         let file = format!("releases/{name}_{version}.json");
         job.file(&file, &profile_doc(name, version));
     }
-    let steps = page_section("docs/src/automation/observer.md", "## Install with kubectl");
+    let steps = page_section(&book_file(OBSERVER_PAGE), "## Install with kubectl");
     let command = block_with(&steps, "bash", "observer-records.sh");
     let envs = [("GIT_SHA", "abc123")];
     let o = job.run_shell(&command, &envs);

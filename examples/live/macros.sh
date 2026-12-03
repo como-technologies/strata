@@ -26,6 +26,7 @@ set -uo pipefail
 script=macros
 from=${1:-1}
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+. "$live/palette-curl.sh"
 case "$from" in 1|2|3|4|5) ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
 command -v kubectl > /dev/null || die "kubectl is needed to read the value inside the cluster"
@@ -116,7 +117,7 @@ if stage 3 "the macro gets another value"; then
     bash -c "\"$strata\" snapshot cluster:$C --macros -o cluster-2.json && \"$strata\" compare cluster-1.json cluster-2.json"
   check change-compare-says 0 '#72: and names the macro' -- grep -q "macro $macro has another value on each side" change-compare.out
   check change-no-notification 0 '#72: no notification opens for the cluster' -- \
-    bash -c "\"$live/api.sh\" get /v1/notifications/spectrocluster/$C | jq -e '[.items[]? | select(.action.isDone == false)] | length == 0'"
+    bash -c "\"$live/api.sh\" get $(notifications_route "$C") | jq -e '[.items[]? | select(.action.isDone == false)] | length == 0'"
   check change-no-audit 0 '#72: the audit log of the cluster holds no new entry' -- \
     test "$("$live/api.sh" get "/v1/audits?resourceKind=spectrocluster&resourceUid=$C&limit=1" | jq -r '.items[0].metadata.uid // ""')" = "$audits_before"
 fi

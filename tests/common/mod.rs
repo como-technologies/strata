@@ -43,6 +43,7 @@ mod answer;
 mod answer_tags;
 pub mod closed_set;
 mod code_block;
+mod code_name;
 mod code_span;
 mod download;
 mod git;
@@ -62,6 +63,7 @@ pub use answer::*;
 pub use answer_tags::*;
 pub use closed_set::schema_values;
 pub use code_block::*;
+pub use code_name::*;
 pub use code_span::*;
 pub use download::*;
 pub use git::{commit_all, git, init_repo, isolate_git, stage_all};
@@ -915,9 +917,19 @@ pub fn just_dry_run(just: &Path, args: &[&str]) -> String {
     text(&o.stderr)
 }
 
+/// The YAML file of the repository at `path`, from the root, parsed.
+pub fn repo_yaml(path: &str) -> serde_yaml::Value {
+    serde_yaml::from_str(&repo_file(path)).unwrap_or_else(|e| panic!("{path}: not YAML: {e}"))
+}
+
+/// The path of the workflow `file` of `.github/workflows/`, from the root of the repository.
+fn workflow_path(file: &str) -> String {
+    format!(".github/workflows/{file}")
+}
+
 /// The text of the workflow `file` of `.github/workflows/`.
 pub fn workflow_text(file: &str) -> String {
-    repo_file(&format!(".github/workflows/{file}"))
+    repo_file(&workflow_path(file))
 }
 
 /// The file names of the workflows in `.github/workflows/`, in order.
@@ -935,7 +947,7 @@ pub fn workflow_files() -> Vec<String> {
 
 /// The workflow `file` of `.github/workflows/`, parsed.
 pub fn workflow(file: &str) -> serde_yaml::Value {
-    serde_yaml::from_str(&workflow_text(file)).unwrap_or_else(|e| panic!("{file}: not YAML: {e}"))
+    repo_yaml(&workflow_path(file))
 }
 
 /// The expression of GitHub that gives the value of the input `name` of a workflow or an action.
@@ -987,8 +999,7 @@ pub const GITLAB_DROP_IN: &str = "examples/ci/gitlab/strata.yml";
 
 /// The GitLab drop-in [`GITLAB_DROP_IN`], parsed.
 pub fn gitlab_drop_in() -> serde_yaml::Value {
-    serde_yaml::from_str(&repo_file(GITLAB_DROP_IN))
-        .unwrap_or_else(|e| panic!("{GITLAB_DROP_IN}: not YAML: {e}"))
+    repo_yaml(GITLAB_DROP_IN)
 }
 
 /// The value of the variable `name` in the `variables` of the GitLab drop-in, such as the release
@@ -1018,21 +1029,61 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
     })
 }
 
-// ---- the names of code and the pages of the observer -------------------------------------------
+// ---- the pages of the book ---------------------------------------------------------------------
 
-/// True for a character of a name of code, such as `take_array` or `own_registries`: a letter, a
-/// digit, or `_`.
-pub fn name_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+/// The folder of the book, from the root of the repository. A const of a page, such as
+/// [`INSTALL_PAGE`], names the page from this folder.
+pub const BOOK_FOLDER: &str = "docs/src";
+
+/// The path from the root of the repository of `page`, a page that a const names from
+/// [`BOOK_FOLDER`]. [`repo_file`] and [`page_section`] read this form, and a list of the files of
+/// the repository holds it.
+pub fn book_file(page: &str) -> String {
+    format!("{BOOK_FOLDER}/{page}")
 }
+
+/// The page of the install of strata.
+pub const INSTALL_PAGE: &str = "install.md";
+
+/// The page of the everyday loop.
+pub const LOOP_PAGE: &str = "loop.md";
+
+/// The page of the build, of the tests, and of the place of each module.
+pub const BUILD_TEST_PAGE: &str = "development/build-test.md";
+
+/// The page of the steps of a change to `main`.
+pub const CHANGES_PAGE: &str = "development/changes.md";
+
+/// The page of the endpoint of the report.
+pub const REPORT_ENDPOINT_PAGE: &str = "development/report-endpoint.md";
+
+/// The page of the facts of Palette and of their checks.
+pub const FACTS_PAGE: &str = "development/facts.md";
+
+/// The page of the knurl adapter.
+pub const KNURL_PAGE: &str = "automation/knurl.md";
+
+// ---- the pages of the observer -----------------------------------------------------------------
 
 /// The page of the observer service: what it does, and how a team installs it.
 pub const OBSERVER_PAGE: &str = "automation/observer.md";
 
+/// The use case of the observer: the page shows an edit in place.
+pub const OBSERVER_USE_CASE_PAGE: &str = "use-cases/observer.md";
+
+/// The page of the checks of the observer, for a maintainer.
+pub const OBSERVER_CHECKS_PAGE: &str = "development/observer.md";
+
+/// The page of the server of the observer, for a maintainer.
+pub const OBSERVER_SERVER_PAGE: &str = "development/observer-api.md";
+
+/// The page of the image and the manifests of the observer.
+pub const OBSERVER_DEPLOY_PAGE: &str = "development/observer-deploy.md";
+
 /// The pages that the observer adds to the book (#645): the service, the use case, and the API.
 pub const OBSERVER_PAGES: [&str; 3] = [
     OBSERVER_PAGE,
-    "use-cases/observer.md",
+    OBSERVER_USE_CASE_PAGE,
     "reference/observer-api.md",
 ];
 
@@ -1041,14 +1092,14 @@ pub const OBSERVER_PAGES: [&str; 3] = [
 pub fn observer_book_pages() -> impl Iterator<Item = &'static str> {
     OBSERVER_PAGES
         .into_iter()
-        .chain(["development/observer.md", "development/observer-api.md"])
+        .chain([OBSERVER_CHECKS_PAGE, OBSERVER_SERVER_PAGE])
 }
 
 /// The six pages of the observer that keep to "The style rules" (#699). They are the pages of
 /// [`observer_book_pages`], and the page of the image and the manifests. The README of the observer
 /// links each one.
 pub fn observer_style_pages() -> impl Iterator<Item = &'static str> {
-    observer_book_pages().chain(["development/observer-deploy.md"])
+    observer_book_pages().chain([OBSERVER_DEPLOY_PAGE])
 }
 
 // ---- the snapshot helpers ----------------------------------------------------------------------

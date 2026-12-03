@@ -6,6 +6,7 @@ use std::fmt;
 use super::go::struct_fields;
 use super::keyword::Keyword;
 use super::token::{Delim, Token, split};
+use crate::code_name::name_char;
 use crate::files::{Lang, TestLines};
 
 /// The names of a field or of a parameter that holds the name of a case of a test.
@@ -293,9 +294,10 @@ fn is_rules(value: &str) -> bool {
         })
 }
 
-/// True for a letter, a digit, `_`, or `-`: a character of a word such as `read-error`.
+/// True for a character of a name that [`name_char`] gives, or `-`: a character of a word such as
+/// `read-error`.
 pub fn word_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || c == '-'
+    name_char(c) || c == '-'
 }
 
 /// True for a part of a shell script. A script starts with `#!`, or holds the `then` of an `if`,

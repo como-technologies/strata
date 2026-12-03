@@ -16,6 +16,9 @@ use crate::toml::toml_value;
 /// The use cases of the book, from the root of the repository.
 const USE_CASES: &str = "use-cases";
 
+/// The page of the steps of a release, from the folder of the book. It keeps older tags on purpose.
+const RELEASE_PAGE: &str = "development/release.md";
+
 /// An output that a step wrote, with the chapter that wrote it and the state of that chapter then.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OutputState {
@@ -104,7 +107,7 @@ fn release_tags(repo: &Path) -> Vec<String> {
     .expect("a pattern");
     for page in pages(&book(repo)) {
         let name = shown(repo, &page);
-        if name.ends_with(LIVE_RUNS_PAGE) || name.ends_with("development/release.md") {
+        if name.ends_with(LIVE_RUNS_PAGE) || name.ends_with(RELEASE_PAGE) {
             continue;
         }
         let Some(text) = read(repo, &page, &mut bad) else {

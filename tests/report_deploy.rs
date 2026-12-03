@@ -4,7 +4,10 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::common::{Run, calls_in, code_lines, fake_bin, one_line, path_with, recipe, repo_file};
+use crate::common::{
+    REPORT_ENDPOINT_PAGE, Run, book_file, calls_in, code_lines, fake_bin, one_line, path_with,
+    recipe, repo_file, repo_yaml,
+};
 
 /// A `gcloud` that logs each call to `$FAKE_GCLOUD/calls`, and answers as the file `$FAKE_GCLOUD/*`
 /// says. `no-secret` makes `secrets describe` fail, `no-registry` makes the registry missing, and
@@ -355,7 +358,7 @@ fn a_missing_account_stops_the_deploy_before_the_build_and_names_the_account_and
     }
     // the page that the message names has the section
     assert!(
-        repo_file("docs/src/development/report-endpoint.md")
+        repo_file(&book_file(REPORT_ENDPOINT_PAGE))
             .lines()
             .any(|line| line == "### Make the two accounts")
     );
@@ -379,7 +382,7 @@ fn the_script_makes_no_account_and_grants_no_role() {
 #[test]
 fn the_header_and_the_page_give_the_same_commands_for_the_accounts_and_the_roles() {
     let script = repo_file("deploy/report/deploy.sh");
-    let page = repo_file("docs/src/development/report-endpoint.md");
+    let page = repo_file(&book_file(REPORT_ENDPOINT_PAGE));
     let header = account_commands(&script);
     assert_eq!(header, account_commands(&page));
     // two accounts, the repository, the bucket, and four roles
@@ -410,8 +413,7 @@ fn the_header_and_the_page_give_the_same_commands_for_the_accounts_and_the_roles
 
 #[test]
 fn the_build_file_sets_the_timeout_and_sends_the_log_to_cloud_logging_only() {
-    let build: serde_yaml::Value =
-        serde_yaml::from_str(&repo_file("deploy/report/cloudbuild.yaml")).unwrap();
+    let build = repo_yaml("deploy/report/cloudbuild.yaml");
     assert_eq!(build["timeout"].as_str(), Some("2400s"));
     assert_eq!(
         build["options"]["logging"].as_str(),

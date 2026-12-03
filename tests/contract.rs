@@ -732,7 +732,7 @@ fn contract_report_links_the_steps_of_a_new_release_in_the_body_of_its_issue() {
     assert!(bodies[0].contains(&steps), "{}", bodies[0]);
     assert!(!bodies[0].contains(&page_link("o/r")), "{}", bodies[0]);
     // the link names a section that the page has
-    let facts = repo_file("docs/src/development/facts.md");
+    let facts = repo_file(&book_file(FACTS_PAGE));
     assert!(facts.contains("\n### What to do with a new release\n"));
 }
 

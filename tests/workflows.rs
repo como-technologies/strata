@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
 use crate::common::{
-    CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, calls_in,
-    code_spans, executable, init_repo, input_expression, isolate_git, just_dry_run, on_path,
-    one_line, page_section, recipe, repo_file, runs_of, script, steps, strings, table_rows, text,
-    toml_value, version_of, walk, workflow, workflow_files, workflow_text,
+    BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, INSTALL_PAGE, INSTALLING_WORKFLOWS, KNURL_PAGE,
+    LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, book_file, calls_in, code_spans, executable,
+    init_repo, input_expression, isolate_git, just_dry_run, on_path, one_line, page_section,
+    recipe, repo_file, repo_yaml, runs_of, script, steps, strings, table_rows, text, toml_value,
+    version_of, walk, workflow, workflow_files, workflow_text,
 };
 
 #[test]
@@ -157,8 +158,7 @@ fn with_inputs(text: &str, inputs: &BTreeMap<String, String>) -> String {
 
 /// The action `name` of `.github/actions/`, parsed from its `action.yml`.
 fn local_action(name: &str) -> serde_yaml::Value {
-    let path = format!(".github/actions/{name}/action.yml");
-    serde_yaml::from_str(&repo_file(&path)).unwrap_or_else(|e| panic!("{path}: not YAML: {e}"))
+    repo_yaml(&format!(".github/actions/{name}/action.yml"))
 }
 
 /// The verify reads one check run named `Gate` on the head commit of a pull request, and sets no
@@ -233,7 +233,7 @@ fn the_deny_list_job_scans_with_the_secret_on_each_event_and_the_gate_and_the_bo
 /// The checks that the ruleset of `main` needs: the code spans of the row `Checks` of the table of
 /// rules in "How a change lands".
 fn checks_of_the_ruleset() -> Vec<String> {
-    let page = repo_file("docs/src/development/changes.md");
+    let page = repo_file(&book_file(CHANGES_PAGE));
     let row = table_rows(&page, "| Rule |")
         .into_iter()
         .find(|row| row[0] == "Checks")
@@ -992,7 +992,7 @@ fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_checkout_an
 /// workflow that takes [`STRATA_VERSION`].
 #[test]
 fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_checks() {
-    let section = page_section("docs/src/install.md", "### The reusable workflows");
+    let section = page_section(&book_file(INSTALL_PAGE), "### The reusable workflows");
     let rows: Vec<(String, Vec<String>)> = table_rows(&section, "| Workflow |")
         .into_iter()
         .map(|row| {
@@ -1241,7 +1241,7 @@ fn the_version_of_cargo_bolero_matches_the_crate_and_the_book() {
         tool.starts_with(&format!("{krate}.")),
         "cargo-bolero {tool} does not match bolero {krate}"
     );
-    let book = repo_file("docs/src/development/build-test.md");
+    let book = repo_file(&book_file(BUILD_TEST_PAGE));
     assert!(
         book.contains(&format!(
             "cargo install cargo-bolero --version {tool} --locked"
@@ -2140,7 +2140,7 @@ fn no_workflow_or_action_of_strata_and_no_recipe_of_a_job_that_the_gate_needs_ru
 /// knurl.
 #[test]
 fn the_page_of_the_adapter_says_that_no_job_of_ci_tests_it_and_names_no_job_of_knurl() {
-    let page = one_line(&repo_file("docs/src/automation/knurl.md"));
+    let page = one_line(&repo_file(&book_file(KNURL_PAGE)));
     let (_, test) = page
         .split_once(" ## Test it ")
         .expect("the page has the section Test it");
@@ -2229,8 +2229,7 @@ fn the_codeql_workflow_analyzes_each_language_and_tests_the_rule_of_strata_on_it
         ]
     );
 
-    let config: serde_yaml::Value =
-        serde_yaml::from_str(&repo_file(config.trim_start_matches("./"))).unwrap();
+    let config = repo_yaml(config.trim_start_matches("./"));
     let expected: serde_yaml::Value = serde_yaml::from_str(
         "queries:\n  - uses: ./.github/codeql/rust\nquery-filters:\n  - exclude:\n      id: rust/cleartext-logging\n  - include:\n      tags contain: strata\n",
     )
@@ -2254,7 +2253,6 @@ fn the_codeql_workflow_analyzes_each_language_and_tests_the_rule_of_strata_on_it
     );
     assert!(query.contains("source instanceof Source and not isOnlyAccountInfo(source)"));
     assert!(!query.contains("observeDiffInformedIncrementalMode"));
-    let pack: serde_yaml::Value =
-        serde_yaml::from_str(&repo_file(".github/codeql/rust/qlpack.yml")).unwrap();
+    let pack = repo_yaml(".github/codeql/rust/qlpack.yml");
     assert_eq!(pack["dependencies"]["codeql/rust-all"].as_str(), Some("*"));
 }

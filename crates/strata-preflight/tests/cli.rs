@@ -31,6 +31,16 @@ fn bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_strata-preflight"))
 }
 
+/// The entry of the array `list` of the JSON document `doc` whose `id` is `id`, such as a rule of
+/// the listing or a check of a report. `None` when `list` is no array or holds no such entry.
+fn entry_with_id<'a>(
+    doc: &'a serde_json::Value,
+    list: &str,
+    id: &str,
+) -> Option<&'a serde_json::Value> {
+    doc[list].as_array()?.iter().find(|entry| entry["id"] == id)
+}
+
 fn run(args: &[&str], dir: &std::path::Path) -> (i32, String, String) {
     let o = Command::new(bin())
         .args(args)
@@ -93,12 +103,8 @@ fn a_custom_probes_file_runs_beside_the_catalog_and_strict_counts_it() {
     );
     let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(doc["schema"], strata_preflight::report::REPORT_SCHEMA);
-    let probe = doc["checks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"] == "example-region")
-        .expect("the custom probe is in the report");
+    let probe =
+        entry_with_id(&doc, "checks", "example-region").expect("the custom probe is in the report");
     assert_eq!(probe["verdict"], "failed");
     assert_eq!(probe["section"], "landing-zone");
     assert_eq!(
@@ -486,7 +492,7 @@ fn a_check_with_skip_has_no_reproduce_line_in_report_json_or_in_another_form() {
         let doc: serde_json::Value = serde_json::from_str(&json).unwrap();
         let checks = doc["checks"].as_array().unwrap();
         for id in skipped {
-            let check = checks.iter().find(|c| c["id"] == id).unwrap();
+            let check = entry_with_id(&doc, "checks", id).unwrap();
             assert_eq!(
                 check["verdict"],
                 Verdict::Skipped.as_str(),
@@ -573,12 +579,7 @@ rules:
         let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(doc["summary"]["errors"], 2, "{file}: {:#}", doc["summary"]);
         for id in ["example-vpc-known", "example-vpc-marked"] {
-            let check = doc["checks"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|c| c["id"] == id)
-                .unwrap();
+            let check = entry_with_id(&doc, "checks", id).unwrap();
             assert_eq!(
                 check["verdict"],
                 Verdict::Error.as_str(),
@@ -1042,10 +1043,7 @@ fn the_rules_listing_shows_each_on_the_rules_that_read_every_item() {
     assert_eq!(code, 0, "{err}");
     let listing: serde_json::Value = serde_json::from_str(&out).unwrap();
     let each = |id: &str| -> Option<String> {
-        let rule = listing["rules"]
-            .as_array()?
-            .iter()
-            .find(|r| r["id"] == id)?;
+        let rule = entry_with_id(&listing, "rules", id)?;
         rule["check"]["each"].as_str().map(str::to_string)
     };
     for id in [
@@ -1097,12 +1095,7 @@ fn the_rules_listing_states_that_palette_checks_the_list_of_kms_keys_only() {
     let (code, out, err) = run(&["--rules", "--cloud", "eks", "--json"], dir.path());
     assert_eq!(code, 0, "{err}");
     let listing: serde_json::Value = serde_json::from_str(&out).unwrap();
-    let rule = listing["rules"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["id"] == "kms")
-        .expect("the listing holds the kms rule");
+    let rule = entry_with_id(&listing, "rules", "kms").expect("the listing holds the kms rule");
     let what = rule["what"].as_str().unwrap();
     for text in [
         "the ARN is in the `kms:ListKeys` list",
@@ -1155,12 +1148,7 @@ fn the_promotion_counts_only_the_runs_of_the_release_it_is_given() {
         (code, serde_json::from_str(&out).unwrap())
     };
     let rule = |doc: &serde_json::Value| -> Option<serde_json::Value> {
-        doc["rules"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["id"] == "gke-no-release-channel")
-            .cloned()
+        entry_with_id(doc, "rules", "gke-no-release-channel").cloned()
     };
 
     // no release: each run counts, and the level agrees with the lab ledger

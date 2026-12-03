@@ -32,6 +32,7 @@ set -uo pipefail
 script=observer-role
 from=${1:-1}
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+. "$live/palette-curl.sh"
 case "$from" in 1|2|3) ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
 [ -n "${OBSERVER_ROLE_KEY:-}" ] \
@@ -74,7 +75,7 @@ cluster-manifests /v1/spectroclusters/$C/profiles/packs/manifests
 cluster-variables /v1/spectroclusters/$C/variables
 cluster-rbacs /v1/spectroclusters/$C/config/rbacs
 cluster-namespaces /v1/spectroclusters/$C/config/namespaces
-notifications /v1/notifications/spectrocluster/$C
+notifications $(notifications_route "$C")
 profile /v1/clusterprofiles/$AD
 profile-manifests /v1/clusterprofiles/$AD/packs/manifests
 profile-variables /v1/clusterprofiles/$AD/variables

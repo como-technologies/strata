@@ -1603,11 +1603,11 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
                 {"name":"kubernetes","tag":"1.36.2","type":"spectro","layer":"k8s","values":"a: 1\n"}]}}}"#,
         ),
         (
-            "v1_spectroclusters_c-1_validate_repave",
+            Stage::route_key(&cluster_validate_repave_route("c-1")).as_str(),
             no_repave().to_string().as_str(),
         ),
         (
-            "v1_spectroclusters_c-1",
+            Stage::route_key(&cluster_route("c-1")).as_str(),
             r#"{"spec":{"clusterProfileTemplates":[{"uid":"prof-1"}]}}"#,
         ),
     ] {
@@ -1730,23 +1730,41 @@ fn only_palette_curl_sh_names_the_api_key_header_in_the_scripts() {
     assert_eq!(named, ["examples/live/palette-curl.sh"]);
 }
 
-/// True when the script line `line` builds the path of one registry of Palette: a folder of a
-/// kind of registry, then a `$`. A quote can close the text before the `$`, as in
-/// `"/v1/registries/oci/"$uid`.
-fn builds_a_registry_path(line: &str) -> bool {
-    ["oci", "helm", "pack"].iter().any(|kind| {
-        let route = format!("/v1/registries/{kind}/");
-        line.match_indices(&route).any(|(at, _)| {
-            line[at + route.len()..]
+/// True when the script line `line` builds a path under one of `folders`: the folder, then a `$`.
+/// A quote can close the text before the `$`, as in `"/v1/registries/oci/"$uid`.
+fn builds_a_path_under(line: &str, folders: &[String]) -> bool {
+    folders.iter().any(|folder| {
+        line.match_indices(folder.as_str()).any(|(at, _)| {
+            line[at + folder.len()..]
                 .trim_start_matches(['"', '\''])
                 .starts_with('$')
         })
     })
 }
 
-/// The scripts of the tree `root` that build the path of one registry of Palette, by their path
-/// from `root`.
-fn registry_path_builders(root: &Path) -> Vec<String> {
+/// True when the script line `line` builds the path of one registry of Palette: a folder of a
+/// kind of registry, then a `$`.
+fn builds_a_registry_path(line: &str) -> bool {
+    let folders = ["oci", "helm", "pack"].map(|kind| format!("/v1/registries/{kind}/"));
+    builds_a_path_under(line, &folders)
+}
+
+/// The folders of the routes of the notifications and of the events of a cluster: each route of
+/// the tests with no uid and no query.
+fn cluster_route_folders() -> [String; 2] {
+    let events = cluster_events_route("");
+    let events = events.split('?').next().unwrap_or_default();
+    [cluster_notifications_route(""), events.to_string()]
+}
+
+/// True when the script line `line` builds the route of the notifications or of the events of a
+/// cluster: a folder of [`cluster_route_folders`], then a `$`.
+fn builds_a_cluster_route(line: &str) -> bool {
+    builds_a_path_under(line, &cluster_route_folders())
+}
+
+/// The scripts of the tree `root` with a code line that `builds` finds, by their path from `root`.
+fn path_builders(root: &Path, builds: fn(&str) -> bool) -> Vec<String> {
     let mut built = Vec::new();
     for dir in ["examples", "scripts", "deploy", "crates"] {
         for path in walk(&root.join(dir)) {
@@ -1754,7 +1772,7 @@ fn registry_path_builders(root: &Path) -> Vec<String> {
                 continue;
             }
             let code = std::fs::read_to_string(&path).unwrap();
-            if code_lines(&code).any(builds_a_registry_path) {
+            if code_lines(&code).any(builds) {
                 built.push(path.strip_prefix(root).unwrap().display().to_string());
             }
         }
@@ -1768,9 +1786,44 @@ fn registry_path_builders(root: &Path) -> Vec<String> {
 fn only_palette_curl_sh_builds_the_path_of_a_registry_in_the_scripts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     assert_eq!(
-        registry_path_builders(root),
+        path_builders(root, builds_a_registry_path),
         ["examples/live/palette-curl.sh"]
     );
+}
+
+/// Only `notifications_route` and `events_route` of `palette-curl.sh` build the route of the
+/// notifications or of the events of a cluster. A script that writes such a route by hand makes a
+/// second copy of the route (#1087).
+#[test]
+fn only_palette_curl_sh_builds_the_route_of_the_notifications_or_the_events_of_a_cluster() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert_eq!(
+        path_builders(root, builds_a_cluster_route),
+        ["examples/live/palette-curl.sh"]
+    );
+}
+
+/// The check of the routes of a cluster finds the route of the notifications and of the events
+/// with a `$` after the folder, also after a quote. A call of the helper builds no route.
+#[test]
+fn the_check_of_the_routes_of_a_cluster_finds_a_route_by_hand_and_no_call_of_the_helper() {
+    let [notifications, events] = cluster_route_folders();
+    for (line, builds) in [
+        (format!(r#""$live/api.sh" get {notifications}$C"#), true),
+        (format!(r#""$live/api.sh" get "{notifications}"$C"#), true),
+        (format!(r#"get "{events}${{uid}}?limit=100""#), true),
+        (format!(r#"get "{events}" "$uid""#), false),
+        (
+            r#""$live/api.sh" get "$(notifications_route "$C")""#.to_string(),
+            false,
+        ),
+        (
+            r#"pages 10 "$(events_route "$uid")" events_page"#.to_string(),
+            false,
+        ),
+    ] {
+        assert_eq!(builds_a_cluster_route(&line), builds, "{line}");
+    }
 }
 
 /// The check of the registry paths finds a path with a `$` after the folder of the kind, also
@@ -1797,7 +1850,7 @@ fn the_check_of_the_registry_paths_finds_a_quoted_path_outside_palette_curl_sh()
     )
     .unwrap();
     assert_eq!(
-        registry_path_builders(tree.path()),
+        path_builders(tree.path(), builds_a_registry_path),
         ["examples/live/tenant.sh"]
     );
 }
@@ -2207,7 +2260,7 @@ echo "kubectl says: $*"
 fn stuck_cluster_routes(routes: &Path, kubeconfig: bool) {
     std::fs::create_dir_all(routes).unwrap();
     std::fs::write(
-        routes.join("v1_spectroclusters_c-1"),
+        routes.join(Stage::route_key(&cluster_route("c-1"))),
         r#"{"metadata":{"name":"barney"},"status":{"state":"Provisioning","conditions":[
             {"type":"WorkerNodeAdditionDone","status":"False","message":"provision worker nodes"}]}}"#,
     )
@@ -2638,7 +2691,7 @@ fn tenant_sh_cluster_shows_the_latest_events_of_a_cluster_that_is_not_settled() 
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_spectroclusters_c-1"),
+        routes.join(Stage::route_key(&cluster_route("c-1"))),
         r#"{"metadata":{"name":"barney"},"status":{"state":"Deleting","conditions":[
             {"type":"DeProvisionDone","status":"False","message":"ApplyingClusterSpec"}]}}"#,
     )
@@ -2796,14 +2849,15 @@ fn tenant_sh_repave_asks_palette_whether_a_move_to_another_profile_version_repav
     .unwrap();
     // the cluster runs prof-1 between two add-on profiles
     std::fs::write(
-        routes.join("v1_spectroclusters_c-1"),
+        routes.join(Stage::route_key(&cluster_route("c-1"))),
         r#"{"metadata":{"uid":"c-1"},"spec":{"clusterProfileTemplates":[
             {"uid":"addon-1","type":"add-on"},{"uid":"prof-1","type":"cluster"},{"uid":"addon-2","type":"add-on"}]}}"#,
     )
     .unwrap();
-    let validate = routes.join("v1_spectroclusters_c-1_validate_repave");
+    let key = Stage::route_key(&cluster_validate_repave_route("c-1"));
+    let validate = routes.join(&key);
     std::fs::write(&validate, no_repave().to_string()).unwrap();
-    let sent = || read_json(&routes.join("sent/POST_v1_spectroclusters_c-1_validate_repave"));
+    let sent = || read_json(&routes.join(format!("sent/POST_{key}")));
     let repave = |env: &[(&str, &str)]| {
         run_live(
             "tenant.sh",
@@ -2944,11 +2998,15 @@ fn tenant_sh_takes_an_empty_answer_of_palette_as_no_answer_with_each_jq() {
         )
         .unwrap();
         std::fs::write(
-            routes.join("v1_spectroclusters_c-1"),
+            routes.join(Stage::route_key(&cluster_route("c-1"))),
             r#"{"spec":{"clusterProfileTemplates":[{"uid":"prof-1"}]}}"#,
         )
         .unwrap();
-        std::fs::write(routes.join("v1_spectroclusters_c-1_validate_repave"), "").unwrap();
+        std::fs::write(
+            routes.join(Stage::route_key(&cluster_validate_repave_route("c-1"))),
+            "",
+        )
+        .unwrap();
         let o = run_live(
             "tenant.sh",
             &["repave", "c-1", "prof-1", "prof-2"],
@@ -3648,7 +3706,7 @@ fn preflight_plan_shows_the_default_filter_of_the_instance_type_route() {
 /// of the run, and not a note.
 #[test]
 fn preflight_plan_judges_each_check_of_the_routes() {
-    let script = std::fs::read_to_string(live_script("preflight-plan.sh")).unwrap();
+    let checks = script_checks("preflight-plan.sh");
     for id in [
         "instancetypes-cpu",
         "instancetypes-default-filter",
@@ -3656,12 +3714,24 @@ fn preflight_plan_judges_each_check_of_the_routes() {
         "zones-route-keys",
         "sgs-route-keys",
     ] {
-        let line = script
-            .lines()
-            .find(|l| l.contains(&format!("check {id} ")))
-            .unwrap_or_else(|| panic!("no check {id}"));
-        assert!(line.contains(&format!("check {id} 0 ")), "{line}");
+        let (_, want) = checks
+            .iter()
+            .find(|(check, _)| check == id)
+            .unwrap_or_else(|| panic!("no check {id}: {checks:?}"));
+        assert_eq!(want, "0", "{id}");
     }
+}
+
+/// `preflight-plan.sh` names each check one time, so the summary of a run and the page of the live
+/// runs name it one time. The inventory of the teardown is one check, and the engine gives its
+/// command (#1087).
+#[test]
+fn preflight_plan_names_each_check_one_time() {
+    let ids = script_check_ids("preflight-plan.sh");
+    let mut seen = std::collections::BTreeSet::new();
+    let again: Vec<&String> = ids.iter().filter(|id| !seen.insert(*id)).collect();
+    assert!(again.is_empty(), "named again: {again:?}");
+    assert!(ids.iter().any(|id| id == "inventory"), "{ids:?}");
 }
 
 /// The route checks of AWS run for the engines on AWS only, and the plan for GCP never calls them.
@@ -3721,6 +3791,8 @@ fn create_body_sets_the_kind_of_the_cloud_account_of_each_engine() {
     let live = dir.path().join("live");
     std::fs::create_dir(&live).unwrap();
     std::os::unix::fs::symlink(live_script("preflight"), live.join("preflight")).unwrap();
+    // the default of name_prefix names the account of eks
+    std::os::unix::fs::symlink(live_script("terraform"), live.join("terraform")).unwrap();
     executable(
         &live.join("api.sh"),
         r#"#!/usr/bin/env bash
@@ -6012,7 +6084,7 @@ fn packs_sh_stage_8_checks_that_a_pin_has_no_sync_note_when_palette_gives_its_re
     // the page of live runs names each check, and gives the result of the live run (#1005)
     let in_script: std::collections::BTreeSet<String> =
         script_check_ids("packs.sh").into_iter().collect();
-    let section = page_section("docs/src/development/live-runs.md", "## packs.sh");
+    let section = page_section(&book_file(LIVE_RUNS_PAGE), "## packs.sh");
     let rows = table_rows(&section, "| Check |");
     let row_of: std::collections::BTreeMap<&str, &[String]> = rows
         .iter()
@@ -7066,6 +7138,107 @@ fn variable_default(module: &str, name: &str) -> Option<String> {
         .map(|e| e.trim_matches('"').to_string())
 }
 
+/// The values that `var_or_default` of `lib.sh` gives for `names`, one on each line, with the file
+/// of variables `tfvars`.
+fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
+    let calls: Vec<String> = names
+        .iter()
+        .map(|name| format!("var_or_default {name}"))
+        .collect();
+    let o = Command::new("bash")
+        .arg("-c")
+        .arg(format!(
+            ". '{lib}'\n{calls}",
+            lib = live_script("lib.sh").display(),
+            calls = calls.join("\n")
+        ))
+        .env("TFVARS", tfvars)
+        .output_locked()
+        .unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(o.stderr.is_empty(), "{}", text(&o.stderr));
+    text(&o.stdout)
+}
+
+/// `var_or_default` of `lib.sh` gives the value of `terraform.tfvars`, or else the default of
+/// `terraform/variables.tf`. So the scripts read the name of each cluster and the region of GCP
+/// there, and keep no copy of a default (#1087).
+#[test]
+fn var_or_default_gives_the_value_of_the_variables_file_or_else_the_default_of_the_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let names = [
+        "cluster_name",
+        "second_cluster_name",
+        "gcp_region",
+        "name_prefix",
+    ];
+    let tfvars = dir.path().join("terraform.tfvars");
+    std::fs::write(&tfvars, "cloud = \"aws\"\n").unwrap();
+    let defaults: Vec<String> = names
+        .iter()
+        .map(|name| variable_default("terraform", name).expect("a default"))
+        .collect();
+    assert_eq!(
+        vars_or_defaults(&tfvars, &names),
+        format!("{}\n", defaults.join("\n"))
+    );
+
+    std::fs::write(
+        &tfvars,
+        "cluster_name = \"wilma\"\ngcp_region = \"europe-west1\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        vars_or_defaults(&tfvars, &["cluster_name", "gcp_region"]),
+        "wilma\neurope-west1\n"
+    );
+}
+
+/// The variables that the shell line `line` reads with `var`, such as `cluster_name` of
+/// `$(var cluster_name)`. A flag such as `-var cloud=aws` reads none.
+fn vars_read_in(line: &str) -> Vec<&str> {
+    line.match_indices("var ")
+        .filter(|(at, _)| line[..*at].ends_with(['(', ' ', '{']))
+        .filter_map(|(at, word)| {
+            let name = line[at + word.len()..].split(|c| !name_char(c)).next()?;
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
+}
+
+/// No live script gives a variable that it reads with `var` the default of `terraform/variables.tf`
+/// on its line, such as `${cluster_a:-fred}`. `var_or_default` reads the default (#1087).
+#[test]
+fn no_live_script_copies_the_default_of_a_variable_that_it_reads_with_var() {
+    assert_eq!(
+        vars_read_in(
+            r#"a=$(var cluster_name); b="$( { var name_prefix; } | grep .)" -var cloud=x"#
+        ),
+        ["cluster_name", "name_prefix"]
+    );
+    let mut copies = Vec::new();
+    for path in walk(&live_script("")) {
+        if path.extension().is_none_or(|e| e != "sh") {
+            continue;
+        }
+        let code = std::fs::read_to_string(&path).unwrap();
+        for line in code_lines(&code) {
+            for name in vars_read_in(line) {
+                let Some(default) = variable_default("terraform", name).filter(|d| !d.is_empty())
+                else {
+                    continue;
+                };
+                if line.contains(&format!(":-{default}}}"))
+                    || line.contains(&format!("echo {default}"))
+                {
+                    copies.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(copies.is_empty(), "{copies:#?}");
+}
+
 /// The test reads the version of the provider `spectrocloud/spectrocloud` in `terraform/`,
 /// `terraform-platform/`, and `terraform-version/`, and in each lock file that the repository
 /// holds. It also reads the section of the provider in `live-runs.md`.
@@ -7110,14 +7283,7 @@ fn each_module_of_the_live_example_pins_the_provider_version_that_live_runs_md_n
         assert_eq!(pin, version, "the {key} of the provider in {file}");
     }
 
-    let runs = repo_file("docs/src/development/live-runs.md");
-    let section = runs
-        .split("\n## The release of the provider\n")
-        .nth(1)
-        .expect("live-runs.md has the section of the provider")
-        .split("\n## ")
-        .next()
-        .unwrap();
+    let section = page_section(&book_file(LIVE_RUNS_PAGE), "## The release of the provider");
     assert!(
         section.contains(&format!("pins the Spectro Cloud provider at {version}.")),
         "{section}"
@@ -12682,32 +12848,8 @@ fn run_masked(stage: &Stage, from: &str) -> (Output, String) {
     stage.run("masked-default.sh", &[from])
 }
 
-/// Each check of masked-default.sh, in the order that it runs when each one passes. The checks of
-/// stage 4 start at [`MASKED_UNDO`].
-fn masked_checks() -> Vec<&'static str> {
-    vec![
-        "masked-version",
-        "masked-route",
-        "masked-route-mask",
-        "masked-validate",
-        "masked-asked",
-        "masked-says",
-        "masked-update",
-        "masked-taken",
-        "masked-runs",
-        "masked-cluster",
-        "masked-cluster-value",
-        "masked-inside",
-        "masked-back",
-        "masked-back-taken",
-        "masked-back-runs",
-        "masked-back-inside",
-        "masked-delete",
-        "masked-baseline",
-    ]
-}
-
-/// The index in [`masked_checks`] of the first check of stage 4.
+/// The index of the first check of stage 4 in the checks of masked-default.sh, in the order of
+/// [`script_check_ids`].
 const MASKED_UNDO: usize = 12;
 
 #[test]
@@ -12715,10 +12857,13 @@ fn masked_default_sh_moves_cluster_a_to_the_version_and_back_and_deletes_the_ver
     let stage = masked_stage("ad-1", &masked_route(), &masked_compared());
     let (o, steps) = run_masked(&stage, "1");
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
-    assert_eq!(check_ids(&steps), masked_checks(), "{steps}");
+    // when each check passes, the checks run in the order of the script
+    let checks = script_check_ids("masked-default.sh");
+    assert_eq!(check_ids(&steps), checks, "{steps}");
     // compare --validate records its exit code, and the checks after it judge the answer
-    let (validate, judged): (Vec<&str>, Vec<&str>) = masked_checks()
-        .into_iter()
+    let (validate, judged): (Vec<&str>, Vec<&str>) = checks
+        .iter()
+        .map(String::as_str)
         .partition(|id| *id == "masked-validate");
     seen(&steps, &validate);
     passed(&steps, &judged);
@@ -12902,9 +13047,10 @@ fn masked_default_sh_4_moves_cluster_a_back_and_deletes_the_version_of_an_earlie
     let stage = masked_stage(MASKED_UID, &masked_route(), &masked_compared());
     let (o, steps) = run_masked(&stage, "4");
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
-    let undo = &masked_checks()[MASKED_UNDO..];
+    let checks = script_check_ids("masked-default.sh");
+    let undo: Vec<&str> = checks[MASKED_UNDO..].iter().map(String::as_str).collect();
     assert_eq!(check_ids(&steps), undo, "{steps}");
-    passed(&steps, undo);
+    passed(&steps, &undo);
     assert!(
         stage
             .sent(Method::Post.as_str(), "/v1/clusterprofiles")
@@ -13078,8 +13224,7 @@ esac
 /// The pod that the Deployment of the repository makes: its spec, and the status of a pod that is
 /// Ready. The cluster adds no volume for a token, because the pod asks for none.
 fn observer_pod() -> serde_json::Value {
-    let deployment: serde_yaml::Value =
-        serde_yaml::from_str(&repo_file("deploy/observer/deployment.yaml")).unwrap();
+    let deployment = repo_yaml("deploy/observer/deployment.yaml");
     let spec = serde_json::to_value(&deployment["spec"]["template"]["spec"]).unwrap();
     serde_json::json!({"items": [{
         "spec": spec,
@@ -14758,11 +14903,12 @@ fn script_checks(script: &str) -> Vec<(String, String)> {
 }
 
 /// The two words after each command `check` of the shell text `code`, in the order of the text. A
-/// command starts a line that is no comment, or follows a word of [`a_command_follows`].
+/// command starts a line that is no comment, or follows a word of [`a_command_follows`]. A word is
+/// a word of [`shell_words`], so a `check` in a text in quotes starts no command.
 fn checks_of(code: &str) -> Vec<(String, String)> {
     let mut checks = Vec::new();
     for line in code_lines(code) {
-        let words: Vec<&str> = line.split_whitespace().collect();
+        let words = shell_words(line);
         for (at, word) in words.iter().enumerate() {
             let starts = at == 0 || a_command_follows(words[at - 1]);
             if *word == "check"
@@ -14774,6 +14920,36 @@ fn checks_of(code: &str) -> Vec<(String, String)> {
         }
     }
     checks
+}
+
+/// The words of the shell line `line`: each run of characters between blanks outside quotes. A word
+/// keeps its quotes, so a text in quotes with blanks, such as `"a step; check x 0"`, is part of one
+/// word. A `\` keeps the next character in its word, apart from in single quotes.
+fn shell_words(line: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut start = None;
+    let mut quote = None;
+    let mut escaped = false;
+    for (at, c) in line.char_indices() {
+        if c.is_whitespace() && quote.is_none() && !escaped {
+            if let Some(from) = start.take() {
+                words.push(&line[from..at]);
+            }
+            continue;
+        }
+        start.get_or_insert(at);
+        if escaped {
+            escaped = false;
+        } else if c == '\\' && quote != Some('\'') {
+            escaped = true;
+        } else if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && matches!(c, '"' | '\'') {
+            quote = Some(c);
+        }
+    }
+    words.extend(start.map(|from| &line[from..]));
+    words
 }
 
 /// True when a command of the shell can follow the word `word` on its line. Such a word is an
@@ -14798,7 +14974,7 @@ fn script_check_ids(script: &str) -> Vec<String> {
 /// The ids that the rows of the table of checks of a section of `live-runs.md` name: each name in
 /// backticks in the first cell.
 fn page_check_ids(script: &str) -> Vec<String> {
-    let section = page_section("docs/src/development/live-runs.md", &format!("## {script}"));
+    let section = page_section(&book_file(LIVE_RUNS_PAGE), &format!("## {script}"));
     table_rows(&section, "| Check |")
         .iter()
         .flat_map(|row| code_spans(&row[0]).into_iter().map(str::to_string))
@@ -14841,6 +15017,20 @@ echo "== 5: delete both versions and check the baseline"
             ("in-case", "0"),
         ]
     );
+}
+
+/// A `;` or a `)` in a text in quotes ends no command, so the word `check` after it in the text
+/// starts no check. A `\"` in double quotes ends no text. A `;` outside quotes ends a command.
+#[test]
+fn the_reader_of_the_checks_finds_no_check_after_a_semicolon_or_a_parenthesis_in_a_text() {
+    let code = r#"echo "a step; check in-double 0"
+echo 'a step; check in-single 0'
+echo "a (step) check in-parens 0"
+echo "a \"quote\"; check after-an-escaped-quote 0"
+true; check after-a-semicolon 0 'a check' -- true
+"#;
+    let ids: Vec<String> = checks_of(code).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids, ["after-a-semicolon"]);
 }
 
 /// `masked-default.sh` and `observer-clusters.sh` each run a check after `||`, and the page names
@@ -16239,7 +16429,7 @@ fn the_page_of_live_runs_names_each_new_check_of_observer_sh_and_of_observer_rol
         ),
     ] {
         let in_script = script_check_ids(script);
-        let page = page_section("docs/src/development/live-runs.md", &format!("## {script}"));
+        let page = page_section(&book_file(LIVE_RUNS_PAGE), &format!("## {script}"));
         let on_page = page_check_ids(script);
         for id in ids {
             assert!(in_script.iter().any(|i| i == id), "{script} lacks {id}");

@@ -11,11 +11,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{
-    CommandExt, INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE,
-    MOST_WORDS, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER, block_sentences, cells, code_of,
-    code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, marks_of,
-    name_char, observer_book_pages, observer_style_pages, one_line, recipe, repo_file, schema,
-    script, section, sentences, strings, table_rows, toml_entries, toml_table, toml_value,
+    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, FACTS_PAGE, INSTALL_PAGE,
+    INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE,
+    MOST_WORDS, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES,
+    OUTPUT_FOLDER, REPORT_ENDPOINT_PAGE, block_sentences, book_file, cells, code_of, code_spans,
+    comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, headings, marks_of,
+    name_char, observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
+    schema, script, section, sentences, strings, table_rows, toml_entries, toml_table, toml_value,
     version_of, walk, without_code, without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
@@ -36,23 +38,12 @@ use strata::render::{LabelWord, Verdict, palette_line};
 use strata::snapshot::Template;
 
 fn docs() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(BOOK_FOLDER)
 }
 
 /// The folder of the outputs of the book, [`OUTPUT_FOLDER`], in this repository.
 fn output_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(OUTPUT_FOLDER)
-}
-
-/// The path from the root of the repository of `page`, a page that a const names from
-/// [`docs`], such as [`CODE_PAGE`]. A list of the files of the repository holds this form.
-fn book_file(page: &str) -> String {
-    let file = docs().join(page);
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let path = file
-        .strip_prefix(root)
-        .expect("the book is in the repository");
-    path.display().to_string()
 }
 
 fn read(path: &Path) -> String {
@@ -96,6 +87,13 @@ fn a_heading_section_ends_at_the_next_heading_of_its_level_or_of_a_higher_level_
     );
     assert_eq!(of("### B1"), Some("### B1\nthree"));
     assert_eq!(of("## no heading"), None);
+}
+
+#[test]
+fn the_headings_of_a_level_are_the_heading_lines_with_its_marks_outside_a_block() {
+    let page = "# Page\n## A\n### A1\n```bash\n## no heading\n```\n  ## B\n##C\n";
+    assert_eq!(common::headings(page, 2), ["## A", "  ## B"]);
+    assert_eq!(common::headings(page, 3), ["### A1"]);
 }
 
 #[test]
@@ -1181,7 +1179,7 @@ const WAVE_8_PAGES: [&str; 31] = [
     "commands/snapshot/profile-version.md",
     VERIFY_PAGE,
     BUILD_TEST_PAGE,
-    "development/changes.md",
+    CHANGES_PAGE,
     CODE_PAGE,
     "development/documentation.md",
     LIVE_RUNS_PAGE,
@@ -1282,7 +1280,7 @@ const LEAVE_OUT_SCAN: [&str; 15] = [
     "benches",
     "crates",
     "deploy",
-    "docs/src",
+    BOOK_FOLDER,
     "examples",
     "fuzz",
     "scripts",
@@ -1592,9 +1590,8 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
         first.contains("its content can still change, and its name and number stay the same."),
         "the page does not open with the reason: {first}"
     );
-    let headings: Vec<&str> = page.lines().filter(|l| l.starts_with("## ")).collect();
     assert_eq!(
-        headings,
+        headings(&page, 2),
         [
             "## When to use strata",
             "## Start from nothing",
@@ -2014,12 +2011,6 @@ const BOUNDARY_PAGE: &str = "boundary.md";
 /// The page of the observer of a set of clusters.
 const OBSERVER_CLUSTERS_PAGE: &str = "automation/observer-clusters.md";
 
-/// The page of the install of strata.
-const INSTALL_PAGE: &str = "install.md";
-
-/// The page of the build, of the tests, and of the place of each module.
-const BUILD_TEST_PAGE: &str = "development/build-test.md";
-
 /// The command page of `strata report`.
 const REPORT_PAGE: &str = "commands/report.md";
 
@@ -2029,12 +2020,6 @@ const REPORT_REFERENCE_PAGE: &str = "reference/report.md";
 /// The page of the rule format of `strata-preflight`.
 const PREFLIGHT_RULES_PAGE: &str = "reference/preflight-rules.md";
 
-/// The page of the endpoint of the report.
-const REPORT_ENDPOINT_PAGE: &str = "development/report-endpoint.md";
-
-/// The page of the facts of Palette and of their checks.
-const FACTS_PAGE: &str = "development/facts.md";
-
 /// The page of the merge gate.
 const MERGE_GATE_PAGE: &str = "automation/merge-gate.md";
 
@@ -2043,9 +2028,6 @@ const VERIFY_PAGE: &str = "commands/verify.md";
 
 /// The use case of a publish that fans out to what pins it.
 const PUBLISH_FAN_OUT_PAGE: &str = "use-cases/publish-fan-out.md";
-
-/// The page of the everyday loop.
-const LOOP_PAGE: &str = "loop.md";
 
 /// The page of the JSON documents of strata.
 const DOCUMENTS_PAGE: &str = "reference/documents.md";
@@ -2438,14 +2420,7 @@ fn compatibility_says_what_release_0_25_0_did_for_a_world_and_a_fixture_that_are
 #[test]
 fn the_row_of_packs_palette_latest_states_the_result_of_the_live_window_of_wave_12() {
     let page = read(&docs().join(LIVE_RUNS_PAGE));
-    let row = page
-        .lines()
-        .find(|l| l.starts_with("| `packs-palette-latest`"))
-        .expect("live-runs.md has no row for packs-palette-latest");
-    assert!(
-        !row.to_lowercase().contains("no result yet"),
-        "the row says that the check has no result: {row}"
-    );
+    let row = rows_with_a_result(&page, &["| `packs-palette-latest`"])[0];
     for fact in [
         "`1.37.0` of `kubernetes`, which has 137 versions",
         "`1.21.2` of `cert-manager`, which has 9",
@@ -2523,7 +2498,7 @@ fn riff_mounts_the_code_of_palette_and_the_book_says_where_a_session_finds_it() 
         "the mount has no comment that says what the volume holds"
     );
 
-    let changes = read(&docs().join("development/changes.md"));
+    let changes = read(&docs().join(CHANGES_PAGE));
     let page = one_line(&changes);
     for needle in [
         "A session reads the code of Palette at `$HOME/palette`.",
@@ -2585,7 +2560,7 @@ fn each_cache_and_the_state_of_a_session_are_in_a_folder_that_the_session_can_wr
         }
     }
 
-    let page = read(&docs().join("development/changes.md"));
+    let page = read(&docs().join(CHANGES_PAGE));
     let heading = "### Where the caches and the state go";
     let page = one_line(section(&page, heading));
     for needle in [
@@ -2642,7 +2617,7 @@ fn the_go_of_the_session_image_is_not_older_than_the_go_line_of_each_module() {
          Dockerfile"
     );
 
-    let changes = read(&docs().join("development/changes.md"));
+    let changes = read(&docs().join(CHANGES_PAGE));
     let page = one_line(section(&changes, "## The session image"));
     for needle in [
         "When a pull request changes the `go` line of a `go.mod`, change `GO_VERSION` and `GO_SHA256` in the same pull request.",
@@ -3084,7 +3059,7 @@ fn the_results_of_the_wave_15_live_window_are_in_the_book() {
             "The audit log then answers HTTP 403 with the code `AccessDenied`.",
         ]
         .as_slice()),
-        ("development/observer.md", [
+        (OBSERVER_CHECKS_PAGE, [
             "| A content cycle | 12 | 13 |",
             "| `strata behind`, the first command of a versions cycle | 13 | 13 |",
             "| The moves of the first versions cycle after a start | 28 | 28 |",
@@ -4243,7 +4218,7 @@ fn the_step_of_the_records_shows_the_names_of_the_files_and_no_byte_of_a_record(
 /// A test tag of the image holds the binary of the last release, and the page of the image says so.
 #[test]
 fn the_page_of_the_image_says_that_a_test_tag_cannot_run_a_new_flag_of_strata() {
-    let page = one_line(&read(&docs().join("development/observer-deploy.md")));
+    let page = one_line(&read(&docs().join(OBSERVER_DEPLOY_PAGE)));
     for fact in [
         "A test tag holds the `strata` binary of the last release, and never the binary of the commit.",
         "So a test tag cannot run a change that adds a flag of `strata` in the same pull request",
@@ -4457,8 +4432,11 @@ fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_o
 fn only_the_compatibility_page_names_the_old_names_packs_and_applied_of_list() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let names_old = |text: &str| text.contains("--packs") || text.contains("--applied");
-    let named =
-        tracked_files_whose_text(root, &["src", "examples", "scripts", "docs/src"], names_old);
+    let named = tracked_files_whose_text(
+        root,
+        &["src", "examples", "scripts", BOOK_FOLDER],
+        names_old,
+    );
     assert_eq!(named, [book_file(COMPATIBILITY_PAGE)]);
 
     let page = read(&docs().join(COMPATIBILITY_PAGE));
@@ -4749,41 +4727,27 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
     assert_eq!(pool.len(), 9, "{pool:?}");
     assert!(pool.iter().all(|r| none(r)), "{pool:?}");
     let plan = section(&page, "## preflight-plan.sh");
-    for name in [
-        "instancetypes-cpu",
-        "instancetypes-default-filter",
-        "vpcs-route-keys",
-        "zones-route-keys",
-        "sgs-route-keys",
-    ] {
-        let row = plan
-            .lines()
-            .find(|l| l.starts_with(&format!("| `{name}` |")))
-            .unwrap_or_else(|| panic!("preflight-plan.sh has no row for {name}"));
-        assert!(none(row), "{row}");
-    }
+    rows_with_a_result(
+        plan,
+        &[
+            "| `instancetypes-cpu` |",
+            "| `instancetypes-default-filter` |",
+            "| `vpcs-route-keys` |",
+            "| `zones-route-keys` |",
+            "| `sgs-route-keys` |",
+        ],
+    );
 
-    let has_result = |section_name: &str, anchor: &str| {
-        let part = section(&page, section_name);
-        let rows: Vec<&str> = part.lines().filter(|l| l.contains(anchor)).collect();
-        assert!(!rows.is_empty(), "{section_name} has no row for {anchor}");
-        for row in rows {
-            assert!(none(row), "{row}");
-        }
-    };
-    for check in ["`send-1`", "`send-2`", "`repeat-1`", "`repeat-2`"] {
-        has_result("## report-send.sh", &format!("| {check}"));
-    }
-    // #574 gave the endpoint a label of its own, and a live run found the issue under it
     let send = section(&page, "## report-send.sh");
-    let issue = send
-        .lines()
-        .find(|l| l.starts_with("| `issue`"))
-        .expect("report-send.sh has no row for issue");
-    assert!(none(issue), "{issue}");
+    rows_with_a_result(
+        send,
+        &["| `send-1`", "| `send-2`", "| `repeat-1`", "| `repeat-2`"],
+    );
+    // #574 gave the endpoint a label of its own, and a live run found the issue under it
+    let issue = rows_with_a_result(send, &["| `issue`"])[0];
     assert!(issue.contains("`unknown-value`"), "{issue}");
-    has_result("## fleet.sh", "| `filters-project`");
-    has_result("## loop.sh", "| `report-log`");
+    rows_with_a_result(section(&page, "## fleet.sh"), &["| `filters-project`"]);
+    rows_with_a_result(section(&page, "## loop.sh"), &["| `report-log`"]);
     assert!(
         one_line(plan).contains(
             "The other engines have no result yet: the live window ran the plan on AWS alone."
@@ -5162,15 +5126,8 @@ fn loop_sh_has_the_check_report_log_and_the_book_has_its_row() {
     );
 
     let page = read(&docs().join(LIVE_RUNS_PAGE));
-    let part = section(&page, "## loop.sh");
-    let row = part
-        .lines()
-        .find(|l| l.starts_with("| `report-log` |"))
-        .expect("the section of loop.sh has no row for report-log");
-    assert!(
-        row.contains("| 0 | #396:") && !row.to_lowercase().contains("no result yet"),
-        "{row}"
-    );
+    let row = rows_with_a_result(section(&page, "## loop.sh"), &["| `report-log` |"])[0];
+    assert!(row.contains("| 0 | #396:"), "{row}");
 }
 
 // ---- the cleanup of Wave 12, in Wave 14 ---------------------------------------------------------
@@ -7077,7 +7034,8 @@ fn the_page_of_the_endpoint_states_that_removing_the_label_opens_a_second_issue(
 /// A12: the page of the move names the values that get a new issue after the update.
 #[test]
 fn the_page_of_the_move_says_that_a_value_in_another_form_gets_a_new_issue() {
-    let service = one_line(&read(&docs().join(REPORT_ENDPOINT_PAGE)));
+    let page = read(&docs().join(REPORT_ENDPOINT_PAGE));
+    let service = one_line(&page);
     for needle in [
         "An issue of a value that this release writes in another form stays as it is.",
         "This release sends a `?` for each such character, and it ends a long value with `...`.",
@@ -7088,13 +7046,12 @@ fn the_page_of_the_move_says_that_a_value_in_another_form_gets_a_new_issue() {
             "report-endpoint.md lacks {needle:?}"
         );
     }
-    let section = service
-        .split("### Move the issues to the label of the service")
-        .nth(1)
-        .and_then(|rest| rest.split("### Make the two accounts").next())
-        .expect("the page has the section of the move");
+    let moved = one_line(section(
+        &page,
+        "### Move the issues to the label of the service",
+    ));
     assert!(
-        section.contains("An issue of a value that this release writes in another form"),
+        moved.contains("An issue of a value that this release writes in another form"),
         "the note is not in the section of the move"
     );
 }
@@ -8208,8 +8165,7 @@ const REAL_PIPELINE_FIELDS: [&str; 5] = ["job", "output", "expected", "version",
 
 /// The template [`REAL_PIPELINE_TEMPLATE`], parsed.
 fn real_pipeline_template() -> serde_yaml::Value {
-    serde_yaml::from_str(&repo_file(REAL_PIPELINE_TEMPLATE))
-        .unwrap_or_else(|e| panic!("{REAL_PIPELINE_TEMPLATE}: not YAML: {e}"))
+    repo_yaml(REAL_PIPELINE_TEMPLATE)
 }
 
 /// The entries of the body of the template that a person fills: each entry that is not text.
@@ -9021,10 +8977,10 @@ const RECORD_QUESTIONS_PAGE: &str = "reference/record-questions.md";
 #[test]
 fn each_question_for_a_record_has_a_heading_one_jq_line_its_output_and_one_sentence_with_a_field() {
     let page = read(&docs().join(RECORD_QUESTIONS_PAGE));
-    let questions: Vec<&str> = page.split("\n## ").skip(1).collect();
+    let questions = headings(&page, 2);
     assert_eq!(questions.len(), 7, "{page}");
-    for question in questions {
-        let (heading, body) = question.split_once('\n').unwrap_or((question, ""));
+    for heading in questions {
+        let body = section(&page, heading).strip_prefix(heading).unwrap();
         assert!(heading.ends_with('?'), "{heading}");
         let includes: Vec<&str> = body
             .lines()
