@@ -7210,8 +7210,8 @@ fn vars_read_in(line: &str) -> Vec<&str> {
 }
 
 /// No live script gives a variable that it reads with `var` the default of `terraform/variables.tf`
-/// on its line or on the next line, such as `${cluster_a:-fred}`. `var_or_default` reads the
-/// default (#1087).
+/// on that line or the next, such as `${cluster_a:-fred}`. `var_or_default` reads the default
+/// (#1087).
 #[test]
 fn no_live_script_copies_the_default_of_a_variable_that_it_reads_with_var() {
     assert_eq!(
