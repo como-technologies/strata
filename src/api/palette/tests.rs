@@ -36,7 +36,7 @@ fn the_copy_of_a_manifest_that_a_holder_keeps_reads_as_a_manifest_of_a_profile_d
 #[test]
 fn a_name_and_a_version_that_two_app_profiles_have_are_ambiguous() {
     let api = MemoryApi::new().with(
-        APP_PROFILE_LISTING,
+        routes::APP_PROFILE_LISTING,
         json!({"appProfiles": [
             {"metadata": {"name": "shop", "uid": "ap2"}, "spec": {"version": "1.0.0"}},
             {"metadata": {"name": "shop", "uid": "ap1"}, "spec": {"version": "1.0.0"}},
@@ -239,12 +239,12 @@ fn the_profile_search_gives_the_uid_of_each_version_of_a_scope_over_each_page() 
     };
     let api = MemoryApi::new()
         .with_post(
-            &with_limit(PROFILE_SEARCH),
+            routes::PROFILE_SEARCH,
             &body,
             json!({"items": names(0, 50), "listmeta": {"count": 51, "limit": 50, "offset": 0}}),
         )
         .with_post(
-            &format!("{}&offset=50", with_limit(PROFILE_SEARCH)),
+            &format!("{}&offset=50", routes::PROFILE_SEARCH),
             &body,
             json!({"items": [{"metadata": {"name": "p50"}, "specSummary": {"versions": [
                     {"version": "1.0.0", "uid": "u50"}, {"version": "2.0.0", "uid": "u50b"}]}}],
@@ -605,18 +605,19 @@ fn the_path_functions_give_the_route_that_the_read_sends() {
         cluster_events_path("u1"),
         routes::cluster_events_route("u1")
     );
-    // the read sends the path that the function gives
+    // the read sends the route of the helper, which is the path that the function gives
+    let (summary, cluster) = (
+        routes::cluster_summary_route("u1"),
+        routes::cluster_route("u1"),
+    );
     let api = MemoryApi::new()
-        .with(cluster_summary_path("u1"), json!({"status": {}}))
-        .with(
-            subject_path(SubjectKind::Cluster, "u1"),
-            json!({"spec": {}}),
-        );
+        .with(summary.as_str(), json!({"status": {}}))
+        .with(cluster.as_str(), json!({"spec": {}}));
     let p = Palette::new(&api);
     p.fetch_cluster_summary("u1").unwrap();
     p.subject_document(SubjectKind::Cluster, "u1").unwrap();
-    assert_eq!(api.calls(&cluster_summary_path("u1")), 1);
-    assert_eq!(api.calls(&subject_path(SubjectKind::Cluster, "u1")), 1);
+    assert_eq!(api.calls(&summary), 1);
+    assert_eq!(api.calls(&cluster), 1);
 }
 
 #[test]
@@ -853,7 +854,7 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
     // order of a version
     let api = MemoryApi::new()
         .with(
-            PROFILE_LISTING,
+            routes::PROFILE_LISTING,
             json!({"items": [
                 {"metadata": {"name": "aws-stack", "uid": "u3"}, "spec": {"version": "1.10.0"}},
                 {"metadata": {"name": "aws-stack", "uid": "u1"}, "spec": {"version": "1.0.0"}},
@@ -933,7 +934,7 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
 fn the_project_of_a_text_is_the_project_with_that_uid_else_the_project_with_that_name() {
     // a name can be the uid of another project: the uid has priority
     let api = MemoryApi::new().with(
-        PROJECT_LISTING,
+        routes::PROJECT_LISTING,
         json!({"items": [
             {"metadata": {"name": "prod", "uid": "p-prod"}},
             {"metadata": {"name": "p-prod", "uid": "p-other"}},
@@ -956,7 +957,7 @@ fn the_project_of_a_text_is_the_project_with_that_uid_else_the_project_with_that
 #[test]
 fn a_project_that_no_project_has_is_named_as_a_uid_for_a_text_of_a_uid_and_else_as_a_name() {
     let api = MemoryApi::new().with(
-        PROJECT_LISTING,
+        routes::PROJECT_LISTING,
         json!({"items": [{"metadata": {"name": "prod", "uid": "64f20000000000000000a0d2"}}]}),
     );
     let palette = Palette::new(api);

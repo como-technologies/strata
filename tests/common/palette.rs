@@ -240,9 +240,12 @@ pub fn cloud_account_route(kind: &str, uid: &str) -> String {
     format!("/v1/cloudaccounts/{kind}/{uid}")
 }
 
+/// The pack listing, `GET /v1/packs`. Its query filters the packs and gives the page.
+pub const PACKS: &str = "/v1/packs";
+
 /// The document of the pack `uid`, `GET /v1/packs/{uid}`: its values and the schema of its values.
 pub fn pack_route(uid: &str) -> String {
-    format!("/v1/packs/{uid}")
+    format!("{PACKS}/{uid}")
 }
 
 /// The download of the profile version `uid`, `GET /v1/clusterprofiles/{uid}/spc/download`.
@@ -444,13 +447,13 @@ pub fn no_repave() -> Value {
 
 /// The pack listing of the pack `name`, as strata asks for its first page.
 pub fn pack_listing_route(name: &str) -> String {
-    format!("/v1/packs?filters=spec.name={name}&limit=100&offset=0")
+    format!("{PACKS}?filters=spec.name={name}&limit=100&offset=0")
 }
 
 /// The pack `name` in the registry `registry`, `GET /v1/packs/{name}/registries/{registry}`: its
 /// tags.
 pub fn pack_entity_route(name: &str, registry: &str) -> String {
-    format!("/v1/packs/{name}/registries/{registry}")
+    format!("{PACKS}/{name}/registries/{registry}")
 }
 
 /// The [`pack_entity_route`] of the pack `name` in the registry `registry`, with the states query:
