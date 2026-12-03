@@ -22,7 +22,8 @@
 # bundle of a release is in the format of cosign 3. --require-signature makes that an error: the
 # install stops before any download.
 #
-# --version defaults to STRATA_VERSION, and latest means the latest release. A private repository
+# --version defaults to STRATA_VERSION, and latest means the latest release. An empty version, or
+# one of only spaces, stops the install with exit 2 before any request. A private repository
 # needs a token that can read it in STRATA_TOKEN, GITHUB_TOKEN or GH_TOKEN; a public one needs no
 # token. The release assets carry the same names on every host, so this runs on GitHub, on GitLab,
 # and on a laptop.
@@ -51,6 +52,9 @@ while [ $# -gt 0 ]; do
     *) die "unknown option $1" ;;
   esac
 done
+# An empty tag asks GitHub for no release, and the error of that request names the token
+[ -n "${version//[[:space:]]/}" ] \
+  || die "the version is empty; give --version the tag of a release, such as vX.Y.Z, or latest"
 
 # A missing cosign, and a cosign older than 3, stop --require-signature before the first download.
 # When `cosign version` prints no number, the installer tries the cosign that it has.

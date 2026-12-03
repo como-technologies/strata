@@ -186,6 +186,39 @@ fn set_version_rewrites_the_chart_of_the_observer_and_its_helm_install_command()
     assert!(committed(d, "helm.md").contains("--version 0.9.10 -n strata-observer"));
 }
 
+/// The line of the message of `verify.yml` for an empty `strata-version`, with its example tag at
+/// `0.9.9`, goes in a workflow of the tree. The command rewrites the tag to `0.9.10`, and says
+/// nothing of the file.
+#[test]
+fn set_version_rewrites_the_example_tag_of_the_message_for_an_empty_strata_version() {
+    let dir = release_tree("0.9.9");
+    let d = dir.path();
+    let tag = format!("v{}", version_of("Cargo.toml"));
+    let line = workflow_text(VERIFY_WORKFLOW)
+        .lines()
+        .find(|line| line.contains("The input strata-version has no value"))
+        .unwrap_or_else(|| panic!("{VERIFY_WORKFLOW} checks no empty strata-version"))
+        .to_string();
+    assert!(line.contains(&tag), "{line}");
+    let file = format!(".github/workflows/{VERIFY_WORKFLOW}");
+    std::fs::create_dir_all(d.join(".github/workflows")).unwrap();
+    std::fs::write(d.join(&file), format!("{}\n", line.replace(&tag, "v0.9.9"))).unwrap();
+    commit_all(d, "a workflow");
+    let (o, _) = set_version(d, "0.9.10", &[]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert_eq!(
+        committed(d, &file),
+        format!("{}\n", line.replace(&tag, "v0.9.10"))
+    );
+    assert!(
+        text(&o.stdout).contains(&format!("set-version: {file}\n"))
+            && !text(&o.stderr).contains(&file),
+        "{}{}",
+        text(&o.stdout),
+        text(&o.stderr)
+    );
+}
+
 // A seed of the fuzz corpus names a fixed version of strata. A rewrite of a seed makes it differ
 // from the seed that `just fuzz-seed` writes, and `just docs-check` fails on the release commit.
 #[test]

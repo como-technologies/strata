@@ -149,7 +149,7 @@ jobs:
 | Input | Required | Function |
 | --- | --- | --- |
 | `records` | yes | Files or patterns, separated by spaces or new lines. Strata expands the patterns. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `strata-version` | yes | The strata release, a tag of this repository. |
+| `strata-version` | yes | The strata release, a tag of this repository. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `label` | no | The label of the issues. Default `strata-drift`. |
 | `allow-no-digest` | no | Accept a pack with no upstream digest, for a registry that lists none. Default `false`. |
 | `who` | no | Add who changed a record that drifted. Default `false`. |

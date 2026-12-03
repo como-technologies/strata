@@ -232,7 +232,7 @@ The same test file checks that a script passes the options of `verify` and
 `tests/workflows.rs` runs the `run` script of each such step with a stand-in for
 the tool, because `act` is not in every container. The expressions of GitHub
 (`${{ ... }}`) do not run there. It also runs the first step of each workflow
-that installs strata, with each required input empty.
+that takes `strata-version`, with each required input empty.
 
 `tests/ci_scripts.rs` also runs the install lines of the GitLab drop-in, as a
 job runs them. A stand-in `curl` serves the release, and the test gives no

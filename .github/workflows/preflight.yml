@@ -105,14 +105,19 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     steps:
-      # the input source is required, but a call can give it an empty value, and then the script
-      # stops after the install
-      - name: check the input source
+      # the inputs source and strata-version are required, but a call can give an empty value.
+      # Then the script stops after the install, or the checkout takes the default branch of strata
+      - name: check the inputs source and strata-version
         env:
           SOURCE: ${{ inputs.source }}
+          STRATA_VERSION: ${{ inputs.strata-version }}
         run: |
           if [ -z "${SOURCE//[[:space:]]/}" ]; then
             echo '::error::The input source has no value. Set it to the body of the create as a file, or to cluster:UID, such as "clusters/payments.json".'
+            exit 2
+          fi
+          if [ -z "${STRATA_VERSION//[[:space:]]/}" ]; then
+            echo '::error::The input strata-version has no value. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
             exit 2
           fi
       # the repository of the caller, where the entity and the records live

@@ -44,14 +44,19 @@ jobs:
   retire-gate:
     runs-on: ubuntu-latest
     steps:
-      # the input version is required, but a call can give it an empty value, and then consumers
-      # gets an empty ref
-      - name: check the input version
+      # the inputs version and strata-version are required, but a call can give an empty value.
+      # Then consumers gets an empty ref, or the checkout takes the default branch of strata
+      - name: check the inputs version and strata-version
         env:
           VERSION_REF: ${{ inputs.version }}
+          STRATA_VERSION: ${{ inputs.strata-version }}
         run: |
           if [ -z "${VERSION_REF//[[:space:]]/}" ]; then
             echo '::error::The input version has no value. Set it to the profile version to retire: name@version or a profile uid, such as "aws-stack@1.0.0".'
+            exit 2
+          fi
+          if [ -z "${STRATA_VERSION//[[:space:]]/}" ]; then
+            echo '::error::The input strata-version has no value. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
             exit 2
           fi
       # this repository at the requested tag, for the installer
