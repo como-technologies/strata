@@ -1470,7 +1470,7 @@ func TestTheFootOfTheNavHasTheControlOfTheTheme(t *testing.T) {
 	}
 	script := string(readPage(t, themeScript))
 	mustHold(t, themeScript, script, []string{`"strata-observer-theme"`, "localStorage.removeItem", "aria-pressed", "data-theme-choice", "catch"}...)
-	mustNotHold(t, "the six scripts of the page", readScripts(t), "localStorage")
+	mustNotHold(t, "the scripts of the screens", readScripts(t), "localStorage")
 }
 
 /* The tests below hold the screens of the pods: the list of images, the page of an image, the finding of
