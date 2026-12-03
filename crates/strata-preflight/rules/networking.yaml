@@ -52,7 +52,7 @@ rules:
       The zone route of Palette (`GET /v1/clouds/aws/regions/{region}/availabilityzones`) lists each
       zone of the account with `name`, `state`, and `zoneId`. It lists no zone type, and the test for a
       Local Zone or a Wavelength Zone reads the zone type. So the check stays at the cloud tier.
-    when: ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.azs // [])[], ((.cloudConfig.subnets // [])[] | .az // empty) ] | map(select(. != null and . != "")) | unique | length) > 0
+    when: ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.azs // [])[], ((.cloudConfig.subnets // [])[] | .az // empty) ] | map(select(. != null and . != "")) | unique | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [aws]
@@ -248,7 +248,7 @@ rules:
       static network in the region and reports the pool subnets with no secondary range. The
       network route of Palette lists the `id` and the `name` of each subnet, and no address range. So
       the check stays at the cloud tier.
-    when: .cloud == "gke" and (.entity.spec.cloudConfig.network // "") != ""
+    when: .cloud == "gke" and (.entity.spec.cloudConfig.network // "") != "" and (.entity.spec.cloudConfig.project // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [gcloud]
@@ -310,7 +310,7 @@ rules:
 
       The VPC route of Palette (`GET /v1/clouds/aws/regions/{region}/vpcs`) lists no count of free
       addresses for a subnet. So the check stays at the cloud tier.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [aws]
@@ -321,11 +321,11 @@ rules:
         - --region
         - '{{ .entity.spec.cloudConfig.region }}'
         - --filters
-        - 'Name=subnet-id,Values={{ [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique | join(",") }}'
+        - 'Name=subnet-id,Values={{ [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | unique | join(",") }}'
         - --output
         - json
       expr: |
-        def ids: [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique;
+        def ids: [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | unique;
         . as $w
         | (if .cloud == "eks" or ([ .profiles[]? | .packs[]? | select(.layer == "cni") | .name ] | any(.[]; test("aws-vpc"))) then 16 else 1 end) as $per
         | (if $per == 16 then "16 for each node with the VPC CNI" else "1 for each node" end) as $why
@@ -373,7 +373,7 @@ rules:
 
       The check runs for a static VPC on aws and eks. For GCP and GKE the router with NAT needs
       `gcloud compute routers list` (see reproduce), and the watch sees the nodes that never join.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [aws]
@@ -388,7 +388,7 @@ rules:
         - --output
         - json
       expr: |
-        def ids: [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique;
+        def ids: [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | unique;
         def egress: [ (.Routes // [])[] | select((.DestinationCidrBlock // "") == "0.0.0.0/0" and (.State // "active") == "active")
                       | select(((.NatGatewayId // "") != "") or ((.GatewayId // "") | test("^(igw|vgw)-")) or ((.TransitGatewayId // "") != "") or ((.NetworkInterfaceId // "") != "") or ((.InstanceId // "") != "") or ((.CoreNetworkArn // "") != "")) ] | length > 0;
         if .exec.exit != 0 then ["aws ec2 describe-route-tables failed: \(.exec.stderr | .[:200])"]
@@ -438,7 +438,7 @@ rules:
       it. The check reads that list with the key alone, and needs no tool of the cloud. It fails a
       subnet that no VPC lists. It also fails a subnet in another VPC than the cluster, and a subnet
       in another zone than the pool says.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: palette
       method: GET
@@ -448,7 +448,7 @@ rules:
         | if (.response.ok | not) then ["Palette cannot list the VPCs of region \($region): \(.response.body.code // .response.status): \(.response.body.message // "")"]
           elif ((.response.body.vpcs | type) != "array") then ["Palette gave no list of VPCs for region \($region)"]
           else [ .response.body.vpcs[] | .vpcId as $in | (.subnets // [])[] | . + { vpcId: $in } ] as $s
-            | [ .entity.spec.machinepoolconfig[]? | .poolConfig.name as $pool | (.cloudConfig.subnets // [])[] | . as $want
+            | [ .entity.spec.machinepoolconfig[]? | .poolConfig.name as $pool | (.cloudConfig.subnets // [])[] | select((.id // "") != "") | . as $want
                 | ([ $s[] | select(.subnetId == $want.id) ] | .[0]) as $have
                 | if $have == null then "subnet \($want.id) of pool \($pool) is not in region \($region) for this account"
                   elif $have.vpcId != $vpc then "subnet \($want.id) of pool \($pool) is in VPC \($have.vpcId), not in \($vpc)"
@@ -492,7 +492,7 @@ rules:
           region: .entity.spec.cloudConfig.region,
           sshKeyName: (.entity.spec.cloudConfig.sshKeyName // ""),
           vpcId: .entity.spec.cloudConfig.vpcId,
-          subnets: ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique) }
+          subnets: ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | unique) }
       expr: |
         if .response.ok then []
         else ["Palette refuses the EKS properties of the cluster: \(.response.body.code // .response.status): \(.response.body.message // "")"] end
@@ -521,7 +521,7 @@ rules:
       them on the public subnets before the build. The check reads the tags of the pool subnets as
       they are now. The VPC route of Palette lists no tag of a subnet. So the check stays at the cloud
       tier.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [aws]
@@ -532,11 +532,11 @@ rules:
         - --region
         - '{{ .entity.spec.cloudConfig.region }}'
         - --filters
-        - 'Name=subnet-id,Values={{ [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique | join(",") }}'
+        - 'Name=subnet-id,Values={{ [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | unique | join(",") }}'
         - --output
         - json
       expr: |
-        def ids: [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | unique;
+        def ids: [ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | unique;
         ids as $ids
         | if .exec.exit != 0 then ["aws ec2 describe-subnets failed: \(.exec.stderr | .[:200])"]
           else [ (.exec.stdout.Subnets // [])[] | . as $s | select(($ids | index($s.SubnetId)) != null)
@@ -573,7 +573,7 @@ rules:
       the create. The docs name `<cluster>-node` as the one to check. The security group route of
       Palette lists the groups of a VPC with `groupId` and `groupName`. The check reads that list
       with the key alone, and needs no tool of the cloud.
-    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.vpcId // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.vpcId // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: palette
       method: GET
@@ -642,11 +642,13 @@ rules:
       addresses that Palette connects from, and with private access off also the NAT elastic IPs of
       the node subnets, or the node groups fail. The addresses are not in the entity: the check
       names the list and what it must hold.
+      The validate route refuses an empty item of the list with `InvalidCidr`, and `palette-validate`
+      gives that answer. So this check skips an empty item.
     check:
       kind: static
       expr: |
         .entity.spec.cloudConfig.endpointAccess as $e
-        | ($e.publicCIDRs // []) as $c
+        | [ ($e.publicCIDRs // [])[] | select((. // "") != "") ] as $c
         | if ($c | length) == 0 or ($c | index("0.0.0.0/0")) != null then []
           elif ($e.private // false) then ["endpointAccess.publicCIDRs is \($c | join(", ")): the list must hold the public addresses that Palette connects from; strata-preflight cannot read them from the entity"]
           else ["endpointAccess.publicCIDRs is \($c | join(", ")) and endpointAccess.private is off: after the pivot the nodes reach the API server over the public endpoint, so the list must hold the NAT elastic IPs of the node subnets and the public addresses that Palette connects from; strata-preflight cannot read them from the entity"] end
@@ -658,6 +660,8 @@ rules:
     evidence:
       - kind: source
         note: the CIDRs apply in the pilot phase with private access alone, and in the target cluster as configured; Palette adds its own addresses from the configmap eks-public-access-cidrs in the pilot phase alone
+      - kind: source
+        note: the create and the validate route of EKS refuse each CIDR that does not parse, also an empty one, with InvalidCidr
     tests:
       - fault: fixtures/eks/public-cidrs.json
         clean: fixtures/eks/clean.json
@@ -900,7 +904,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudConfig.vnetName // "") != "" and (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudConfig.vnetName // "") != "" and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.location // "") != "" and (.entity.spec.cloudConfig.subscriptionId // "") != ""
     what: |
       With `vnetName` set, the provider builds the id of each subnet under the vnet in
       `vnetResourceGroup` (or the resource group of the cluster) and passes it to CAPZ. A vnet or a
@@ -1037,6 +1041,8 @@ rules:
       MAAS matches no machine, and the pool never fills. The create refuses a pool with no zone
       (`AvailabilityZoneRequired`); the validate route does not. `maas-pool-fields` reads the empty
       case. `GET /v1/cloudaccounts/maas/{uid}/properties/azs` lists the zones through the PCG.
+      No route of Palette refuses an empty item of `azs`. An empty item names no zone, so the check
+      skips it.
     check:
       kind: palette
       method: GET
@@ -1044,7 +1050,7 @@ rules:
       expr: |
         if (.response.ok | not) then ["Palette cannot list the zones of the MAAS account: \(.response.body.code // .response.status): \(.response.body.message // ""); the route needs the PCG of the account to be active"]
         else ([ (.response.body.items // [])[] | .name ]) as $zones
-          | [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | (.cloudConfig.azs // [])[]
+          | [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | (.cloudConfig.azs // [])[] | select((. // "") != "")
               | select(. as $z | ($zones | index($z)) == null)
               | "pool \($p) names zone \(.), which is not a MAAS zone (\($zones | join(", "))): CAPMAAS finds no machine in it" ]
         end
@@ -1059,6 +1065,8 @@ rules:
         note: "Availability zones: the MAAS zones in which to deploy nodes"
       - kind: source
         note: AvailabilityZoneRequired on the create path alone
+      - kind: source
+        note: no route refuses an empty item of azs; the create refuses a pool with no item
     tests:
       - fault: fixtures/maas/zone-unknown.json
         clean: fixtures/maas/clean.json

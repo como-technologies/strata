@@ -11,7 +11,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       An instance type that a zone does not offer fails during the build: `Unsupported`,
       `ZONE_RESOURCE_POOL_EXHAUSTED`, or a node group `CREATE_FAILED`. The instance type route of
@@ -121,7 +121,7 @@ rules:
     severity: fail
     status: source
     when: |
-      [ .entity.spec.machinepoolconfig[] | .cloudConfig.awsLaunchTemplate.ami.id // "" | select(. != "") ] | length > 0
+      ([ .entity.spec.machinepoolconfig[] | .cloudConfig.awsLaunchTemplate.ami.id // "" | select(. != "") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       A pool with `awsLaunchTemplate` makes CAPA write an EC2 launch template for the node group.
       An AMI id that is not in the region, or not
@@ -177,7 +177,7 @@ rules:
     severity: fail
     status: inferred
     when: |
-      [ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] | select((. // "") != "") ] | length > 0
+      ([ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] | select((. // "") != "") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       A Fargate pod gets no public IP, so EKS accepts only private subnets for a profile. EKS
       refuses a subnet with a route to an internet gateway, and the profile fails. With no subnet ids,
@@ -233,7 +233,7 @@ rules:
     status: source
     when: |
       def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-      (ann("os") | (.os_version // "") != "" and (.os_spectro_version // "") != "") and (ann("k8s") | (.k8s_version // "") != "" and (.k8s_spectro_version // "") != "")
+      (ann("os") | (.os_version // "") != "" and (.os_spectro_version // "") != "") and (ann("k8s") | (.k8s_version // "") != "" and (.k8s_spectro_version // "") != "") and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       At create, Palette builds an image name from four annotations of the OS and Kubernetes packs:
       `os_version-os_spectro_version-k8s_version-k8s_spectro_version`, such as `u-2404-0-k-1324-0`.
@@ -335,7 +335,7 @@ rules:
     status: inferred
     when: |
       def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-      (ann("os") | (.imageId // "") != "") and (.entity.spec.cloudAccountUid // "") != ""
+      (ann("os") | (.imageId // "") != "") and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       EC2 refuses a root volume smaller than the snapshot of the AMI (`InvalidBlockDeviceMapping`),
       and the machine is never made. Palette has `GET /v1/clouds/aws/imageIds/{imageId}/volumeSize`,
@@ -376,7 +376,7 @@ rules:
     severity: fail
     status: source
     when: |
-      ([ .entity.spec.machinepoolconfig[] | select((.cloudConfig.hostResourceGroupArn // "") != "") ] | length) > 0 and (.entity.spec.cloudAccountUid // "") != ""
+      ([ .entity.spec.machinepoolconfig[] | select((.cloudConfig.hostResourceGroupArn // "") != "") ] | length) > 0 and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       A pool of capacity type `host-resource-group` places its instances on the dedicated hosts of
       the group. When the hosts have less free capacity for the instance type than the pool size,
@@ -593,6 +593,8 @@ rules:
       define is on no machine, so the pool matches none and never fills. `GET /v1/cloudaccounts/maas/{uid}/properties/tags`
       lists the tags through the PCG. A tag that exists can still be on too few machines;
       `maas-machines-ready` says how to count them.
+      No route of Palette refuses an empty tag, and MAAS reads an empty tag as no tag. So the check
+      skips an empty tag.
     check:
       kind: palette
       method: GET
@@ -600,7 +602,7 @@ rules:
       expr: |
         if (.response.ok | not) then ["Palette cannot list the tags of the MAAS account: \(.response.body.code // .response.status): \(.response.body.message // ""); the route needs the PCG of the account to be active"]
         else ([ (.response.body.items // [])[] | .name ]) as $tags
-          | [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | (.cloudConfig.tags // [])[]
+          | [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | (.cloudConfig.tags // [])[] | select((. // "") != "")
               | select(. as $t | ($tags | index($t)) == null)
               | "pool \($p) asks for tag \(.), which no MAAS tag defines (\($tags | join(", "))): a machine must carry every tag of the pool, so none matches" ]
         end
@@ -614,6 +616,8 @@ rules:
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/data-center/maas/create-manage-maas-clusters/
         note: with multiple tags, Palette only selects machines that have all of the specified tags
+      - kind: source
+        note: no route refuses an empty item of tags, and MAAS reads an empty tag as no tag
     tests:
       - fault: fixtures/maas/tag-missing.json
         clean: fixtures/maas/clean.json
@@ -996,7 +1000,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.placement.datacenter // "") != ""
     what: |
       `GET /v1/cloudaccounts/vsphere/{uid}/properties/computecluster/resources` lists, through the
       PCG, the datastores, the networks, and the resource pools of one compute cluster. A name

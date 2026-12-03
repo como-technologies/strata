@@ -112,7 +112,7 @@ rules:
     tier: cloud
     severity: fail
     status: seen
-    when: (.clusterUid // "") != ""
+    when: (.clusterUid // "") != "" and (.entity.metadata.name // "") != "" and (.entity.spec.cloudConfig.project // "") != "" and ((.entity.spec.cloudConfig.managedClusterConfig.location // "") != "" or (.entity.spec.cloudConfig.region // "") != "")
     what: |
       On a `Running` cluster, a change of the machine type deletes the GKE node pool first. The
       new `GCPManagedMachinePool` object takes the GKE name of the old one, so CAPG deletes the
@@ -134,14 +134,14 @@ rules:
         - --cluster
         - '{{ .entity.metadata.name }}'
         - --location
-        - '{{ .entity.spec.cloudConfig.managedClusterConfig.location // .entity.spec.cloudConfig.region }}'
+        - '{{ (.entity.spec.cloudConfig.managedClusterConfig.location | select(. != "")) // .entity.spec.cloudConfig.region }}'
         - --project
         - '{{ .entity.spec.cloudConfig.project }}'
         - --format
         - json
       expr: |
         (.entity.metadata.name // "?") as $n
-        | (.entity.spec.cloudConfig.managedClusterConfig.location // .entity.spec.cloudConfig.region) as $loc
+        | ((.entity.spec.cloudConfig.managedClusterConfig.location | select(. != "")) // .entity.spec.cloudConfig.region) as $loc
         | ([ .entity.spec.machinepoolconfig[]? | select((.poolConfig.isControlPlane // false) | not) | .poolConfig.name ]) as $pools
         | if .exec.exit != 0 then ["gcloud container node-pools list failed for cluster \($n) in \($loc): \(.exec.stderr | tostring | .[:200])"]
           else (.exec.stdout // []) as $np

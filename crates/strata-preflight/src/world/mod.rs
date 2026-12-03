@@ -13,7 +13,7 @@
 //!   "account":  { ... } | null         the cloud account, with no secret in it
 //!   "accountKind": "aws",              the kind of cloud account of the engine: eks has aws
 //!   "routeCloud": "edge-native",       the cloud type of the engine in a route: edge has edge-native
-//!   "edgeHosts": [ {pool, host} ],     each edge host of each pool, with the poolConfig of its pool
+//!   "edgeHosts": [ {pool, host} ],     each edge host with a uid, with the poolConfig of its pool
 //!   "packFacts": { "<packUid>": {...} } supportsCloud, state, and retired for each pack
 //!   "validateBody": { metadata, spec } the body that the checks send to the validate route
 //! }
@@ -455,6 +455,9 @@ pub(crate) fn add_derived_fields(world: &mut Value) -> Result<()> {
 /// Each edge host of each pool of `entity`, with the pool that holds it: `{pool, host}`, where
 /// `pool` is the `poolConfig` of the pool. The order is that of the entity. The rules that read
 /// each host of the cluster read this one list.
+///
+/// A rule asks Palette for each host by its `hostUid`. So a host with an empty `hostUid`, or with
+/// none, is not in the list, and no check of a host runs with an empty uid.
 fn edge_hosts(entity: &Value) -> Value {
     arr(entity, "/spec/machinepoolconfig")
         .iter()
@@ -462,6 +465,7 @@ fn edge_hosts(entity: &Value) -> Value {
             let config = value_or_null(pool, "/poolConfig");
             arr(pool, "/cloudConfig/edgeHosts")
                 .iter()
+                .filter(|host| opt_str(host, "/hostUid").is_some())
                 .map(move |host| json!({"pool": config, "host": host}))
         })
         .collect()

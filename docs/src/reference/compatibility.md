@@ -1346,6 +1346,31 @@ field, a value, an input, or an option is in the sections above.
     `(.entity.spec.cloudAccountUid // "") != ""` in place of `.entity.spec.cloudAccountUid != null`.
   - The commands of `crane-empty-password` and `eks-fargate-private` skip an empty item of a
     list. `crane-empty-password` reads the first image that has a value.
+- **A check of `strata preflight` reads an empty item of a list, and an empty text that it fills
+  in, as no value.** Examples are `tags: ["", "gpu"]`, a subnet with `id: ""`, and
+  `region: ""`. See [When a rule applies](./preflight-rules.md#when-a-rule-applies).
+  - A check skips an empty item of a list, and no message names it. Before, `maas-tags`,
+    `maas-zones`, `global-policy-attach-silent`, `iam-role-policy-quota`, `private-egress`, and
+    `static-subnets` gave `FAIL` for such an item. An example is "pool cp-pool asks for tag ,
+    which no MAAS tag defines". Now each one gives `PASS` when the other items pass.
+  - `eks-public-cidrs` and `pack-cloud-support` name no empty item in a message.
+    `eks-public-cidrs` gives `PASS` for a list of only empty CIDRs, and `palette-validate` gives
+    the refusal of Palette.
+  - `ssh-key-format` and `eks-irsa-roles` still give `FAIL` for an empty item, because Palette
+    refuses it. The message says that the item is empty, such as "sshKeys entry 1 is empty".
+  - `subnet-ips` and `lb-subnet-tags` put no empty id in the filter of their command, and
+    `eks-public-subnet-mapping` puts none in its body. Before, the filter held `Values=,subnet-1`.
+  - A rule is `SKIP` when its check fills in an empty text. Before, it gave `ERROR` and exit `2`.
+    The texts are the region, the location, the project, the subscription, the resource group,
+    the role ARN of the account, and the name of the cluster. They are also the uid of a
+    profile, the datacenter, the version of the Kubernetes pack, and the name of an addon.
+  - `eks-addon-version` is `SKIP` for a first addon with no name, on an account that is not Pod
+    Identity. Before, it asked EKS for the addon `?`.
+  - `gke-version-not-offered` and `gke-pool-roll` read the region in place of an empty
+    location. A check of each edge host skips a host with an empty `hostUid`, and `edgeHosts` of
+    `--world` does not hold it.
+  - `rules[].when`, `rules[].check`, and `rules[].what` of `--rules --json` hold the new
+    programs and texts.
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the

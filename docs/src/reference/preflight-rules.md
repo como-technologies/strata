@@ -99,12 +99,42 @@ template does. Then the rule is `SKIP`, and a check runs only with a value:
 - Test an object, such as `.before` or `.account`, with `!= null`. An object has
   no empty form.
 
-A template that reads an item of a list removes the empty items in the same way.
-So `crane-empty-password` reads the first image that has a value. A test of the
-catalog puts an empty text in place of each text that a `when` tests. It does
-the same for each item of such a list, and expects `SKIP`. Another test puts an
-empty text in front of each item of each list. Each check then makes the same
-commands and the same requests.
+The `when` tests each text that a template of the check fills in, such as the
+region of `--region {{ .entity.spec.cloudConfig.region }}`. Or the template
+names a value in place of an empty text, as `eks-role-no-eks-policy` names
+`worker-pool` for a pool with no name. An empty location of a GKE cluster is no
+location, so a check reads the region in its place:
+`(.entity.spec.cloudConfig.managedClusterConfig.location | select(. != "")) // .entity.spec.cloudConfig.region`.
+
+A program of a check reads an empty item of a list as no item: in a template, in
+a body, and in a message. It removes the empty items in the same way as a `when`:
+
+- An item of a list of texts: `(.cloudConfig.tags // [])[] | select((. // "") != "")`.
+  So `crane-empty-password` reads the first image that has a value.
+- An object of a list with an empty id, such as a subnet with `id: ""`:
+  `(.cloudConfig.subnets // [])[] | .id // empty | select(. != "")`.
+- An edge host with an empty `hostUid`: `edgeHosts` of the world does not hold
+  it. See [The world document](#the-world-document).
+
+When Palette refuses an empty item, the check fails, and its message says that
+the item is empty. `ssh-key-format` and `eks-irsa-roles` do so. When the
+validate route refuses the item, `palette-validate` gives that answer, and
+another check skips the item. So `eks-public-cidrs` skips an empty CIDR. A body
+that is a document of the world, such as the entity for the validate route,
+keeps each empty item, and Palette answers for it.
+
+The tests of the catalog read each fixture of each rule:
+
+- A test puts an empty text in place of each text that a `when` tests. It does
+  the same for each item of such a list, and expects `SKIP`.
+- A test puts an empty text at each path to a text. When the `when` still holds,
+  the check must not give `ERROR` from the world.
+- A test puts an empty text in front of each item of each list. Each check then
+  makes the same commands and the same requests, and gives the same verdict and
+  the same messages. A check that fails an empty item names it as empty.
+- A test puts a copy of each object of each list in front of the object, with an
+  empty `id`. Each check gives the same answer, and a check of the subnet ids
+  sends the same body.
 
 ## The reproduce lines
 
@@ -547,7 +577,7 @@ Here the second command of `iam-role-policy-quota` fails with exit 254. A script
   "clusterUid": "<uid>" | null,       for cluster:UID
   "accountKind": "aws",               the kind of cloud account of the engine
   "routeCloud": "edge-native",        the cloud type of the engine in a route
-  "edgeHosts": [ {pool, host} ],      each edge host of each pool, with the poolConfig of its pool
+  "edgeHosts": [ {pool, host} ],      each edge host with a uid, with the poolConfig of its pool
   "packFacts": { "<packUid>": ... }, what strata derives for each pack in packs
   "validateBody": { metadata, spec }  the body that the checks send to the validate route
 }
@@ -569,8 +599,11 @@ engine.
 
 `edgeHosts` is the list of the edge hosts of the entity, in the order of the
 pools. Each item has `pool`, the `poolConfig` of the pool, and `host`, the host.
-A rule that reads each host gives `each: .edgeHosts`, and writes no program of
-its own. `validateBody` is the entity, with the suffix `-preflight` on the name
+A host with an empty `hostUid`, or with none, is not in the list, because a rule
+asks Palette for each host by its uid. A rule that reads each host gives
+`each: .edgeHosts`, and writes no program of its own.
+
+`validateBody` is the entity, with the suffix `-preflight` on the name
 for `cluster:UID`: the validate route refuses the name of a cluster that Palette
 holds. A rule that asks the validate route gives `body: .validateBody`. A run
 sends the request one time, however many rules give it.

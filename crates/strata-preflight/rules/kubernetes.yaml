@@ -54,7 +54,7 @@ rules:
     tier: cloud
     severity: fail
     status: source
-    when: ([ (.profiles // [])[] | .packs[] | select(.layer == "k8s") ] | length) > 0
+    when: ([ (.profiles // [])[] | .packs[] | select(.layer == "k8s") ] | length) > 0 and (.entity.spec.cloudConfig.project // "") != "" and ((.entity.spec.cloudConfig.managedClusterConfig.location // "") != "" or (.entity.spec.cloudConfig.region // "") != "")
     what: |
       Palette takes the major.minor of the `kubernetes-gke` pack and asks GKE for the newest valid
       version with that prefix. It looks in the release channel of the cluster first, then in
@@ -70,7 +70,7 @@ rules:
         - container
         - get-server-config
         - --location
-        - "{{ .entity.spec.cloudConfig.managedClusterConfig.location // .entity.spec.cloudConfig.region }}"
+        - "{{ (.entity.spec.cloudConfig.managedClusterConfig.location | select(. != \"\")) // .entity.spec.cloudConfig.region }}"
         - --project
         - "{{ .entity.spec.cloudConfig.project }}"
         - --format
@@ -94,7 +94,7 @@ rules:
             | channel as $ch
             | ([ (.exec.stdout.channels // [])[] | select(.channel == $ch) | (.validVersions // [])[] ]) as $in_channel
             | (.exec.stdout.validMasterVersions // []) as $master
-            | (.entity.spec.cloudConfig.managedClusterConfig.location // .entity.spec.cloudConfig.region) as $loc
+            | ((.entity.spec.cloudConfig.managedClusterConfig.location | select(. != "")) // .entity.spec.cloudConfig.region) as $loc
             | if (($in_channel | offers($want; $exact)) | length) > 0 then []
               elif (($master | offers($want; $exact)) | length) > 0
               then ["channel \($ch) in \($loc) offers no Kubernetes \($want); Palette falls back to validMasterVersions, and GKE refuses a version outside the channel; channel \($ch) offers \($in_channel | minors | join(", "))"]
@@ -120,7 +120,7 @@ rules:
     tier: cloud
     severity: fail
     status: source
-    when: ([ (.profiles // [])[] | .packs[] | select(.layer == "k8s") ] | length) > 0
+    when: ([ (.profiles // [])[] | .packs[] | select(.layer == "k8s") ] | length) > 0 and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       The `kubernetes-eks` pack names a major.minor, and EKS must offer it in the region. A
       version that EKS does not offer fails the create with `unsupported Kubernetes version`, after
@@ -172,15 +172,17 @@ rules:
     severity: fail
     status: source
     when: |
-      (((.account.spec.credentialType // "") == "pod-identity") or (((.entity.spec.cloudConfig.addons // []) | length) > 0))
-      and (([ (.profiles // [])[] | .packs[] | select(.layer == "k8s") ] | length) > 0)
+      (((.account.spec.credentialType // "") == "pod-identity") or ((.entity.spec.cloudConfig.addons[0].name // "") != ""))
+      and ((([ (.profiles // [])[] | .packs[] | select(.layer == "k8s") | .version ] | .[0]) // "") != "")
+      and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       With a Pod Identity cloud account, Palette asks EKS for the default version of the
       `eks-pod-identity-agent` addon for the Kubernetes version. When EKS lists none, the build
       fails with "no default version found for addon". An addon in `cloudConfig.addons` names
       its own version, and EKS must offer that version for the Kubernetes version. This check runs
       one command: for the pod identity agent when the account is Pod Identity, else for the first
-      addon of the entity. Run the reproduce line for each other addon.
+      addon of the entity. Run the reproduce line for each other addon. When the account is not Pod
+      Identity and the first addon has no name, the rule does not apply.
     check:
       kind: exec
       needs: [aws]
@@ -191,14 +193,14 @@ rules:
         - --kubernetes-version
         - "{{ [ (.profiles // [])[] | .packs[] | select(.layer == \"k8s\") | .version ] | .[0] | semver_numbers // split(\".\") | .[:2] | map(tostring) | join(\".\") }}"
         - --addon-name
-        - "{{ if (.account.spec.credentialType // \"\") == \"pod-identity\" then \"eks-pod-identity-agent\" else (.entity.spec.cloudConfig.addons[0].name // \"?\") end }}"
+        - "{{ if (.account.spec.credentialType // \"\") == \"pod-identity\" then \"eks-pod-identity-agent\" else .entity.spec.cloudConfig.addons[0].name end }}"
         - --region
         - "{{ .entity.spec.cloudConfig.region }}"
         - --output
         - json
       expr: |
         def pod_identity: (.account.spec.credentialType // "") == "pod-identity";
-        def addon: if pod_identity then "eks-pod-identity-agent" else (.entity.spec.cloudConfig.addons[0].name // "?") end;
+        def addon: if pod_identity then "eks-pod-identity-agent" else .entity.spec.cloudConfig.addons[0].name end;
         def k8s: [ (.profiles // [])[] | .packs[] | select(.layer == "k8s") | .version ] | .[0] | semver_numbers // split(".") | .[:2] | map(tostring) | join(".");
         if .exec.exit != 0 then ["aws eks describe-addon-versions failed: \(.exec.stderr | .[:200])"]
         else
@@ -223,6 +225,8 @@ rules:
     tests:
       - fault: fixtures/eks/addon-no-default.json
         clean: fixtures/eks/eks-addon-version-clean.json
+      - fault: fixtures/eks/addon-version-not-offered.json
+        clean: fixtures/eks/addon-version-offered.json
 
   - id: ccm-version
     title: The Kubernetes version is at or above the floor of the external cloud controller
@@ -277,14 +281,16 @@ rules:
       A pack that lists no cloud type supports each cloud. The cloud type of an edge cluster is
       `edge-native`, so the check reads `routeCloud` and not `cloud`. The world derives `packFacts`
       from the cloud types of each pack, by the rule of Palette.
+      An empty cloud type supports no cloud, and the message names only the other cloud types.
     check:
       kind: static
       expr: |
         .routeCloud as $c | .packs as $packs | .packFacts as $facts
         | [ .profiles[] | .source.name as $p | .packs[]
             | select((.packUid // "") != "" and $facts[.packUid].supportsCloud == false)
-            | ($packs[.packUid].cloudTypes // []) as $t
-            | "pack \(.name)@\(.version) of profile \($p) supports \($t | join(", ")), not \($c)" ]
+            | [ ($packs[.packUid].cloudTypes // [])[] | select((. // "") != "") ] as $t
+            | if ($t | length) > 0 then "pack \(.name)@\(.version) of profile \($p) supports \($t | join(", ")), not \($c)"
+              else "pack \(.name)@\(.version) of profile \($p) has only empty cloud types, so it supports no cloud and not \($c)" end ]
     fix:
       owner: palette
       text: Refuse the pack at profile create, not at cluster create.
@@ -295,6 +301,8 @@ rules:
       - kind: run
         ref: "#415"
         note: the cluster validate route takes a body with a pack version that does not list aws
+      - kind: source
+        note: an empty cloud type of a pack matches no cloud
     tests:
       - fault: fixtures/gcp/pack-no-gcp.json
         clean: fixtures/gcp/clean.json

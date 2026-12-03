@@ -115,7 +115,7 @@ rules:
     tier: cloud
     severity: fail
     status: source
-    when: (.entity.spec.cloudConfig.encryptionConfig.isEnabled // false) and ((.entity.spec.cloudConfig.encryptionConfig.provider // "") != "")
+    when: (.entity.spec.cloudConfig.encryptionConfig.isEnabled // false) and ((.entity.spec.cloudConfig.encryptionConfig.provider // "") != "") and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       `encryptionConfig.provider` names the KMS key of the EKS secrets encryption. A key that is
       not in the region, is disabled, or that the cluster role cannot use fails the create. The EKS
@@ -277,6 +277,7 @@ rules:
     tier: cloud
     severity: warn
     status: inferred
+    when: (.entity.metadata.name // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       The volumes of the PVCs and the load balancers of the Services carry the tag
       `kubernetes.io/cluster/<name>`. The in-cluster cleanup deletes them on a cluster delete; when
@@ -322,7 +323,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudConfig.storageAccountName // "") != "" and (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudConfig.storageAccountName // "") != "" and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.resourceGroup // "") != "" and (.entity.spec.cloudConfig.subscriptionId // "") != ""
     what: |
       Palette copies the node image into a storage account. With `storageAccountName` set, the docs
       say to make the account before the cluster. When the account is not in the resource group,

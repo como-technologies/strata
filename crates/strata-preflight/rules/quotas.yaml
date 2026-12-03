@@ -25,7 +25,7 @@ rules:
       too. The route still omits some types, such as the old families. A pool of such a type fails
       the check, because the check cannot count its vCPUs. The check does not read the usage, so a
       pass is not a proof. The other quotas are in the reproduce lines.
-    when: (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [aws]
@@ -90,6 +90,7 @@ rules:
     tier: cloud
     severity: fail
     status: source
+    when: (.entity.spec.cloudConfig.region // "") != ""
     what: |
       EKS limits the clusters in a region (`L-1194D53C`, 100 by default). It limits the managed node
       groups of a cluster (`L-6D54EA21`, 30), and the nodes of a node group (`L-BD136A63`, 450). A
@@ -178,7 +179,7 @@ rules:
       too. The route still omits some types. A pool of such a type fails the check, because the
       check cannot count its CPUs. A family with its own metric (`N2_CPUS`, `C3_CPUS`) has its own
       limit, in the same output; the check does not read it.
-    when: (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.project // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     check:
       kind: exec
       needs: [gcloud]
@@ -312,7 +313,7 @@ rules:
 
       On AKS the control plane pool has no node. The family quota can be lower than the regional
       one; the reproduce line prints it.
-    when: (.entity.spec.cloudAccountUid // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.location // "") != "" and (.entity.spec.cloudConfig.subscriptionId // "") != ""
     check:
       kind: exec
       needs: [az]

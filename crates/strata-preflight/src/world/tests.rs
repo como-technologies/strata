@@ -170,6 +170,28 @@ fn the_edge_hosts_of_the_world_are_the_hosts_of_each_pool_with_the_pool_in_order
 }
 
 #[test]
+fn the_edge_hosts_of_the_world_have_no_host_with_an_empty_uid_or_with_no_uid() {
+    let entity = json!({"spec": {"machinepoolconfig": [
+        {"poolConfig": {"name": "cp"}, "cloudConfig": {"edgeHosts": [{"hostUid": ""}, {"hostUid": "h1"}]}},
+        {"poolConfig": {"name": "worker"}, "cloudConfig": {"edgeHosts": [{"hostName": "n2"}, {"hostUid": "h2"}]}},
+    ]}});
+    let world = World {
+        cloud: EDGE.to_string(),
+        entity,
+        ..World::default()
+    }
+    .to_value()
+    .unwrap();
+    assert_eq!(
+        world["edgeHosts"],
+        json!([
+            {"pool": {"name": "cp"}, "host": {"hostUid": "h1"}},
+            {"pool": {"name": "worker"}, "host": {"hostUid": "h2"}},
+        ])
+    );
+}
+
+#[test]
 fn the_validate_body_is_the_entity_and_for_an_existing_cluster_it_has_a_name_of_its_own() {
     let entity = json!({"metadata": {"name": "barney", "labels": {"a": "b"}}, "spec": {}});
     let file = World {
