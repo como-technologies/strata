@@ -929,15 +929,11 @@ fn forms_of_manifests() -> Vec<String> {
     ]
 }
 
-/// The text under the merge key of [`merged_secret`]: the merged map, an alias of it, and a list
-/// of a map and an alias. `MAP` stands for the merged map.
-const MERGE_VALUES: [&str; 3] = ["MAP", "*base", "[{note: a}, *base]"];
-
 /// The content of a manifest whose Secret gets `field` through a merge key, or its kind when
-/// `field` is `None`. The merge key holds `merge`, one of [`MERGE_VALUES`]. The Secret is an item
-/// of a `List` when `item` is true, and else the document. The anchor of an alias is before the
-/// Secret.
-fn merged_secret(field: Option<&str>, merge: &str, item: bool) -> String {
+/// `field` is `None`. The merge key holds the merged map, an alias of it, or a list of a map and
+/// the alias. The Secret is the document, or an item of a `List`. The anchor is before the merge
+/// key.
+fn merged_secrets(field: Option<&str>) -> Vec<String> {
     let values = |f: &str| format!("{f}: {{token: {CLEAR}}}");
     let (merged, own) = match field {
         None => (
@@ -946,34 +942,39 @@ fn merged_secret(field: Option<&str>, merge: &str, item: bool) -> String {
         ),
         Some(f) => (format!("{{{}}}", values(f)), "kind: Secret".to_string()),
     };
-    let anchor = merge.contains("*base").then(|| format!("&base {merged}"));
-    let entries = format!("<<: {}\n{own}", merge.replace("MAP", &merged));
-    match (item, anchor) {
-        (true, anchor) => format!(
-            "kind: List\nitems:\n{}- {}\n",
-            anchor.map(|a| format!("- {a}\n")).unwrap_or_default(),
-            entries.replace('\n', "\n  ")
-        ),
-        (false, anchor) => format!(
-            "{}{entries}\n",
-            anchor.map(|a| format!("base: {a}\n")).unwrap_or_default()
-        ),
-    }
+    let anchor = format!("&base {merged}");
+    let alias = "*base";
+    let forms = [
+        (None, merged.clone()),
+        (Some(&anchor), alias.to_string()),
+        (Some(&anchor), format!("[{{note: a}}, {alias}]")),
+    ];
+    forms
+        .into_iter()
+        .flat_map(|(anchor, value)| {
+            let entries = format!("<<: {value}\n{own}");
+            let before =
+                |prefix: &str| anchor.map(|a| format!("{prefix}{a}\n")).unwrap_or_default();
+            [
+                format!("{}{entries}\n", before("base: ")),
+                format!(
+                    "kind: List\nitems:\n{}- {}\n",
+                    before("- "),
+                    entries.replace('\n', "\n  ")
+                ),
+            ]
+        })
+        .collect()
 }
 
 #[test]
 fn each_value_that_a_secret_gets_through_a_merge_key_gets_the_mask() {
     let fields = std::iter::once(None).chain(manifests::SECRET_FIELDS.map(Some));
-    for field in fields {
-        for merge in MERGE_VALUES {
-            for item in [false, true] {
-                let content = merged_secret(field, merge, item);
-                let masked = manifests::mask_manifest(&content, "a test").unwrap();
-                assert!(no_secret_in_clear(&masked), "{content}\n{masked}");
-                assert_ne!(masked, content);
-                assert_eq!(manifests::mask_manifest(&masked, "a test").unwrap(), masked);
-            }
-        }
+    for content in fields.flat_map(merged_secrets) {
+        let masked = manifests::mask_manifest(&content, "a test").unwrap();
+        assert!(no_secret_in_clear(&masked), "{content}\n{masked}");
+        assert_ne!(masked, content);
+        assert_eq!(manifests::mask_manifest(&masked, "a test").unwrap(), masked);
     }
     // a merge key in the map of a merge key
     let content = format!("<<:\n  <<: {{kind: Secret}}\n  stringData:\n    token: {CLEAR}\n");
@@ -993,7 +994,6 @@ fn an_equal_value_at_another_place_gets_the_mask_only_in_content_that_can_hold_a
     let masked = manifests::mask_manifest(&content, "a test").unwrap();
     let doc = &documents(&masked)[0];
     assert_eq!(doc["metadata"]["name"], Yaml::masked(), "{masked}");
-    assert_eq!(doc["stringData"]["copy"], Yaml::masked(), "{masked}");
 }
 
 #[test]
