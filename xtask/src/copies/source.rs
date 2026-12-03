@@ -8,7 +8,7 @@ use std::path::Path;
 use super::go::GoFile;
 use super::place::{Context, Literal, Roles, literals, role_of};
 use super::reach::{MAIN_FILE, Reach, RustPackage, rust_reach};
-use super::rust::RustFile;
+use super::rust::{Declared, RustFile};
 use super::token::Token;
 use super::{Func, Holder, Kind, go, rust};
 use crate::files::{Lang, TestLines, is_go_test, is_rust_test_file, under};
@@ -53,6 +53,7 @@ enum Parsed {
 pub fn read_tree(repo: &Path, head: &str) -> Result<Tree, String> {
     let listing = git_bytes(repo, &["ls-tree", "-r", "-z", "--name-only", head])?;
     let paths = tree_paths(&listing)?;
+    let tracked = Tracked::of(&paths);
     let mut roots: BTreeMap<Lang, Vec<String>> = BTreeMap::new();
     for path in &paths {
         for lang in Lang::ALL {
@@ -86,7 +87,7 @@ pub fn read_tree(repo: &Path, head: &str) -> Result<Tree, String> {
         parsed.push((path, root, file));
     }
     let modules = go_modules(repo, head, roots_of(&roots, Lang::Go))?;
-    Ok(build(parsed, &roots, &modules))
+    Ok(build(parsed, &roots, &modules, &tracked))
 }
 
 /// The names of `listing`, the output of `git ls-tree -z`. The check reads a Rust or a Go file, and
@@ -191,6 +192,34 @@ pub fn dir_of(path: &str) -> &str {
     path.rfind('/').map_or("", |at| &path[..=at])
 }
 
+/// Each file and each folder of the tree of a commit, from the root of the repository.
+#[derive(Debug)]
+pub struct Tracked(BTreeSet<String>);
+
+impl Tracked {
+    /// The files of `paths`, and each folder that holds one of them.
+    pub fn of(paths: &[&str]) -> Tracked {
+        let mut out = BTreeSet::new();
+        for path in paths {
+            out.insert(path.to_string());
+            let mut folder = *path;
+            // a folder that is already in the set holds its own folders too
+            while let Some(at) = folder.rfind('/') {
+                folder = &folder[..at];
+                if !out.insert(folder.to_string()) {
+                    break;
+                }
+            }
+        }
+        Tracked(out)
+    }
+
+    /// True when `path` is a file or a folder of the tree. A folder can have a `/` at its end.
+    pub fn holds(&self, path: &str) -> bool {
+        self.0.contains(path.strip_suffix('/').unwrap_or(path))
+    }
+}
+
 /// The Go packages of the tree: what each one imports, and whether only tests import it.
 #[derive(Default)]
 struct GoPackages {
@@ -293,11 +322,12 @@ fn rust_tests(path: &str, file: &RustFile) -> TestLines {
 }
 
 /// Build the tree from the parsed files: the holders of each file, then the literals of each
-/// file with the roles of its tree.
+/// file with the roles of its tree. `tracked` gives each path of the tree.
 fn build(
     parsed: Vec<(String, String, Parsed)>,
     roots: &BTreeMap<Lang, Vec<String>>,
     modules: &BTreeMap<String, String>,
+    tracked: &Tracked,
 ) -> Tree {
     let packages = go_packages(&parsed, modules);
     let rust_roots = roots_of(roots, Lang::Rust);
@@ -307,7 +337,7 @@ fn build(
         match file {
             Parsed::Rust(file, _) => {
                 tree.holders
-                    .extend(rust_holders(path, &crates[root], rust_roots, file))
+                    .extend(rust_holders(path, &crates[root], rust_roots, file, tracked))
             }
             Parsed::Go(file) => tree.holders.extend(go_holders(path, root, file, &packages)),
         }
@@ -415,11 +445,15 @@ fn rust_packages(
 }
 
 /// The holders of the values of a Rust file of `package`, with the reach of each one.
+///
+/// A string of a list that names a path of `tracked` is a [`Kind::RepoPath`]: it owns no value. A
+/// string const of a path owns its value: it is the one name of the path in the code.
 fn rust_holders(
     path: &str,
     package: &RustPackage,
     roots: &[String],
     file: &RustFile,
+    tracked: &Tracked,
 ) -> Vec<Holder> {
     let tests = rust_tests(path, file);
     file.values
@@ -429,10 +463,10 @@ fn rust_holders(
             value: value.value.clone(),
             path: path.to_string(),
             line: value.line,
-            kind: if value.closed {
-                Kind::Text(rust::set_of(&value.name).to_string())
-            } else {
-                Kind::Const
+            kind: match value.declared {
+                Declared::Set => Kind::Text(rust::set_of(&value.name).to_string()),
+                Declared::List if tracked.holds(&value.value) => Kind::RepoPath,
+                Declared::Const | Declared::List => Kind::Const,
             },
             lang: Lang::Rust,
             reach: rust_reach(path, package, roots, value.scope, tests.holds(value.line)),

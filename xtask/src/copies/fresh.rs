@@ -56,7 +56,8 @@ fn copies<'a>(
 }
 
 /// The consts that the change adds with a value that another declaration or another literal of
-/// the same tree holds. Each string of a const array is a const. A text of a closed set that is no
+/// the same tree holds. Each string of a const array is a const. A path that a list names copies
+/// only a declaration that owns the path, such as a string const. A text of a closed set that is no
 /// const, such as the serde name of a variant, is out. Two values of two closed sets can have one
 /// text, such as two sets that both hold `newer`.
 pub fn new_consts(tree: &Tree, added: &Added, reported: &Reported) -> Vec<Hit> {
@@ -81,13 +82,16 @@ pub fn new_consts(tree: &Tree, added: &Added, reported: &Reported) -> Vec<Hit> {
                     return false;
                 };
                 other.value == holder.value
+                    && other.kind.owns()
                     && (other_file.lang, other_file.root.as_str()) == (file.lang, file.root.as_str())
                     && (other.path != holder.path || other.line != holder.line)
                     && !matches!((other.kind.set(), holder.kind.set()), (Some(a), Some(b)) if a != b)
             })
             .collect();
+        // the list of a path owns no value, so a literal of the path is no copy of the list
         let lines: Vec<String> = copies
             .get(&(file.lang, file.root.as_str(), holder.value.as_str()))
+            .filter(|_| holder.kind.owns())
             .into_iter()
             .flatten()
             .map(|(other, line, class)| format!("{}:{line} [{class}]", other.path))
