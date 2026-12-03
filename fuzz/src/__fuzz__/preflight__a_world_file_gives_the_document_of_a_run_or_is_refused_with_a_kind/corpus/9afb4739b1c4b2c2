@@ -1,0 +1,15 @@
+{
+  "_base": "placement-empty-fields.json",
+  "_note": "the worker pool has an empty datastore, so it takes vsanDatastore2 of the placement of the cluster, which is not in the compute cluster",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "placement": {
+            "datastore": "vsanDatastore2"
+          }
+        }
+      }
+    }
+  }
+}

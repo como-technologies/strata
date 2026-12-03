@@ -39,7 +39,7 @@ Compute and pools
                 reproduce: jq 'if (.entity.spec.cloudConfig.bastionDisabled // false) then [] else ["bastionDisabled is not set: the build makes a bastion instance"] end' $OUT/world.json
 
 Kubernetes version and engine
-  PROBE PASS    skip-k8s-upgrade             No pool skips the Kubernetes upgrade                             1 ms
+  PROBE PASS    skip-k8s-upgrade             No worker pool skips the Kubernetes upgrade                      1 ms
 
 Storage and CSI
   NOT RUN       1 check did not run: tier cloud was not asked for (1)
