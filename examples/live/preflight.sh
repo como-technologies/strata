@@ -16,8 +16,7 @@ script=preflight
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 [ -x "$strata" ] || die "no strata binary at $strata; run just build"
 
-cloud=$(var cloud)
-cloud=${cloud:-aws}
+cloud=$(var_or_default cloud)
 while [ $# -gt 0 ]; do
   case "$1" in
     --cloud) cloud=$2; shift 2 ;;

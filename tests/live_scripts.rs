@@ -7210,7 +7210,8 @@ fn vars_read_in(line: &str) -> Vec<&str> {
 }
 
 /// No live script gives a variable that it reads with `var` the default of `terraform/variables.tf`
-/// on its line, such as `${cluster_a:-fred}`. `var_or_default` reads the default (#1087).
+/// on its line or on the next line, such as `${cluster_a:-fred}`. `var_or_default` reads the
+/// default (#1087).
 #[test]
 fn no_live_script_copies_the_default_of_a_variable_that_it_reads_with_var() {
     assert_eq!(
@@ -7225,15 +7226,19 @@ fn no_live_script_copies_the_default_of_a_variable_that_it_reads_with_var() {
             continue;
         }
         let code = std::fs::read_to_string(&path).unwrap();
-        for line in code_lines(&code) {
+        let lines: Vec<&str> = code_lines(&code).collect();
+        for (at, line) in lines.iter().enumerate() {
+            let near = [Some(line), lines.get(at + 1)];
             for name in vars_read_in(line) {
                 let Some(default) = variable_default("terraform", name).filter(|d| !d.is_empty())
                 else {
                     continue;
                 };
-                if line.contains(&format!(":-{default}}}"))
-                    || line.contains(&format!("echo {default}"))
-                {
+                let copied = |text: &&str| {
+                    text.contains(&format!(":-{default}}}"))
+                        || text.contains(&format!("echo {default}"))
+                };
+                if near.into_iter().flatten().any(copied) {
                     copies.push(format!("{}: {line}", path.display()));
                 }
             }
