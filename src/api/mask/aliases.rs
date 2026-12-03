@@ -9,7 +9,7 @@
 //! over each one. Each mask of strata that reads YAML text does this. They are the masks of the
 //! values of a pack and of a cluster group, of the fields of a schema, and of a manifest.
 
-use super::{Tree, serialize_error};
+use super::{Tree, documents_yaml, serialize_error, untagged_documents};
 use crate::error::Result;
 
 /// The characters after which a `*` starts a node, with spaces or tabs between. They are each line
@@ -104,4 +104,33 @@ fn mask_each_copy<T: Tree + PartialEq>(
             mask_each_copy(child, values, texts, key_copy);
         }
     });
+}
+
+/// `masked`, the text `text` after one mask or more, with `********` over each copy of a value
+/// that the masks covered: see [`mask_copies`]. `masked` stays as it is when `text` can hold no
+/// alias, or when it holds no such copy.
+///
+/// A mask can write the text again from the parsed YAML, which holds no alias. So a later mask of
+/// that text cannot find the copies of its values. This step reads them in `text`, as Palette
+/// gives it.
+///
+/// # Errors
+///
+/// The errors of [`mask_copies`], and [`Error::Serialize`](crate::Error::Serialize) when strata
+/// cannot write the masked documents.
+pub(super) fn mask_text_copies(text: &str, masked: &str, what: &str) -> Result<String> {
+    if masked == text || !can_hold_alias(text) {
+        return Ok(masked.to_string());
+    }
+    let (Some(before), Some(read)) = (untagged_documents(text), untagged_documents(masked)) else {
+        return Ok(masked.to_string());
+    };
+    let mut after = read.clone();
+    for (clear, doc) in before.iter().zip(&mut after) {
+        mask_copies(clear, doc, what)?;
+    }
+    if after == read {
+        return Ok(masked.to_string());
+    }
+    documents_yaml(&after, what)
 }

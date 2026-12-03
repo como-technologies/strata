@@ -783,6 +783,18 @@ fn a_record_and_a_saved_directory_of_a_pack_keep_no_anchor_of_a_password_in_clea
         }
         assert_eq!(record_of(&saved).unwrap().root, snap.root, "{values}");
     }
+    // the mask of the password writes the values again, and then the mask of the console address
+    let vmo = ConsolePack::Orchestrator.as_str();
+    let values = format!(
+        "site: &address https://vmo.invalid\n{}{}",
+        aliased_values("adminPassword")[0],
+        palette::console_pack_values(vmo, "*address", 2)
+    );
+    let masked = packs::mask_pack(vmo, Some(ConsolePack::Orchestrator), &values).unwrap();
+    assert!(
+        !masked.contains(CLEAR) && !masked.contains("vmo.invalid"),
+        "{masked}"
+    );
     // strata cannot write the mask over a key that holds a copy
     let values = format!("adminPassword: &value {CLEAR}\nnotes:\n  *value : x\n");
     let err = record_of(&published_profile("grafana", &values)).unwrap_err();

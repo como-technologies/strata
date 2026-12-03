@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
+use super::aliases::mask_text_copies;
 use super::console::{ConsolePack, console_address};
 use super::manifests::{mask_entities, mask_manifests};
 use super::{
@@ -92,7 +93,8 @@ fn can_hold_secret(values: &str, console: Option<ConsolePack>) -> bool {
 /// # Errors
 ///
 /// [`Error::Serialize`](crate::Error::Serialize), which names the pack, when the parser cannot
-/// read values that can hold a secret, or when strata cannot write the masked values.
+/// read values that can hold a secret, or when strata cannot write the masked values. A key that
+/// holds a copy of a masked value gives it too: see [`aliases`](super::aliases).
 pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) -> Result<String> {
     let what = format!("the values of the pack {name}");
     if can_hold_secret(values, console) {
@@ -101,7 +103,8 @@ pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) 
     let masked = mask_documents(values, &what)?;
     let masked = masked.as_deref().unwrap_or(values);
     match console {
-        Some(pack) => pack.mask(masked, &what),
+        // the first mask can write the values again with no alias: see `mask_text_copies`
+        Some(pack) => mask_text_copies(values, &pack.mask(masked, &what)?, &what),
         None => Ok(masked.to_string()),
     }
 }
