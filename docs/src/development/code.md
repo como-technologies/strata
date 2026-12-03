@@ -288,9 +288,9 @@ knows two kinds of them, and they are no findings:
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
 
 A list of the words of a sentence, such as the words that a page must not use,
-holds no value of strata. A word of the list can have the text of a literal of
-its module, such as the name of a command in a match arm. Then move the list to
-a module of its own, with the check that reads it. It is private there, so it
+holds no value of strata. A word of the list can have the text of another
+literal of its module, such as a command in a match arm. Then move the list to a
+module of its own, with the check that reads it. It is private there, so it
 reaches no other literal.
 
 The check cannot find the other values of the world outside strata, so it lists
