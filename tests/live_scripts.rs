@@ -7546,11 +7546,7 @@ impl StandingSet {
     }
 
     fn calls(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.path().join("calls.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(String::from)
-            .collect()
+        calls_in(&self.dir.path().join("calls.log"))
     }
 }
 
