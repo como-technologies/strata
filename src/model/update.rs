@@ -6,9 +6,9 @@
 //!
 //! Each required variable has a value or a default value. One upgrade moves the Kubernetes pack
 //! one minor version at most. No validate route checks either rule, and Palette refuses a move that
-//! breaks one at the update. It also refuses a skip of the minor step at the `PUT` of a draft and at
-//! the publish. It makes these two checks only for a profile version that a cluster runs.
-//! "The checks of an update" in the book lists both rules.
+//! breaks one at the update. It also checks the minor step at the `PUT` of a draft and at the
+//! publish, for a profile version that a cluster runs. "The checks of an update" in the book lists
+//! both rules.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,9 +28,9 @@ const KUBERNETES_MINOR_STEP: u64 = 1;
 /// What strata checks about a move beside the answer of a validate route.
 ///
 /// It checks two rules that no validate route checks: a value of each required variable, and the
-/// minor step of Kubernetes. Palette refuses a move that breaks one at the update. It also refuses a
-/// skip of the minor step at the `PUT` of a draft and at the publish. It makes these two checks only
-/// for a profile version that a cluster runs. "The checks of an update" in the book lists both rules.
+/// minor step of Kubernetes. Palette refuses a move that breaks one at the update. It also checks
+/// the minor step at the `PUT` of a draft and at the publish, for a profile version that a cluster
+/// runs. "The checks of an update" in the book lists both rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateChecks {
