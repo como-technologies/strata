@@ -16,8 +16,8 @@ use strata::model::registry_kind::RegistryKind;
 use strata::ops::{ReportOptions, mark_reported, report_link, unknown_report};
 
 use crate::common::{
-    LATER_TYPE, PROFILE_TEMPLATE, Run, log_in, log_line, log_line_of, registry_summary_route,
-    report_command, write_lines, write_log,
+    LATER_TYPE, PACKS, PROFILE_TEMPLATE, Run, log_in, log_line, log_line_of,
+    registry_summary_route, report_command, write_lines, write_log,
 };
 
 /// The lines of a log with a value that two runs gave, and a value that one run gave.
@@ -25,7 +25,7 @@ fn two_values() -> Vec<String> {
     let type_line = log_line("ProfileType", LATER_TYPE, PROFILE_TEMPLATE);
     vec![
         type_line.clone(),
-        log_line("PackState", "retired", "/v1/packs"),
+        log_line("PackState", "retired", PACKS),
         type_line,
     ]
 }
@@ -100,7 +100,7 @@ fn report_json_is_the_document_with_the_fields_of_the_log_and_a_count() {
             "schema": REPORT_SCHEMA,
             "unknown": [
                 {"strata": TOOL_VERSION, "set": "PackState", "value": "retired",
-                    "route": "/v1/packs", "count": 1},
+                    "route": PACKS, "count": 1},
                 {"strata": TOOL_VERSION, "set": "ProfileType", "value": LATER_TYPE,
                     "route": PROFILE_TEMPLATE, "count": 2},
             ],
@@ -149,7 +149,7 @@ fn report_shows_the_version_that_a_line_holds_and_not_the_running_version() {
     let home = tempfile::tempdir().unwrap();
     write_log(
         home.path(),
-        &[log_line_of(OLDER, "PackState", "retired", "/v1/packs")],
+        &[log_line_of(OLDER, "PackState", "retired", PACKS)],
     );
 
     let terminal = report(home.path(), &[]);
@@ -235,7 +235,7 @@ fn report_stops_on_a_line_with_a_field_that_is_missing_or_wrong_or_a_word_that_i
     // strata never reports"
     let line = |change: &dyn Fn(&mut Value)| {
         let mut line: Value =
-            serde_json::from_str(&log_line("PackState", "retired", "/v1/packs")).unwrap();
+            serde_json::from_str(&log_line("PackState", "retired", PACKS)).unwrap();
         change(&mut line);
         line.to_string()
     };
@@ -317,7 +317,7 @@ fn report_of_a_log_that_is_not_there_says_that_palette_gave_no_value_and_exits_0
 fn a_log_with_a_uid_in_a_line_fails_the_read_and_nothing_is_printed_or_marked() {
     let home = tempfile::tempdir().unwrap();
     let mut with_uid: Value =
-        serde_json::from_str(&log_line("PackState", "retired", "/v1/packs")).unwrap();
+        serde_json::from_str(&log_line("PackState", "retired", PACKS)).unwrap();
     with_uid["uid"] = json!("64f0000000000000000000a1");
     let mut lines = two_values();
     lines.push(with_uid.to_string());
@@ -623,8 +623,7 @@ fn a_link_of_an_empty_report_is_none_and_a_long_one_is_a_usage_error() {
     assert_eq!(report_link(&empty, "").unwrap(), None);
     let lines: Vec<strata::closed_set::unknown::log::Line> = (0..2)
         .map(|n| {
-            serde_json::from_str(&log_line("PackState", &format!("value-{n}"), "/v1/packs"))
-                .unwrap()
+            serde_json::from_str(&log_line("PackState", &format!("value-{n}"), PACKS)).unwrap()
         })
         .collect();
     let report = strata::closed_set::unknown::report::Report::of(&lines);

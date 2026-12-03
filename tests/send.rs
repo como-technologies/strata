@@ -15,9 +15,9 @@ use strata::closed_set::unknown::send::{ADDRESS_SETTING, ANSWER_FILE, ENDPOINT, 
 use strata::ops::Sent;
 
 use crate::common::{
-    Answer, Endpoint, LATER_TYPE, PROFILE_TEMPLATE, REFUSED, Request, Run, fake_bin, give_strata,
-    isolate_palette, later_type_tenant, list_command, log_in, log_line, path_with, report_command,
-    serve_routes, state_in, strata_command, through_proxy, walk, write_log,
+    Answer, Endpoint, LATER_TYPE, PACKS, PROFILE_TEMPLATE, REFUSED, Request, Run, fake_bin,
+    give_strata, isolate_palette, later_type_tenant, list_command, log_in, log_line, path_with,
+    report_command, serve_routes, state_in, strata_command, through_proxy, walk, write_log,
 };
 
 /// The report that one run of `list` sends: one value, seen once.
@@ -136,10 +136,7 @@ fn offline_preflight_sends_nothing_though_the_setting_is_on_and_the_log_holds_a_
     assert!(ENDPOINT.is_some(), "the release names the endpoint");
     let trap = trap();
     let home = tempfile::tempdir().unwrap();
-    write_log(
-        home.path(),
-        &[log_line("ProfileType", LATER_TYPE, "/v1/packs")],
-    );
+    write_log(home.path(), &[log_line("ProfileType", LATER_TYPE, PACKS)]);
     // preflight is the other binary, and offline it reads nothing from Palette. The run uses the
     // binary beside strata when a build made it, and else this stand-in: the result is the same
     let bin = fake_bin(home.path(), &[("strata-preflight", "#!/bin/sh\nexit 0\n")]);
@@ -307,10 +304,7 @@ fn quiet_hides_the_line_about_a_skipped_line_as_it_hides_the_note_of_the_send() 
     let api = serve_routes(later_type_tenant());
     let endpoint = Endpoint::answering(Answer::Status(200));
     let home = tempfile::tempdir().unwrap();
-    write_log(
-        home.path(),
-        &[log_line("ProfileType", "two words", "/v1/packs")],
-    );
+    write_log(home.path(), &[log_line("ProfileType", "two words", PACKS)]);
     let env = [(SETTING, "1"), (ADDRESS_SETTING, endpoint.url.as_str())];
     let quiet = list_with(&api, home.path(), &env, &["--quiet"]);
     assert_eq!(quiet.code, 0);
@@ -323,10 +317,7 @@ fn a_send_that_fails_says_the_error_and_not_the_skipped_lines() {
     let api = serve_routes(later_type_tenant());
     let refusing = Endpoint::answering(Answer::Status(500));
     let home = tempfile::tempdir().unwrap();
-    write_log(
-        home.path(),
-        &[log_line("ProfileType", "two words", "/v1/packs")],
-    );
+    write_log(home.path(), &[log_line("ProfileType", "two words", PACKS)]);
     let env = [(SETTING, "1"), (ADDRESS_SETTING, refusing.url.as_str())];
     let run = list_with(&api, home.path(), &env, &[]);
     assert_eq!(run.code, 0, "{}", run.err);
@@ -491,7 +482,7 @@ fn no_file_of_the_tests_but_the_helpers_names_the_binary_of_strata_to_start_it()
 /// Write a log of `count` lines, each a value of its own, and give its path.
 fn long_log(home: &Path, count: usize) -> std::path::PathBuf {
     let lines: Vec<String> = (0..count)
-        .map(|n| log_line("ProfileType", &format!("later-{n:03}"), "/v1/packs"))
+        .map(|n| log_line("ProfileType", &format!("later-{n:03}"), PACKS))
         .collect();
     write_log(home, &lines)
 }
@@ -520,7 +511,7 @@ fn values_of(request: &Request) -> Vec<String> {
 fn marked_log(home: &Path, values: &[&str], mark: usize) -> std::path::PathBuf {
     let lines: Vec<String> = values
         .iter()
-        .map(|value| log_line("ProfileType", value, "/v1/packs"))
+        .map(|value| log_line("ProfileType", value, PACKS))
         .collect();
     let log = write_log(home, &lines);
     std::fs::write(state_in(home).join(SENT_FILE), format!("{mark}\n")).unwrap();
@@ -735,7 +726,7 @@ fn a_value_that_waits_is_found_by_its_set_and_value_and_not_by_the_order_of_the_
     let home = tempfile::tempdir().unwrap();
     let lines: Vec<String> = ["later-004", "later-000", "later-001"]
         .iter()
-        .map(|value| log_line("ProfileType", value, "/v1/packs"))
+        .map(|value| log_line("ProfileType", value, PACKS))
         .collect();
     let log = write_log(home.path(), &lines);
     let sent = strata::ops::send_unknown_report(&log, &endpoint.url).unwrap();

@@ -1000,7 +1000,10 @@ fn api_sh_packs_where_exits_2_when_palette_refuses_a_page() {
     let o = run_live("api.sh", &["packs-where", "true"], root.path(), &[]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
     assert!(
-        text(&o.stderr).contains(&format!("GET {PACKS}?limit=100&offset=0 answered HTTP 500")),
+        text(&o.stderr).contains(&format!(
+            "{} {PACKS}?limit=100&offset=0 answered HTTP 500",
+            Method::Get
+        )),
         "{}",
         text(&o.stderr)
     );
@@ -8377,7 +8380,7 @@ fn draft_sh_reads_the_two_names_of_packs_manifests_while_the_draft_waits() {
     let (put, publish, manifests) = (
         format!("PUT {}", profile_route("ad-1")),
         format!("PATCH {}", publish_route("ad-1")),
-        format!("GET {}", manifests_route("ad-1")),
+        format!("{} {}", Method::Get, manifests_route("ad-1")),
     );
     let waits: Vec<&str> = calls
         .lines()
@@ -11105,7 +11108,7 @@ fn route_bodies_sh_skips_pack_cloud_support_when_the_registry_has_no_pack_withou
     assert_eq!(last["metadata"]["name"], "strata-route-cloud-support");
     assert_eq!(last["spec"]["template"]["packs"][0]["name"], "all-clouds");
     assert_eq!(last["spec"]["template"]["packs"][0]["tag"], "4.0.0");
-    let listing = format!("GET {PACKS}");
+    let listing = format!("{} {PACKS}", Method::Get);
     let searches = lines_of(&stage.path("curl.log"))
         .iter()
         .filter(|l| **l == listing)
@@ -15735,7 +15738,11 @@ fn observer_stage() -> Stage {
     stage.env("FAKE_VALIDATE_POST", &ask_validate_post());
     stage.env(
         "FAKE_CLUSTER_READ",
-        &format!("GET {}", cluster_route("0123456789abcdef01234567")),
+        &format!(
+            "{} {}",
+            Method::Get,
+            cluster_route("0123456789abcdef0000c1a5")
+        ),
     );
     stage
 }
@@ -15962,7 +15969,7 @@ fn observer_sh_installs_with_a_plain_apply_and_sets_the_image_and_the_periods_an
     }
     // the count names a read of a cluster by the template of its route
     assert!(
-        counted.contains(&format!("GET {}", cluster_route("{uid}"))),
+        counted.contains(&format!("{} {}", Method::Get, cluster_route("{uid}"))),
         "{counted}"
     );
     let go = observer_log(&stage, "go.log");
