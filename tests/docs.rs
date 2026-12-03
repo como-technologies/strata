@@ -388,7 +388,8 @@ fn the_book_lists_each_refusal_of_the_update_that_strata_names_first() {
 
 /// Four pages and two doc comments state the minor step of Kubernetes. Each block says that no
 /// validate route checks it, and names the update, the `PUT` of a draft, and the publish. Each
-/// block of a page links to the checks of an update (#1029).
+/// block of a page links to the checks of an update (#1029). No block says "these two checks",
+/// because a reader can take the words to mean the two rules (#1063).
 #[test]
 fn the_blocks_of_the_minor_step_name_the_update_the_put_of_a_draft_and_the_publish() {
     let link = "profiles.md#the-checks-of-an-update)";
@@ -420,10 +421,12 @@ fn the_blocks_of_the_minor_step_name_the_update_the_put_of_a_draft_and_the_publi
         blocks.push((update, comment(update, anchor)));
     }
     for (place, found) in blocks {
-        assert!(
-            !found.contains("only at the update"),
-            "{place}: the block says \"only at the update\": {found}"
-        );
+        for words in ["only at the update", "these two checks"] {
+            assert!(
+                !found.contains(words),
+                "{place}: the block says {words:?}: {found}"
+            );
+        }
         for words in [
             "at the update",
             "at the `PUT` of a draft and at the publish",
