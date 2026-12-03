@@ -5,6 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::api::{MemoryApi, RawCluster, ReadErrors, routes};
 use crate::closed_set::ClosedSet;
+use crate::model::cloud::Cloud;
 use crate::model::registry_kind::RegistryKind;
 use crate::model::scope::ProfileScope;
 use crate::reference::{LATEST, Ref, in_project};
@@ -550,7 +551,7 @@ fn the_pack_the_cloud_account_and_the_events_of_a_cluster_go_into_the_path_escap
                 json!({"metadata": {"uid": "a/b?c"}}),
             )
             .with(
-                routes::cloud_account_route("aws", "a%2Fb%3Fc"),
+                routes::cloud_account_route(Cloud::Aws.as_str(), "a%2Fb%3Fc"),
                 json!({"metadata": {"uid": "a/b?c"}}),
             )
             .with(

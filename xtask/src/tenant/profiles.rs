@@ -343,6 +343,7 @@ impl Tenant {
     /// gives the time of the entry.
     fn log_write(&self, project: &str, kind: AuditKind, uid: &str, doc: &Value) -> String {
         let path = audit_log_file(kind, uid);
+        let kind = kind.as_str();
         let mut log = if self.doc(project, &path).is_file() {
             self.read(project, &path)
         } else {
@@ -371,7 +372,7 @@ impl Tenant {
                             "uid": "64fb00000000000000000001",
                         },
                     },
-                    "resource": {"kind": kind.as_str(), "label": "Profile", "name": name, "uid": uid},
+                    "resource": {"kind": kind, "label": "Profile", "name": name, "uid": uid},
                 },
             }),
         );

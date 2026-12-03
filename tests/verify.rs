@@ -20,7 +20,7 @@ use strata::closed_set::{ClosedSet, Open};
 use strata::diff::{ChangeFlag, Side, VerifyStatus, VersionMove};
 use strata::error::{Error, FailureClass};
 use strata::json::str_at;
-use strata::model::cloud::{CLOUD_ALL, CLOUD_CUSTOM};
+use strata::model::cloud::{CLOUD_ALL, CLOUD_CUSTOM, Cloud};
 use strata::model::layer::Layer;
 use strata::model::profile_type::ProfileType;
 use strata::model::registry_kind::RegistryKind;
@@ -12144,10 +12144,10 @@ fn a_cluster_record_carries_the_tiers_that_palette_gives_and_names_them() {
     assert_eq!(c.tier(Tier::Policy).unwrap().fields["timezone"], "Etc/UTC");
 
     // --shape: the machine pools and the cloud part, without the ids of the cluster
-    let palette = Palette::new(
-        api.clone()
-            .with(cloud_config_route("aws", "cc1"), cloud_config(2)),
-    );
+    let palette = Palette::new(api.clone().with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12178,7 +12178,10 @@ fn a_cluster_record_carries_the_tiers_that_palette_gives_and_names_them() {
             "amiType": "AL2023_x86_64_STANDARD", "awsLaunchTemplate": {"ami": {"id": "ami-1"}},
             "instanceConfig": {"cpuSet": 4, "memoryMiB": 16384}}]}});
     raw.cluster["spec"]["cloudConfigRef"]["kind"] = Value::from("eks");
-    let palette = Palette::new(api.clone().with(cloud_config_route("eks", "cc1"), eks));
+    let palette = Palette::new(
+        api.clone()
+            .with(cloud_config_route(Cloud::Eks.as_str(), "cc1"), eks),
+    );
     raw.cloud_config = Some(palette.cloud_config(&raw.cluster).unwrap());
     let shaped = Snapshot::from_cluster(&raw, None, "cluster", "t0").unwrap();
     let shape = &shaped
@@ -12237,7 +12240,10 @@ fn assert_keys_named(written: &Value, named: &Value, at: &str) {
 fn the_schema_of_the_tiers_names_each_key_of_the_fields_that_a_record_holds() {
     let dir = tempfile::tempdir().unwrap();
     let (api, _) = cluster_record_with_tiers(dir.path());
-    let palette = Palette::new(api.with(cloud_config_route("aws", "cc1"), cloud_config(2)));
+    let palette = Palette::new(api.with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12320,10 +12326,10 @@ fn compare_names_the_override_that_a_person_sets_on_a_pool_and_the_root_stays() 
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a");
-    let palette = Palette::new(
-        api.clone()
-            .with(cloud_config_route("aws", "cc1"), cloud_config(2)),
-    );
+    let palette = Palette::new(api.clone().with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12378,10 +12384,10 @@ fn compare_names_the_tier_and_the_field_that_differ_and_a_pack_behind_its_profil
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a");
-    let palette = Palette::new(
-        api.clone()
-            .with(cloud_config_route("aws", "cc1"), cloud_config(2)),
-    );
+    let palette = Palette::new(api.clone().with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12944,8 +12950,10 @@ fn a_record_of_aws_eks_or_gke_from_before_the_shape_by_cloud_type_loads_and_veri
     let dir = tempfile::tempdir().unwrap();
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
-    let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a")
-        .with(cloud_config_route("aws", "cc1"), aws_cloud_config(3));
+    let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a").with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        aws_cloud_config(3),
+    );
     let mut record = serde_json::to_value(snapshot_cluster(&api, None).unwrap()).unwrap();
     let fields = shape_before_the_cloud_type("aws");
     record["source"]["cluster"]["tiers"]["shape"] =
