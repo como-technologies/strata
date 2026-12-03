@@ -54,7 +54,7 @@ rules:
 | `status` | `seen`, `source`, `inferred`, `proposed` | A live run shows it; the source or the documentation of Palette shows it; a reading, not confirmed; a proposal of strata. |
 | `releases` | a range, such as `>=4.9 <4.11` | The Palette releases the rule applies to. No value is every release. |
 | `what` | text | What goes wrong, and what Palette shows. |
-| `when` | a jq program | When the rule applies: `.before != null` for a change, `.clusterUid != null` for an existing cluster, `.account != null` for the cloud account. A rule that does not apply is `SKIP`. |
+| `when` | a jq program | When the rule applies: `.before != null` for a change, `(.clusterUid // "") != ""` for an existing cluster, `.account != null` for the cloud account. A rule that does not apply is `SKIP`. See [When a rule applies](#when-a-rule-applies). |
 | `check` | see below | The check. A rule with none is a row: `NOT CHECKED` with its `reproduce` lines. |
 | `fix` | `owner`, `text` | The fix for good. `owner` is one of six values, and the loader refuses another: `palette`, `provider`, `lab`, `strata`, `operator`, or `none`. |
 | `reproduce` | commands | What a person runs to see the same thing. `{{ jq }}` templates over the world are filled in the report. A line reads and changes nothing, with one exception that the line names: see [The reproduce lines](#the-reproduce-lines). A check with `SKIP` has no line. |
@@ -79,6 +79,32 @@ itself: a `cloud` rule runs the tool of the cloud (`aws`, `gcloud`) when it is
 on the machine and authenticated, and prints `NOT CHECKED` with the command
 when it is not. Each call of a cloud is a fact of the list: see [The facts of the
 clouds](../internals/preflight.md#the-facts-of-the-clouds).
+
+## When a rule applies
+
+The `when` of a rule is a jq program over the [world](#the-world-document). The
+rule applies when the program gives `true`. Another output, or a program that
+fails, makes the rule `SKIP`.
+
+A template of a check that gives no value makes the check `ERROR`: see
+[The checks](#the-checks). So a `when` reads an empty text as no value, as a
+template does. Then the rule is `SKIP`, and a check runs only with a value:
+
+- Test a text with `(X // "") != ""`, not with `X != null`. The program gives
+  `false` for an empty text and for a text that is not there:
+  `(.entity.spec.cloudAccountUid // "") != ""`.
+- Count the items of a list of texts after `select((. // "") != "")`, which
+  removes each empty item. A list of only empty texts then has no item:
+  `[ (.entity.spec.fargateProfiles // [])[] | (.subnetIds // [])[] | select((. // "") != "") ] | length > 0`.
+- Test an object, such as `.before` or `.account`, with `!= null`. An object has
+  no empty form.
+
+A template that reads an item of a list removes the empty items in the same way.
+So `crane-empty-password` reads the first image that has a value. A test of the
+catalog puts an empty text in place of each text that a `when` tests. It does
+the same for each item of such a list, and expects `SKIP`. Another test puts an
+empty text in front of each item of each list. Each check then makes the same
+commands and the same requests.
 
 ## The reproduce lines
 
@@ -229,7 +255,8 @@ A check fills each template of `path`, `argv`, and `also`, and of the `path` of
 its output is `null` or an empty text, or it gives no output. The check then
 sends no request and runs no command. Its verdict is `ERROR`, and the message
 names the program. Give the rule a `when` that is false for a world with no such
-value, as `kms` does for an entity with no KMS key.
+value, as `kms` does for an entity with no KMS key. See
+[When a rule applies](#when-a-rule-applies).
 
 jq is jaq 3, which runs the programs of jq 1.7 with a small number of
 differences. Two to know: `false // x` gives `x`, so read a boolean with

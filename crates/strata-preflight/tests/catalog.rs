@@ -19,6 +19,7 @@ use strata::api::ROUTE_PREFIX;
 use strata::closed_set::ClosedSet;
 #[cfg(target_os = "linux")]
 use strata::config::{KEY_VARS, PROJECT_VARS, URL_VARS};
+use strata::json::{arr, text, value_at, value_or_empty_object, value_or_null};
 use strata::model::cloud::Cloud;
 use strata_preflight::catalog;
 #[cfg(target_os = "linux")]
@@ -2211,6 +2212,199 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_reproduce_line() {
         "no fixture has a list of texts that a line reads: {:?}",
         keeps_texts.difference(&read).collect::<Vec<_>>()
     );
+}
+
+/// One step of a path to the texts of a world: a key of an object, or each item of a list.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    Key(String),
+    Each,
+}
+
+/// The path as a JSON pointer, with `*` in place of the index of each item.
+fn pointer_of(path: &[Step]) -> String {
+    path.iter()
+        .map(|step| match step {
+            Step::Key(key) => format!("/{key}"),
+            Step::Each => "/*".to_string(),
+        })
+        .collect()
+}
+
+/// Each path from `value` to a text, with [`Step::Each`] in place of the index of an item. `at` is
+/// the path to `value`.
+fn text_paths(value: &serde_json::Value, at: &mut Vec<Step>, paths: &mut BTreeSet<Vec<Step>>) {
+    match value {
+        serde_json::Value::String(_) => {
+            paths.insert(at.clone());
+        }
+        serde_json::Value::Array(items) => {
+            at.push(Step::Each);
+            items.iter().for_each(|item| text_paths(item, at, paths));
+            at.pop();
+        }
+        serde_json::Value::Object(fields) => {
+            for (key, field) in fields {
+                at.push(Step::Key(key.clone()));
+                text_paths(field, at, paths);
+                at.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Put `text` in place of each text at `path` of `value`. With no `text`, each such text goes: a
+/// key leaves its object, and an item leaves its list.
+fn set_texts(value: &mut serde_json::Value, path: &[Step], text: Option<&str>) {
+    let Some((step, rest)) = path.split_first() else {
+        return;
+    };
+    match (step, value) {
+        (Step::Key(key), serde_json::Value::Object(fields)) => {
+            if !rest.is_empty() {
+                if let Some(field) = fields.get_mut(key) {
+                    set_texts(field, rest, text);
+                }
+            } else if fields.get(key).is_some_and(serde_json::Value::is_string) {
+                match text {
+                    Some(text) => fields.insert(key.clone(), text.into()),
+                    None => fields.remove(key),
+                };
+            }
+        }
+        (Step::Each, serde_json::Value::Array(items)) if rest.is_empty() => match text {
+            Some(text) => items
+                .iter_mut()
+                .filter(|item| item.is_string())
+                .for_each(|item| *item = text.into()),
+            None => items.retain(|item| !item.is_string()),
+        },
+        (Step::Each, serde_json::Value::Array(items)) => items
+            .iter_mut()
+            .for_each(|item| set_texts(item, rest, text)),
+        _ => {}
+    }
+}
+
+/// The world of a run with the inputs of `world`: the engine derives the other fields from them
+/// again. A field that only a fixture holds, such as `events` of a watch, stays.
+fn derived_again(world: &serde_json::Value) -> serde_json::Value {
+    let given = |pointer: &str| Some(value_or_null(world, pointer)).filter(|v| !v.is_null());
+    let given_text = |pointer: &str| value_at(world, pointer).as_str().map(String::from);
+    let mut out = world::World {
+        cloud: text(world, "/cloud"),
+        release: given_text("/release"),
+        source: text(world, "/source"),
+        entity: value_or_null(world, "/entity"),
+        before: given("/before"),
+        profiles: arr(world, "/profiles").to_vec(),
+        packs: serde_json::from_value(value_or_empty_object(world, "/packs")).unwrap(),
+        account: given("/account"),
+        cluster_uid: given_text("/clusterUid"),
+    }
+    .to_value()
+    .unwrap();
+    let fields = out.as_object_mut().unwrap();
+    for (key, value) in world.as_object().into_iter().flatten() {
+        fields.entry(key).or_insert_with(|| value.clone());
+    }
+    out
+}
+
+/// The test takes each path to a text in each fixture of each rule. When the `when` is false with
+/// no text at the path, it must be false with an empty text there too. So the rule is `SKIP`, and
+/// not `ERROR` (#1067). A path through a list of texts puts an empty text in place of each item.
+#[test]
+fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_is_skip() {
+    let catalog = catalog::builtin().unwrap();
+    let jq = Jq::new();
+    let mut tested = BTreeSet::new();
+    let mut failures = Vec::new();
+    for rule in catalog.rules() {
+        let Some(when) = &rule.when else {
+            continue;
+        };
+        let holds = |world: &serde_json::Value| {
+            jq.first(&rule.id, when, world, None)
+                .is_ok_and(|v| v == serde_json::Value::Bool(true))
+        };
+        let fixtures = rule
+            .tests
+            .iter()
+            .flat_map(|t| [t.fault.as_ref(), t.clean.as_ref()])
+            .flatten();
+        for path in fixtures {
+            let (backend, world) = FixtureBackend::split(fixture::load(path).unwrap());
+            let mut paths = BTreeSet::new();
+            text_paths(&world, &mut Vec::new(), &mut paths);
+            for texts in &paths {
+                let with = |text| {
+                    let mut changed = world.clone();
+                    set_texts(&mut changed, texts, text);
+                    derived_again(&changed)
+                };
+                if holds(&with(None)) {
+                    continue;
+                }
+                tested.insert(rule.id.as_str());
+                let empty = with(Some(""));
+                if holds(&empty) {
+                    let outcome = probe::run_check(rule, &empty, &backend, &jq);
+                    failures.push(format!(
+                        "{}: {}: an empty text at {} gives {}, not SKIP: {}",
+                        rule.id,
+                        path.display(),
+                        pointer_of(texts),
+                        outcome.verdict.as_str(),
+                        outcome.messages.join("; ")
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for id in ["eks-fargate-private", "subnet-ips", "crane-empty-password"] {
+        assert!(tested.contains(id), "no fixture of {id} has a text that its `when` tests");
+    }
+    assert!(tested.len() >= 40, "the test reads {tested:?}");
+}
+
+/// The test puts an empty text in front of each item of each list of texts of each fixture, and
+/// runs the check of each rule. Each check makes the same commands and the same requests as on the
+/// fixture (#1067).
+#[test]
+fn an_empty_text_in_a_list_of_the_world_changes_no_command_and_no_request_of_a_check() {
+    let catalog = catalog::builtin().unwrap();
+    let jq = Jq::new();
+    let mut failures = Vec::new();
+    for rule in catalog.rules() {
+        if matches!(rule.check, None | Some(Check::Watch { .. })) {
+            continue;
+        }
+        let fixtures = rule
+            .tests
+            .iter()
+            .flat_map(|t| [t.fault.as_ref(), t.clean.as_ref()])
+            .flatten();
+        for path in fixtures {
+            let (backend, world) = FixtureBackend::split(fixture::load(path).unwrap());
+            let mut empty_items = world.clone();
+            with_an_empty_text_in_each_list(&mut empty_items);
+            let before = probe::run_check(rule, &world, &backend, &jq);
+            let after = probe::run_check(rule, &derived_again(&empty_items), &backend, &jq);
+            if after.ran != before.ran {
+                failures.push(format!(
+                    "{}: {}: {:?}, not {:?}",
+                    rule.id,
+                    path.display(),
+                    after.ran,
+                    before.ran
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// What the stand-in for Palette saw for one request: its `ApiKey` header, and the arguments of

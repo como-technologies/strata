@@ -446,9 +446,10 @@ pub struct Rule {
     /// What goes wrong, and what Palette shows.
     pub what: String,
     /// A jq program over the world that says when the rule applies. Use `.before != null` for a
-    /// rule on a change. Use `.clusterUid != null` for a rule on an existing cluster. Use
-    /// `.account != null` for a rule on the cloud account. No value means always. A rule that does
-    /// not apply is `SKIP`, with the program as the reason.
+    /// rule on a change. Use `(.clusterUid // "") != ""` for a rule on an existing cluster, because
+    /// a program reads an empty text as no value. Use `.account != null` for a rule on the cloud
+    /// account. No value means always. A rule that does not apply is `SKIP`, with the program as
+    /// the reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
     /// The check, when strata-preflight has one. A rule with none is a row of the catalog. The

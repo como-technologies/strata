@@ -49,7 +49,7 @@ rules:
     tier: cloud
     severity: warn
     status: seen
-    when: .clusterUid == null and .cloud == "aws"
+    when: (.clusterUid // "") == "" and .cloud == "aws"
     what: |
       A delete removes the instances first. The security groups, the route tables, the subnets, the
       gateway, and the network go last, minutes after. An inventory that stops at the instances
@@ -117,7 +117,7 @@ rules:
     tier: cloud
     severity: fail
     status: seen
-    when: .clusterUid == null and (.cloud == "aws" or .cloud == "eks")
+    when: (.clusterUid // "") == "" and (.cloud == "aws" or .cloud == "eks")
     what: |
       A cluster, a VPC, a node group, or an ECR image of a run before is still there when the next
       build starts. On EKS, a cluster of the name is refused. The old resources bill until the

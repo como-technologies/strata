@@ -322,7 +322,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudConfig.storageAccountName // "") != "" and .entity.spec.cloudAccountUid != null
+    when: (.entity.spec.cloudConfig.storageAccountName // "") != "" and (.entity.spec.cloudAccountUid // "") != ""
     what: |
       Palette copies the node image into a storage account. With `storageAccountName` set, the docs
       say to make the account before the cluster. When the account is not in the resource group,
