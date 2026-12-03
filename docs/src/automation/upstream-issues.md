@@ -97,6 +97,12 @@ scripts/ci/upstream-report.sh 'releases/**/*.json'
 | `--save FILE` | Keep the report of the run as JSON in `FILE`. |
 | `--dry-run` | Print each issue body and the action for each issue, and call no host. |
 
+A run finds its issues by the label. So an empty `--label`, or one of only
+spaces, stops the script with exit `2` before any call. The message names
+`--label`.
+An option with no value after it also stops the script with exit `2`, and the
+message names the option.
+
 | Exit | Meaning |
 | --- | --- |
 | `0` | No pin is behind. |
@@ -124,7 +130,8 @@ The host functions are the ones of `verify-report.sh`: see
 | `--save FILE` | `save` | `STRATA_SAVE` |
 
 The other inputs of the workflow are `records`, `strata-version`, and
-`palette-api`. An empty `records` or `strata-version` stops the job: see
+`palette-api`. An empty `records`, `label`, or `strata-version` stops the job,
+and so does a `strata-version` of `latest`: see
 [The reusable workflows](../install.md#the-reusable-workflows). With `save`, the
 workflow uploads the file as the artifact `strata-behind`, also when a pin is
 behind and the job fails.

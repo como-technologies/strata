@@ -161,6 +161,15 @@
       "layer": "os",
       "cloudTypes": [
         "maas"
+      ],
+      "packValues": [
+        {
+          "packUid": "pk-os-maas",
+          "annotations": {
+            "os_version": "u-2204",
+            "os_spectro_version": "0"
+          }
+        }
       ]
     },
     "pk-k8s-maas": {
@@ -168,6 +177,15 @@
       "layer": "k8s",
       "cloudTypes": [
         "maas"
+      ],
+      "packValues": [
+        {
+          "packUid": "pk-k8s-maas",
+          "annotations": {
+            "k8s_version": "k-1323",
+            "k8s_spectro_version": "0"
+          }
+        }
       ]
     },
     "pk-cni-maas": {

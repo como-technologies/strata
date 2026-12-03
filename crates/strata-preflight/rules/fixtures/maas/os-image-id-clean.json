@@ -1,0 +1,9 @@
+{
+  "_base": "clean.json",
+  "_note": "an OS pack with the five annotations of an image names u-2204-0-k-1323-0 in imageId: Palette maps it to ubuntu/jammy",
+  "_patch": {
+    "packs": {
+      "pk-os-maas": { "packValues": [{ "packUid": "pk-os-maas", "annotations": { "imageId": "https://images.example.com/u-2204-0-k-1323-0.tar.gz", "folder": "byoi", "osName": "ubuntu", "os_spectro_version": "0", "sshUsername": "ubuntu" } }] }
+    }
+  }
+}

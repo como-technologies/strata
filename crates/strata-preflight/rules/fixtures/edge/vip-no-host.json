@@ -1,6 +1,6 @@
 {
   "_base": "clean.json",
-  "_note": "three hosts and no VIP",
+  "_note": "the endpoint object has the type VIP and an empty host: the validate route and the create refuse it with ShouldNotBeEmpty",
   "_patch": {
     "entity": {
       "spec": {

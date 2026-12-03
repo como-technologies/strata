@@ -11,6 +11,7 @@ use common::*;
 use strata::api::codes::{Denial, OPERATION_FORBIDDEN_CODE, UPGRADE_NOT_SUPPORTED_CODE};
 use strata::config::KEY_VARS;
 use strata::model::update::MinorSkip;
+use strata::reference::LATEST;
 
 /// The scripts a release carries. The release workflow installs the published tag and runs the
 /// help of each one; this is the same check, before a tag exists.
@@ -112,6 +113,35 @@ fn help_of(name: &str) -> String {
         .unwrap();
     assert!(o.status.success(), "{name} --help failed");
     text(&o.stdout)
+}
+
+/// The words of the usage lines of the help of the script `name`, in order. A usage line is
+/// `  scripts/ci/NAME <ref>... [--a] [--b X]`, with the indented lines that continue it.
+fn usage_tokens(name: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut in_usage = false;
+    for line in help_of(name).lines() {
+        let begins = line.starts_with(' ') && line.trim_start().starts_with("scripts/ci/");
+        in_usage = begins || (in_usage && line.starts_with(' '));
+        if in_usage {
+            tokens.extend(line.split_whitespace().map(str::to_string));
+        }
+    }
+    tokens
+}
+
+/// The options of the script `name` that take a value. In its usage lines, such an option has a
+/// placeholder after it, such as `[--label NAME]` or `--preflight FILE`.
+fn options_with_a_value(name: &str) -> BTreeSet<String> {
+    usage_tokens(name)
+        .windows(2)
+        .filter_map(|pair| {
+            let flag = pair[0].trim_start_matches('[');
+            let takes =
+                flag.starts_with("--") && !flag.ends_with(']') && !pair[1].starts_with(['-', '[']);
+            takes.then(|| flag.to_string())
+        })
+        .collect()
 }
 
 #[test]
@@ -297,16 +327,7 @@ impl Listed {
         };
         match self {
             Listed::Script(name) => {
-                // `  scripts/ci/NAME <ref>... [--a] [--b X]`, and the indented lines that continue
-                let mut in_usage = false;
-                for line in help_of(name).lines() {
-                    let begins =
-                        line.starts_with(' ') && line.trim_start().starts_with("scripts/ci/");
-                    in_usage = begins || (in_usage && line.starts_with(' '));
-                    if in_usage {
-                        found.extend(line.split_whitespace().filter_map(flag_of));
-                    }
-                }
+                found.extend(usage_tokens(name).iter().filter_map(|token| flag_of(token)));
             }
             Listed::Command(name) => {
                 let help = repo_file(&format!("{OUTPUT_FOLDER}/help-{name}.txt"));
@@ -390,8 +411,8 @@ const WRAPPERS: [Wrapper; 10] = [
         reaches: &[
             reach("--pr", "", ""),
             reach("--repo", "", ""),
-            reach("--label", "label", "STRATA_LABEL"),
-            reach("--threshold", "threshold", "STRATA_THRESHOLD"),
+            reach("--label", "label", LABEL_VARIABLE),
+            reach("--threshold", "threshold", THRESHOLD_VARIABLE),
             reach("--repave", "repave", "STRATA_REPAVE"),
         ],
         left: &[
@@ -432,7 +453,7 @@ const WRAPPERS: [Wrapper; 10] = [
             reach(
                 "--allow-rollback",
                 "rollback-label",
-                "STRATA_ROLLBACK_LABEL",
+                ROLLBACK_LABEL_VARIABLE,
             ),
             reach(
                 "--allow-no-digest",
@@ -457,7 +478,7 @@ const WRAPPERS: [Wrapper; 10] = [
         tool: Listed::Script("verify-report.sh"),
         reaches: &[
             reach("--repo", "", ""),
-            reach("--label", "label", "STRATA_DRIFT_LABEL"),
+            reach("--label", "label", DRIFT_LABEL_VARIABLE),
             reach(
                 "--allow-no-digest",
                 "allow-no-digest",
@@ -497,7 +518,7 @@ const WRAPPERS: [Wrapper; 10] = [
         tool: Listed::Script("upstream-report.sh"),
         reaches: &[
             reach("--repo", "", ""),
-            reach("--label", "label", "STRATA_BEHIND_LABEL"),
+            reach("--label", "label", BEHIND_LABEL_VARIABLE),
             reach("--no-impact", "no-impact", "STRATA_NO_IMPACT"),
             reach("--save", "save", "STRATA_SAVE"),
         ],
@@ -523,8 +544,8 @@ const WRAPPERS: [Wrapper; 10] = [
         job: "strata-observer-propose",
         tool: Listed::Script("observer-propose.sh"),
         reaches: &[
-            reach("--dir", "dir", "STRATA_OBSERVER_DIR"),
-            reach("--namespace", "namespace", "STRATA_OBSERVER_NAMESPACE"),
+            reach("--dir", "dir", OBSERVER_DIR_VARIABLE),
+            reach("--namespace", "namespace", OBSERVER_NAMESPACE_VARIABLE),
             reach("--base", "base", ""),
             reach("--repo", "", ""),
         ],
@@ -543,7 +564,7 @@ const WRAPPERS: [Wrapper; 10] = [
         tool: Listed::Script("observer-records.sh"),
         reaches: &[
             reach("--revision", "", ""),
-            reach("--namespace", "namespace", "STRATA_OBSERVER_NAMESPACE"),
+            reach("--namespace", "namespace", OBSERVER_NAMESPACE_VARIABLE),
         ],
         left: &[
             Left {
@@ -783,7 +804,7 @@ const PREFLIGHT: [Reach; 18] = [
     reach("--watch", "watch", "STRATA_PREFLIGHT_WATCH"),
     reach("--every", "every", "STRATA_PREFLIGHT_EVERY"),
     reach("--limit", "limit", "STRATA_PREFLIGHT_LIMIT"),
-    reach("--out", "out", "STRATA_PREFLIGHT_OUT"),
+    reach("--out", "out", PREFLIGHT_OUT_VARIABLE),
     reach("--world", "world", "STRATA_PREFLIGHT_WORLD"),
     // set by the script: the markdown goes to standard output and to the directory of --out.
     // A run with no key reads nothing from Palette
@@ -2338,9 +2359,9 @@ fn pr_comment_preflight_posts_and_updates_one_marked_note_on_gitlab() {
 // ---- install-strata.sh -------------------------------------------------------------------------
 
 /// A `curl` for the release API of a code host: the release document, and each asset by its id.
-/// The page of the release gives each asset by its name. The log has each address, with the header
-/// `Authorization` when the request has one. With no `-o`, the file takes the last segment of
-/// the address, as `-O` does.
+/// The page of a release gives each asset by its name, and so does the page of the latest release.
+/// The log has each address, with the header `Authorization` when the request has one. With no
+/// `-o`, the file takes the last segment of the address, as `-O` does.
 const FAKE_RELEASE_CURL: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 out=""; url=""; auth=""
@@ -2357,7 +2378,9 @@ echo "$url$auth" >> "$FAKE_REL/curl.log"
 case "$url" in
   */releases/tags/*|*/releases/latest) cp "$FAKE_REL/release.json" "$out" ;;
   */releases/assets/*) cp "$FAKE_REL/assets/${url##*/}" "$out" ;;
-  */releases/download/*)
+  # no release has the tag latest: the page of the latest release has an address of its own
+  */releases/download/latest/*) echo "no such URL: $url" >&2; exit 22 ;;
+  */releases/download/*|*/releases/latest/download/*)
     id=$(jq -r --arg n "${url##*/}" '.assets[] | select(.name == $n) | .id' "$FAKE_REL/release.json")
     cp "$FAKE_REL/assets/$id" "$out" ;;
   *) echo "no such URL: $url" >&2; exit 22 ;;
@@ -3167,6 +3190,33 @@ const RECORDS_VARIABLE: &str = "STRATA_RECORDS";
 /// installer reads it.
 const REPO_VARIABLE: &str = "STRATA_REPO";
 
+/// The variable of the label of `strata-comment` in the GitLab drop-in.
+const LABEL_VARIABLE: &str = "STRATA_LABEL";
+
+/// The variable of the lowest impact that adds the label of `strata-comment`.
+const THRESHOLD_VARIABLE: &str = "STRATA_THRESHOLD";
+
+/// The variable of the label that allows a backwards pin in `strata-merge-gate`.
+const ROLLBACK_LABEL_VARIABLE: &str = "STRATA_ROLLBACK_LABEL";
+
+/// The variable of the label of the issues of `strata-verify`.
+const DRIFT_LABEL_VARIABLE: &str = "STRATA_DRIFT_LABEL";
+
+/// The variable of the label of the issues of `strata-upstream`.
+const BEHIND_LABEL_VARIABLE: &str = "STRATA_BEHIND_LABEL";
+
+/// The variable of the directory of `--out` that `preflight.sh` reads.
+const PREFLIGHT_OUT_VARIABLE: &str = "STRATA_PREFLIGHT_OUT";
+
+/// The variable of the namespace of the observer, for its two jobs in the GitLab drop-in.
+const OBSERVER_NAMESPACE_VARIABLE: &str = "STRATA_OBSERVER_NAMESPACE";
+
+/// The variable of the folder of the records of `strata-observer-propose`.
+const OBSERVER_DIR_VARIABLE: &str = "STRATA_OBSERVER_DIR";
+
+/// The variable of the approved records of `strata-observer-publish`.
+const OBSERVER_RECORDS_VARIABLE: &str = "STRATA_OBSERVER_RECORDS";
+
 /// The variables of the two refs of the comment job of the GitLab drop-in. The drop-in gives them
 /// no default.
 const COMMENT_REFS: [&str; 2] = ["STRATA_A", "STRATA_B"];
@@ -3236,6 +3286,19 @@ fn gitlab_jobs(gitlab: &serde_yaml::Value) -> impl Iterator<Item = &str> {
 fn jobs_that_read<'a>(gitlab: &'a serde_yaml::Value, name: &str) -> Vec<&'a str> {
     gitlab_jobs(gitlab)
         .filter(|job| reads_variable(&gitlab_job_lines(gitlab, job).join("\n"), name))
+        .collect()
+}
+
+/// The jobs of the GitLab drop-in `gitlab` that read the variable `name` in a line that they run,
+/// or check it with `need`. A job can give a variable to a script through the environment alone,
+/// as `strata-preflight` gives each `STRATA_PREFLIGHT_*` to `preflight.sh`.
+fn jobs_that_read_or_check<'a>(gitlab: &'a serde_yaml::Value, name: &str) -> Vec<&'a str> {
+    let check = format!("need {name} ");
+    gitlab_jobs(gitlab)
+        .filter(|job| {
+            let lines = gitlab_job_lines(gitlab, job).join("\n");
+            reads_variable(&lines, name) || lines.contains(&check)
+        })
         .collect()
 }
 
@@ -3348,36 +3411,55 @@ fn the_gitlab_comment_job_with_no_strata_a_or_strata_b_stops_before_the_install_
 
 /// The variables of the GitLab drop-in that are in the address of a download: the installer of
 /// strata, and kubectl. The drop-in gives each one a default, and a pipeline can set it empty.
-const DOWNLOAD_VARIABLES: [&str; 3] = [VERSION_VARIABLE, REPO_VARIABLE, "STRATA_KUBECTL_VERSION"];
+const DOWNLOAD_VARIABLES: [&str; 3] = [VERSION_VARIABLE, REPO_VARIABLE, KUBECTL_VARIABLE];
 
-/// [`DOWNLOAD_VARIABLES`] holds each variable of the drop-in in an address. Each job that reads
-/// such a variable runs as GitLab runs it, with the variable empty and only a space. The job stops
-/// with exit 2 before the first download. Its message names the variable, and gives the default of
-/// the drop-in as its example. With the defaults, the lines before the script of each such job
-/// install strata.
-#[test]
-fn an_empty_variable_of_a_download_stops_a_gitlab_job_before_the_download_and_names_it() {
-    let gitlab = gitlab_drop_in();
-    assert_eq!(
-        variables_in_addresses(&gitlab),
-        BTreeSet::from(DOWNLOAD_VARIABLES)
-    );
-    // the variables with no default, so that their checks pass
-    let examples: Vec<(&str, String)> = COMMENT_REFS
+/// The variable of the version of kubectl that the two jobs of the observer install.
+const KUBECTL_VARIABLE: &str = "STRATA_KUBECTL_VERSION";
+
+/// The variables of the GitLab drop-in that a job gives to a script or to the path of an artifact,
+/// other than [`DOWNLOAD_VARIABLES`]. The drop-in gives each one a default, and a pipeline can set
+/// it empty.
+const OPTION_VARIABLES: [&str; 9] = [
+    LABEL_VARIABLE,
+    THRESHOLD_VARIABLE,
+    PREFLIGHT_OUT_VARIABLE,
+    ROLLBACK_LABEL_VARIABLE,
+    DRIFT_LABEL_VARIABLE,
+    BEHIND_LABEL_VARIABLE,
+    OBSERVER_NAMESPACE_VARIABLE,
+    OBSERVER_DIR_VARIABLE,
+    OBSERVER_RECORDS_VARIABLE,
+];
+
+/// The variables with no default that a job checks before the install, each with the example of
+/// the header of the drop-in. With these values, the checks of the variables pass.
+fn needed_variables() -> Vec<(&'static str, String)> {
+    COMMENT_REFS
         .into_iter()
         .chain([RECORDS_VARIABLE])
         .map(|name| (name, gitlab_header_example(name).replace('"', "")))
-        .collect();
+        .collect()
+}
+
+/// Each job of the GitLab drop-in `gitlab` that reads a variable of `names` runs as GitLab runs
+/// it. The variable is empty, and then only a space. The job stops with exit 2 before the first
+/// download. Its message names the variable, and gives the default of the drop-in as its example.
+/// With the defaults, the lines before the script of each such job install strata.
+fn assert_an_empty_value_stops_each_job_before_the_download(
+    gitlab: &serde_yaml::Value,
+    names: &[&str],
+) {
+    let examples = needed_variables();
     let needed: Vec<(&str, &str)> = examples.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let r = release();
     let d = r.path();
     let mut checked = BTreeSet::new();
-    for name in DOWNLOAD_VARIABLES {
-        let example = format!(r#""{}""#, gitlab_drop_in_variable(&gitlab, name));
-        let jobs = jobs_that_read(&gitlab, name);
+    for name in names {
+        let example = format!(r#""{}""#, gitlab_drop_in_variable(gitlab, name));
+        let jobs = jobs_that_read_or_check(gitlab, name);
         assert!(!jobs.is_empty(), "no job of the drop-in reads {name}");
         for job in jobs {
-            let script = gitlab_job_lines(&gitlab, job).join("\n");
+            let script = gitlab_job_lines(gitlab, job).join("\n");
             for value in ["", " "] {
                 let mut envs = needed.clone();
                 envs.push((name, value));
@@ -3397,7 +3479,7 @@ fn an_empty_variable_of_a_download_stops_a_gitlab_job_before_the_download_and_na
         }
     }
     for job in checked {
-        let before = gitlab_lines(&gitlab, job, "before_script").join("\n");
+        let before = gitlab_lines(gitlab, job, "before_script").join("\n");
         let o = gitlab_run(d, &before, &needed);
         assert!(o.status.success(), "{job}: {}", text(&o.stderr));
         std::fs::remove_file(d.join("curl.log"))
@@ -3405,14 +3487,99 @@ fn an_empty_variable_of_a_download_stops_a_gitlab_job_before_the_download_and_na
     }
 }
 
-/// "The pipeline" of the page of GitLab names each variable of [`DOWNLOAD_VARIABLES`], outside
-/// its example of the variables.
+/// [`DOWNLOAD_VARIABLES`] holds each variable of the drop-in in an address. An empty value of each
+/// one stops each job that reads it before the first download, as
+/// [`assert_an_empty_value_stops_each_job_before_the_download`] says.
 #[test]
-fn the_gitlab_page_names_each_variable_of_a_download_that_a_job_checks() {
+fn an_empty_variable_of_a_download_stops_a_gitlab_job_before_the_download_and_names_it() {
+    let gitlab = gitlab_drop_in();
+    assert_eq!(
+        variables_in_addresses(&gitlab),
+        BTreeSet::from(DOWNLOAD_VARIABLES)
+    );
+    assert_an_empty_value_stops_each_job_before_the_download(&gitlab, &DOWNLOAD_VARIABLES);
+}
+
+/// [`OPTION_VARIABLES`] holds each variable of the drop-in that names a label: its name ends with
+/// `_LABEL`. An empty value of each variable of the list stops each job that reads it before the
+/// first download, as [`assert_an_empty_value_stops_each_job_before_the_download`] says.
+#[test]
+fn an_empty_label_or_option_stops_a_gitlab_job_before_the_download_and_names_it() {
+    let gitlab = gitlab_drop_in();
+    for (name, _) in gitlab_drop_in_variables(&gitlab) {
+        assert!(
+            !name.ends_with("_LABEL") || OPTION_VARIABLES.contains(&name),
+            "{name} names a label, and it is not in the list"
+        );
+    }
+    assert_an_empty_value_stops_each_job_before_the_download(&gitlab, &OPTION_VARIABLES);
+}
+
+/// The installer takes [`LATEST`], and no release has that tag. A job runs the lines of `.strata`
+/// with `STRATA_VERSION` at [`LATEST`]. It downloads the installer from the address of the latest
+/// release, and the installer reads the latest release from the API. Then the binary runs.
+#[test]
+fn a_gitlab_job_with_strata_version_latest_installs_the_latest_release() {
+    let r = release();
+    let d = r.path();
+    let o = gitlab_install(d, &[(VERSION_VARIABLE, LATEST)]);
+    assert!(o.status.success(), "{}{}", text(&o.stdout), text(&o.stderr));
+    assert_eq!(text(&o.stdout).lines().last(), Some("strata 9.9.9"));
+    let repo = gitlab_drop_in_variable(&gitlab_drop_in(), REPO_VARIABLE).to_string();
+    let calls = std::fs::read_to_string(d.join("curl.log")).unwrap();
+    let calls: Vec<&str> = calls.lines().collect();
+    let page = format!("https://github.com/{repo}/releases/{LATEST}/download/");
+    assert!(
+        calls.first().is_some_and(|call| call.starts_with(&page)),
+        "the job downloads the installer from the page of the latest release: {calls:?}"
+    );
+    assert_eq!(
+        calls.get(1).copied(),
+        Some(format!("https://api.github.com/repos/{repo}/releases/{LATEST}").as_str()),
+        "the installer reads the latest release"
+    );
+}
+
+/// The address of kubectl takes no [`LATEST`]. Each job that reads [`KUBECTL_VARIABLE`] runs with
+/// it at [`LATEST`]. The job stops with exit 2 before the first download. Its message names the
+/// variable and [`LATEST`], and gives the default of the drop-in as its example.
+#[test]
+fn a_gitlab_job_with_kubectl_version_latest_stops_before_the_download_and_names_it() {
+    let gitlab = gitlab_drop_in();
+    let example = format!(
+        r#""{}""#,
+        gitlab_drop_in_variable(&gitlab, KUBECTL_VARIABLE)
+    );
+    let examples = needed_variables();
+    let mut envs: Vec<(&str, &str)> = examples.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    envs.push((KUBECTL_VARIABLE, LATEST));
+    let r = release();
+    let d = r.path();
+    let jobs = jobs_that_read(&gitlab, KUBECTL_VARIABLE);
+    assert_eq!(jobs.len(), 2, "{jobs:?}");
+    for job in jobs {
+        let o = gitlab_run(d, &gitlab_job_lines(&gitlab, job).join("\n"), &envs);
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(2), "{job}: {err}");
+        assert!(
+            err.contains(&format!("{KUBECTL_VARIABLE} is {LATEST}")) && err.contains(&example),
+            "{job}: {err}"
+        );
+        assert!(
+            !d.join("curl.log").exists(),
+            "{job}: the job downloaded a file before the check"
+        );
+    }
+}
+
+/// "The pipeline" of the page of GitLab names each variable of [`DOWNLOAD_VARIABLES`] and of
+/// [`OPTION_VARIABLES`], outside its example of the variables.
+#[test]
+fn the_gitlab_page_names_each_variable_that_a_job_checks_before_the_install() {
     let section = page_section(&book_file(GITLAB_PAGE), "## The pipeline");
     let prose = outside_code_blocks(&section);
     let named = code_spans(&prose);
-    for name in DOWNLOAD_VARIABLES {
+    for name in DOWNLOAD_VARIABLES.into_iter().chain(OPTION_VARIABLES) {
         assert!(
             named.contains(&name),
             "\"The pipeline\" of {GITLAB_PAGE} does not name {name}"
@@ -5855,13 +6022,105 @@ fn a_dry_run_on_gitlab_needs_no_token_in_each_script_that_has_a_host() {
     assert!(text(&o.stderr).contains("set GITLAB_TOKEN"));
 }
 
+/// The scripts that ship with `--label`. The first is the script of the comment, which runs on
+/// [`host`]. The others are the two scripts of the issues, each with its name and its [`Report`].
+fn scripts_with_a_label() -> (&'static str, Vec<(String, Report)>) {
+    let reports: Vec<(String, Report)> = [Report::verify(), Report::upstream()]
+        .into_iter()
+        .map(|r| {
+            let name = r.script.file_name().and_then(|n| n.to_str()).unwrap();
+            (name.to_string(), r)
+        })
+        .collect();
+    let with_label: Vec<&str> = SHIPPED
+        .into_iter()
+        .filter(|name| Listed::Script(name).options().contains("--label"))
+        .collect();
+    let [comment] = with_label
+        .iter()
+        .copied()
+        .filter(|name| !reports.iter().any(|(report, _)| report == name))
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("one script with --label opens no issue: {with_label:?}");
+    };
+    assert_eq!(with_label.len(), reports.len() + 1, "{with_label:?}");
+    (comment, reports)
+}
+
+/// The run `o` of the script `name` with the arguments `given` stopped with exit 2. Its standard
+/// error is one line of the script that holds `says`.
+fn assert_stops_and_says(name: &str, given: &str, o: &Output, says: &str) {
+    let err = text(&o.stderr);
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2), "{name} {given}: {err}");
+    assert!(
+        err.lines().count() == 1 && err.starts_with(&format!("{stem}: ")) && err.contains(says),
+        "{name} {given}: {err}"
+    );
+}
+
+/// An empty `--label`, or one of only spaces, names no label. Each script that ships with the
+/// option runs with such a label. It stops with exit 2 before it calls strata or a host, and its
+/// one line of error names `--label`.
+#[test]
+fn each_script_that_takes_a_label_stops_on_an_empty_label_before_any_call_and_names_the_option() {
+    let (comment, reports) = scripts_with_a_label();
+    for label in ["", " "] {
+        let given = format!("--label {label:?}");
+        let h = host();
+        let o = h.run(&[&h.a, &h.b, "--pr", "7", "--repo", "o/r", "--label", label]);
+        assert_stops_and_says(comment, &given, &o, "--label");
+        assert!(h.calls().is_empty(), "{:?}", h.calls());
+        for (name, report) in &reports {
+            let o = report.run(&["releases/*.json", "--repo", "o/r", "--label", label]);
+            assert_stops_and_says(name, &given, &o, "--label");
+            for log in ["gh.log", "strata.log"] {
+                assert!(report.log(log).is_empty(), "{name}: {:?}", report.log(log));
+            }
+        }
+    }
+}
+
+/// Each script that ships with `--label` runs with each option that takes a value at the end of
+/// the line. The script stops with exit 2 before it calls strata or a host, and its message names
+/// the option.
+#[test]
+fn each_script_that_takes_a_label_stops_on_an_option_with_no_value_and_names_the_option() {
+    let (comment, reports) = scripts_with_a_label();
+    let options = options_with_a_value(comment);
+    assert!(options.contains("--label"), "{options:?}");
+    let h = host();
+    for option in &options {
+        let o = h.run(&[&h.a, &h.b, option]);
+        assert_stops_and_says(comment, option, &o, &format!("{option} needs a value"));
+        assert!(h.calls().is_empty(), "{option}: {:?}", h.calls());
+    }
+    for (name, report) in &reports {
+        let options = options_with_a_value(name);
+        assert!(options.contains("--label"), "{name}: {options:?}");
+        for option in &options {
+            let o = report.run(&["releases/*.json", option]);
+            assert_stops_and_says(name, option, &o, &format!("{option} needs a value"));
+            for log in ["gh.log", "strata.log"] {
+                assert!(report.log(log).is_empty(), "{name}: {:?}", report.log(log));
+            }
+        }
+    }
+}
+
 /// The host layer of `verify-report.sh` is the host layer of `upstream-report.sh`, line for line.
 /// Each script stays one download that stands alone, so the copy is on purpose. A change to one
-/// copy must reach the other. Only the label, its description, the variables of the options, the
-/// options, and the line of usage differ.
+/// copy must reach the other. Only the label and its default, its description, the variables of the
+/// options, the options, and the line of usage differ.
 #[test]
 fn the_host_layer_of_the_two_report_scripts_differs_only_in_the_lines_of_their_options() {
-    const OWN: [&str; 11] = [
+    const OWN: [&str; 13] = [
+        "default_label=",
+        "--repo|--host|--label",
         "label=",
         "label_description=",
         "allow=(",
@@ -6243,7 +6502,7 @@ fn preflight_sh_builds_the_list_of_arguments_from_the_variables() {
                 "STRATA_PREFLIGHT_RECORDS",
                 "releases/**/*.json other/*.json",
             ),
-            ("STRATA_PREFLIGHT_OUT", "out"),
+            (PREFLIGHT_OUT_VARIABLE, "out"),
             ("PALETTE_API_KEY", "a-key"),
             ("FAKE_OUT", PREFLIGHT_REPORT),
         ],
@@ -6432,6 +6691,8 @@ fn preflight_sh_exits_with_the_status_of_strata_and_prints_the_report_of_a_faile
 fn preflight_sh_stops_with_exit_2_before_strata_runs_when_it_cannot_run() {
     let job = preflight_job();
     let source = ("STRATA_PREFLIGHT_SOURCE", "clusters/payments.json");
+    // a source of only spaces names no file
+    let spaces = (source.0, " ");
     for (args, envs, said) in [
         (vec![], vec![], "STRATA_PREFLIGHT_SOURCE"),
         (
@@ -6439,6 +6700,7 @@ fn preflight_sh_stops_with_exit_2_before_strata_runs_when_it_cannot_run() {
             vec![("STRATA_PREFLIGHT_SOURCE", "")],
             "STRATA_PREFLIGHT_SOURCE",
         ),
+        (vec![], vec![spaces], source.0),
         (vec!["--nope"], vec![source], "unknown option --nope"),
         (
             vec![],

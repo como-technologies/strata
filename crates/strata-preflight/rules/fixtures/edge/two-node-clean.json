@@ -91,7 +91,24 @@
           }
         ]
       }
-    ]
+    ],
+    "packs": {
+      "pk-k8s-edge-k3s": {
+        "name": "edge-k3s",
+        "layer": "k8s",
+        "cloudTypes": [
+          "edge-native"
+        ],
+        "packValues": [
+          {
+            "packUid": "pk-k8s-edge-k3s",
+            "annotations": {
+              "spectrocloud.com/edge-native/k8s-engine": "k3s"
+            }
+          }
+        ]
+      }
+    }
   },
   "_delete": [
     "/entity/spec/machinepoolconfig/1"

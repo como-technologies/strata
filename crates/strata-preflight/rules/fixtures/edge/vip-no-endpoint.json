@@ -1,0 +1,7 @@
+{
+  "_base": "clean.json",
+  "_note": "three hosts and no controlPlaneEndpoint: Palette checks nothing, and kube-vip gets no address",
+  "_delete": [
+    "/entity/spec/cloudConfig/controlPlaneEndpoint"
+  ]
+}

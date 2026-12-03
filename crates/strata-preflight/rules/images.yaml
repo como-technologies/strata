@@ -491,38 +491,69 @@ rules:
     tier: static
     severity: fail
     status: source
-    when: (.profiles | length) > 0
+    when: |
+      .packFacts as $f | ([ (.profiles // [])[] | .packs[] | select(.layer == "os") | select(((.name // "") | ascii_downcase) == "generic-byoi" or $f[.packUid // ""] != null) ] | length) > 0
     what: |
-      Palette uploads its own image into MAAS. For `ubuntu-maas` it maps the pack version to a base
-      image, `ubuntu/bionic` for 18.04 through `ubuntu/noble` for 24.04, and refuses another
-      version with "unsupported image". The base image must be `Synced` in MAAS, or the upload
-      fails with "base image missing or not synced". The `generic-byoi` pack needs
-      `pack.osImageOverride`, `pack.osName`, and `pack.osVersion`. Palette reads the name of that
-      pack in any case, and a value of only spaces as no value. The code of Palette shows it; no
-      live run shows it yet. The upload needs egress from the PCG to the image host; the reproduce
-      lines read the boot resources of MAAS.
+      Palette uploads its own image into MAAS. It names the image from four annotations:
+      `os_version` and `os_spectro_version` of the OS pack, and `k8s_version` and
+      `k8s_spectro_version` of the Kubernetes pack, such as `u-2204-0-k-1323-0`. An OS pack with
+      the annotations `imageId`, `folder`, `osName`, `os_spectro_version`, and `sshUsername` names
+      its image in `imageId`. A missing or empty annotation stops the cluster in `Provisioning`
+      with `MissingPackImageAnnotations`.
+
+      The name of the image holds the release of Ubuntu: `u-1804`, `u-2004`, `u-2204`, or
+      `u-2404`. Palette maps each to a base image, `ubuntu/bionic` through `ubuntu/noble`, and
+      refuses another name with "unsupported image". The name and the version of the OS pack play
+      no part. The base image must be `Synced` in MAAS, or the upload fails with "base image
+      missing or not synced".
+
+      The `generic-byoi` pack needs `pack.osImageOverride`, `pack.osName`, and `pack.osVersion`.
+      Palette reads the name of that pack in any case, and a value of only spaces as no value. Its
+      message names each missing value. The code of Palette shows it; no live run shows it yet.
+
+      The check reads the annotations in `packFacts`, so an OS pack that is not `generic-byoi`
+      needs the key. The upload needs egress from the PCG to the image host; the reproduce lines
+      read the boot resources of MAAS.
     check:
       kind: static
       expr: |
-        def series: {"bionic": [18, 4], "focal": [20, 4], "jammy": [22, 4], "noble": [24, 4]};
-        [ .profiles[] | .source.name as $prof | .packs[] | select(.layer == "os")
-          | if (.name | startswith("ubuntu-maas")) then
-              (.version // .tag // "") as $text
-              | ($text | semver_numbers // (split(".") | map(tonumber? // 0)) | .[:2]) as $v
-              | if (series | any(.[]; . == $v)) then empty else "OS pack \(.name)@\(.version) of profile \($prof): Palette maps Ubuntu 18.04, 20.04, 22.04, and 24.04 to a MAAS base image, and refuses \($text) with \"unsupported image\"" end
-            elif (.name | ascii_downcase) == "generic-byoi" then
-              ((.valuesCanon.pack // {}) as $s | [ ("osImageOverride", "osName", "osVersion") | select(($s[.] // "") | strings | test("^\\s*$")) ]) as $missing
-              | if ($missing | length) > 0 then "OS pack \(.name) of profile \($prof) lacks pack.\($missing | join(", pack.")): Palette refuses it with \"generic-byoi pack requires osImageOverride, osName, osVersion\"" else empty end
-            else empty end ]
+        def ubuntu: ["u-1804", "u-2004", "u-2204", "u-2404"];
+        def image_of_annotations: ["imageId", "folder", "osName", "os_spectro_version", "sshUsername"];
+        .packFacts as $f
+        | [ .profiles[] | .source.name as $prof
+            | ($f[([ .packs[] | select(.layer == "k8s") | .packUid ] | first) // ""].annotations // {}) as $k
+            | .packs[] | select(.layer == "os")
+            | if ((.name // "") | ascii_downcase) == "generic-byoi" then
+                ((.valuesCanon.pack // {}) as $s | [ ("osImageOverride", "osName", "osVersion") | select(($s[.] // "") | strings | test("^\\s*$")) ]) as $missing
+                | if ($missing | length) > 0 then "OS pack \(.name) of profile \($prof) lacks pack.\($missing | join(", pack.")): Palette refuses it with \"generic-byoi pack requires \($missing | join(", "))\"" else empty end
+              elif $f[.packUid // ""] == null then empty
+              else ($f[.packUid].annotations // {}) as $o
+                | if all(image_of_annotations[]; . as $a | $o | has($a)) then
+                    ($o.imageId | tostring) as $id
+                    | (if ($id | contains("/")) | not then $id else ($id | split("/") | last | if test("^[^.]+\\.tar\\.gz$") then sub("\\.tar\\.gz$"; "") else null end) end) as $image
+                    | if $image == null then "OS pack \(.name) of profile \($prof) names \($id) in its annotation imageId: Palette needs the name of an image, or a file <name>.tar.gz"
+                      elif any(ubuntu[]; . as $u | $image | contains($u)) then empty
+                      else "OS pack \(.name) of profile \($prof) names the image \($image): Palette maps u-1804, u-2004, u-2204, and u-2404 to a MAAS base image, and refuses \($image) with \"unsupported image\"" end
+                  else
+                    ([ ("os_version", "os_spectro_version") | select(($o[.] // "") == "") ] + [ ("k8s_version", "k8s_spectro_version") | select(($k[.] // "") == "") ]) as $missing
+                    | if ($missing | length) > 0 then "OS pack \(.name) of profile \($prof): the image annotations \($missing | join(", ")) of the OS and Kubernetes packs are missing or empty, so Palette names no image, and the cluster stops in Provisioning with MissingPackImageAnnotations"
+                      else "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" as $image
+                        | if any(ubuntu[]; . as $u | $image | contains($u)) then empty
+                          else "OS pack \(.name) of profile \($prof) gives the image \($image): Palette maps u-1804, u-2004, u-2204, and u-2404 to a MAAS base image, and refuses \($image) with \"unsupported image\"" end
+                      end
+                  end
+              end ]
     reproduce:
-      - "maas $PROFILE boot-resources read | jq -r '.[] | select(.name | startswith(\"ubuntu/\")) | [.name, .type, .architecture] | @tsv'   # the base image of the pack version must be Synced, such as ubuntu/jammy for 22.04"
+      - "maas $PROFILE boot-resources read | jq -r '.[] | select(.name | startswith(\"ubuntu/\")) | [.name, .type, .architecture] | @tsv'   # the base image of the release in the name of the image must be Synced, such as ubuntu/jammy for u-2204"
       - "curl -sI https://maasgoldenimage-console.s3.amazonaws.com/<os_version>-<os_spectro_version>-<k8s_version>-<k8s_spectro_version>.tar.gz | head -1   # from the PCG; the four values are annotations of the OS and Kubernetes packs"
     fix:
       owner: palette
       text: Read the boot resources of MAAS in the validate route, through the PCG.
     evidence:
       - kind: source
-        note: The packs u-1804, u-2004, u-2204, and u-2404 give bionic, focal, jammy, and noble. The base image must have the type Synced. The BYOS values are pack.osImageOverride, pack.osName, and pack.osVersion
+        note: The image names u-1804, u-2004, u-2204, and u-2404 give bionic, focal, jammy, and noble. The base image must have the type Synced. The BYOS values are pack.osImageOverride, pack.osName, and pack.osVersion
+      - kind: source
+        note: Palette names the image from the annotations os_version, os_spectro_version, k8s_version, and k8s_spectro_version of the OS and Kubernetes packs, or takes imageId from an OS pack with the five annotations of an image. A missing annotation gives MissingPackImageAnnotations
       - kind: source
         note: Palette reads the name generic-byoi in any case, and trims the spaces of the three BYOS values
       - kind: doc
@@ -538,6 +569,10 @@ rules:
         clean: fixtures/maas/byoi-clean.json
       - fault: fixtures/maas/byoi-name-case.json
       - fault: fixtures/maas/byoi-spaces.json
+      - fault: fixtures/maas/os-no-annotations.json
+      - clean: fixtures/maas/os-custom-name.json
+      - fault: fixtures/maas/os-image-id.json
+        clean: fixtures/maas/os-image-id-clean.json
 
   - id: vsphere-ova-template
     title: The OVA template of the OS and Kubernetes pair is in the image template folder

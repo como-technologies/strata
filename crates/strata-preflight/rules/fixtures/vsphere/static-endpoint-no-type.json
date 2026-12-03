@@ -1,0 +1,17 @@
+{
+  "_base": "clean.json",
+  "_note": "a static cluster with an endpoint of no type and no host: Palette reads it as no endpoint, and checks nothing",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "controlPlaneEndpoint": {
+            "host": "",
+            "type": "",
+            "ddnsSearchDomain": "not a domain"
+          }
+        }
+      }
+    }
+  }
+}

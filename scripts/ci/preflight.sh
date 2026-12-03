@@ -6,8 +6,8 @@
 # The reusable workflow preflight.yml and the job strata-preflight of the GitLab drop-in call this
 # script, so one place builds the list of arguments. The script reads one variable for each option
 # of the command. It runs `strata preflight` and prints the markdown report. It exits with the
-# status of the command: 0, 1, or 2. An empty variable gives no option, and STRATA_PREFLIGHT_SOURCE
-# is required.
+# status of the command: 0, 1, or 2. An empty variable gives no option. STRATA_PREFLIGHT_SOURCE is
+# required: an empty value, or one of only spaces, stops the script with exit 2.
 #
 #   STRATA_PREFLIGHT_SOURCE   the body of the create as a file, or cluster:UID
 #   STRATA_PREFLIGHT_CHANGE   a change of the cluster, as a file
@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
 done
 
 ref=${STRATA_PREFLIGHT_SOURCE:-}
-[ -n "$ref" ] || die "set STRATA_PREFLIGHT_SOURCE to the body of the create, or to cluster:UID"
+[ -n "${ref//[[:space:]]/}" ] || die "set STRATA_PREFLIGHT_SOURCE to the body of the create, or to cluster:UID"
 strata=${STRATA_BIN:-strata}
 command -v "$strata" > /dev/null || die "no strata at $strata; set STRATA_BIN"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

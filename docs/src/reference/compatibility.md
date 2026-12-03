@@ -982,6 +982,12 @@ that read each edge host have `each: .edgeHosts`, which `--rules --json`
 shows. The `reproduce` lines of the rules that call the validate route read
 `.validateBody`. A rule or a custom probe can read both fields.
 
+After 0.39.0, each entry of `packFacts` in the world has the field `annotations`: the
+annotations of the pack. `world.json` of `--world` holds it too. The engine of
+`strata-preflight` loads five shared definitions in jq. A rule or a custom probe can read the
+field and name the definitions. See
+[The shared definitions](./preflight-rules.md#the-shared-definitions).
+
 After 0.25.0, `pack-dependency` and `ecr-oci-images` send the body of
 `palette-validate`. They sent the entity with its own name. For `cluster:UID`,
 the route refuses the name of a cluster that Palette holds, and these two rules
@@ -1495,6 +1501,39 @@ field, a value, an input, or an option is in the sections above.
     `generic-byoi` in lower case alone, and skipped such a pack.
   - It reads a value of only spaces as missing. Before, such a value gave `PASS`.
   - `rules[].check` and `rules[].what` of `--rules --json` hold the new program and text.
+- **Ten rules of `strata preflight` read a value in the place and the form that Palette reads.**
+  See [A value that Palette reads](./preflight-rules.md#a-value-that-palette-reads).
+  - `skip-k8s-upgrade` has the title "No worker pool skips the Kubernetes upgrade". It applies to
+    AWS, GCP, Azure, MAAS, vSphere, and Edge, and not to EKS, AKS, and GKE. It notes a worker pool
+    with the value `enabled` alone. Before, it also noted a control plane pool and the value
+    `true`.
+  - `aws-quotas` does not count an AWS pool with a `hostResourceGroupArn`. So such a pool gives
+    `PASS` where the on-demand quota is short of its vCPUs. Before, it gave `FAIL`.
+  - `edge-two-node` finds the k3s engine by the annotation of a pack, so this part needs the
+    key. A pack with `k3s` in its name and no such annotation gives `FAIL` now. With the two-node
+    mode off, a priority on a worker host gives `FAIL` too.
+  - `maas-os-image` reads the image annotations of the OS and Kubernetes packs. So an OS pack
+    that is not `generic-byoi` needs the key, and the rule is `SKIP` with no pack document. The
+    name and the version of the pack play no part. The message for `generic-byoi` names each
+    missing value alone.
+  - `gke-csi-builtin` is a rule of strata: its status is `proposed`, and the owner of its fix is
+    `operator`. It warns for a CSI pack that the catalog takes for GKE alone, so it needs the key.
+    With no pack document, it is `SKIP`. A pack that the catalog does not take for GKE gives
+    `FAIL` in `pack-cloud-support`.
+  - `edge-vip-multi-node` gives `PASS` for an IPv6 VIP. It gives `FAIL` for a host that Palette
+    refuses with `InvalidAddress`, such as `999.10.100.20` or a name with a capital letter. With
+    an endpoint object, it gives `FAIL` for an empty host on one host too.
+  - `edge-overlay-cidr` reads an IPv6 CIDR as a CIDR, and names the refusal of an IPv6 VIP,
+    `EdgeNativeConfigNotSupported`.
+  - `ntp-servers` takes a DNS name of one label, a name with `_` or with a `.` at its end, and an
+    IPv4 address in an IPv6 address.
+  - `vsphere-controlplane-endpoint` checks `ddnsSearchDomain` for each type of endpoint, and takes
+    a DNS name of one label. With `staticIp` and an endpoint of no type, it checks nothing.
+  - `vsphere-compute-resources`, `vsphere-datacenter`, and `vsphere-placement-fields` read an
+    empty field of the placement of a pool as the field of the placement of the cluster. Before,
+    `vsphere-placement-fields` gave `FAIL` for such a field.
+  - `rules[].title`, `rules[].check`, and `rules[].what` of `--rules --json` hold the new texts
+    and programs.
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the
@@ -1534,6 +1573,37 @@ field, a value, an input, or an option is in the sections above.
     named the variable.
   - The template `.strata` now runs the check of the variables, and then the lines of the new
     template `.strata-install`. A job of your own that runs the lines of `.strata` gets the check.
+- **An empty `--label` stops `pr-comment.sh`, `verify-report.sh`, and `upstream-report.sh`
+  before any call.** The script exits `2`, and the message names `--label`. A label of only
+  spaces is empty too. Before, the script went on with the empty label. `pr-comment.sh` posted the
+  comment and set no label. See [Pull request comments](../automation/pr-comments.md#options).
+  - An option with no value after it, such as `--label` at the end of the line, stops the three
+    scripts with exit `2` too. The message names the option. Before, bash stopped the script with
+    exit `1` and `unbound variable`. Exit `1` of a report script means a drift, or a pin behind.
+- **A source of only spaces stops `preflight.sh` with exit `2`.** The message names the variable
+  of the source, as for an empty value. Before, strata got a source of only spaces. See
+  [On another host](../automation/preflight.md#on-another-host).
+- **An empty label, path, or name stops a job of a drop-in before the install.** The job exits
+  `2`. The message names the input or the variable. A value of only spaces is empty too. Before,
+  the job installed strata and gave the empty value to a script. An empty rollback label allowed
+  no rollback, and an empty `out` gave the artifact the path `/`.
+  - On GitHub: the inputs `label`, `threshold`, `rollback-label`, `out`, `dir`, `namespace`, and
+    the `records` of `observer-publish.yml`. See
+    [The reusable workflows](../install.md#the-reusable-workflows).
+  - On GitLab: each variable of a label, `STRATA_THRESHOLD`, the directory of the preflight
+    report, and three variables of the observer. The table of
+    [The pipeline](../automation/gitlab.md#the-pipeline) names each one.
+  - The merge gate and the two reports of the GitLab drop-in now have lines of their own before
+    the script. The template `.strata-records` still checks `STRATA_RECORDS` alone, for a job of
+    your own.
+- **`STRATA_VERSION: latest` installs the latest release in the GitLab drop-in.** The job
+  downloads the installer from `releases/latest/download/`. Before, the job asked for a release
+  with the tag `latest`, and the download failed. See
+  [The pipeline](../automation/gitlab.md#the-pipeline).
+- **`latest` stops a job where the version takes no `latest`.** A reusable workflow stops on
+  `strata-version: latest` with exit `2`. It stops before its first checkout. Before, the checkout
+  found no tag `latest`. `STRATA_KUBECTL_VERSION: latest` stops a job of the observer with exit
+  `2` before the install. Before, the download of kubectl failed after the install of strata.
 
 ### For a user of the library of strata
 

@@ -51,7 +51,7 @@ Compute and pools
 
 Kubernetes version and engine
   PROBE PASS    ccm-version                  The Kubernetes version is at or above the floor of the exte…     1 ms
-  PROBE PASS    skip-k8s-upgrade             No pool skips the Kubernetes upgrade                             1 ms
+  PROBE PASS    skip-k8s-upgrade             No worker pool skips the Kubernetes upgrade                      1 ms
 
 Storage and CSI
   NOT RUN       1 check did not run: --no-exec: the command did not run (1)

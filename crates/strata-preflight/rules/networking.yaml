@@ -1121,19 +1121,38 @@ rules:
       The docs need one address for the virtual IP (VIP) of the cluster, and the hosts of a
       cluster on one network. With one host, kube-vip is off and the host address serves. Palette
       does not check the count: a create with two hosts and no `controlPlaneEndpoint` passes, and
-      kube-vip has no address. The converter refuses an empty host when the type is `VIP` and the
-      endpoint object is there. The types are `VIP`, `External`, and `DDNS`; `IP` and an empty type
-      are read as `VIP`. The check counts the hosts of every pool.
+      kube-vip has no address. The check counts the hosts of every pool.
+
+      When the endpoint object is there, Palette reads `IP` and an empty type as `VIP`. The other
+      types are `External` and `DDNS`, in this case, and the API refuses each other type. For
+      `VIP`, the validate route and the create refuse an empty host with `ShouldNotBeEmpty`, on
+      any count of hosts. They refuse a host that is not an IPv4 address, an IPv6 address, or a
+      host name with `InvalidAddress`. The code of Palette shows it; no live run shows it yet.
+
+      A host name has two labels or more, of lower-case letters, digits, and `-`. Its last label
+      has two letters or more, or starts with `xn--`. A first label of digits alone must be part of
+      an IPv4 address.
     check:
       kind: static
       expr: |
+        def is_host_name:
+          split(".") as $labels
+          | ($labels | length) >= 2
+            and all($labels[]; length >= 1 and length <= 63 and (test("^-|-$|_") | not) and test("^[a-z0-9\\x{00a1}-\\x{ffff}-]+$"))
+            and ($labels[-1] | (test("^[0-9]+$") | not) and test("^([a-z\\x{00a1}-\\x{00a8}\\x{00aa}-\\x{d7ff}\\x{f900}-\\x{fdcf}\\x{fdf0}-\\x{ffef}]{2,}|xn[a-z0-9-]{2,})$"));
+        def is_address: is_ipv4 or is_ipv6 or ((split(".")[0] | test("^[0-9]+$") | not) and is_host_name);
         ([ .entity.spec.machinepoolconfig[] | (.cloudConfig.edgeHosts // []) | length ] | add // 0) as $hosts
-        | (.entity.spec.cloudConfig.controlPlaneEndpoint // {}) as $e | ($e.type // "") as $t | ($e.host // "") as $h
-        | (if $t == "" or $t == "IP" then "VIP" else $t end) as $type
-        | [ ( if (["VIP", "External", "DDNS"] | index($type)) == null then "controlPlaneEndpoint.type \($t) is not VIP, External, or DDNS" else empty end ),
-            ( if $type == "VIP" and $h == "" and $hosts > 1 then "\($hosts) hosts and no controlPlaneEndpoint.host: a multi-node cluster needs one virtual IP for the API server; Palette does not check it, and kube-vip gets no address" else empty end ),
-            ( if $type == "VIP" and $h != "" and ($h | test("^([0-9]{1,3}\\.){3}[0-9]{1,3}$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"; "i") | not) then "controlPlaneEndpoint.host \($h) is not an IP or a host name" else empty end ),
-            ( if $type == "DDNS" and $h == "" and (($e.ddnsSearchDomain // "") == "") then "controlPlaneEndpoint.type is DDNS with no host and no ddnsSearchDomain" else empty end ) ]
+        | .entity.spec.cloudConfig.controlPlaneEndpoint as $e
+        | if $e == null then
+            [ if $hosts > 1 then "\($hosts) hosts and no controlPlaneEndpoint: a multi-node cluster needs one virtual IP for the API server; Palette does not check it, and kube-vip gets no address" else empty end ]
+          else
+            ($e.type // "") as $t | ($e.host // "") as $h
+            | (if $t == "" or $t == "IP" then "VIP" else $t end) as $type
+            | [ ( if (["VIP", "External", "DDNS"] | index($type)) == null then "controlPlaneEndpoint.type \($t) is not VIP, External, DDNS, or IP: the API refuses it" else empty end ),
+                ( if $type == "VIP" and $h == "" then "controlPlaneEndpoint.type is \($t | if . == "" then "empty" else . end) and the host is empty: the validate route and the create refuse it with ShouldNotBeEmpty, and kube-vip gets no address" else empty end ),
+                ( if $type == "VIP" and $h != "" and ($h | is_address | not) then "controlPlaneEndpoint.host \($h) is not an IPv4 address, an IPv6 address, or a host name: the validate route and the create refuse it with InvalidAddress" else empty end ),
+                ( if $type == "DDNS" and $h == "" and (($e.ddnsSearchDomain // "") == "") then "controlPlaneEndpoint.type is DDNS with no host and no ddnsSearchDomain" else empty end ) ]
+          end
     fix:
       owner: palette
       text: Refuse a create with two hosts or more and no VIP in the edge-native validate route.
@@ -1145,11 +1164,14 @@ rules:
         ref: https://docs.spectrocloud.com/clusters/edge/networking/kubevip/
         note: kube-vip is disabled when the VIP is the address of the host, as in a single-node cluster
       - kind: source
-        note: an empty type or IP becomes VIP; the host is required for VIP alone; a nil endpoint passes with any host count
+        note: an empty type or IP becomes VIP; with the endpoint object there, the validate route and the create refuse an empty VIP host with ShouldNotBeEmpty, and a VIP host that is not an IPv4 address, an IPv6 address, or a host name with InvalidAddress; with no endpoint object, they check nothing
     tests:
       - fault: fixtures/edge/vip-no-host.json
         clean: fixtures/edge/clean.json
       - fault: fixtures/edge/vip-bad-type.json
+      - clean: fixtures/edge/vip-ipv6.json
+      - fault: fixtures/edge/vip-bad-address.json
+      - fault: fixtures/edge/vip-no-endpoint.json
 
   - id: edge-overlay-cidr
     title: The overlay network has a CIDR that holds the VIP
@@ -1164,6 +1186,10 @@ rules:
       create, not at validate. The first address of the range is the overlay VIP. The range cannot
       change after the create. The hosts must share one layer-2 network that passes broadcasts.
       Palette has no default range; the console gives one.
+
+      Palette also parses an IPv6 CIDR. An IPv4 host is outside such a range. The validate route
+      and the create refuse an IPv6 host with the overlay network: `EdgeNativeConfigNotSupported`.
+      The code of Palette shows it; no live run shows it yet.
     check:
       kind: static
       expr: |
@@ -1171,12 +1197,14 @@ rules:
         def net: split("/") | { n: (.[0] | ip2n), p: (.[1] | tonumber) };
         def inside($outer): (net) as $i | ($outer | net) as $o | ($i.p >= $o.p) and (($i.n / pow(2; 32 - $o.p) | floor) == ($o.n / pow(2; 32 - $o.p) | floor));
         def is_cidr: test("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$");
+        def is_ipv6_cidr: contains(":") and test("^[0-9A-Fa-f:.]+/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$");
         def is_ip: test("^([0-9]{1,3}\\.){3}[0-9]{1,3}$");
         (.entity.spec.cloudConfig.overlayNetworkConfiguration.cidr // "") as $cidr | (.entity.spec.cloudConfig.controlPlaneEndpoint.host // "") as $h
-        | if ($cidr | is_cidr | not) then ["overlayNetworkConfiguration.cidr \($cidr) is not a CIDR: Palette refuses the create with InvalidCidr"]
+        | if (($cidr | is_cidr) or ($cidr | is_ipv6_cidr) | not) then ["overlayNetworkConfiguration.cidr \($cidr) is not a CIDR: Palette refuses the create with InvalidCidr"]
           elif $h == "" then ["the overlay network is on and controlPlaneEndpoint.host is empty: Palette checks the host against the CIDR and refuses an empty one; the first address of \($cidr) is the overlay VIP"]
+          elif ($h | contains(":")) then ["controlPlaneEndpoint.host \($h) is an IPv6 address: the validate route and the create refuse an IPv6 control plane endpoint with the overlay network (EdgeNativeConfigNotSupported)"]
           elif ($h | is_ip | not) then ["controlPlaneEndpoint.host \($h) is not an IP, and the overlay check needs one inside \($cidr)"]
-          elif ("\($h)/32" | inside($cidr) | not) then ["controlPlaneEndpoint.host \($h) is outside the overlay CIDR \($cidr): Palette refuses the create with IPNotWithinCidrRange"]
+          elif ($cidr | is_ipv6_cidr) or ("\($h)/32" | inside($cidr) | not) then ["controlPlaneEndpoint.host \($h) is outside the overlay CIDR \($cidr): Palette refuses the create with IPNotWithinCidrRange"]
           else [] end
     fix:
       owner: palette
@@ -1184,6 +1212,8 @@ rules:
     evidence:
       - kind: source
         note: with the overlay on, Palette tests that controlPlaneEndpoint.host is inside the CIDR; it returns InvalidCidr and IPNotWithinCidrRange
+      - kind: source
+        note: Palette parses an IPv6 CIDR, and the validate route and the create refuse an IPv6 control plane endpoint with the overlay network with EdgeNativeConfigNotSupported
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/edge/networking/vxlan-overlay/
         note: the first IP address in the overlay CIDR range is the overlay VIP; the range cannot change after the create
@@ -1191,6 +1221,8 @@ rules:
       - fault: fixtures/edge/overlay-vip-outside.json
         clean: fixtures/edge/overlay-clean.json
       - fault: fixtures/edge/overlay-bad-cidr.json
+      - fault: fixtures/edge/overlay-ipv6-cidr.json
+      - fault: fixtures/edge/overlay-ipv6-vip.json
 
   - id: edge-host-nic
     title: The NIC of an edge host exists, and a host with two NICs has a static IP or the overlay
@@ -1275,30 +1307,40 @@ rules:
     severity: fail
     status: source
     what: |
-      The types are `VIP`, `External`, and `DDNS`; an empty type is `DDNS`, and there is no `IP`.
-      For `VIP` and `External` the converter needs a host ("Host endpoint should not be empty").
-      With DHCP and `DDNS`, Palette reads the search domain from the DNS mapping of the PCG. The
-      mapping is for the datacenter and the network. With none, the create fails with
-      `MissingDDnsMapping`. No route lists the mappings, so the reproduce line names the console
-      page. The docs say DHCP needs Dynamic DNS.
+      The types are `VIP`, `External`, and `DDNS`, in this case, and there is no `IP`. The API
+      refuses each other type. An empty type is `DDNS`. With `staticIp`, Palette reads an endpoint
+      with an empty type as no endpoint, and checks nothing. For `VIP` and `External`, the validate
+      route and the create refuse an empty host with `ShouldNotBeEmpty`. For each type, they
+      refuse a `ddnsSearchDomain` that is not a DNS name with `InvalidDNS`. A DNS name can have one
+      label, `_`, and a `.` at its end. The code of Palette shows it; no live run shows it yet.
+
+      With DHCP and `DDNS`, the create reads the search domain from the DNS mapping of the PCG. The
+      mapping is for the datacenter and the network of the control plane pool. With none, the
+      create fails with `MissingDDnsMapping`. A `ddnsSearchDomain` that differs from the mapping
+      fails with `InvalidDDNSSearchDomain`. `GET /v1/users/assets/vsphere/dnsMapping` gives the
+      mapping, and the reproduce line reads it. The docs say DHCP needs Dynamic DNS.
     check:
       kind: static
       expr: |
-        (.entity.spec.cloudConfig.controlPlaneEndpoint // {}) as $e | ($e.type // "") as $t | ($e.host // "") as $h
-        | (if $t == "" then "DDNS" else $t end) as $type
-        | [ ( if (["VIP", "External", "DDNS"] | index($type)) == null then "controlPlaneEndpoint.type \($t) is not VIP, External, or DDNS (the vSphere enum has no IP)" else empty end ),
-            ( if $type != "DDNS" and $h == "" then "controlPlaneEndpoint.type is \($type) and host is empty: the converter refuses it (\"Host endpoint should not be empty\")" else empty end ),
-            ( if $type == "DDNS" and ($e.ddnsSearchDomain // "") != "" and (($e.ddnsSearchDomain // "") | test("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"; "i") | not) then "ddnsSearchDomain \($e.ddnsSearchDomain) is not a DNS name" else empty end ) ]
+        (.entity.spec.cloudConfig.staticIp // false) as $static
+        | .entity.spec.cloudConfig.controlPlaneEndpoint as $e
+        | if $e == null or ($static and (($e.type // "") == "")) then []
+          else ($e.type // "") as $t | ($e.host // "") as $h | ($e.ddnsSearchDomain // "") as $d
+            | (if $t == "" then "DDNS" else $t end) as $type
+            | [ ( if (["VIP", "External", "DDNS"] | index($type)) == null then "controlPlaneEndpoint.type \($t) is not VIP, External, or DDNS: the API refuses it (the vSphere enum has no IP)" else empty end ),
+                ( if $type != "DDNS" and $h == "" then "controlPlaneEndpoint.type is \($type) and host is empty: the validate route and the create refuse it with ShouldNotBeEmpty" else empty end ),
+                ( if $d != "" and ($d | is_dns_name | not) then "ddnsSearchDomain \($d) is not a DNS name: the validate route and the create refuse it with InvalidDNS" else empty end ) ]
+          end
     reproduce:
-      - "echo 'Palette console: Tenant Settings > Private Cloud Gateways > <pcg> > DNS: a mapping for datacenter {{ .entity.spec.cloudConfig.placement.datacenter // \"<datacenter>\" }} and network {{ .entity.spec.cloudConfig.placement.network.networkName // \"<network>\" }}'   # needed for DHCP with DDNS"
+      - "{{ palette_curl }} \"${PALETTE_API:-https://api.spectrocloud.com}/v1/users/assets/vsphere/dnsMapping?gatewayUid={{ .account.metadata.annotations.overlordUid // \"<pcg uid>\" }}&datacenter={{ ([ (.entity.spec.machinepoolconfig // [])[] | select(.poolConfig.isControlPlane // false) | ((.cloudConfig.placements // [])[0] // {}).datacenter // empty | strings | select(. != \"\") ] + [ .entity.spec.cloudConfig.placement.datacenter // empty | strings | select(. != \"\") ] | .[0] // empty | @uri) // \"<datacenter>\" }}&network={{ ([ (.entity.spec.machinepoolconfig // [])[] | select(.poolConfig.isControlPlane // false) | ((.cloudConfig.placements // [])[0] // {}).network.networkName // empty | strings | select(. != \"\") ] + [ .entity.spec.cloudConfig.placement.network.networkName // empty | strings | select(. != \"\") ] | .[0] // empty | @uri) // \"<network>\" }}\" | jq .spec.dnsName   # DHCP with DDNS needs this mapping; with none, the create fails with MissingDDnsMapping"
     fix:
       owner: palette
       text: Refuse a DHCP cluster with DDNS and no DNS mapping in the validate route.
     evidence:
       - kind: source
-        note: an empty type is DDNS; the host is required when the type is not DDNS; the enum is VIP, External, DDNS
+        note: an empty type is DDNS, and with staticIp an endpoint with an empty type is no endpoint; the host is required when the type is not DDNS; the enum is VIP, External, DDNS; a ddnsSearchDomain of each type must be a DNS name (InvalidDNS)
       - kind: source
-        note: Palette returns MissingDDnsMapping for a DHCP cluster with DDNS and no mapping of the datacenter and the network name on the PCG
+        note: Palette returns MissingDDnsMapping for a DHCP cluster with DDNS and no mapping of the datacenter and the network name on the PCG, and InvalidDDNSSearchDomain for a search domain that differs from the mapping
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/data-center/vmware/architecture/
         note: if you are using DHCP, Dynamic DNS is required
@@ -1307,6 +1349,9 @@ rules:
         clean: fixtures/vsphere/clean.json
       - fault: fixtures/vsphere/endpoint-bad-type.json
         clean: fixtures/vsphere/dhcp-clean.json
+      - fault: fixtures/vsphere/vip-domain-bad.json
+      - clean: fixtures/vsphere/ddns-domain-one-label.json
+      - clean: fixtures/vsphere/static-endpoint-no-type.json
 
   - id: vsphere-static-ip-pool
     title: A static vSphere cluster names an IP pool on each placement
@@ -1405,8 +1450,9 @@ rules:
     severity: warn
     status: source
     what: |
-      The converter refuses an entry of `ntpServers` that is not an IPv4, IPv6, or DNS name. With
-      no server, a vSphere cluster drifts: the docs recommend NTP servers. A multi-node edge cluster
+      The converter refuses an entry of `ntpServers` that is not an IPv4 address, an IPv6 address,
+      or a DNS name. A DNS name can have one label, `_`, and a `.` at its end. The code of Palette
+      shows it; no live run shows it yet. With no server, a vSphere cluster drifts: the docs recommend NTP servers. A multi-node edge cluster
       needs synchronized time; the cluster setting overwrites the per-host TUI and user-data
       setting, and with none each host keeps its own. MAAS gives its machines the time of the
       region controller, so an empty list is not a fault there. No check reaches the servers from
@@ -1414,7 +1460,7 @@ rules:
     check:
       kind: static
       expr: |
-        def is_addr: test("^([0-9]{1,3}\\.){3}[0-9]{1,3}$") or test("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"; "i") or test("^[0-9a-f:]+$"; "i");
+        def is_addr: is_ipv4 or is_ipv6 or is_dns_name;
         .cloud as $cloud
         | ((.entity.spec.cloudConfig.ntpServers // []) | map(select(. != ""))) as $ntp
         | ([ .entity.spec.machinepoolconfig[] | (.cloudConfig.edgeHosts // []) | length ] | add // 0) as $hosts
@@ -1443,3 +1489,4 @@ rules:
         clean: fixtures/vsphere/clean.json
       - fault: fixtures/edge/ntp-bad.json
         clean: fixtures/edge/clean.json
+      - clean: fixtures/edge/ntp-names.json

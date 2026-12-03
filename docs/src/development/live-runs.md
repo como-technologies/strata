@@ -1201,6 +1201,7 @@ two checks expect the verdict `passed` and no message.
 | `cidr-variable-reports`, `cidr-variable-marks` | ?, 0 | #614, #829: `palette-validate` writes `report.md`, `report.json`, and `report.html` with `--out`. Each report holds `[value of pod_cidr]`, the mark of the variable, and not the value of the variable. `report.md` writes a `\` before each bracket of the mark, so there the check also takes `\[value of pod_cidr\]` (#916). A live run passed. |
 | `vsphere-static-ip-pool-empty`, `vsphere-static-ip-pool-dhcp`, each with `-says` | 0 | #243: the route refuses a static network with no `parentPoolUid`, and a static network on a DHCP cluster (`vsphere-static-ip-pool`). No result yet: the lab has no cloud account of vSphere (#409). |
 | `vsphere-controlplane-endpoint-no-host`, `edge-vip-multi-node-no-host`, each with `-says` | 0 | #243: the route refuses the type `VIP` with an empty host (`vsphere-controlplane-endpoint`, `edge-vip-multi-node`). No result yet: the lab has no cloud account of vSphere or Edge (#409). |
+| `vsphere-controlplane-endpoint-bad-domain`, `edge-vip-multi-node-bad-host`, each with `-says` | 0 | #1117: the route refuses a `ddnsSearchDomain` that is not a DNS name with `InvalidDNS` (`vsphere-controlplane-endpoint`). It refuses a VIP host that is not an IP address or a host name with `InvalidAddress` (`edge-vip-multi-node`). No result yet: the lab has no cloud account of vSphere or Edge (#409). |
 | `azure-subnets-in-vnet-no-cidr`, `azure-subnets-in-vnet-no-cidr-says` | 0 | #243: the route refuses a `vnetName` with an empty `vnetCidrBlock` (`azure-subnets-in-vnet`). No result yet: the lab has no cloud account of Azure (#409). |
 | `ntp-servers-vsphere`, `ntp-servers-edge`, `ntp-servers-maas`, each with `-says` | 0 | #243: the route refuses a server that is not an address or a name (`ntp-servers`). No result yet: the lab has no cloud account of vSphere, Edge, or MAAS (#409). |
 
@@ -1288,6 +1289,31 @@ profile of each case above.
 | `cidr-variable-body` | 0 | #829: `cidr-variable.json` is `cidr-overlap.json` with the copy of the release profile. The copy reads the pod CIDR from the variable `pod_cidr`, and the body gives the variable the first half of the CIDR of the VPC. A case that is skipped has no check. A live run passed. |
 | `validate-route` | 0 | #413: `validate-route.sh` exits 0 on the bodies, while the profiles of the cases are in the tenant. Its checks are those of [`validate-route.sh`](#validate-routesh), in `validate-route/steps.log`. |
 | `pack-state-disabled-deleted`, `pack-state-deleted-deleted`, `profile-cloud-mismatch-deleted`, `pack-cloud-support-deleted`, `cidr-variable-deleted` | 0 | #408, #413: the script deletes the profile of each case that it made, after `validate-route.sh` has run. |
+
+## api-server-reach.sh
+
+The script creates clusters, and the cloud bills each cluster until its delete. It asks whether
+Palette builds a cluster whose API server is behind an internal load balancer (#1117).
+`api-endpoint-reach` and `azure-private-api-server` fail such an entity before the build. Each
+case creates one cluster through the API, from the clean body of its engine with one fault. It
+watches the build, deletes the cluster, and reads the inventory of the cloud.
+
+It needs the key, a directory with the body of a create for each engine, and the cloud accounts
+that the bodies name. The AKS case needs a cloud account of Azure, which the lab does not have. A
+case whose body is not in the directory is skipped, and `steps.log` names it.
+
+In a live window, the script runs after the checks that keep the baseline, and before the
+destructive ones. It builds its own clusters beside the lab and deletes them, so it needs no clean
+state. After the run, each rule follows the result: a case that reaches `Running` shows that its
+rule gives a wrong `FAIL`.
+
+| Check | Expected exit | What it shows |
+|---|---|---|
+| `aws-internal-lb-rule`, `eks-internal-lb-rule`, `aks-internal-lb-rule` | ? | #1117: what `api-endpoint-reach` or `azure-private-api-server` answers for the body of the case, before the build. No result yet: no live window ran. |
+| `aws-internal-lb-create`, `eks-internal-lb-create`, `aks-internal-lb-create` | ? | #1117: whether Palette takes the create of the case. No result yet: no live window ran. |
+| `aws-internal-lb-running`, `eks-internal-lb-running`, `aks-internal-lb-running` | ? | #1117: whether the build of the case reaches `Running`. `0` is `Running`, and `1` is another state after the watch. No result yet: no live window ran, and the lab has no cloud account of Azure. |
+| `aws-internal-lb-deleted`, `eks-internal-lb-deleted`, `aks-internal-lb-deleted` | 0 | the delete of the cluster of the case ends within forty minutes |
+| `aws-internal-lb-inventory`, `eks-internal-lb-inventory` | 0 | the inventory of the cluster of the case in AWS is 0 on every line |
 
 ## export.sh
 

@@ -20,6 +20,14 @@ rules:
       cloud. It compares the value with the vCPUs the on-demand pools ask for. The vCPUs of a type
       are the field `cpu` of the instance type route of Palette.
 
+      On AWS, a pool with a `hostResourceGroupArn` runs on the dedicated hosts of the group, as the
+      API model of the field says. The create refuses the capacity type `host-resource-group` with
+      no ARN (`ShouldNotBeEmpty`). The code of Palette shows it; no live run shows it yet. An
+      instance on a dedicated host counts toward the quota of the hosts, not the instance quota.
+      So the check does not count such a pool, and `dedicated-hosts` reads the free capacity of
+      the group. The API model of an EKS pool has no host resource group, so on EKS the check
+      counts each pool that is not `spot`.
+
       When the query says nothing, the route lists only the types with 2 vCPUs or more and 4 GiB of
       memory or more. The check sends `cpuGtEq=0&memoryGtEq=0`, so the route lists the small types
       too. The route still omits some types, such as the old families. A pool of such a type fails
@@ -48,9 +56,10 @@ rules:
         | if (.response.ok | not) then ["Palette cannot list the instance types of region \($r): \(.response.body.code // .response.status): \(.response.body.message // "")"]
           elif ((.response.body.instanceTypes | type) != "array") then ["Palette gave no list of instance types for region \($r)"]
           elif .exec.exit != 0 then ["aws service-quotas get-service-quota failed: \(.exec.stderr | .[:200])"]
-          else .response.body.instanceTypes as $types
+          else .response.body.instanceTypes as $types | .cloud as $engine
           | ([ .entity.spec.machinepoolconfig[]
                | select((.cloudConfig.capacityType // "on-demand") != "spot")
+               | select($engine != "aws" or ((.cloudConfig.hostResourceGroupArn // "") == ""))
                | select((.poolConfig.size // 0) > 0)
                | (.cloudConfig.instanceType // "") as $t
                | { name: .poolConfig.name, size: .poolConfig.size, type: $t, cpu: ([ $types[] | select(.type == $t) | .cpu | select(type == "number") ] | first // null) } ]) as $pools
@@ -76,9 +85,16 @@ rules:
         ref: https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html
       - kind: source
         note: the instance type route of Palette lists the vCPUs of each type in the field cpu. With no filter in the query, it drops each type under 2 vCPUs or 4 GiB. No route lists a quota.
+      - kind: source
+        note: the API model of an AWS pool places a pool with hostResourceGroupArn on the dedicated hosts of the group. The model of an EKS pool has no such field
+      - kind: doc
+        ref: https://github.com/awsdocs/amazon-ec2-user-guide/blob/423e7e04aa78b0327eb3961b18fc783a30f382d9/doc_source/dedicated-hosts-overview.md
+        note: instances that you are running on Dedicated Hosts do not count towards your instance limits
     tests:
       - fault: fixtures/aws/vcpu-quota-low.json
         clean: fixtures/aws/vcpu-quota-clean.json
+      - clean: fixtures/aws/vcpu-quota-low-hrg.json
+      - fault: fixtures/eks/vcpu-quota-low-hrg.json
       - fault: fixtures/aws/vcpu-quota-list-refused.json
       - fault: fixtures/aws/vcpu-quota-type-not-listed.json
       - fault: fixtures/aws/vcpu-quota-small-type.json

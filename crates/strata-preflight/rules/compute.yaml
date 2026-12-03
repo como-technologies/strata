@@ -232,8 +232,7 @@ rules:
     severity: fail
     status: source
     when: |
-      def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-      (ann("os") | (.os_version // "") != "" and (.os_spectro_version // "") != "") and (ann("k8s") | (.k8s_version // "") != "" and (.k8s_spectro_version // "") != "") and (.entity.spec.cloudConfig.region // "") != ""
+      (layer_annotations("os") | (.os_version // "") != "" and (.os_spectro_version // "") != "") and (layer_annotations("k8s") | (.k8s_version // "") != "" and (.k8s_spectro_version // "") != "") and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       At create, Palette builds an image name from four annotations of the OS and Kubernetes packs:
       `os_version-os_spectro_version-k8s_version-k8s_spectro_version`, such as `u-2404-0-k-1324-0`.
@@ -251,12 +250,11 @@ rules:
         - --region
         - "{{ .entity.spec.cloudConfig.region }}"
         - --filters
-        - 'Name=name,Values={{ def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end; ann("os") as $o | ann("k8s") as $k | "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" }}'
+        - 'Name=name,Values={{ layer_annotations("os") as $o | layer_annotations("k8s") as $k | "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" }}'
         - --output
         - json
       expr: |
-        def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-        ann("os") as $o | ann("k8s") as $k
+        layer_annotations("os") as $o | layer_annotations("k8s") as $k
         | "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" as $name
         | if .exec.exit != 0 then ["aws ec2 describe-images failed: \(.exec.stderr | .[:200])"]
           elif ((.exec.stdout.Images // []) | length) == 0 then ["no image named \($name) in \(.entity.spec.cloudConfig.region): the image condition of the cluster fails, and the build waits"]
@@ -282,8 +280,7 @@ rules:
     severity: fail
     status: seen
     when: |
-      def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-      (ann("os") | (.os_version // "") != "" and (.os_spectro_version // "") != "") and (ann("k8s") | (.k8s_version // "") != "" and (.k8s_spectro_version // "") != "")
+      (layer_annotations("os") | (.os_version // "") != "" and (.os_spectro_version // "") != "") and (layer_annotations("k8s") | (.k8s_version // "") != "" and (.k8s_spectro_version // "") != "")
     what: |
       A GCP cluster takes its node image from the image project of Spectro Cloud
       (`spectro-image-build` on the SaaS instance). There is one image for each pair of OS and
@@ -300,14 +297,13 @@ rules:
         - compute
         - images
         - describe
-        - '{{ def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end; ann("os") as $o | ann("k8s") as $k | "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" }}'
+        - '{{ layer_annotations("os") as $o | layer_annotations("k8s") as $k | "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" }}'
         - --project
         - spectro-image-build
         - --format
         - json
       expr: |
-        def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-        ann("os") as $o | ann("k8s") as $k
+        layer_annotations("os") as $o | layer_annotations("k8s") as $k
         | "\($o.os_version)-\($o.os_spectro_version)-\($k.k8s_version)-\($k.k8s_spectro_version)" as $name
         | if .exec.exit != 0 then ["gcloud cannot describe image \($name) in project spectro-image-build: \(.exec.stderr | .[:240])"]
           else [] end
@@ -334,8 +330,7 @@ rules:
     severity: fail
     status: inferred
     when: |
-      def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-      (ann("os") | (.imageId // "") != "") and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
+      (layer_annotations("os") | (.imageId // "") != "") and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       EC2 refuses a root volume smaller than the snapshot of the AMI (`InvalidBlockDeviceMapping`),
       and the machine is never made. Palette has `GET /v1/clouds/aws/imageIds/{imageId}/volumeSize`,
@@ -346,10 +341,9 @@ rules:
     check:
       kind: palette
       method: GET
-      path: '/v1/clouds/aws/imageIds/{{ def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end; ann("os").imageId }}/volumeSize?region={{ .entity.spec.cloudConfig.region }}&cloudAccountUid={{ .entity.spec.cloudAccountUid }}'
+      path: '/v1/clouds/aws/imageIds/{{ layer_annotations("os").imageId }}/volumeSize?region={{ .entity.spec.cloudConfig.region }}&cloudAccountUid={{ .entity.spec.cloudAccountUid }}'
       expr: |
-        def ann(l): ([ .profiles[] | .packs[] | select(.layer == l) | .packUid ] | .[0]) as $u | if $u == null then {} else (([ ((.packs[$u] // {}).packValues // [])[] | select(.packUid == $u) | .annotations // {} ] | .[0]) // {}) end;
-        (ann("os").imageId) as $ami
+        (layer_annotations("os").imageId) as $ami
         | if (.response.ok | not) then ["Palette cannot read the volume size of \($ami): \(.response.body.code // .response.status): \(.response.body.message // "")"]
           else (.response.body.sizeGB // 0) as $snap
           | [ .entity.spec.machinepoolconfig[]
@@ -691,25 +685,38 @@ rules:
     what: |
       With `isTwoNodeCluster`, the control plane pool holds two hosts and no more: "Two-node cluster
       can only support two control-plane edge hosts". One host is the `primary` candidate and one the
-      `secondary`. The Kubernetes pack carries the k3s engine annotation (`TwoNodeClusterPackMissing`). A
-      priority on a worker host, or with the mode off, is refused. The validate route runs the
-      pack check alone; the create runs the rest. The docs also list Palette Optimized Canonical
-      for two-node clusters; Palette takes K3s alone, and this rule follows Palette.
+      `secondary`. A priority on a worker host is refused. With the mode off, a priority on a host
+      of any pool is refused. The create runs these checks, and the validate route does not.
+
+      Palette finds the k3s engine by the annotation `spectrocloud.com/edge-native/k8s-engine` of a
+      pack, with the value `k3s`. It reads each pack of each profile of the cluster, and one such
+      pack is enough. Without one, the validate route and the create refuse the cluster with
+      `TwoNodeClusterPackMissing`. The code of Palette shows it; no live run shows it yet. The
+      name of a pack plays no part.
+
+      The check reads the annotations in `packFacts` of the world, which come from
+      `GET /v1/packs/{uid}`, so this part needs the key. It runs when the world holds the document
+      of each pack of the profiles. The docs also list Palette Optimized Canonical for two-node
+      clusters; Palette takes K3s alone, and this rule follows Palette.
     check:
       kind: static
       expr: |
-        def k8s_names: [ .profiles[]? | .packs[] | select(.layer == "k8s") | .name ];
         (.entity.spec.cloudConfig.isTwoNodeCluster // false) as $two
+        | (.packFacts // {}) as $facts
+        | ([ (.profiles // [])[] | .packs[] ]) as $packs
+        | ([ $packs[] | $facts[.packUid // ""].annotations["spectrocloud.com/edge-native/k8s-engine"] // empty ]) as $engines
+        | (($packs | length) > 0 and all($packs[]; $facts[.packUid // ""] != null) and ($engines | index("k3s")) == null) as $no_k3s
         | ([ .entity.spec.machinepoolconfig[] | select(.poolConfig.isControlPlane // false) | (.cloudConfig.edgeHosts // [])[] ]) as $cp
         | ([ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | select((.poolConfig.isControlPlane // false) | not) | (.cloudConfig.edgeHosts // [])[] | select((.twoNodeCandidatePriority // "") != "") | $p ] | unique) as $worker_prio
         | ([ $cp[] | .twoNodeCandidatePriority // "" | select(. != "") ]) as $prio
+        | ([ .entity.spec.machinepoolconfig[] | (.cloudConfig.edgeHosts // [])[] | .twoNodeCandidatePriority // "" | select(. != "") ]) as $any_prio
         | if $two then
             [ ( if ($cp | length) != 2 then "isTwoNodeCluster with \($cp | length | count_of("control plane host")): Palette refuses it with \"Two-node cluster can only support two control-plane edge hosts\"" else empty end ),
               ( if (($prio | index("primary")) == null) or (($prio | index("secondary")) == null) then "the two-node candidate priorities are \($prio | join(", ") | if . == "" then "not set" else . end): Palette needs one primary and one secondary (InvalidTwoNodeCandidatesPriority)" else empty end ),
-              ( if ((.profiles // []) | length) > 0 and ((k8s_names | length) == 0 or (k8s_names | all(.[]; test("k3s")) | not)) then "the Kubernetes pack is \(k8s_names | join(", ")): Palette refuses a two-node cluster without the k3s engine (TwoNodeClusterPackMissing); the docs also list Palette Optimized Canonical, and Palette takes K3s alone" else empty end ),
+              ( if $no_k3s then "no pack of the profiles has the annotation spectrocloud.com/edge-native/k8s-engine with the value k3s (the Kubernetes pack is \([ $packs[] | select(.layer == "k8s") | .name ] | join(", "))): Palette refuses the two-node cluster with TwoNodeClusterPackMissing" else empty end ),
               ( $worker_prio[] | "worker pool \(.) sets twoNodeCandidatePriority: candidates are control plane hosts alone (InvalidTwoNodeCandidates)" ) ]
           else
-            [ ( if ($prio | length) > 0 then "twoNodeCandidatePriority is set on \($prio | length | count_of("host")) and isTwoNodeCluster is off: Palette refuses it with TwoNodeClusterNotEnabled" else empty end ) ]
+            [ ( if ($any_prio | length) > 0 then "twoNodeCandidatePriority is set on \($any_prio | length | count_of("host")) and isTwoNodeCluster is off: Palette refuses it with TwoNodeClusterNotEnabled" else empty end ) ]
           end
     fix:
       owner: palette
@@ -718,7 +725,9 @@ rules:
       - kind: source
         note: Palette checks a two-node edge cluster and the priority of each candidate host
       - kind: source
-        note: the pack annotation spectrocloud.com/edge-native/k8s-engine must be k3s
+        note: the validate route and the create refuse a two-node cluster with TwoNodeClusterPackMissing when no pack of its profiles has the annotation spectrocloud.com/edge-native/k8s-engine with the value k3s
+      - kind: source
+        note: with the mode off, the create refuses a candidate priority on a host of any pool with TwoNodeClusterNotEnabled
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/edge/architecture/two-node/
         note: exactly two nodes in the control plane; K3s and Palette Optimized Canonical Kubernetes
@@ -728,6 +737,9 @@ rules:
       - fault: fixtures/edge/two-node-pxk.json
         clean: fixtures/edge/clean.json
       - fault: fixtures/edge/two-node-two-primary.json
+      - fault: fixtures/edge/two-node-k3s-name.json
+        clean: fixtures/edge/two-node-k3s-annotation.json
+      - fault: fixtures/edge/two-node-off-worker-priority.json
 
   - id: edge-host-in-use
     title: Each edge host of the cluster is registered and free
@@ -933,9 +945,9 @@ rules:
         (.entity.spec.cloudConfig.placement // {}) as $cp
         | ([ ("datacenter", "folder", "imageTemplateFolder") | . as $f | select(($cp[$f] // "") == "") | "placement.\($f) is empty: the docs mark it required, the converter checks none of them, and the build fails in vCenter" ])
           + [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | ((.cloudConfig.placements // []) | if length == 0 then [$cp] else . end)[] | . as $pl
-              | ("cluster", "datastore") | . as $f | select((($pl[$f] // $cp[$f]) // "") == "") | "pool \($p): placement \($f) is empty, and the cluster placement has none either" ]
+              | ("cluster", "datastore") | . as $f | select(($pl[$f] | or_cluster($cp[$f])) == "") | "pool \($p): placement \($f) is empty, and the cluster placement has none either" ]
           + [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | ((.cloudConfig.placements // []) | if length == 0 then [$cp] else . end)[]
-              | select((((.network.networkName // $cp.network.networkName) // "") == "")) | "pool \($p): placement network.networkName is empty" ]
+              | select((.network.networkName | or_cluster($cp.network.networkName)) == "") | "pool \($p): placement network.networkName is empty" ]
     fix:
       owner: palette
       text: Check the placement fields in the converter.
@@ -948,6 +960,7 @@ rules:
     tests:
       - fault: fixtures/vsphere/no-datacenter.json
         clean: fixtures/vsphere/clean.json
+      - clean: fixtures/vsphere/placement-empty-fields.json
 
   - id: vsphere-datacenter
     title: The datacenter, the compute clusters, and the template folder exist in vCenter
@@ -971,7 +984,7 @@ rules:
         | if (.response.ok | not) then ["Palette cannot list the datacenters of the vSphere account: \(.response.body.code // .response.status): \(.response.body.message // ""); the route goes through the PCG of the account"]
           else ([ (.response.body.items // [])[] | select(.datacenter == $cp.datacenter) ] | first) as $dc
             | if $dc == null then ["datacenter \($cp.datacenter) is not in vCenter (it has \([ (.response.body.items // [])[] | .datacenter ] | join(", ")))"]
-              else ([ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | ((.cloudConfig.placements // []) | if length == 0 then [$cp] else . end)[] | ((.cluster // $cp.cluster) // "") | select(. != "")
+              else ([ .entity.spec.machinepoolconfig[] | .poolConfig.name as $p | ((.cloudConfig.placements // []) | if length == 0 then [$cp] else . end)[] | (.cluster | or_cluster($cp.cluster)) | select(. != "")
                       | select(. as $c | (($dc.computeclusters // []) | index($c)) == null)
                       | "compute cluster \(.) of pool \($p) is not in datacenter \($cp.datacenter) (\(($dc.computeclusters // []) | join(", ")))" ] | unique)
                 + (if ($cp.imageTemplateFolder // "") != "" and ((($dc.folders // []) | index($cp.imageTemplateFolder)) == null) then ["imageTemplateFolder \($cp.imageTemplateFolder) is not a VM folder of \($cp.datacenter) (\(($dc.folders // []) | join(", "))): the docs say to make it in advance with the Spectro role, and the PCG imports the OVA template into it"] else [] end)
@@ -992,6 +1005,7 @@ rules:
       - fault: fixtures/vsphere/datacenter-unknown.json
         clean: fixtures/vsphere/clean.json
       - fault: fixtures/vsphere/template-folder-missing.json
+      - clean: fixtures/vsphere/placement-empty-fields.json
 
   - id: vsphere-compute-resources
     title: The datastore, the network, and the resource pool exist in the compute cluster
@@ -1005,6 +1019,15 @@ rules:
       PCG, the datastores, the networks, and the resource pools of one compute cluster. A name
       that is not there fails the build in vCenter. The check reads the placement of each pool, with
       one request for each compute cluster that the pools name.
+
+      The create gives an empty field of the placement of a pool the field of the placement of the
+      cluster, and the check reads the placement in the same way. The validate route and the create
+      do not compare the names with vCenter. The code of Palette shows it; no live run shows it yet.
+
+      The check compares each name with the list of the route, as text. It skips an empty resource
+      pool and the name `Resources`, which vCenter gives the root resource pool of a compute
+      cluster. No live run shows how the list names a resource pool inside another one. So the
+      check reads the name as the list gives it, and does not build a path.
     check:
       kind: palette
       method: GET
@@ -1012,7 +1035,7 @@ rules:
         (.entity.spec.cloudConfig.placement // {}) as $cp
         | [ .entity.spec.machinepoolconfig[] | .poolConfig.name as $pool
             | ((.cloudConfig.placements // []) | if length == 0 then [{}] else . end)[]
-            | { pool: $pool, cluster: (.cluster // $cp.cluster // ""), datastore: (.datastore // $cp.datastore // ""), network: (.network.networkName // $cp.network.networkName // ""), resourcePool: (.resourcePool // $cp.resourcePool // "") }
+            | { pool: $pool, cluster: (.cluster | or_cluster($cp.cluster)), datastore: (.datastore | or_cluster($cp.datastore)), network: (.network.networkName | or_cluster($cp.network.networkName)), resourcePool: (.resourcePool | or_cluster($cp.resourcePool)) }
             | select(.cluster != "") ]
         | group_by(.cluster)
         | map({ cluster: .[0].cluster, wants: . })
@@ -1041,6 +1064,8 @@ rules:
         clean: fixtures/vsphere/clean.json
       - fault: fixtures/vsphere/datastore-missing-second-pool.json
       - fault: fixtures/vsphere/datastore-missing-second-cluster.json
+      - fault: fixtures/vsphere/datastore-empty-takes-cluster.json
+        clean: fixtures/vsphere/placement-empty-fields.json
 
   - id: vsphere-instance-floor
     title: Each vSphere pool has one CPU, 1024 MiB, and a 20 GiB disk or more

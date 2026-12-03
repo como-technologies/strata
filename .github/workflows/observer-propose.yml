@@ -44,13 +44,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # the input strata-version is required, but a call can give it an empty value. Then the
-      # checkout takes the default branch of strata, and the job runs the script of that branch
-      - name: check the input strata-version
+      # checkout takes the default branch of strata, and the job runs the script of that branch. The
+      # script stops on an empty dir or namespace only after the checkout
+      - name: check the inputs dir, namespace, and strata-version
         env:
+          DIR: ${{ inputs.dir }}
+          NAMESPACE: ${{ inputs.namespace }}
           STRATA_VERSION: ${{ inputs.strata-version }}
         run: |
+          if [ -z "${DIR//[[:space:]]/}" ]; then
+            echo '::error::The input dir has no value. Set it to the folder of the records, such as "releases/observer".'
+            exit 2
+          fi
+          if [ -z "${NAMESPACE//[[:space:]]/}" ]; then
+            echo '::error::The input namespace has no value. Set it to the namespace of the observer, such as "strata-observer".'
+            exit 2
+          fi
           if [ -z "${STRATA_VERSION//[[:space:]]/}" ]; then
             echo '::error::The input strata-version has no value. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
+            exit 2
+          fi
+          # no tag is latest, so a checkout of latest finds no ref
+          if [ "$STRATA_VERSION" = latest ]; then
+            echo '::error::The input strata-version takes a tag, not latest. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
             exit 2
           fi
       # the repository of the caller. The token stays in the checkout, so the script can push.
