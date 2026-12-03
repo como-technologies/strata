@@ -241,11 +241,11 @@ its text has a `*` at the start of a node. This holds for each mask of this
 page, and for the mask of a cluster group. Strata does not know if an equal
 value is a copy, so it masks each one.
 
-A key that is the same as a masked value gives `serialize`, which names the
-pack or the manifest, because strata cannot write the mask over a key. Strata
-then writes no record, and `--raw-dir` saves no file. Values that strata must
-write again from the parsed YAML, such as values with a key that is a map, give
-`serialize` in the same way.
+Strata cannot write the mask over a key. So a key that is the same as a masked
+value gives `serialize`, which names the pack or the manifest. Strata then
+writes no record, and `--raw-dir` saves no file. Strata also writes the values
+again from the parsed YAML to mask a copy, and it cannot write a key that is a
+map. So such values give `serialize` too.
 
 The root covers the mask, so the root of a version whose values hold such a
 copy changes in release 0.40.0: see

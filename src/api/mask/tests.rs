@@ -759,8 +759,9 @@ fn a_record_and_a_saved_directory_of_a_draft_keep_no_secret_of_two_keys_that_dif
     }
 }
 
-/// Values whose secret, [`CLEAR`] under `key`, is also at an anchor or at an alias under a key that
-/// names no secret: the alias at the secret, the anchor at the secret, and aliases in a list.
+/// Values with the secret [`CLEAR`] under `key`. The secret is also at an anchor or an alias under a
+/// key that names no secret. The forms are an alias at the secret, an anchor at the secret, and
+/// aliases in a list.
 fn aliased_values(key: &str) -> [String; 3] {
     [
         format!("note: &value {CLEAR}\n{key}: *value\n"),

@@ -1334,14 +1334,14 @@ field, a value, an input, or an option is in the sections above.
   - The mask reads a merge key `<<` as Kubernetes reads it. So a Secret that
     gets its `kind`, `data`, or `stringData` from a merged map gets the mask.
 - **Each mask covers each copy of a masked value that an alias makes.** An
-  alias of YAML is a copy of the node of its anchor. In a document that can
-  hold an alias, strata writes `********` over each scalar that is the same as
-  a masked value. This holds for the values of a pack and of a cluster group, a
-  field of the schema of a draft, the console address, and the content of a
+  alias is a copy of its anchor. In a document that can hold an alias, strata
+  writes `********` over each scalar that is the same as a masked value. This
+  holds for the values of a pack and of a cluster group, and for a field of the
+  schema of a draft. It also holds for the console address and the content of a
   manifest. See
   [An alias of a masked value](../internals/palette/profiles.md#an-alias-of-a-masked-value).
-  - Each release before 0.40.0 kept the value at the anchor or at the alias in
-    clear in a record, and in a directory that `--raw-dir` or `save_dir` saved.
+  - Each release before 0.40.0 kept such a copy in clear in a record, and in a
+    directory that `--raw-dir` or `save_dir` saved.
   - The `valuesHash`, `contentHash`, `hash.authored`, `hash.node`,
     `contentDigest`, and `root` of a record with such a copy change. The
     `hash` of the tier `policy` of such a cluster group changes too.
