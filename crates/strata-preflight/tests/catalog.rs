@@ -723,7 +723,7 @@ fn a_check_that_the_validate_route_answers_is_not_a_rule_of_the_catalog() {
 #[test]
 fn a_rule_that_the_cluster_validate_route_does_not_answer_says_so_in_its_note() {
     let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("pack-cloud-support").unwrap();
+    let rule = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
     assert!(rule.what.contains("no route answers"), "{}", rule.what);
     assert!(rule.what.contains("palette-validate"), "{}", rule.what);
 }
@@ -1422,7 +1422,7 @@ fn ssh_key_pair_applies_where_eks_public_subnet_mapping_does_not() {
 #[test]
 fn pack_cloud_support_reads_the_cloud_type_of_an_edge_pack_and_an_empty_list() {
     let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("pack-cloud-support").unwrap();
+    let rule = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
     let jq = Jq::new();
     for fixture in [
         "fixtures/edge/clean.json",

@@ -103,7 +103,7 @@ mod tests {
     /// put the definitions in the order of the table.
     #[test]
     fn a_program_gets_each_definition_that_it_names_and_each_one_that_those_name_in_order() {
-        let [or_cluster, annotations, ipv4, ipv6, dns] = NAMES;
+        let [fallback, annotations, ipv4, ipv6, dns] = NAMES;
         assert_eq!(
             named_by(&format!(".host | {dns}")),
             [text_of(ipv4), text_of(dns)]
@@ -113,8 +113,8 @@ mod tests {
             [text_of(ipv4), text_of(ipv6)]
         );
         assert_eq!(
-            named_by(&format!(".cluster | {or_cluster}(.x)")),
-            [text_of(or_cluster)]
+            named_by(&format!(".cluster | {fallback}(.x)")),
+            [text_of(fallback)]
         );
         assert_eq!(
             named_by(&format!("{annotations}(\"os\")")),
@@ -194,9 +194,9 @@ mod tests {
 
     #[test]
     fn or_cluster_gives_the_value_of_the_cluster_for_an_empty_or_missing_field() {
-        let [or_cluster, ..] = NAMES;
+        let [fallback, ..] = NAMES;
         let jq = Jq::new();
-        let program = format!(". as $w | .pool | {or_cluster}($w.cluster)");
+        let program = format!(". as $w | .pool | {fallback}($w.cluster)");
         let take = |world: serde_json::Value| jq.first("t", &program, &world, None).unwrap();
         assert_eq!(take(json!({"pool": "p", "cluster": "c"})), json!("p"));
         assert_eq!(take(json!({"pool": "", "cluster": "c"})), json!("c"));
