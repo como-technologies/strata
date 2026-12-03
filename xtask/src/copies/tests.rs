@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::keyword::Keyword;
-use super::place::{Class, Context, Literal, literals};
+use super::place::{Class, Context, Literal, Roles, literals};
 use super::rust_sets::rename;
 use super::token::Token;
 use super::*;
@@ -17,14 +17,9 @@ fn tokens_of(lang: Lang, code: &str) -> Vec<Token> {
     }
 }
 
-/// The literals of a source of `lang`, with the labels and the structs that the test gives. The
+/// The literals of a source of `lang`, with the roles and the structs that the test gives. The
 /// whole source is test code when `test` is true.
-fn classes_of(
-    lang: Lang,
-    code: &str,
-    test: bool,
-    labels: &BTreeMap<String, BTreeSet<usize>>,
-) -> Vec<Literal> {
+fn classes_of(lang: Lang, code: &str, test: bool, roles: &Roles) -> Vec<Literal> {
     let structs = match lang {
         Lang::Go => go::read(code).unwrap().structs.into_iter().collect(),
         Lang::Rust => BTreeMap::new(),
@@ -36,7 +31,7 @@ fn classes_of(
     };
     let context = Context {
         lang,
-        labels,
+        roles,
         structs: &structs,
         tests: &tests,
     };
@@ -45,8 +40,11 @@ fn classes_of(
 
 /// The class of the literal of `code` whose value holds the word `mark`.
 fn class_of_mark(lang: Lang, code: &str, test: bool) -> Class {
-    let labels = BTreeMap::from([("check".to_string(), BTreeSet::from([1]))]);
-    let found = classes_of(lang, code, test, &labels);
+    let roles = Roles::from([
+        ("check".to_string(), BTreeMap::from([(1, Class::Label)])),
+        ("count".to_string(), BTreeMap::from([(1, Class::Word)])),
+    ]);
+    let found = classes_of(lang, code, test, &roles);
     let marked: Vec<&Literal> = found.iter().filter(|l| l.value.contains("mark")).collect();
     assert_eq!(marked.len(), 1, "{code}: {found:?}");
     marked[0].class.clone()
@@ -85,6 +83,11 @@ fn sample(class: &Class) -> (Lang, bool, &'static str) {
             Lang::Go,
             false,
             "package p\ntype S struct {\n\tA string `json:\"mark\"`\n}\n",
+        ),
+        Class::Word => (
+            Lang::Rust,
+            false,
+            "fn f() -> String {\n    count(2, \"mark\")\n}\n",
         ),
         Class::Compare => (
             Lang::Go,
@@ -131,6 +134,7 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
         Class::Case,
         Class::Label,
         Class::Tag,
+        Class::Word,
         Class::Compare,
         Class::Switch,
         Class::Value,
@@ -146,10 +150,11 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
     }
 }
 
-/// The criterion of #929: a JSON input of a test, a rule file, a case name, and the label of a
-/// failure are no findings. A script of a test and the tag of a field are none either.
+/// The criteria of #929 and #974: a JSON input of a test, a rule file, a case name, and a label
+/// are no findings. A script of a test, the tag of a field, and a word of a sentence are none
+/// either.
 #[test]
-fn only_the_input_of_a_test_a_case_a_label_and_a_tag_are_no_findings() {
+fn only_the_input_of_a_test_a_case_a_label_a_tag_and_a_word_are_no_findings() {
     let not_findings = [
         Class::Json,
         Class::Rules,
@@ -157,6 +162,7 @@ fn only_the_input_of_a_test_a_case_a_label_and_a_tag_are_no_findings() {
         Class::Case,
         Class::Label,
         Class::Tag,
+        Class::Word,
     ];
     let findings = [
         Class::Compare,
@@ -221,6 +227,8 @@ fn the_label_of_a_failure_is_each_argument_of_a_failure_and_of_a_parameter_for_a
     }
 }
 
+/// A row takes the name of its field. The name of a case gives a case, and the name of a label
+/// gives a label. The element `phrase` holds words of a sentence, so it is a word (#974).
 #[test]
 fn a_row_takes_the_name_of_its_field_and_a_field_name_is_a_case() {
     for (lang, code, class) in [
@@ -258,6 +266,11 @@ fn a_row_takes_the_name_of_its_field_and_a_field_name_is_a_case() {
             Lang::Rust,
             "fn t() {\n    for word in [\"mark\"] {}\n}\n",
             Class::Row(Some("word".to_string())),
+        ),
+        (
+            Lang::Rust,
+            "fn t() {\n    for (file, phrase) in [(\"a.md\", \"mark\")] {}\n}\n",
+            Class::Word,
         ),
         (
             Lang::Rust,
@@ -373,19 +386,35 @@ fn a_plain_word_counts_alone_or_beside_a_value_that_is_no_plain_word() {
 #[test]
 fn a_part_of_a_host_name_and_the_scheme_of_a_url_are_no_copy() {
     assert_held(
-        &["k8s", "www.", "https://", "profile.json", "1.1.0"],
+        &["k8s", "https://", "profile.json", "1.1.0"],
         &[
             ("registry.k8s.io/pause:3.10", &[]),
             ("Values=sigs.k8s.io/cluster-api", &[]),
             ("os and k8s.", &["k8s"]),
-            ("www.example.com/@b", &[]),
-            ("a www. b", &["www."]),
             ("https://example.com/#12", &[]),
             ("https://", &["https://"]),
             ("dir/profile.json", &["profile.json"]),
             ("raw.profile.json", &[]),
             ("pack@1.1.0", &["1.1.0"]),
             ("1.1.0.1", &[]),
+        ],
+    );
+}
+
+/// The criterion of #974. A dot at an end of a value is a part of the value, so it joins no word.
+/// An end of the value that is a character of a word still joins the next dot of a word.
+#[test]
+fn a_value_that_starts_or_ends_with_a_dot_is_in_the_word_that_its_dot_touches() {
+    assert_held(
+        &[".spectro.macro.", ".json", "www."],
+        &[
+            ("{{.spectro.macro.region}}", &[".spectro.macro."]),
+            ("record-0.json", &[".json"]),
+            ("record-0.jsonl", &[]),
+            ("record-0.json.gz", &[]),
+            ("www.example.com/@b", &["www."]),
+            ("a www. b", &["www."]),
+            ("awww.example.com", &[]),
         ],
     );
 }
@@ -685,8 +714,10 @@ fn all_texts(token: &Token) -> Vec<String> {
 #[test]
 fn a_rust_declaration_reaches_its_module_its_parent_or_its_package() {
     let roots = ["".to_string(), "xtask/".to_string()];
-    let reach =
-        |path: &str, scope: Scope, test: bool| reach::rust_reach(path, "", &roots, scope, test);
+    let package = reach::RustPackage::new("", None);
+    let reach = |path: &str, scope: Scope, test: bool| {
+        reach::rust_reach(path, &package, &roots, scope, test)
+    };
     for (from, scope, path, test, holds) in [
         ("src/a.rs", Scope::Module, "src/a.rs", false, true),
         ("src/a.rs", Scope::Module, "src/a/b.rs", false, true),
@@ -731,7 +762,8 @@ fn a_rust_declaration_reaches_its_module_its_parent_or_its_package() {
     assert!(in_test.holds("tests/cli.rs", true));
     assert!(!in_test.holds("src/a.rs", false));
     // the integration tests of a package in a directory of the repository
-    let nested = reach::rust_reach("xtask/src/a.rs", "xtask/", &roots, Scope::Crate, false);
+    let xtask = reach::RustPackage::new("xtask/", None);
+    let nested = reach::rust_reach("xtask/src/a.rs", &xtask, &roots, Scope::Crate, false);
     assert!(!nested.holds("xtask/tests/t.rs", true));
     assert!(nested.holds("xtask/src/b.rs", false));
 }
@@ -1147,6 +1179,150 @@ fn a_pub_crate_item_of_the_library_does_not_reach_the_integration_tests() {
             "tests/t.rs:3 [row] \"shared-value-x\"",
         ],
         "{findings:#?}"
+    );
+}
+
+/// The criterion of #974. `src/main.rs` and the module `cli` that it declares are a binary crate.
+/// So are `src/bin/`, `examples/`, and `benches/`. They reach a `pub` item of the library, and no
+/// `pub(crate)` item of it. A `pub(crate)` item of the binary reaches the binary only.
+#[test]
+fn a_binary_an_example_and_a_benchmark_reach_only_the_pub_items_of_the_library() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "pub(crate) const INNER: &str = \"inner-value-x\";\n\npub const OUTER: &str = \"outer-value-x\";\n",
+    );
+    repo.write(reach::MAIN_FILE, "mod cli;\n\nfn main() {}\n");
+    repo.write(
+        "src/cli/mod.rs",
+        "pub(crate) const BINARY: &str = \"binary-value-x\";\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    let texts = "[\"inner-value-x\", \"outer-value-x\", \"binary-value-x\"]";
+    for path in [
+        "src/more.rs",
+        "src/cli/run.rs",
+        "src/bin/tool.rs",
+        "examples/demo.rs",
+        "benches/speed.rs",
+    ] {
+        repo.write(
+            path,
+            &format!("pub fn texts() -> [&'static str; 3] {{\n    {texts}\n}}\n"),
+        );
+    }
+    repo.commit("change");
+    let (findings, _) = copies(&repo);
+    let places: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| finding.split(": ").next())
+        .collect();
+    assert_eq!(
+        places,
+        [
+            "benches/speed.rs:2 [row] \"outer-value-x\"",
+            "examples/demo.rs:2 [row] \"outer-value-x\"",
+            "src/bin/tool.rs:2 [row] \"outer-value-x\"",
+            "src/cli/run.rs:2 [row] \"binary-value-x\"",
+            "src/cli/run.rs:2 [row] \"outer-value-x\"",
+            "src/more.rs:2 [row] \"inner-value-x\"",
+            "src/more.rs:2 [row] \"outer-value-x\"",
+        ],
+        "{findings:#?}"
+    );
+}
+
+/// The criterion of #974. The noun of a count is a word of a sentence, and no copy of a closed set
+/// with the same text. An argument for another parameter is a copy.
+#[test]
+fn the_noun_of_a_count_is_a_word_of_a_sentence_and_no_copy() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "#[derive(Serialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum ProfileScope {\n    Project,\n}\n\n\
+         pub fn count_of(n: usize, noun: &str) -> String {\n    count_of_noun(n, noun, &format!(\"{noun}s\"))\n}\n\n\
+         pub fn count_of_noun(n: usize, noun: &str, nouns: &str) -> String {\n    format!(\"{n} {}\", plural(n, noun, nouns))\n}\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "src/list.rs",
+        "pub fn projects(n: usize) -> String {\n    count_of(n, \"project\")\n}\n\n\
+         pub fn many(n: usize) -> String {\n    count_of_noun(n, \"project\", \"projects\")\n}\n\n\
+         pub fn scope() -> String {\n    scope_of(\"project\")\n}\n",
+    );
+    repo.commit("change");
+    let (findings, skipped) = copies(&repo);
+    let places = |hits: &[String]| -> Vec<String> {
+        hits.iter()
+            .filter_map(|hit| hit.split(": ").next())
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(
+        places(&findings),
+        ["src/list.rs:10 [call:scope_of] \"project\""]
+    );
+    assert_eq!(
+        places(&skipped),
+        [
+            "src/list.rs:2 [word] \"project\"",
+            "src/list.rs:6 [word] \"project\""
+        ]
+    );
+}
+
+/// The criterion of #974. A list of the words of a sentence, such as the words that a page must not
+/// hold, reaches each file that can name it. A list private to a child module reaches no match arm
+/// of the parent module, so a command with the same word is no copy.
+#[test]
+fn a_private_list_of_words_in_a_child_module_reaches_no_match_arm_of_its_parent() {
+    let words = "const REFUSED: [&str; 2] = [\"verify\", \"go back\"];\n";
+    let arm = "fn answers(args: &[&str]) -> bool {\n    match args {\n        [\"verify\", ..] => true,\n        _ => false,\n    }\n}\n";
+    for (list_file, found) in [("tests/docs.rs", 1), ("tests/docs/style.rs", 0)] {
+        let repo = Repo::new();
+        repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+        repo.write(list_file, words);
+        repo.commit("base");
+        repo.branch("change");
+        let docs = match list_file {
+            "tests/docs.rs" => format!("{words}\n{arm}"),
+            _ => format!("mod style;\n\n{arm}"),
+        };
+        repo.write("tests/docs.rs", &docs);
+        repo.commit("change");
+        let (findings, _) = copies(&repo);
+        assert_eq!(findings.len(), found, "{list_file}: {findings:#?}");
+    }
+}
+
+/// The criterion of #974. `MACRO_PREFIX` of `src/snapshot/mod.rs` starts and ends with a dot. A
+/// placeholder of its module that holds it is a copy.
+#[test]
+fn the_check_lists_a_placeholder_that_holds_a_const_with_a_dot_at_each_end() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/snapshot.rs",
+        "const MACRO_PREFIX: &str = \".spectro.macro.\";\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "src/snapshot.rs",
+        "const MACRO_PREFIX: &str = \".spectro.macro.\";\n\n\
+         pub fn region() -> &'static str {\n    \"{{.spectro.macro.region}}\"\n}\n",
+    );
+    repo.commit("change");
+    let (findings, _) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "src/snapshot.rs:4 [return] \"{{.spectro.macro.region}}\": .spectro.macro. is the value of MACRO_PREFIX (src/snapshot.rs:1)"
+        ]
     );
 }
 

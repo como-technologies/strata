@@ -1,6 +1,6 @@
 //! The place of each string literal of a file: the class that says what the literal does there.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::go::struct_fields;
@@ -14,6 +14,26 @@ const CASE_NAMES: [&str; 4] = ["name", "case", "desc", "title"];
 /// The names of a parameter or of a field that holds the label of a failure, such as `where` of
 /// `testkit.HoldsAll`.
 pub const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
+
+/// The names of a parameter, a field, or an element of a row that holds words of a sentence, such
+/// as `noun`.
+const WORD_NAMES: [&str; 3] = ["noun", "nouns", "phrase"];
+
+/// For each function of a tree by name, the class of its argument at each position that
+/// [`role_of`] gives a class.
+pub type Roles = BTreeMap<String, BTreeMap<usize, Class>>;
+
+/// The class of an argument for the parameter `param`. A name of [`LABEL_NAMES`] gives a label,
+/// and a name of [`WORD_NAMES`] gives a word. Another name gives `None`.
+pub fn role_of(param: &str) -> Option<Class> {
+    if LABEL_NAMES.contains(&param) {
+        Some(Class::Label)
+    } else if WORD_NAMES.contains(&param) {
+        Some(Class::Word)
+    } else {
+        None
+    }
+}
 
 /// The methods of Go that fail or log a test with a message. Each argument is a label.
 const GO_FAILURES: [&str; 8] = [
@@ -96,6 +116,9 @@ pub enum Class {
     Label,
     /// The tag of a field of a Go struct.
     Tag,
+    /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`. A field or
+    /// an element of a row named `phrase` is one too.
+    Word,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
     /// A case of a `switch`, or a pattern of a `match`.
@@ -120,7 +143,13 @@ impl Class {
     pub fn is_finding(&self) -> bool {
         !matches!(
             self,
-            Class::Json | Class::Rules | Class::Script | Class::Case | Class::Label | Class::Tag
+            Class::Json
+                | Class::Rules
+                | Class::Script
+                | Class::Case
+                | Class::Label
+                | Class::Tag
+                | Class::Word
         )
     }
 }
@@ -134,6 +163,7 @@ impl fmt::Display for Class {
             Class::Case => f.write_str("case"),
             Class::Label => f.write_str("label"),
             Class::Tag => f.write_str("tag"),
+            Class::Word => f.write_str("word"),
             Class::Compare => f.write_str("compare"),
             Class::Switch => f.write_str("switch"),
             Class::Value => f.write_str("value"),
@@ -150,8 +180,8 @@ impl fmt::Display for Class {
 /// What the walk of one file knows of its language and of its package.
 pub struct Context<'a> {
     pub lang: Lang,
-    /// For each function of the tree by name, the positions of its parameters of [`LABEL_NAMES`].
-    pub labels: &'a BTreeMap<String, BTreeSet<usize>>,
+    /// The class of the arguments of the functions of the tree, by [`role_of`].
+    pub roles: &'a Roles,
     /// The fields of each struct type of the package of the file, by name. Go only.
     pub structs: &'a BTreeMap<String, Vec<String>>,
     /// The lines of each part of the file that is test code.
@@ -378,13 +408,11 @@ fn around(frames: &[Frame], at: usize, context: &Context, test: bool) -> Option<
                     || (RUST_COMPARES.contains(&name.as_str()) && arg >= 2)
             }
         };
-        if label
-            || context
-                .labels
-                .get(&name)
-                .is_some_and(|args| args.contains(&arg))
-        {
+        if label {
             return Some(Class::Label);
+        }
+        if let Some(class) = context.roles.get(&name).and_then(|args| args.get(&arg)) {
+            return Some(class.clone());
         }
         if context.lang == Lang::Go && name == "Run" && arg == 0 && receiver(before).is_some() {
             return Some(Class::Case);
@@ -486,15 +514,13 @@ fn in_statement(tokens: &[Token], at: usize) -> Option<Class> {
         .then_some(Class::Value)
 }
 
-/// The class of a field or of an element named `name`: a case or a label for their names, and
-/// `otherwise` for another name.
+/// The class of a field or of an element named `name`: a case, a label, or a word for their names.
+/// Another name gives `otherwise`.
 fn by_name(name: &str, otherwise: Class) -> Class {
     if CASE_NAMES.contains(&name) {
         Class::Case
-    } else if LABEL_NAMES.contains(&name) {
-        Class::Label
     } else {
-        otherwise
+        role_of(name).unwrap_or(otherwise)
     }
 }
 

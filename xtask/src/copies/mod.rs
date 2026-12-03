@@ -185,7 +185,7 @@ pub fn check(repo: &Path, base: &str, head: &str) -> Result<Found, String> {
         .map(|lang| format!("*.{}", lang.extension()))
         .collect();
     let pathspecs: Vec<&str> = pathspecs.iter().map(String::as_str).collect();
-    let added = git_diff::added(repo, &range, &pathspecs)?;
+    let added = git_diff::added(repo, &range, &pathspecs, &|path| Lang::of(path).is_some())?;
     let tree = source::read_tree(repo, head)?;
     let mut found = Found {
         lines: added.values().map(BTreeSet::len).sum(),

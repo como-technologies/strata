@@ -260,7 +260,7 @@ cluster() {
         *)
           jq -r '(.status.conditions // [])[] | select(.status != "True")
                  | "  not done: \(.type): \(.message // .reason // "")"' "$tmp"
-          if [ "$(get "/v1/events/components/spectrocluster/$uid?limit=100" "$tmp.events")" = 200 ]; then
+          if [ "$(get "$(events_route "$uid")" "$tmp.events")" = 200 ]; then
             jq -r '[(.items // [])[]] | sort_by(.metadata.creationTimestamp) | .[-3:][]
                    | "  event \(.metadata.creationTimestamp[11:19]) \(.reason // ""): \((.message // "")[0:120])"' \
               "$tmp.events" 2>/dev/null
@@ -293,7 +293,7 @@ diagnose() {
   [ "$status" = 200 ] || die "reading cluster $uid answered HTTP $status"
   ( cluster "$uid" ) > "$dir/state.txt" 2>&1
   : > "$dir/errors.txt"
-  # Events, newest first, 100 a page (Palette answers 500 for more), up to 1000.
+  # Events, newest first: up to 10 pages of events_route.
   # events_page PATH: one page of the events, or exit 1 with the HTTP status in errors.txt
   events_page() {
     local status
@@ -301,7 +301,7 @@ diagnose() {
     [ "$status" = 200 ] || { echo "events: HTTP $status" >> "$dir/errors.txt"; return 1; }
     cat "$tmp/events"
   }
-  pages 10 "/v1/events/components/spectrocluster/$uid?limit=100" events_page | jq '{items: .}' > "$dir/events.json"
+  pages 10 "$(events_route "$uid")" events_page | jq '{items: .}' > "$dir/events.json"
   # Asked for JSON, Palette answers {"Reader":{}}; the kubeconfig comes with any other Accept.
   status=$(get "/v1/spectroclusters/$uid/assets/kubeconfig" "$tmp/kubeconfig" '*/*')
   if [ "$status" != 200 ]; then

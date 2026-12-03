@@ -107,7 +107,7 @@ hand_edit() {
 # events_since_edit: the reason and the message of each event of cluster A since the hand edit,
 # newest first. An event has its time in metadata.creationTimestamp.
 events_since_edit() {
-  "$live/api.sh" get "/v1/events/components/spectrocluster/$C?limit=100" | jq -c --argjson t "$edited_at" \
+  "$live/api.sh" events "$C" | jq -c --argjson t "$edited_at" \
     '.items[]? | select((.metadata.creationTimestamp // "" | sub("[.][0-9]+"; "") | fromdateiso8601? // 0) >= $t)
       | {time: .metadata.creationTimestamp, reason, message}'
 }

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::git::git;
+use crate::git::{commit_all, git, init_repo, stage_all};
 
 /// A git repository of a test, on the branch `main`.
 pub struct Repo {
@@ -15,7 +15,7 @@ impl Repo {
         let repo = Repo {
             dir: tempfile::tempdir().unwrap(),
         };
-        git(repo.path(), &["init", "--quiet", "--initial-branch=main"]);
+        init_repo(repo.path());
         repo
     }
 
@@ -42,16 +42,12 @@ impl Repo {
 
     /// Stage each file of the work tree.
     pub fn stage(&self) {
-        git(self.path(), &["add", "."]);
+        stage_all(self.path());
     }
 
     /// Stage each file of the work tree, and commit it. A commit with no file is the empty base of
     /// a test.
     pub fn commit(&self, message: &str) {
-        self.stage();
-        git(
-            self.path(),
-            &["commit", "--quiet", "--allow-empty", "-m", message],
-        );
+        commit_all(self.path(), message);
     }
 }

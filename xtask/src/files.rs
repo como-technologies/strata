@@ -17,6 +17,10 @@ const OUTPUT: &str = "output";
 /// a crate of their own.
 pub const RUST_TESTS: &str = "tests";
 
+/// The name of a directory of examples. At the root of a Rust package, it holds the examples of
+/// Cargo, crates of their own. At the root of the repository, it also holds the data of the book.
+pub const EXAMPLES: &str = "examples";
+
 /// The end of the name of a Go file of tests.
 const GO_TEST: &str = "_test.go";
 

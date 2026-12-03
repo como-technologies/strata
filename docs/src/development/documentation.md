@@ -255,12 +255,14 @@ and then exits 1.
 
 The recipe counts a word and a sentence as the tests of the book do. A sentence
 that the change does not touch is not in the count. A line of a file that git
-finds as moved is not an added line. A file that git does not track is not in
-the diff. The theme files of [The theme](#the-theme) are not in the count.
+finds as moved is not an added line. A change of a tracked file is in the diff,
+also when git does not stage it. A file that git does not track is not in the
+diff. The theme files of [The theme](#the-theme) are not in the count.
 
 The recipe reads a file with a space or a character that is not ASCII in its
-name. A file name that is not UTF-8 stops the recipe with exit 2, and the
-message names the file.
+name. A file that the recipe reads and whose name is not UTF-8 stops it with
+exit 2, as it stops `just copies`. The message names the file. The recipe skips
+another such name, such as the name of an image.
 
 A comment after code on its line is not in the count. A `//`, a `#`, or a `/*`
 after code can also be in a string, and the recipe reads no string of a

@@ -17,6 +17,7 @@ use super::sets::{Set, SetRead, closed_sets, reads};
 use crate::checks::anchors;
 use crate::code_span::code_spans;
 use crate::files::{book, files_with_ext, pages};
+use crate::pages::{LIVE_EXAMPLE_PAGE, LIVE_RUNS_PAGE};
 use crate::table::cells;
 
 /// The page that lists the requests of strata, under `docs/src/`.
@@ -34,14 +35,8 @@ const LIVE: &str = "examples/live";
 
 /// The page and the heading that list the checks of a script, when it is not the section
 /// `## <script>` of `development/live-runs.md`.
-const CHECK_TABLES: &[(&str, &str, &str)] = &[(
-    "verify.sh",
-    "development/live-example.md",
-    "## The checks of verify.sh",
-)];
-
-/// The page that lists the checks of the scripts, and the heading of a script in it.
-const CHECKS_PAGE: &str = "development/live-runs.md";
+const CHECK_TABLES: &[(&str, &str, &str)] =
+    &[("verify.sh", LIVE_EXAMPLE_PAGE, "## The checks of verify.sh")];
 
 /// Everything that the checks of the list compare with, and the list itself.
 #[derive(Debug, Default)]
@@ -279,7 +274,7 @@ pub(super) fn section_rows(page: &str, heading: &str) -> BTreeSet<String> {
 /// The rows of the book for each script: the section of the script in `development/live-runs.md`,
 /// or the table that [`CHECK_TABLES`] names.
 pub(super) fn book_rows(docs: &Path) -> BTreeMap<String, BTreeSet<String>> {
-    let runs = read_text(&docs.join(CHECKS_PAGE));
+    let runs = read_text(&docs.join(LIVE_RUNS_PAGE));
     let script = Regex::new(r"(?m)^## (\S+\.sh)\s*$").expect("a pattern");
     let mut rows: BTreeMap<String, BTreeSet<String>> = script
         .captures_iter(&runs)

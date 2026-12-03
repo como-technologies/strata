@@ -1,6 +1,7 @@
-# The two functions of a request to Palette that the scripts share. palette_curl is the one call of curl that sends
-# the key of Palette, and registry_base gives the path of a registry. Source it. It runs nothing and calls no host.
-# Source common.sh first, or define a function `die` before the first call.
+# The three functions of a request to Palette that the scripts share. palette_curl is the one call of curl that sends
+# the key of Palette. registry_base gives the path of a registry, and events_route gives the route of the events of a
+# cluster. Source it. It runs nothing and calls no host. Source common.sh first, or define a function `die` before the
+# first call.
 
 # palette_curl ARGUMENT...: run curl with the arguments and with the header `ApiKey: $KEY`. The header goes to curl as a
 # config on standard input (`curl --config -`). So the key reaches no argument of the process, and /proc/<pid>/cmdline does not
@@ -29,3 +30,7 @@ registry_base() {
     *) return 1 ;;
   esac
 }
+
+# events_route UID: the route of the first page of the events of the cluster UID, with 100 events. Palette answers
+# HTTP 500 for a larger page.
+events_route() { echo "/v1/events/components/spectrocluster/$1?limit=100"; }

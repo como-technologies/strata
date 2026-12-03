@@ -46,6 +46,7 @@ mod code_block;
 mod code_span;
 mod download;
 mod git;
+mod pages;
 mod palette;
 mod process;
 mod sentences;
@@ -63,7 +64,8 @@ pub use closed_set::schema_values;
 pub use code_block::*;
 pub use code_span::*;
 pub use download::*;
-pub use git::{git, isolate_git};
+pub use git::{commit_all, git, init_repo, isolate_git, stage_all};
+pub use pages::*;
 pub use palette::*;
 pub use process::*;
 pub use sentences::*;
@@ -174,10 +176,6 @@ pub const DRAFT_RULES: &str =
 
 /// The words of a row of `live-runs.md` whose check passed in a live run.
 pub const LIVE_RUN_PASSED: &str = "A live run passed";
-
-/// The page of the live example under `docs/src/`: what it builds, what it needs, and what to do
-/// when a check fails.
-pub const LIVE_EXAMPLE_PAGE: &str = "development/live-example.md";
 
 /// The folder of the outputs that the pages of the book include, from the root of the repository.
 /// `just docs-examples` writes each output in it.
@@ -1019,6 +1017,39 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
     })
 }
 
+// ---- the names of code and the pages of the observer -------------------------------------------
+
+/// True for a character of a name of code, such as `take_array` or `own_registries`: a letter, a
+/// digit, or `_`.
+pub fn name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The page of the observer service: what it does, and how a team installs it.
+pub const OBSERVER_PAGE: &str = "automation/observer.md";
+
+/// The pages that the observer adds to the book (#645): the service, the use case, and the API.
+pub const OBSERVER_PAGES: [&str; 3] = [
+    OBSERVER_PAGE,
+    "use-cases/observer.md",
+    "reference/observer-api.md",
+];
+
+/// The five pages of the observer, in the book: the pages of `OBSERVER_PAGES` for a reader, and two
+/// for a maintainer.
+pub fn observer_book_pages() -> impl Iterator<Item = &'static str> {
+    OBSERVER_PAGES
+        .into_iter()
+        .chain(["development/observer.md", "development/observer-api.md"])
+}
+
+/// The six pages of the observer that keep to "The style rules" (#699). They are the pages of
+/// [`observer_book_pages`], and the page of the image and the manifests. The README of the observer
+/// links each one.
+pub fn observer_style_pages() -> impl Iterator<Item = &'static str> {
+    observer_book_pages().chain(["development/observer-deploy.md"])
+}
+
 // ---- the snapshot helpers ----------------------------------------------------------------------
 
 /// A snapshot of the reference `text` from the in-memory Palette `api`, fetched at `t0`, with no
@@ -1256,6 +1287,12 @@ pub fn cluster_ref(uid: &str, profile: Option<&str>, pending: bool) -> strata::r
         profile: profile.map(str::to_string),
         pending,
     }
+}
+
+/// `project:<project>/<reference>`: the ref `reference`, read in the project `project`, as
+/// `in_project` of `strata::reference` writes it.
+pub fn in_project(project: &str, reference: &str) -> String {
+    format!("{}{project}/{reference}", strata::reference::PROJECT_PREFIX)
 }
 
 /// The listing that `options` asks for, from the in-memory Palette `api`, read at `t1` with no
@@ -1508,6 +1545,24 @@ pub fn lines_of(path: &Path) -> Vec<String> {
         .unwrap()
         .lines()
         .map(str::to_string)
+        .collect()
+}
+
+/// `value` with each field of `more` in its place. `more` is an object.
+pub fn merged(mut value: Value, more: Value) -> Value {
+    for (k, v) in more.as_object().unwrap() {
+        value[k] = v.clone();
+    }
+    value
+}
+
+/// The lines of the log `log` of a stand-in, one for each call. A run that calls no stand-in
+/// writes no log, and gives no line.
+pub fn calls_in(log: &Path) -> Vec<String> {
+    fs::read_to_string(log)
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
         .collect()
 }
 

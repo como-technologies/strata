@@ -10,6 +10,7 @@ use regex::Regex;
 
 use crate::contract::StandIn;
 use crate::files::{Lang, book, output_dir, pages, under};
+use crate::pages::LIVE_RUNS_PAGE;
 use crate::toml::toml_value;
 
 /// The use cases of the book, from the root of the repository.
@@ -103,7 +104,7 @@ fn release_tags(repo: &Path) -> Vec<String> {
     .expect("a pattern");
     for page in pages(&book(repo)) {
         let name = shown(repo, &page);
-        if name.ends_with("development/live-runs.md") || name.ends_with("development/release.md") {
+        if name.ends_with(LIVE_RUNS_PAGE) || name.ends_with("development/release.md") {
             continue;
         }
         let Some(text) = read(repo, &page, &mut bad) else {

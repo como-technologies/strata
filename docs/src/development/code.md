@@ -243,7 +243,12 @@ A finding is one of these:
    tree, apart from the names of its arguments. A method of Go, a function of a
    trait impl, and a body of fewer than 6 tokens are out. An interface or a
    trait asks for such a function in each type, and a short body, such as
-   `{ self.0 }`, is in too many functions.
+   `{ self.0 }`, is in too many functions. The body
+   `format!("{PROJECT_PREFIX}{project}/{reference}")` of `reference::in_project`
+   is out too: it has 3 tokens. The check reads the text of a format as one token,
+   so a body with the same text in another form is no copy. The tests cannot
+   name that `pub(crate)` function, so they call `in_project` of
+   `tests/common/mod.rs`, their one copy.
 
 A const or a function of the kinds 3 and 4 is a copy also when neither of the
 two can name the other. Two private items of two modules are such a copy. Move
@@ -257,8 +262,11 @@ A literal of the kind 1 is a copy only of a value that its file can name:
 
 - A private Rust item reaches its module and the children of its module. A
   `pub(crate)` item reaches its crate, and a `pub` item reaches its package.
-- The integration tests in `tests/` are a crate of their own. They reach only
-  a `pub` item of the library, and an item of the tests reaches only the tests.
+- The integration tests in `tests/`, the examples in `examples/`, and the
+  benchmarks in `benches/` are crates of their own. So is a binary:
+  `src/main.rs` and the modules that it declares, such as `src/cli/`, or a file
+  of `src/bin/`. Such a crate reaches only a `pub` item of the library, and its
+  own item reaches only its crate.
 - The table of `impl_closed_set!` and the texts of a function of a trait impl,
   such as `fmt` of `Display`, reach where their type reaches. A file that names
   the type can call the trait. When the file does not declare the type, they
@@ -276,8 +284,18 @@ can also be a word of a sentence, or a key of a document of Palette. The check
 knows two kinds of them, and they are no findings:
 
 - A dot between two characters of a word is a part of the word, as in a host
-  name or a file name. So `k8s` is no value of `registry.k8s.io`.
+  name or a file name. So `k8s` is no value of `registry.k8s.io`. A dot at an
+  end of a value is a part of the value, and it joins no word. So `.json` is a
+  value of `record-0.json`, and `.spectro.macro.` of `{{.spectro.macro.region}}`.
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
+
+A list of the words of a sentence, such as the words that a page must not use,
+holds no value of strata. The check cannot tell such a word from a value. So it
+lists a literal with the same text in the reach of the list, such as a command in
+a match arm. When the change adds the list, it lists each such literal of the
+tree. Name each such finding as a word of a sentence in the body of the pull
+request. A list that is private to a module of its own reaches no literal of
+another module.
 
 The check cannot find the other values of the world outside strata, so it lists
 them. Name each one with its reason in the body of the pull request. The verify
@@ -297,13 +315,17 @@ apart, and they are no findings:
 - `label`: the label of a failure: an argument of `t.Errorf` or of `panic!`, the
   message of `assert!`, or the argument `where` of a check.
 - `tag`: the tag of a field of a Go struct.
+- `word`: a word of a sentence, such as an argument for a parameter `noun` or
+  `nouns` of `count_of`. A field or an element of a row named `phrase` is one
+  too.
 
 Each line of a finding names the file, the line, the class, the literal, and
 each declaration that holds the value. Replace the copy with that declaration.
 The command exits 1 when it lists a finding, and 0 when it lists none.
 
 A file that the command reads and whose name is not UTF-8 stops it with exit 2,
-as it stops `just comment-words`. The message names the file. A table whose
+as it stops `just comment-words`. The message names the file, and the command
+skips another such name. A table whose
 visibility does not parse, such as `impl_texts!(pub(in 3) ...)`, also stops it
 with exit 2, because the compiler refuses such a table.
 
@@ -356,13 +378,15 @@ ASD-STE100.
 - A const of `tests/docs.rs` names a page of the book from `docs/src/`, such as
   `CODE_PAGE`. A list of the files of the repository names the page from the root
   of the repository, with `book_file`. Do not write the page again in that form.
+  A page that a check of `xtask` also reads has its const in `tests/common/pages.rs`,
+  such as `LIVE_RUNS_PAGE`. `xtask` includes that file.
 - `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
   the root of the repository. A test reads the folder from it, and does not write it again.
 - A test of another package uses a helper of `tests/common/` with `#[path]`. It does not copy the
   helper. Put such a helper in a file of its own, not in `mod.rs`, which only the root package
   uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_span.rs`,
-  `download.rs`, `git.rs`, `palette.rs`, `process.rs`, `route.rs`, `sentences.rs`, `server.rs`,
-  `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
+  `download.rs`, `git.rs`, `pages.rs`, `palette.rs`, `process.rs`, `route.rs`, `sentences.rs`,
+  `server.rs`, `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
 - A file of `tests/common/` that `xtask` includes cannot name an item of `xtask`, because the
   tests of strata include it too. So `marks_of` of `sentences.rs` keeps its own text of the
   extensions `rs` and `go`. A test of `xtask` compares each one with `Lang`.
@@ -402,8 +426,10 @@ ASD-STE100.
   [The tests send no report](./build-test.md#the-tests-send-no-report).
 - Start git with `git` or `isolate_git`, which give git its settings: see
   [The tests get no git setting of the machine](./build-test.md#the-tests-get-no-git-setting-of-the-machine).
-  A test of `xtask` that needs a git repository makes it with `Repo` of
-  `xtask/src/test_repo.rs`, which does each git step of a change.
+  A test makes a git repository with `init_repo` of `tests/common/git.rs`, and
+  commits each file with `commit_all`. A test of `xtask` makes a git repository
+  with `Repo` of `xtask/src/test_repo.rs`. `Repo` does each git step of a change
+  with the same helpers.
 - Start a process with `output_locked` or `spawn_locked` of `CommandExt`, never
   with `output`, `spawn`, or `status` of `Command`. To wait for the end of a
   process, call `wait` on the result of `spawn_locked`. Write a script that a test

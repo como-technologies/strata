@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 
 use crate::common::{
     CommandExt, FAKE_PORT_FORWARD, LIVE_EXAMPLE_PAGE, copy_scripts, executable, fake_bin,
-    just_dry_run, on_path, path_with, repo_file, text, walk,
+    just_dry_run, observer_style_pages, on_path, path_with, repo_file, text, walk,
 };
 
 /// The key of Palette in a run. A run must not show it in an argument of `kubectl` or in a file.
@@ -941,15 +941,7 @@ fn the_readme_of_the_observer_holds_only_links_to_the_book_and_each_link_exists(
         );
         targets.push(file.trim_start_matches("../docs/src/").to_string());
     }
-    for page in [
-        "automation/observer.md",
-        "use-cases/observer.md",
-        "reference/observer-api.md",
-        "development/observer.md",
-        "development/observer-api.md",
-        "development/observer-deploy.md",
-        LIVE_EXAMPLE_PAGE,
-    ] {
+    for page in observer_style_pages().chain([LIVE_EXAMPLE_PAGE]) {
         assert!(targets.iter().any(|t| t == page), "the README lacks {page}");
     }
     assert!(readme.contains("`just observer-up`"));

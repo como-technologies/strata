@@ -6,8 +6,8 @@ use std::io::Read;
 use std::path::Path;
 
 use super::go::GoFile;
-use super::place::{Context, LABEL_NAMES, Literal, literals};
-use super::reach::{Reach, rust_reach};
+use super::place::{Context, Literal, Roles, literals, role_of};
+use super::reach::{MAIN_FILE, Reach, RustPackage, rust_reach};
 use super::rust::RustFile;
 use super::token::Token;
 use super::{Func, Holder, Kind, go, rust};
@@ -263,23 +263,20 @@ fn go_packages(
     packages
 }
 
-/// The positions of the parameters that hold a label, by the name of the function.
-type Labels = BTreeMap<String, BTreeSet<usize>>;
-
-/// The positions of the parameters of each function of a tree that hold a label, by the name of
-/// the function. A Go variable that names a function takes the positions of that function.
-fn labels_of(funcs: &[&Func], aliases: &[(String, String)]) -> Labels {
-    let mut out = Labels::new();
+/// The class of each argument of a function of a tree that holds a label or a word, by the name
+/// of the function. A Go variable that names a function takes the classes of that function.
+fn roles_of(funcs: &[&Func], aliases: &[(String, String)]) -> Roles {
+    let mut out = Roles::new();
     for func in funcs {
         for (at, param) in func.params.iter().enumerate() {
-            if LABEL_NAMES.contains(&param.as_str()) {
-                out.entry(func.name.clone()).or_default().insert(at);
+            if let Some(class) = role_of(param) {
+                out.entry(func.name.clone()).or_default().insert(at, class);
             }
         }
     }
     for (alias, target) in aliases {
-        if let Some(positions) = out.get(target).cloned() {
-            out.entry(alias.clone()).or_default().extend(positions);
+        if let Some(classes) = out.get(target).cloned() {
+            out.entry(alias.clone()).or_default().extend(classes);
         }
     }
     out
@@ -296,7 +293,7 @@ fn rust_tests(path: &str, file: &RustFile) -> TestLines {
 }
 
 /// Build the tree from the parsed files: the holders of each file, then the literals of each
-/// file with the labels of its tree.
+/// file with the roles of its tree.
 fn build(
     parsed: Vec<(String, String, Parsed)>,
     roots: &BTreeMap<Lang, Vec<String>>,
@@ -304,19 +301,21 @@ fn build(
 ) -> Tree {
     let packages = go_packages(&parsed, modules);
     let rust_roots = roots_of(roots, Lang::Rust);
+    let crates = rust_packages(&parsed, rust_roots);
     let mut tree = Tree::default();
     for (path, root, file) in &parsed {
         match file {
-            Parsed::Rust(file, _) => tree
-                .holders
-                .extend(rust_holders(path, root, rust_roots, file)),
+            Parsed::Rust(file, _) => {
+                tree.holders
+                    .extend(rust_holders(path, &crates[root], rust_roots, file))
+            }
             Parsed::Go(file) => tree.holders.extend(go_holders(path, root, file, &packages)),
         }
     }
-    let labels = tree_labels(&parsed);
+    let roles = tree_roles(&parsed);
     let walked: Vec<_> = parsed
         .iter()
-        .map(|(path, root, file)| walk(path, root, file, &packages, &labels))
+        .map(|(path, root, file)| walk(path, root, file, &packages, &roles))
         .collect();
     for ((path, root, file), (tests, literals)) in parsed.into_iter().zip(walked) {
         let (lang, funcs, shared) = match file {
@@ -339,9 +338,9 @@ fn build(
     tree
 }
 
-/// The labels of each package tree, by the language and the root of the tree. A label is the
-/// position of a parameter of a function that holds the label of a failure.
-fn tree_labels(parsed: &[(String, String, Parsed)]) -> BTreeMap<(Lang, &str), Labels> {
+/// The roles of the parameters of each package tree, by the language and the root of the tree:
+/// see [`roles_of`].
+fn tree_roles(parsed: &[(String, String, Parsed)]) -> BTreeMap<(Lang, &str), Roles> {
     let mut funcs: BTreeMap<(Lang, &str), Vec<&Func>> = BTreeMap::new();
     let mut aliases: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     for (_, root, file) in parsed {
@@ -368,7 +367,7 @@ fn tree_labels(parsed: &[(String, String, Parsed)]) -> BTreeMap<(Lang, &str), La
         .iter()
         .map(|(key, funcs)| {
             let aliases = aliases.get(key.1).map_or(&[][..], Vec::as_slice);
-            (*key, labels_of(funcs, aliases))
+            (*key, roles_of(funcs, aliases))
         })
         .collect()
 }
@@ -379,16 +378,16 @@ fn walk(
     root: &str,
     file: &Parsed,
     packages: &GoPackages,
-    labels: &BTreeMap<(Lang, &str), Labels>,
+    roles: &BTreeMap<(Lang, &str), Roles>,
 ) -> (TestLines, Vec<Literal>) {
     let (lang, tests, tokens) = match file {
         Parsed::Rust(file, tokens) => (Lang::Rust, rust_tests(path, file), tokens),
         Parsed::Go(file) => (Lang::Go, go_tests(path, packages), &file.code),
     };
-    let (no_labels, no_structs) = (BTreeMap::new(), BTreeMap::new());
+    let (no_roles, no_structs) = (BTreeMap::new(), BTreeMap::new());
     let context = Context {
         lang,
-        labels: labels.get(&(lang, root)).unwrap_or(&no_labels),
+        roles: roles.get(&(lang, root)).unwrap_or(&no_roles),
         structs: packages.structs.get(dir_of(path)).unwrap_or(&no_structs),
         tests: &tests,
     };
@@ -396,8 +395,32 @@ fn walk(
     (tests, literals)
 }
 
-/// The holders of the values of a Rust file, with the reach of each one.
-fn rust_holders(path: &str, root: &str, roots: &[String], file: &RustFile) -> Vec<Holder> {
+/// The Rust package of each root of `roots`, by its root, with the modules that its file
+/// [`MAIN_FILE`] declares in `parsed`.
+fn rust_packages(
+    parsed: &[(String, String, Parsed)],
+    roots: &[String],
+) -> BTreeMap<String, RustPackage> {
+    roots
+        .iter()
+        .map(|root| {
+            let main = format!("{root}{MAIN_FILE}");
+            let modules = parsed.iter().find_map(|(path, _, file)| match file {
+                Parsed::Rust(file, _) if *path == main => Some(file.modules.as_slice()),
+                _ => None,
+            });
+            (root.clone(), RustPackage::new(root, modules))
+        })
+        .collect()
+}
+
+/// The holders of the values of a Rust file of `package`, with the reach of each one.
+fn rust_holders(
+    path: &str,
+    package: &RustPackage,
+    roots: &[String],
+    file: &RustFile,
+) -> Vec<Holder> {
     let tests = rust_tests(path, file);
     file.values
         .iter()
@@ -412,7 +435,7 @@ fn rust_holders(path: &str, root: &str, roots: &[String], file: &RustFile) -> Ve
                 Kind::Const
             },
             lang: Lang::Rust,
-            reach: rust_reach(path, root, roots, value.scope, tests.holds(value.line)),
+            reach: rust_reach(path, package, roots, value.scope, tests.holds(value.line)),
         })
         .collect()
 }

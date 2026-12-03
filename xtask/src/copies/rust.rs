@@ -16,7 +16,7 @@ use syn::parse::ParseStream;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
-    Block, Expr, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemMacro,
+    Block, Expr, ImplItemConst, ImplItemFn, Item, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemMacro,
     ItemStruct, Lit, Pat, ReturnType, Signature, Type, Visibility,
 };
 
@@ -56,6 +56,9 @@ pub struct RustFile {
     pub funcs: Vec<Func>,
     /// The lines of each item of test code.
     pub tests: TestLines,
+    /// The name of each module that the file declares in a file of its own, as `mod cli;` does. A
+    /// module with a `#[path]` is out, because its file is at another place.
+    pub modules: Vec<String>,
 }
 
 /// The tokens of the Rust source `text`, in a tree of brackets. An attribute, also a doc
@@ -160,6 +163,7 @@ pub fn read(text: &str) -> Result<RustFile, String> {
         text,
         file: RustFile {
             tests: TestLines::of(&file),
+            modules: module_files(&file),
             ..RustFile::default()
         },
         types: types.0,
@@ -172,6 +176,23 @@ pub fn read(text: &str) -> Result<RustFile, String> {
         Some(fault) => Err(fault),
         None => Ok(reader.file),
     }
+}
+
+/// The name of each module that `file` declares in a file of its own, such as `cli` of `mod cli;`.
+/// A module with a `#[path]` attribute is out.
+fn module_files(file: &syn::File) -> Vec<String> {
+    file.items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Mod(module)
+                if module.content.is_none()
+                    && !module.attrs.iter().any(|a| a.path().is_ident("path")) =>
+            {
+                Some(module.ident.to_string())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The name of the closed set of the name of a text, such as `Tier` of `Tier::Running`.

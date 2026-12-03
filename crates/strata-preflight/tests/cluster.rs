@@ -32,7 +32,8 @@ mod routes;
 
 use routes::{
     aws_validate_route, cloud_config_route, cluster_route, cluster_variables_route,
-    edge_host_route, manifests_route, no_create_results, post, profile_route, variables_route,
+    edge_host_route, manifests_route, no_create_results, post, profile_route,
+    required_variable_message, variables_route,
 };
 
 /// A cluster of one profile that declares the variable `pod_cidr`, and a value for it.
@@ -280,10 +281,6 @@ const SAID: [&str; 3] = [
     "Palette refused the entity: InvalidDropDownVariable: Dropdown variable 'tier_label' in spectrocluster is invalid: label '[value of tier_label]' is not a valid option",
 ];
 
-/// The refusal of a required variable with no value, as the message template of Palette writes
-/// it. It quotes no value.
-const REQUIRED_VARIABLE: &str = "spectrocluster variable is invalid due to default value can't be empty for required variable 'region_name'";
-
 /// The cluster `c1` with `variables`, as pairs of a name and a value. Its validate route answers
 /// HTTP `status` with the refusal `code` and `message`.
 fn refusing(variables: &[(&str, &str)], status: u16, code: &str, message: &str) -> MemoryApi {
@@ -324,13 +321,13 @@ fn reports(mut report: Report) -> [(&'static str, String); 3] {
 #[test]
 fn a_refusal_of_a_variable_or_a_cidr_fails_palette_validate_with_the_message_of_palette_at_http_500_and_400()
  {
-    let required =
-        format!("Palette refused the entity: {INVALID_VARIABLE_CODE}: {REQUIRED_VARIABLE}");
+    let refusal = required_variable_message("region_name");
+    let required = format!("Palette refused the entity: {INVALID_VARIABLE_CODE}: {refusal}");
     let cases = REFUSALS
         .iter()
         .zip(SAID)
         .map(|((code, _, message), said)| (*code, *message, said))
-        .chain([(INVALID_VARIABLE_CODE, REQUIRED_VARIABLE, required.as_str())]);
+        .chain([(INVALID_VARIABLE_CODE, refusal.as_str(), required.as_str())]);
     for (code, message, said) in cases {
         for status in [500, 400] {
             let api = refusing(&QUOTED, status, code, message);

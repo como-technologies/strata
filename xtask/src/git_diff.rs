@@ -35,11 +35,14 @@ pub fn git_bytes(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 /// The numbers of the lines that `git diff` adds, for each file of the new side. `revisions` names
 /// the two sides, such as a commit for the work tree, or `BASE...HEAD`. `paths` limits the files.
 ///
-/// A line of a file that git finds as moved is not an added line.
+/// A line of a file that git finds as moved is not an added line. `reads` is true for the name of
+/// a file that the check reads. The error names such a file whose name is not UTF-8, and another
+/// such name is out.
 pub fn added(
     repo: &Path,
     revisions: &str,
     paths: &[&str],
+    reads: &dyn Fn(&str) -> bool,
 ) -> Result<BTreeMap<String, BTreeSet<usize>>, String> {
     let mut args = vec![
         "diff",
@@ -53,15 +56,19 @@ pub fn added(
         "--",
     ];
     args.extend(paths);
-    added_lines(&git(repo, &args)?)
+    added_lines(&git(repo, &args)?, reads)
 }
 
 /// The numbers of the lines that `diff` adds, for each file of the new side. `diff` is the output
 /// of `git diff --unified=0`, so a hunk holds only the lines that it adds or removes.
 ///
 /// The header of a file starts at `diff --git`, and its first hunk ends it. So an added line that
-/// starts with `++ ` is no header. The error names a file whose name does not decode to UTF-8.
-fn added_lines(diff: &str) -> Result<BTreeMap<String, BTreeSet<usize>>, String> {
+/// starts with `++ ` is no header. The error names a file of `reads` whose name does not decode to
+/// UTF-8.
+fn added_lines(
+    diff: &str,
+    reads: &dyn Fn(&str) -> bool,
+) -> Result<BTreeMap<String, BTreeSet<usize>>, String> {
     let mut added: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     let mut file = None;
     let mut header = false;
@@ -70,7 +77,7 @@ fn added_lines(diff: &str) -> Result<BTreeMap<String, BTreeSet<usize>>, String> 
             header = true;
             file = None;
         } else if header && let Some(path) = line.strip_prefix("+++ ") {
-            file = new_path(path)?;
+            file = new_path(path, reads)?;
         } else if let Some(hunk) = line.strip_prefix("@@ ") {
             header = false;
             if let (Some(path), Some(lines)) = (&file, new_lines(hunk)) {
@@ -86,13 +93,17 @@ fn added_lines(diff: &str) -> Result<BTreeMap<String, BTreeSet<usize>>, String> 
 ///
 /// git writes a name that holds a space with a tab at its end, also after the end quote. It writes
 /// a name that holds a control character, a `"`, a `\`, or a character that is not ASCII in quotes,
-/// with the escapes of C. The error names a name in quotes that does not decode to UTF-8.
-fn new_path(name: &str) -> Result<Option<String>, String> {
+/// with the escapes of C. A name in quotes that does not decode to UTF-8 is an error for a file
+/// of `reads`. Another such name gives no path.
+fn new_path(name: &str, reads: &dyn Fn(&str) -> bool) -> Result<Option<String>, String> {
     let name = name.strip_suffix('\t').unwrap_or(name);
     let path = if name.starts_with('"') {
         let bytes = quoted::unquote(name).map_err(|e| format!("git diff: {e}"))?;
-        String::from_utf8(bytes)
-            .map_err(|_| format!("git diff: the file name {name} is not UTF-8"))?
+        match String::from_utf8(bytes) {
+            Ok(path) => path,
+            Err(e) if !reads(&String::from_utf8_lossy(e.as_bytes())) => return Ok(None),
+            Err(_) => return Err(format!("git diff: the file name {name} is not UTF-8")),
+        }
     } else {
         name.to_string()
     };
@@ -141,15 +152,15 @@ rename to new.go
 +++ b/new.go
 @@ -4 +4 @@
 ";
-        let added = added_lines(diff).unwrap();
+        let added = added_lines(diff, &|_| true).unwrap();
         assert_eq!(added.keys().collect::<Vec<_>>(), ["new.go", "src/a.rs"]);
         assert_eq!(added["src/a.rs"], BTreeSet::from([3, 4, 5, 11]));
         assert_eq!(added["new.go"], BTreeSet::from([4]));
     }
 
-    /// The criterion of #944. git writes a tab after a name with a space, also after the end quote.
-    /// It writes a name with a mark or a character that is not ASCII in quotes. A name that is not
-    /// UTF-8 is an error.
+    /// The criteria of #944 and #974. git writes a tab after a name with a space, also after the end
+    /// quote. It writes a name with a mark or a character that is not ASCII in quotes. A name that is
+    /// not UTF-8 is an error only for a file that the check reads.
     #[test]
     fn the_added_lines_of_a_diff_name_a_file_with_a_space_a_mark_or_a_character_that_is_not_ascii()
     {
@@ -167,7 +178,7 @@ diff --git \"a/a \\303\\251.rs\" \"b/a \\303\\251.rs\"
 +++ \"b/a \\303\\251.rs\"\t
 @@ -0,0 +4 @@
 ";
-        let added = added_lines(diff).unwrap();
+        let added = added_lines(diff, &|_| true).unwrap();
         assert_eq!(
             added,
             BTreeMap::from([
@@ -178,10 +189,17 @@ diff --git \"a/a \\303\\251.rs\" \"b/a \\303\\251.rs\"
             ])
         );
 
-        let latin = "diff --git \"a/caf\\351.rs\" \"b/caf\\351.rs\"\n+++ \"b/caf\\351.rs\"\n";
+        let latin = "diff --git \"a/caf\\351.rs\" \"b/caf\\351.rs\"\n+++ \"b/caf\\351.rs\"\n@@ -0,0 +1 @@\n";
+        let rust = |path: &str| path.ends_with(".rs");
         assert_eq!(
-            added_lines(latin).unwrap_err(),
+            added_lines(latin, &rust).unwrap_err(),
             "git diff: the file name \"b/caf\\351.rs\" is not UTF-8"
+        );
+        // a check that does not read the file skips its name, as `just copies` does
+        assert!(
+            added_lines(latin, &|path| path.ends_with(".md"))
+                .unwrap()
+                .is_empty()
         );
     }
 }

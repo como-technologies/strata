@@ -45,15 +45,19 @@ pub fn counts(value: &str) -> bool {
 /// `read-errors`.
 ///
 /// A dot between two characters of a word is a part of the word, as in a host name or a file
-/// name. So `k8s` is not in `registry.k8s.io`, and `www.` is not in `www.example.com`.
+/// name. So `k8s` is not in `registry.k8s.io`. A dot at an end of `value` is the end of the value,
+/// and it joins no word. So `.json` is in `record-0.json`, and `.spectro.macro.` is in
+/// `{{.spectro.macro.region}}`.
 fn holds_word(text: &str, value: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
     let length = value.chars().count();
+    let first_in_word = value.chars().next().is_some_and(word_char);
+    let last_in_word = value.chars().next_back().is_some_and(word_char);
     text.match_indices(value).any(|(at, _)| {
         let start = text[..at].chars().count();
         let end = start + length;
         let joined = |left: usize| in_word(&chars, left) && in_word(&chars, left + 1);
-        !(start > 0 && joined(start - 1)) && !joined(end - 1)
+        !(first_in_word && start > 0 && joined(start - 1)) && !(last_in_word && joined(end - 1))
     })
 }
 

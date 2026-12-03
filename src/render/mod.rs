@@ -147,16 +147,16 @@ fn joined_note<const N: usize>(parts: [Option<&str>; N]) -> Option<String> {
 /// `2 profiles`, `1 profile`, or `no profiles`.
 ///
 /// Each count and its noun in a report comes from here, so zero reads in one way.
-pub fn count_of(n: usize, singular: &str) -> String {
-    count_of_noun(n, singular, &format!("{singular}s"))
+pub fn count_of(n: usize, noun: &str) -> String {
+    count_of_noun(n, noun, &format!("{noun}s"))
 }
 
 /// `2 registries`, `1 registry`, or `no registries`: [`count_of`] for a noun whose plural is
-/// `many`, and not the singular `one` with an `s`.
-pub(crate) fn count_of_noun(n: usize, one: &str, many: &str) -> String {
+/// `nouns`, and not the singular `noun` with an `s`.
+pub(crate) fn count_of_noun(n: usize, noun: &str, nouns: &str) -> String {
     match n {
-        0 => format!("no {many}"),
-        n => format!("{n} {}", plural(n, one, many)),
+        0 => format!("no {nouns}"),
+        n => format!("{n} {}", plural(n, noun, nouns)),
     }
 }
 

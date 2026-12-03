@@ -186,6 +186,9 @@
 #   api.sh get-kubeconfig CLUSTER_UID
 #       Print the kubeconfig of a cluster, for a caller that writes it to a temporary file and
 #       deletes it. It is a credential: do not save it, and do not print it to a log.
+#   api.sh events CLUSTER_UID
+#       GET the first page of the events of a cluster, from events_route, and print the answer. A
+#       read, for a check.
 #   api.sh get PATH
 #       GET one path, `/v1/...`, and print the answer. A read, for a check.
 #   api.sh get-status PATH
@@ -1063,6 +1066,7 @@ case "${1:-}" in
   macro-set) shift; macro_set "$@" ;;
   macro-delete) shift; macro_delete "$@" ;;
   get-kubeconfig) shift; get_kubeconfig "$@" ;;
+  events) shift; [ -n "${1:-}" ] || die "usage: api.sh events CLUSTER_UID"; call GET "$(events_route "$1")" ;;
   get) shift; [ -n "${1:-}" ] || die "usage: api.sh get PATH"; call GET "$1" ;;
   get-status) shift; get_status "$@" ;;
   tenant-get-status) shift; PROJECT="" get_status "$@" ;;

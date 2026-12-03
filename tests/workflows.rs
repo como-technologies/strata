@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
 use crate::common::{
-    CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, code_spans,
-    executable, git, input_expression, isolate_git, just_dry_run, on_path, one_line, page_section,
-    recipe, repo_file, runs_of, script, steps, strings, table_rows, text, toml_value, walk,
-    workflow, workflow_files, workflow_text,
+    CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, calls_in,
+    code_spans, executable, init_repo, input_expression, isolate_git, just_dry_run, on_path,
+    one_line, page_section, recipe, repo_file, runs_of, script, steps, strings, table_rows, text,
+    toml_value, walk, workflow, workflow_files, workflow_text,
 };
 
 #[test]
@@ -599,11 +599,7 @@ struct StepRun {
 impl StepRun {
     /// The calls of the stand-ins, one for each line: the name of the tool and its arguments.
     fn calls(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.path().join("calls.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+        calls_in(&self.dir.path().join("calls.log"))
     }
 
     /// The text that the step appended to the summary of the job.
@@ -630,7 +626,7 @@ fn run_step_with(file: &str, step: &str, env: &[(&str, &str)], tools: &[(&str, &
         .find(|s| s["name"].as_str() == Some(step))
         .unwrap_or_else(|| panic!("{file} has no step named {step}"));
     let dir = tempfile::tempdir().unwrap();
-    git(dir.path(), &["init", "-q"]);
+    init_repo(dir.path());
     for (tool, body) in tools {
         let at = dir.path().join(tool);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();

@@ -48,11 +48,11 @@ fn tenant() -> MemoryApi {
 }
 
 fn candidate(dir: &Path, registry: &str, layer: Value) -> std::path::PathBuf {
-    let mut l = json!({"name": CHART, "version": "1.0.0", "registry": registry,
-        "values": "replicas: 2\n"});
-    for (k, v) in layer.as_object().unwrap() {
-        l[k] = v.clone();
-    }
+    let l = common::merged(
+        json!({"name": CHART, "version": "1.0.0", "registry": registry,
+            "values": "replicas: 2\n"}),
+        layer,
+    );
     let doc = json!({"name": "charts-probe", "version": "1.0.0", "type": "add-on",
         "cloudType": "all", "layers": [l]});
     let file = dir.join(format!("{registry}.yaml"));

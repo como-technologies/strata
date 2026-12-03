@@ -831,7 +831,7 @@ fn page_link(repo: &str) -> String {
 /// A directory that is a git checkout with the remote `origin` at `url`, or with no remote.
 fn checkout(url: Option<&str>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    git(dir.path(), &["init", "-q", "-b", "main"]);
+    init_repo(dir.path());
     if let Some(url) = url {
         git(dir.path(), &["remote", "add", "origin", url]);
     }
@@ -2007,11 +2007,7 @@ exit 2
     }
 
     fn calls(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.path().join("calls.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(String::from)
-            .collect()
+        calls_in(&self.dir.path().join("calls.log"))
     }
 
     fn runs(&self) -> Vec<String> {
@@ -2273,11 +2269,7 @@ impl Timer {
     }
 
     fn calls(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.path().join("calls.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(String::from)
-            .collect()
+        calls_in(&self.dir.path().join("calls.log"))
     }
 }
 

@@ -77,6 +77,14 @@ pub fn no_roles_message(user: &str) -> String {
     format!("No roles associated to user '{user}'")
 }
 
+/// The message of the refusal of the required variable `name` with no value, with the code
+/// `InvalidVariable`. Palette names the variable, and quotes no value.
+pub fn required_variable_message(name: &str) -> String {
+    format!(
+        "spectrocluster variable is invalid due to default value can't be empty for required variable '{name}'"
+    )
+}
+
 /// The answer of Palette to the cluster listing for a key whose roles in the project `lab` do not
 /// give `cluster.list`. It is HTTP 500, not 403, with the code of [`Denial::Project`].
 ///
