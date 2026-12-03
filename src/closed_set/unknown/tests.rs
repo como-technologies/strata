@@ -19,6 +19,7 @@ use crate::api::{CLUSTER_TEMPLATE, MemoryApi, OCI_SUMMARY_TEMPLATE, PROFILE_TEMP
 use crate::json::opt_set;
 use crate::model::oci_provider::OciProvider;
 use crate::model::pack_state::PackState;
+use crate::pages::{REPORT_REFERENCE_PAGE, book_file};
 use crate::snapshot::{PROVIDER_TYPE_ANNOTATION, Pack};
 use crate::term::progress::Progress;
 
@@ -261,7 +262,7 @@ fn the_log_adds_a_line_to_the_lines_it_has_and_makes_the_folder() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("state").join("strata").join(FILE);
     full_line().append(&file).unwrap();
-    Line::new("PackState", "quarantined", "/v1/packs")
+    Line::new("PackState", "quarantined", routes::PACKS)
         .append(&file)
         .unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
@@ -317,7 +318,7 @@ fn a_pack_state_that_the_listing_gives_and_the_set_does_not_name_names_the_pack_
             lines[0].sighting.set.as_str(),
             lines[0].sighting.route.as_str()
         ),
-        ("PackState", "/v1/packs")
+        ("PackState", routes::PACKS)
     );
 }
 
@@ -364,7 +365,7 @@ fn log_of(lines: &[&str]) -> String {
 
 /// A line of the log as strata writes it, with the value `value`.
 fn written(value: &str) -> String {
-    serde_json::to_string(&Line::new("PackState", value, "/v1/packs")).unwrap()
+    serde_json::to_string(&Line::new("PackState", value, routes::PACKS)).unwrap()
 }
 
 #[test]
@@ -629,7 +630,7 @@ fn the_mark_is_a_file_beside_the_log_and_a_missing_or_damaged_mark_counts_none()
 
 /// A line with the set `set`, the value `value`, and the version `strata` of strata.
 fn line_of(set: &str, value: &str, strata: &str) -> Line {
-    let mut line = Line::new(set, value, "/v1/packs");
+    let mut line = Line::new(set, value, routes::PACKS);
     line.sighting.strata = strata.to_string();
     line
 }
@@ -765,11 +766,14 @@ fn at(hours: i64) -> DateTime<Utc> {
 fn the_hint_names_strata_report_and_what_the_user_can_send() {
     // the book quotes the words of the hint, so the page and the const must agree
     let page = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/reference/report.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(book_file(REPORT_REFERENCE_PAGE)),
     )
     .unwrap();
     let page = page.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(page.contains(TEXT), "reference/report.md lacks {TEXT:?}");
+    assert!(
+        page.contains(TEXT),
+        "{REPORT_REFERENCE_PAGE} lacks {TEXT:?}"
+    );
     assert!(TEXT.starts_with("`strata report` "), "{TEXT}");
 }
 

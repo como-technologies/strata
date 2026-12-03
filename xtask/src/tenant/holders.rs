@@ -14,7 +14,10 @@ use super::routes::{
     paged, profile_route, virtual_clusters_file,
 };
 use super::{TENANT, Tenant};
-use crate::common_palette::{APP_PROFILE_LISTING, EDGE_HOST_SEARCH, edge_host_route};
+use crate::common_palette::{
+    APP_PROFILE_LISTING, EDGE_HOST_SEARCH, GROUP_LISTING, app_deployment_route,
+    edge_host_manifest_route, edge_host_route,
+};
 
 /// The host cluster of each cluster group. The book lists no host cluster.
 const GROUP_HOST: &str = "64f5000000000000000000b1";
@@ -29,7 +32,7 @@ impl Tenant {
     /// holds each manifest by uid alone. So strata reads the manifests of the profile.
     pub fn edge_host(&self, project: &str, uid: &str, name: &str, profiles: &[&str]) {
         let templates = self.holder_templates(project, uid, profiles, |_, _, copy| {
-            format!("{EDGE_HOSTS}/{uid}/pack/manifests/{copy}")
+            file_route(&edge_host_manifest_route(uid, copy))
         });
         self.write(
             project,
@@ -124,7 +127,7 @@ impl Tenant {
         );
         self.write(
             project,
-            "v1/clustergroups/hostCluster/metadata",
+            &file_route(GROUP_LISTING),
             &json!({"items": [{"uid": uid, "name": name,
                 "scope": ProfileScope::Project.as_str()}]}),
         );
@@ -237,7 +240,11 @@ impl Tenant {
                 "uid": profile, "version": version}}},
             "status": {"state": "Deployed"},
         });
-        self.write(project, &format!("v1/appDeployments/{uid}"), &deployment);
+        self.write(
+            project,
+            &file_route(&app_deployment_route(uid)),
+            &deployment,
+        );
         let listing = paged(APP_DEPLOYMENT_LISTING);
         let mut page = self.read(project, &listing);
         page["appDeployments"]

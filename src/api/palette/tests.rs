@@ -36,7 +36,7 @@ fn the_copy_of_a_manifest_that_a_holder_keeps_reads_as_a_manifest_of_a_profile_d
 #[test]
 fn a_name_and_a_version_that_two_app_profiles_have_are_ambiguous() {
     let api = MemoryApi::new().with(
-        APP_PROFILE_LISTING,
+        routes::APP_PROFILE_LISTING,
         json!({"appProfiles": [
             {"metadata": {"name": "shop", "uid": "ap2"}, "spec": {"version": "1.0.0"}},
             {"metadata": {"name": "shop", "uid": "ap1"}, "spec": {"version": "1.0.0"}},
@@ -74,7 +74,10 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
                 routes::pack_entity_answer(&[]),
             )
             .with(
-                "/v1/packs?filters=spec.name=a%2Fb%3Fc&limit=100&offset=100",
+                format!(
+                    "{}?filters=spec.name=a%2Fb%3Fc&limit=100&offset=100",
+                    routes::PACKS
+                ),
                 json!({"items": [1]}),
             ),
     );
@@ -98,12 +101,15 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
 fn the_registry_listings_read_the_metadata_and_the_summary_of_a_kind() {
     let p = Palette::new(
         MemoryApi::new()
-            .with(REGISTRY_METADATA, json!({"items": [1]}))
+            .with(routes::REGISTRY_LISTING, json!({"items": [1]}))
             .with(
                 routes::registry_summary_route(RegistryKind::Pack),
                 json!({"items": [2]}),
             )
-            .with(OCI_SUMMARY_TEMPLATE, json!({"items": [3]})),
+            .with(
+                routes::registry_summary_route(RegistryKind::Oci),
+                json!({"items": [3]}),
+            ),
     );
     assert_eq!(p.registry_metadata().unwrap()["items"], json!([1]));
     assert_eq!(
@@ -236,12 +242,12 @@ fn the_profile_search_gives_the_uid_of_each_version_of_a_scope_over_each_page() 
     };
     let api = MemoryApi::new()
         .with_post(
-            &with_limit(PROFILE_SEARCH),
+            routes::PROFILE_SEARCH,
             &body,
             json!({"items": names(0, 50), "listmeta": {"count": 51, "limit": 50, "offset": 0}}),
         )
         .with_post(
-            &format!("{}&offset=50", with_limit(PROFILE_SEARCH)),
+            &format!("{}&offset=50", routes::PROFILE_SEARCH),
             &body,
             json!({"items": [{"metadata": {"name": "p50"}, "specSummary": {"versions": [
                     {"version": "1.0.0", "uid": "u50"}, {"version": "2.0.0", "uid": "u50b"}]}}],
@@ -450,7 +456,7 @@ fn a_uid_with_a_slash_goes_into_each_route_escaped() {
 #[test]
 fn one_pager_walks_a_get_listing_and_a_post_search_by_continue() {
     let notifications = routes::cluster_notifications_route("c1");
-    let search = with_limit(EDGE_HOST_SEARCH);
+    let search = routes::EDGE_HOST_SEARCH;
     let api = MemoryApi::new()
         .with(
             &notifications,
@@ -461,11 +467,11 @@ fn one_pager_walks_a_get_listing_and_a_post_search_by_continue() {
             json!({"items": [3], "listmeta": {"continue": ""}}),
         )
         .with(
-            format!("POST {search}"),
+            routes::post(search),
             json!({"items": [4], "listmeta": {"continue": "t 2"}}),
         )
         .with(
-            format!("POST {search}&continue=t%202"),
+            format!("{}&continue=t%202", routes::post(search)),
             json!({"items": null, "listmeta": {"continue": "t3"}}),
         );
     let p = Palette::new(&api);
@@ -491,10 +497,13 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
         |uid: &str| json!({"metadata": {"uid": uid}, "spec": {"clusterProfileTemplates": []}});
     let api = MemoryApi::new()
         .with(
-            CLUSTER_LISTING,
+            routes::CLUSTER_LISTING,
             json!([{"metadata": {"name": "lab", "uid": "c1"}}]),
         )
-        .with(CLUSTER_SEARCH_SCHEMA, json!({"schema": {"properties": []}}))
+        .with(
+            routes::CLUSTER_SEARCH_SCHEMA,
+            json!({"schema": {"properties": []}}),
+        )
         .with(routes::cluster_route("c1"), templates("c1"))
         .with(
             routes::cluster_manifests_route("c1"),
@@ -502,12 +511,12 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
         )
         .with(routes::cluster_variables_route("c1"), json!([]))
         .with(
-            CLUSTER_GROUP_LISTING,
+            routes::GROUP_LISTING,
             json!({"items": [{"name": "dev", "uid": "g1"}]}),
         )
         .with(routes::group_route("g1"), templates("g1"))
         .with(
-            format!("POST {}", with_limit(EDGE_HOST_SEARCH)),
+            routes::post(routes::EDGE_HOST_SEARCH),
             json!({"items": [{"metadata": {"name": "store", "uid": "e1"}}],
                     "listmeta": {"continue": ""}}),
         )
@@ -532,13 +541,13 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
         assert_eq!(err.kind(), expected, "{err}");
     }
     // another error of the document by uid returns, and strata tries no name
-    let lookups = api.calls(CLUSTER_LISTING);
+    let lookups = api.calls(routes::CLUSTER_LISTING);
     let broken = api.clone().failing(routes::cluster_route("c9"), 500, "{}");
     let err = Palette::new(&broken)
         .fetch_subject(SubjectKind::Cluster, "c9", &quiet)
         .unwrap_err();
     assert!(matches!(err, Error::Api { status: 500, .. }), "{err}");
-    assert_eq!(broken.calls(CLUSTER_LISTING), lookups);
+    assert_eq!(broken.calls(routes::CLUSTER_LISTING), lookups);
 }
 
 #[test]
@@ -599,18 +608,19 @@ fn the_path_functions_give_the_route_that_the_read_sends() {
         cluster_events_path("u1"),
         routes::cluster_events_route("u1")
     );
-    // the read sends the path that the function gives
+    // the read sends the route of the helper, which is the path that the function gives
+    let (summary, cluster) = (
+        routes::cluster_summary_route("u1"),
+        routes::cluster_route("u1"),
+    );
     let api = MemoryApi::new()
-        .with(cluster_summary_path("u1"), json!({"status": {}}))
-        .with(
-            subject_path(SubjectKind::Cluster, "u1"),
-            json!({"spec": {}}),
-        );
+        .with(summary.as_str(), json!({"status": {}}))
+        .with(cluster.as_str(), json!({"spec": {}}));
     let p = Palette::new(&api);
     p.fetch_cluster_summary("u1").unwrap();
     p.subject_document(SubjectKind::Cluster, "u1").unwrap();
-    assert_eq!(api.calls(&cluster_summary_path("u1")), 1);
-    assert_eq!(api.calls(&subject_path(SubjectKind::Cluster, "u1")), 1);
+    assert_eq!(api.calls(&summary), 1);
+    assert_eq!(api.calls(&cluster), 1);
 }
 
 #[test]
@@ -720,7 +730,7 @@ fn the_copy_of_a_manifest_goes_into_a_pack_whose_spec_is_not_an_object() {
 #[test]
 fn the_update_that_waits_goes_into_a_cluster_whose_spec_is_not_an_object() {
     let api = MemoryApi::new().with(
-        "/v1/spectroclusters/c1/profileUpdates",
+        format!("{}/profileUpdates", routes::cluster_route("c1")),
         json!({"profiles": []}),
     );
     let raw = RawCluster {
@@ -816,8 +826,8 @@ fn latest_of_a_profile_and_of_an_app_profile_names_the_pre_release_that_it_skips
     .map(listed)
     .collect();
     let api = MemoryApi::new()
-        .with(PROFILE_LISTING, json!({"items": items}))
-        .with(APP_PROFILE_LISTING, json!({"appProfiles": items}));
+        .with(routes::PROFILE_LISTING, json!({"items": items}))
+        .with(routes::APP_PROFILE_LISTING, json!({"appProfiles": items}));
     let p = Palette::new(api);
     let pick = |found: profiles::PickedUid| {
         let skipped = found.picked.skipped;
@@ -847,7 +857,7 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
     // order of a version
     let api = MemoryApi::new()
         .with(
-            PROFILE_LISTING,
+            routes::PROFILE_LISTING,
             json!({"items": [
                 {"metadata": {"name": "aws-stack", "uid": "u3"}, "spec": {"version": "1.10.0"}},
                 {"metadata": {"name": "aws-stack", "uid": "u1"}, "spec": {"version": "1.0.0"}},
@@ -903,7 +913,7 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
             )
         );
     }
-    assert_eq!(api.calls(PROFILE_LISTING), 4);
+    assert_eq!(api.calls(routes::PROFILE_LISTING), 4);
     // a name that no profile has keeps the 404 of Palette
     let err = read(&uid("barney"), "barney").unwrap_err();
     assert!(matches!(err, Error::Api { status: 404, .. }), "{err}");
@@ -920,14 +930,14 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
     };
     let err = read(&named, "aws-stack").unwrap_err();
     assert!(matches!(err, Error::Api { status: 404, .. }), "{err}");
-    assert_eq!(api.calls(PROFILE_LISTING), 5);
+    assert_eq!(api.calls(routes::PROFILE_LISTING), 5);
 }
 
 #[test]
 fn the_project_of_a_text_is_the_project_with_that_uid_else_the_project_with_that_name() {
     // a name can be the uid of another project: the uid has priority
     let api = MemoryApi::new().with(
-        PROJECT_LISTING,
+        routes::PROJECT_LISTING,
         json!({"items": [
             {"metadata": {"name": "prod", "uid": "p-prod"}},
             {"metadata": {"name": "p-prod", "uid": "p-other"}},
@@ -950,7 +960,7 @@ fn the_project_of_a_text_is_the_project_with_that_uid_else_the_project_with_that
 #[test]
 fn a_project_that_no_project_has_is_named_as_a_uid_for_a_text_of_a_uid_and_else_as_a_name() {
     let api = MemoryApi::new().with(
-        PROJECT_LISTING,
+        routes::PROJECT_LISTING,
         json!({"items": [{"metadata": {"name": "prod", "uid": "64f20000000000000000a0d2"}}]}),
     );
     let palette = Palette::new(api);

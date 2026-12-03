@@ -13,7 +13,10 @@ fn a_world_of_a_cluster_reads_its_cloud_type_as_the_route_of_its_cloud_config_do
             json!({"metadata": {"uid": "c1", "name": "barney"},
                     "spec": {"cloudConfigRef": {"kind": "aws", "uid": "cc1"}}}),
         )
-        .with(cloud_config_route("aws", "cc1"), json!({"spec": {}}));
+        .with(
+            cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+            json!({"spec": {}}),
+        );
     let world = World::from_cluster(&Palette::new(api), "c1", &Progress::silent()).unwrap();
     assert_eq!(world.cloud, "aws");
     let none = strata::api::MemoryApi::new().with(
@@ -36,7 +39,10 @@ fn a_world_of_a_cluster_by_name_reads_the_cluster_that_the_name_names() {
             json!({"metadata": {"uid": "c1", "name": "barney"},
                     "spec": {"cloudConfigRef": {"kind": "aws", "uid": "cc1"}}}),
         )
-        .with(cloud_config_route("aws", "cc1"), json!({"spec": {}}));
+        .with(
+            cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+            json!({"spec": {}}),
+        );
     let world = World::from_cluster(&Palette::new(api), "barney", &Progress::silent()).unwrap();
     assert_eq!(world.cluster_uid.as_deref(), Some("c1"));
     assert_eq!(world.source, "cluster:c1");
@@ -55,7 +61,10 @@ fn a_world_of_a_cluster_tries_an_id_of_24_hex_digits_as_a_uid_and_then_as_a_name
     let by_uid = strata::api::MemoryApi::new()
         .with(cluster_route(id), document(id))
         .with(cluster_variables_route(id), json!([]))
-        .with(cloud_config_route("aws", "cc1"), config.clone());
+        .with(
+            cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+            config.clone(),
+        );
     let world = World::from_cluster(&Palette::new(&by_uid), id, &Progress::silent()).unwrap();
     assert_eq!(world.cluster_uid.as_deref(), Some(id));
     assert_eq!(by_uid.calls(&cluster_route(id)), 1);
@@ -68,7 +77,7 @@ fn a_world_of_a_cluster_tries_an_id_of_24_hex_digits_as_a_uid_and_then_as_a_name
         )
         .with(cluster_route("c1"), document("c1"))
         .with(cluster_variables_route("c1"), json!([]))
-        .with(cloud_config_route("aws", "cc1"), config);
+        .with(cloud_config_route(Cloud::Aws.as_str(), "cc1"), config);
     let world = World::from_cluster(&Palette::new(&by_name), id, &Progress::silent()).unwrap();
     assert_eq!(world.cluster_uid.as_deref(), Some("c1"));
     assert_eq!(by_name.calls(&cluster_route(id)), 1);
@@ -300,7 +309,10 @@ fn the_entity_of_a_cluster_keeps_the_labels_and_the_annotations_that_are_text() 
                     "labels": {"env": "dev", "n": 1}, "annotations": {"owner": "ops"}},
                     "spec": {"cloudConfigRef": {"kind": "aws", "uid": "cc1"}}}),
         )
-        .with(cloud_config_route("aws", "cc1"), json!({"spec": {}}));
+        .with(
+            cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+            json!({"spec": {}}),
+        );
     let world = World::from_cluster(&Palette::new(api), "c1", &Progress::silent()).unwrap();
     assert_eq!(
         world.entity["metadata"]["labels"],
@@ -317,7 +329,10 @@ fn the_entity_of_a_cluster_keeps_the_labels_and_the_annotations_that_are_text() 
             json!({"metadata": {"uid": "c2", "name": "wilma"},
                     "spec": {"cloudConfigRef": {"kind": "aws", "uid": "cc2"}}}),
         )
-        .with(cloud_config_route("aws", "cc2"), json!({"spec": {}}));
+        .with(
+            cloud_config_route(Cloud::Aws.as_str(), "cc2"),
+            json!({"spec": {}}),
+        );
     let world = World::from_cluster(&Palette::new(bare), "c2", &Progress::silent()).unwrap();
     assert_eq!(world.entity["metadata"]["labels"], json!({}));
     assert_eq!(world.entity["metadata"]["annotations"], json!({}));
@@ -392,16 +407,22 @@ fn an_account_the_key_cannot_read_is_null_and_a_bad_key_is_an_error() {
         ..World::default()
     };
     for status in [403u16, 404] {
-        let api =
-            strata::api::MemoryApi::new().failing(cloud_account_route("aws", "acc1"), status, "{}");
+        let api = strata::api::MemoryApi::new().failing(
+            cloud_account_route(Cloud::Aws.as_str(), "acc1"),
+            status,
+            "{}",
+        );
         let w = base()
             .with_palette(&Palette::new(&api), "t", &Progress::silent())
             .unwrap();
         assert!(w.account.is_none(), "{status}: the world says null");
     }
     for status in [401u16, 429] {
-        let api =
-            strata::api::MemoryApi::new().failing(cloud_account_route("aws", "acc1"), status, "{}");
+        let api = strata::api::MemoryApi::new().failing(
+            cloud_account_route(Cloud::Aws.as_str(), "acc1"),
+            status,
+            "{}",
+        );
         let err = base()
             .with_palette(&Palette::new(&api), "t", &Progress::silent())
             .unwrap_err()
@@ -466,7 +487,7 @@ fn cluster_api(variables: serde_json::Value) -> strata::api::MemoryApi {
                     "spec": {"cloudConfigRef": {"kind": "aws", "uid": "cc1"},
                         "clusterProfileTemplates": [{"uid": "p1", "packs": []}, {"uid": "p2", "packs": []}]}}),
             )
-            .with(cloud_config_route("aws", "cc1"), json!({"spec": {}}))
+            .with(cloud_config_route(Cloud::Aws.as_str(), "cc1"), json!({"spec": {}}))
             .with(cluster_variables_route("c1"), variables)
 }
 

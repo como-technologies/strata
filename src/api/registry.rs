@@ -432,8 +432,8 @@ pub(crate) fn registry_layer(summary: &Value, tags: &[Value]) -> Option<String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::routes::registry_summary_route;
-    use crate::api::{MemoryApi, REGISTRY_METADATA};
+    use crate::api::MemoryApi;
+    use crate::api::routes::{REGISTRY_LISTING, registry_summary_route};
     use serde_json::json;
 
     /// A summary listing of registries that holds the one registry `uid` with the sync `sync`.
@@ -446,7 +446,7 @@ mod tests {
     fn tenant() -> MemoryApi {
         MemoryApi::new()
             .with(
-                REGISTRY_METADATA,
+                REGISTRY_LISTING,
                 json!({"items": [
                     {"name": "Public Repo", "uid": "reg-public", "kind": "pack"},
                     {"name": "charts-auth", "uid": "reg-auth", "kind": "helm", "isPrivate": true},
@@ -454,7 +454,7 @@ mod tests {
                 ]}),
             )
             .with(
-                OCI_SUMMARY_TEMPLATE,
+                registry_summary_route(RegistryKind::Oci),
                 json!({"items": [{"metadata": {"uid": "reg-zarf"},
                     "spec": {"providerType": "zarf"},
                     "status": {"sync": {"isSyncSupported": false}}}]}),
@@ -503,9 +503,9 @@ mod tests {
             registries.unsynced_names(&names).unwrap(),
             vec!["charts-auth", "zarf"]
         );
-        assert_eq!(api.calls(REGISTRY_METADATA), 1, "one read of the metadata");
+        assert_eq!(api.calls(REGISTRY_LISTING), 1, "one read of the metadata");
         assert_eq!(
-            api.calls(OCI_SUMMARY_TEMPLATE),
+            api.calls(&registry_summary_route(RegistryKind::Oci)),
             1,
             "one read of the OCI summary"
         );
@@ -523,7 +523,7 @@ mod tests {
             Some("charts-auth")
         );
         assert_eq!(
-            api.calls(REGISTRY_METADATA),
+            api.calls(REGISTRY_LISTING),
             1,
             "one read for the two clients"
         );
@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn a_listing_that_palette_does_not_have_is_kept_and_a_check_of_its_entries_gets_the_error() {
         for status in [404, 405] {
-            let api = MemoryApi::new().failing(REGISTRY_METADATA, status, "{}");
+            let api = MemoryApi::new().failing(REGISTRY_LISTING, status, "{}");
             let (first, next) = (Palette::new(&api), Palette::new(&api));
             let mut registries = Registries::new(&first);
             assert!(registries.listed().unwrap().is_none());
@@ -544,7 +544,7 @@ mod tests {
             let mut registries = Registries::with_metadata(&next, registries.into_metadata());
             assert!(registries.listed().unwrap().is_none());
             assert_eq!(
-                api.calls(REGISTRY_METADATA),
+                api.calls(REGISTRY_LISTING),
                 1,
                 "HTTP {status}: one read for the two clients"
             );
@@ -555,7 +555,7 @@ mod tests {
                 "{err}"
             );
             assert!(registries.listed().unwrap().is_none(), "the answer stays");
-            assert_eq!(api.calls(REGISTRY_METADATA), 2, "HTTP {status}");
+            assert_eq!(api.calls(REGISTRY_LISTING), 2, "HTTP {status}");
         }
     }
 
@@ -563,7 +563,7 @@ mod tests {
     fn a_name_that_two_registries_have_is_ambiguous_and_the_uid_names_one() {
         // a registry of the system and a registry of the tenant
         let api = MemoryApi::new().with(
-            REGISTRY_METADATA,
+            REGISTRY_LISTING,
             json!({"items": [
                 {"name": "Public Repo", "uid": "reg-system", "kind": "pack"},
                 {"name": "Public Repo", "uid": "reg-public", "kind": "pack"},
@@ -586,7 +586,7 @@ mod tests {
     #[test]
     fn a_summary_that_palette_does_not_serve_has_no_entry_and_each_other_error_is_an_error() {
         let api = MemoryApi::new()
-            .with(REGISTRY_METADATA, json!({"items": []}))
+            .with(REGISTRY_LISTING, json!({"items": []}))
             .failing(registry_summary_route(RegistryKind::Pack), 500, "{}")
             .failing(registry_summary_route(RegistryKind::Helm), 405, "{}");
         let palette = Palette::new(&api);
@@ -595,7 +595,7 @@ mod tests {
         assert!(registries.summary(RegistryKind::Oci).unwrap().is_none());
         assert!(registries.summary(RegistryKind::Oci).unwrap().is_none());
         assert_eq!(
-            api.calls(OCI_SUMMARY_TEMPLATE),
+            api.calls(&registry_summary_route(RegistryKind::Oci)),
             1,
             "a 404 is read one time too"
         );
@@ -605,8 +605,11 @@ mod tests {
         // the key or the rate is no listing with no entry: the provider type of an OCI pack is
         // in its record
         for status in [401, 403, 429] {
-            let refused =
-                Palette::new(MemoryApi::new().failing(OCI_SUMMARY_TEMPLATE, status, "{}"));
+            let refused = Palette::new(MemoryApi::new().failing(
+                registry_summary_route(RegistryKind::Oci),
+                status,
+                "{}",
+            ));
             let err = Registries::new(&refused)
                 .oci_provider_type("reg-zarf")
                 .unwrap_err();
@@ -635,7 +638,10 @@ mod tests {
                 registry_summary_route(RegistryKind::Helm),
                 summary("reg-helm", completed.clone()),
             )
-            .with(OCI_SUMMARY_TEMPLATE, summary("reg-oci", completed))
+            .with(
+                registry_summary_route(RegistryKind::Oci),
+                summary("reg-oci", completed),
+            )
             // the route of one registry is not read
             .failing("/v1/registries/oci/reg-oci/basic/sync/status", 500, "{}");
         let palette = Palette::new(api);

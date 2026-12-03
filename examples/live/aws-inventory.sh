@@ -4,9 +4,11 @@
 #
 #   AWS_PROFILE=<profile> examples/live/aws-inventory.sh [CLUSTER_NAME] [REGION] [OPTION...]
 #
-# Defaults: fred, cluster A, in us-east-2. An EKS cluster of the name counts as well. Instances,
-# NAT gateways, elastic IPs, volumes, security groups, subnets, route tables, internet gateways,
-# and the VPC carry the Cluster API tag sigs.k8s.io/cluster-api-provider-aws/cluster/<name>; the
+# Defaults: cluster A, as `var_or_default cluster_name` of common.sh names it, in us-east-2. An EKS
+# cluster of the name counts as well. The Cluster API tag
+# sigs.k8s.io/cluster-api-provider-aws/cluster/<name> finds most objects: the instances, NAT
+# gateways, elastic IPs, volumes, security groups, subnets, route tables, internet gateways, and the
+# VPC. The
 # classic load balancer is found by its exact name, <name>-apiserver, and network interfaces, which
 # are not all tagged, inside the VPC.
 # A deletion removes the security groups, route tables, subnets, internet gateway, and VPC last,
@@ -25,7 +27,7 @@ set -uo pipefail
 live=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 script=aws-inventory
 . "$live/common.sh"
-name=${1:-fred}
+name=${1:-$(var_or_default cluster_name)}
 region=${2:-us-east-2}
 shift $(($# < 2 ? $# : 2))
 k8s_tags= csi_volumes= zone= role_policy=

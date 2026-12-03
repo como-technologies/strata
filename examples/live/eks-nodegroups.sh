@@ -13,16 +13,14 @@
 # Needs the AWS CLI with the profile of aws_profile. Exit 0 when the cluster has no node group or
 # each one is listed or deleted; 2 when AWS cannot answer.
 set -uo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
-tfvars=$here/terraform/terraform.tfvars
-# The same read as `var` of lib.sh. This script does not source lib.sh: it is a step of the recovery
-# of a cluster, and lib.sh stops a script when the strata binary is older than the sources. This
-# script uses no strata binary.
-value() { sed -n "s/^$1 *= *\"\\(.*\\)\"/\\1/p" "$tfvars"; }
-region=$(value region)
-profile=$(value aws_profile)
-cluster=$(value cluster_name)
-cluster=${cluster:-fred}
+# This script is a step of the recovery of a cluster, and it uses no strata binary. So it sources
+# common.sh alone: lib.sh stops a script when the strata binary is older than the sources.
+live=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+script=eks-nodegroups
+. "$live/common.sh"
+region=$(var region)
+profile=$(var aws_profile)
+cluster=$(var_or_default cluster_name)
 export AWS_PROFILE=${AWS_PROFILE:-$profile}
 
 groups=$(aws eks list-nodegroups --region "$region" --cluster-name "$cluster" --query nodegroups --output text 2>/dev/null) || {

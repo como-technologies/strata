@@ -1,5 +1,7 @@
 //! The kinds of object in the audit log of Palette.
 
+use crate::closed_set::impl_texts;
+
 /// The kind of an object in the audit log of Palette: the value of `resourceKind`.
 ///
 /// A cluster has no kind here. Strata reads the log of a cluster by its uid alone, with no
@@ -17,14 +19,10 @@ pub enum AuditKind {
     ClusterGroup,
 }
 
-impl AuditKind {
-    /// The name that Palette gives the kind in the log and in the query.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AuditKind::ClusterProfile => "clusterprofile",
-            AuditKind::AppProfile => "appprofile",
-            AuditKind::EdgeHost => "edgehost",
-            AuditKind::ClusterGroup => "clustergroup",
-        }
-    }
-}
+// The name that Palette gives each kind in the log and in the query.
+impl_texts!(pub AuditKind {
+    ClusterProfile => "clusterprofile",
+    AppProfile => "appprofile",
+    EdgeHost => "edgehost",
+    ClusterGroup => "clustergroup",
+});

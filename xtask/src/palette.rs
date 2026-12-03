@@ -227,10 +227,7 @@ fn profile_cloud_refusal(root: &Path, request: &Request) -> Option<Vec<u8>> {
 ///
 /// The path alone, or a longer path under it, is another route.
 fn with_query(target: &str, path: &str) -> bool {
-    target
-        .strip_prefix('/')
-        .and_then(|t| t.strip_prefix(path))
-        .is_some_and(|rest| rest.starts_with('?'))
+    route_path(target) == path && target.contains('?')
 }
 
 /// The statuses of a refusal that a file beside the file of the answer gives:

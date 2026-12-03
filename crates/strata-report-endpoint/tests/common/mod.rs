@@ -14,6 +14,11 @@ pub mod toml;
 #[path = "../../../../tests/common/code_block.rs"]
 pub mod code_block;
 
+// The pages of the book that the tests of strata read too. So the packages keep one path of each
+// page.
+#[path = "../../../../tests/common/pages.rs"]
+pub mod pages;
+
 /// The text of the file `path`, which is relative to the directory of the package.
 pub fn read(path: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()

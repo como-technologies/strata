@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
+use super::fresh::ROUTE_HELPERS;
 use super::keyword::Keyword;
 use super::place::{Class, Context, Literal, Roles, literals};
 use super::rust::Declared;
 use super::rust_sets::rename;
+use super::source::SHARED_TESTS;
 use super::token::Token;
 use super::*;
 use crate::files::TestLines;
@@ -44,6 +46,7 @@ fn class_of_mark(lang: Lang, code: &str, test: bool) -> Class {
     let roles = Roles::from([
         ("check".to_string(), BTreeMap::from([(1, Class::Label)])),
         ("count".to_string(), BTreeMap::from([(1, Class::Word)])),
+        ("blocks".to_string(), BTreeMap::from([(1, Class::Language)])),
     ]);
     let found = classes_of(lang, code, test, &roles);
     let marked: Vec<&Literal> = found.iter().filter(|l| l.value.contains("mark")).collect();
@@ -95,6 +98,11 @@ fn sample(class: &Class) -> (Lang, bool, &'static str) {
             true,
             "fn t() {\n    let c = Command::new(\"mark\");\n}\n",
         ),
+        Class::Language => (
+            Lang::Rust,
+            true,
+            "fn t() {\n    let b = blocks(text, \"mark\");\n}\n",
+        ),
         Class::Compare => (
             Lang::Go,
             false,
@@ -142,6 +150,7 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
         Class::Tag,
         Class::Word,
         Class::Program,
+        Class::Language,
         Class::Compare,
         Class::Switch,
         Class::Value,
@@ -157,11 +166,11 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
     }
 }
 
-/// The criteria of #929, #974, and #1104: a JSON input of a test, a rule file, a case name, and a
-/// label are no findings. A script of a test, the tag of a field, a word of a sentence, and the
-/// program of a call are none either.
+/// The criteria of #929, #974, #1104, and #1105. A JSON input of a test, a rule file, a case name,
+/// and a label are no findings. A script of a test and the tag of a field are none. A word of a
+/// sentence, the program of a call, and the language of a fenced block are none too.
 #[test]
-fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_and_a_program_are_no_findings() {
+fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_a_program_and_a_language_are_no_findings() {
     let not_findings = [
         Class::Json,
         Class::Rules,
@@ -171,6 +180,7 @@ fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_and_a_program_are_no_fin
         Class::Tag,
         Class::Word,
         Class::Program,
+        Class::Language,
     ];
     let findings = [
         Class::Compare,
@@ -1583,4 +1593,89 @@ fn the_paths_of_a_tree_are_each_file_and_each_folder_that_holds_one() {
     for path in ["", "/", "sr", "copies", "mod.rs", "src/copies/mod", "src//"] {
         assert!(!tracked.holds(path), "{path}");
     }
+}
+
+/// The criterion of #1105: the route helpers of the tests, `tests/common/palette.rs`, name each
+/// route of Palette again on purpose. So a const of a route there is no copy of a const of the
+/// library that the tests cannot name. A const there that holds no route stays a copy. So does a
+/// const of a route that the tests can name, and a const of another file of the tests.
+#[test]
+fn a_route_const_of_the_route_helpers_is_no_copy_of_a_const_of_the_library_that_the_tests_cannot_name()
+ {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "const LISTING: &str = \"/v1/things/metadata\";\n\
+         const WORD: &str = \"thing-x\";\n\
+         pub const OPEN: &str = \"/v1/open\";\n\
+         const OTHER: &str = \"/v1/others/metadata\";\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    let helpers = format!("{SHARED_TESTS}/{ROUTE_HELPERS}");
+    let other = format!("{SHARED_TESTS}/mod.rs");
+    repo.write(
+        &helpers,
+        "pub const LISTING: &str = \"/v1/things/metadata\";\n\
+         pub const WORD: &str = \"thing-x\";\n\
+         pub const OPEN: &str = \"/v1/open\";\n",
+    );
+    repo.write(&other, "pub const OTHER: &str = \"/v1/others/metadata\";\n");
+    repo.commit("change");
+
+    let (findings, _) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            format!(
+                "{other}:1 [const] OTHER = \"/v1/others/metadata\": the value of OTHER (src/lib.rs:4)"
+            ),
+            format!("{helpers}:2 [const] WORD = \"thing-x\": the value of WORD (src/lib.rs:2)"),
+            format!("{helpers}:3 [const] OPEN = \"/v1/open\": the value of OPEN (src/lib.rs:3)"),
+        ]
+    );
+}
+
+/// The criterion of #1105: the language of a fenced block, such as `bash` of
+/// `code_blocks(page, "bash")`, is a value of the world outside strata. The check lists it as no
+/// copy of a variant with the same text, for a parameter `lang`. The same text for another
+/// parameter is a copy.
+#[test]
+fn the_language_of_a_fenced_block_is_no_copy_of_a_variant_with_its_text() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "/// A closed set.\n#[derive(Serialize)]\n#[serde(rename_all = \"lowercase\")]\n\
+         pub enum Implementation {\n    Bash,\n}\n",
+    );
+    repo.write(
+        "tests/t.rs",
+        "fn code_blocks(text: &str, lang: &str) -> Vec<String> {\n    vec![]\n}\n\n\
+         fn shell(line: &str) {}\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "tests/t.rs",
+        "fn code_blocks(text: &str, lang: &str) -> Vec<String> {\n    vec![]\n}\n\n\
+         fn shell(line: &str) {}\n\n\
+         #[test]\nfn t() {\n    let b = code_blocks(\"text\", \"bash\");\n    shell(\"bash\");\n}\n",
+    );
+    repo.commit("change");
+
+    let (findings, skipped) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "tests/t.rs:10 [call:shell] \"bash\": bash is the value of Implementation::Bash (src/lib.rs:5)"
+        ]
+    );
+    assert_eq!(
+        skipped,
+        [
+            "tests/t.rs:9 [language] \"bash\": bash is the value of Implementation::Bash (src/lib.rs:5)"
+        ]
+    );
 }

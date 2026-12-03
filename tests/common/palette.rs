@@ -40,6 +40,23 @@ pub const APP_PROFILE_LISTING: &str = "/v1/dashboard/appProfiles/metadata";
 /// The listing of the saved tag filters of the tenant, `GET /v1/filters/metadata?filterType=tag`.
 pub const TAG_FILTER_LISTING: &str = "/v1/filters/metadata?filterType=tag";
 
+/// The saved tag filters of the tenant, `/v1/filters/tag`. A `POST` saves a tag filter.
+pub const TAG_FILTERS: &str = "/v1/filters/tag";
+
+/// One saved tag filter, `GET /v1/filters/tag/{uid}`.
+pub fn tag_filter_route(uid: &str) -> String {
+    format!("{TAG_FILTERS}/{uid}")
+}
+
+/// The listing of the cluster groups of the type host cluster,
+/// `GET /v1/clustergroups/hostCluster/metadata`.
+pub const GROUP_LISTING: &str = "/v1/clustergroups/hostCluster/metadata";
+
+/// The first page of the virtual clusters of the cluster group `uid`, as strata reads it.
+pub fn group_members_route(uid: &str) -> String {
+    format!("/v1/dashboard/clustergroups/{uid}/virtualClusters?limit=50")
+}
+
 /// The body of an error that Palette answers: its `code` and its `message`, as JSON text.
 pub fn error_body(code: &str, message: &str) -> String {
     json!({"code": code, "message": message}).to_string()
@@ -130,6 +147,13 @@ pub fn profile_route(uid: &str) -> String {
     format!("/v1/clusterprofiles/{uid}")
 }
 
+/// The publish of the draft of the profile version `uid`,
+/// `PATCH /v1/clusterprofiles/{uid}/publish`.
+/// `api.sh` of the live example sends it.
+pub fn publish_route(uid: &str) -> String {
+    format!("{}/publish", profile_route(uid))
+}
+
 /// The route of the check of the name `name` and the version `version` of a new profile.
 pub fn validate_name_route(name: &str, version: &str) -> String {
     format!("/v1/clusterprofiles/validate/name?name={name}&version={version}")
@@ -216,9 +240,12 @@ pub fn cloud_account_route(kind: &str, uid: &str) -> String {
     format!("/v1/cloudaccounts/{kind}/{uid}")
 }
 
+/// The pack listing, `GET /v1/packs`. Its query filters the packs and gives the page.
+pub const PACKS: &str = "/v1/packs";
+
 /// The document of the pack `uid`, `GET /v1/packs/{uid}`: its values and the schema of its values.
 pub fn pack_route(uid: &str) -> String {
-    format!("/v1/packs/{uid}")
+    format!("{PACKS}/{uid}")
 }
 
 /// The download of the profile version `uid`, `GET /v1/clusterprofiles/{uid}/spc/download`.
@@ -245,9 +272,31 @@ pub fn app_tiers_route(uid: &str) -> String {
     format!("{}/tiers", app_profile_route(uid))
 }
 
+/// The tier `tier` of the app profile `uid`, `GET /v1/appProfiles/{uid}/tiers/{tier}`.
+pub fn app_tier_route(uid: &str, tier: &str) -> String {
+    format!("{}/{tier}", app_tiers_route(uid))
+}
+
+/// The manifest `manifest` of the tier `tier` of the app profile `uid`,
+/// `GET /v1/appProfiles/{uid}/tiers/{tier}/manifests/{manifest}`.
+pub fn app_tier_manifest_route(uid: &str, tier: &str, manifest: &str) -> String {
+    format!("{}/manifests/{manifest}", app_tier_route(uid, tier))
+}
+
+/// The app deployment `uid`, `GET /v1/appDeployments/{uid}`.
+pub fn app_deployment_route(uid: &str) -> String {
+    format!("/v1/appDeployments/{uid}")
+}
+
 /// The document of the edge host `uid`, `GET /v1/edgehosts/{uid}`.
 pub fn edge_host_route(uid: &str) -> String {
     format!("/v1/edgehosts/{uid}")
+}
+
+/// The manifest `manifest` of the pack of the edge host `uid`,
+/// `GET /v1/edgehosts/{uid}/pack/manifests/{manifest}`.
+pub fn edge_host_manifest_route(uid: &str, manifest: &str) -> String {
+    format!("{}/pack/manifests/{manifest}", edge_host_route(uid))
 }
 
 /// The profiles of the cluster `uid`, which a `PUT` or a `PATCH` changes.
@@ -398,13 +447,13 @@ pub fn no_repave() -> Value {
 
 /// The pack listing of the pack `name`, as strata asks for its first page.
 pub fn pack_listing_route(name: &str) -> String {
-    format!("/v1/packs?filters=spec.name={name}&limit=100&offset=0")
+    format!("{PACKS}?filters=spec.name={name}&limit=100&offset=0")
 }
 
 /// The pack `name` in the registry `registry`, `GET /v1/packs/{name}/registries/{registry}`: its
 /// tags.
 pub fn pack_entity_route(name: &str, registry: &str) -> String {
-    format!("/v1/packs/{name}/registries/{registry}")
+    format!("{PACKS}/{name}/registries/{registry}")
 }
 
 /// The [`pack_entity_route`] of the pack `name` in the registry `registry`, with the states query:
@@ -459,6 +508,9 @@ pub fn registry_summary_route(kind: strata::model::registry_kind::RegistryKind) 
     format!("/v1/registries/{}/summary", kind.as_str())
 }
 
+/// The audit log, `GET /v1/audits`. [`audits_route`] adds the query of one resource.
+pub const AUDIT_LOG: &str = "/v1/audits";
+
 /// The first page of the audit log of the resource `uid`, `GET /v1/audits`, as strata reads it.
 ///
 /// `kind` gives `resourceKind`, and strata sends none for a cluster. With `since`, the log starts
@@ -472,7 +524,7 @@ pub fn audits_route(
         format!("resourceKind={}&", kind.as_str())
     });
     let since = since.map_or(String::new(), |since| format!("&startTime={since}"));
-    format!("/v1/audits?{kind}resourceUid={uid}{since}&limit=100")
+    format!("{AUDIT_LOG}?{kind}resourceUid={uid}{since}&limit=100")
 }
 
 /// The audit log of the profile version `uid` from the time `since`, as `verify --who` reads it.

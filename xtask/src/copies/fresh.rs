@@ -9,12 +9,34 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::hits::{Added, Reported, counts, places};
 use super::place::Class;
-use super::source::{Source, Tree};
+use super::routes::route;
+use super::source::{SHARED_TESTS, Source, Tree};
 use super::{Func, Hit, Holder, Kind, Place, shown};
 use crate::files::Lang;
 
 /// The least count of tokens of the body of a function that the rule of the helpers reads.
 const SMALLEST_BODY: usize = 6;
+
+/// The file of the route helpers that the tests share, in [`SHARED_TESTS`].
+pub(super) const ROUTE_HELPERS: &str = "palette.rs";
+
+/// True when `holder` of `file`, a const of a route in [`ROUTE_HELPERS`], names the route of `other`
+/// of `other_file` again. `other` is a const of the code that `file` cannot name.
+///
+/// A test reads no route from the code under test, so that it sees a change of the route. So the
+/// route helpers name each route of Palette again on purpose, and such a const is no copy.
+fn names_the_route_again(
+    file: &Source,
+    holder: &Holder,
+    other_file: &Source,
+    other: &Holder,
+) -> bool {
+    file.path.strip_prefix(file.root.as_str())
+        == Some(format!("{SHARED_TESTS}/{ROUTE_HELPERS}").as_str())
+        && route(&holder.value).is_some()
+        && !other_file.tests.holds(other.line)
+        && !other.reach.holds(&file.path, true)
+}
 
 /// The file of each path.
 fn sources(tree: &Tree) -> BTreeMap<&str, &Source> {
@@ -86,6 +108,7 @@ pub fn new_consts(tree: &Tree, added: &Added, reported: &Reported) -> Vec<Hit> {
                     && (other_file.lang, other_file.root.as_str()) == (file.lang, file.root.as_str())
                     && (other.path != holder.path || other.line != holder.line)
                     && !matches!((other.kind.set(), holder.kind.set()), (Some(a), Some(b)) if a != b)
+                    && !names_the_route_again(file, holder, other_file, other)
             })
             .collect();
         // the list of a path owns no value, so a literal of the path is no copy of the list

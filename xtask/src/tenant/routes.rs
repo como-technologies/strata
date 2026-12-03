@@ -45,7 +45,7 @@ const AUDIT_PAGE: u32 = 100;
 /// The audit log, `GET /v1/audits`.
 ///
 /// The server answers an empty log for a resource with no file.
-pub const AUDITS: &str = "v1/audits";
+pub const AUDITS: &str = route_path(common_palette::AUDIT_LOG);
 /// The profile documents of a scope, `v1/clusterprofiles/{uid}`.
 pub(super) const PROFILES: &str = "v1/clusterprofiles";
 /// The cluster documents of a project, `v1/spectroclusters/{uid}`.
@@ -186,7 +186,7 @@ pub(crate) fn group_route(uid: &str) -> String {
 /// The virtual clusters of the cluster group `uid`, as the server names the file of
 /// `GET /v1/dashboard/clustergroups/{uid}/virtualClusters`.
 pub(super) fn virtual_clusters_file(uid: &str) -> String {
-    paged(&format!("v1/dashboard/clustergroups/{uid}/virtualClusters"))
+    file_route(&common_palette::group_members_route(uid))
 }
 
 /// The document of the app profile `uid`, `GET /v1/appProfiles/{uid}`.
@@ -202,7 +202,9 @@ pub(crate) fn app_tiers_route(uid: &str) -> String {
 /// The manifest `manifest` of the tier `tier` of the app profile `uid`,
 /// `GET /v1/appProfiles/{uid}/tiers/{tier}/manifests/{manifest}`.
 pub(crate) fn app_tier_manifest_route(uid: &str, tier: &str, manifest: &str) -> String {
-    format!("{}/{tier}/manifests/{manifest}", app_tiers_route(uid))
+    file_route(&common_palette::app_tier_manifest_route(
+        uid, tier, manifest,
+    ))
 }
 
 /// The macros of the project `project`, `GET /v1/projects/{project}/macros`.

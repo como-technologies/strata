@@ -17,6 +17,7 @@ use super::*;
 use crate::api::codes::{OPERATION_FORBIDDEN_CODE, PROJECT_SCOPE_CODE};
 use crate::api::routes as palette;
 use crate::config::KEY_VARS;
+use crate::pages::{ERRORS_PAGE, book_file};
 use table::first_cells;
 use variants::one_of_each;
 
@@ -702,10 +703,9 @@ fn the_schema_of_an_error_document_names_the_keys_that_to_json_writes_for_every_
 #[test]
 fn each_kind_of_error_is_one_row_of_the_table_of_the_book_and_no_row_is_another_kind() {
     let kinds: BTreeSet<&str> = each_kind_of_error().iter().map(Error::kind).collect();
-    let page = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/reference/errors.md"),
-    )
-    .unwrap();
+    let page =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(book_file(ERRORS_PAGE)))
+            .unwrap();
     let rows = first_cells(&page, "| Kind |");
     for kind in &kinds {
         assert!(
@@ -849,7 +849,7 @@ fn a_denial_with_http_500_names_what_palette_denied_and_not_the_key() {
 fn the_denial_of_an_error_is_the_code_of_the_body_of_an_answer_of_palette() {
     let api = |body: &str| Error::Api {
         method: Method::Get,
-        path: "/v1/audits".into(),
+        path: palette::AUDIT_LOG.into(),
         status: 403,
         body: body.into(),
         retry_after: None,
@@ -868,7 +868,7 @@ fn the_denial_of_an_error_is_the_code_of_the_body_of_an_answer_of_palette() {
     }
     let transport = Error::Transport {
         method: Method::Get,
-        path: "/v1/audits".into(),
+        path: palette::AUDIT_LOG.into(),
         message: "connection reset".into(),
     };
     assert_eq!(transport.denial(), None);
@@ -932,7 +932,7 @@ fn the_reason_of_an_answer_of_palette_is_its_status_and_its_body_with_no_blank_a
     let denied = format!(r#"{{"code":"{}"}}"#, Denial::Route.as_str());
     let api = Error::Api {
         method: Method::Get,
-        path: "/v1/audits".into(),
+        path: palette::AUDIT_LOG.into(),
         status: 403,
         body: format!("{denied}\n"),
         retry_after: None,
@@ -941,7 +941,7 @@ fn the_reason_of_an_answer_of_palette_is_its_status_and_its_body_with_no_blank_a
     assert_eq!(api.reason(), format!("HTTP 403: {denied}"));
     let transport = Error::Transport {
         method: Method::Get,
-        path: "/v1/audits".into(),
+        path: palette::AUDIT_LOG.into(),
         message: "connection reset".into(),
     };
     assert_eq!(transport.reason(), "GET /v1/audits: connection reset");
@@ -953,7 +953,7 @@ fn the_words_of_a_reason_give_the_status_and_the_code_and_the_message_of_palette
     let denied = palette::error_body(Denial::Route.as_str(), &message);
     let api = Error::Api {
         method: Method::Get,
-        path: "/v1/audits".into(),
+        path: palette::AUDIT_LOG.into(),
         status: 403,
         body: format!("{denied}\n"),
         retry_after: None,

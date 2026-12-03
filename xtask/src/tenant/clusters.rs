@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 use strata::api::MASKED;
 use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 use strata::model::cluster_state::ClusterState;
 use strata::model::scope::ProfileScope;
 
@@ -12,11 +13,11 @@ use super::macros::Pinner;
 use super::profiles::template_of;
 use super::routes::{
     PROFILES, cloud_config_route, cloud_config_uid, cluster_manifests_route, cluster_route,
-    cluster_variables_route, group_route, manifests_route, namespaces_route, profile_route,
-    rbacs_route, tag_filter_listing, variables_route,
+    cluster_variables_route, file_route, group_route, manifests_route, namespaces_route,
+    profile_route, rbacs_route, tag_filter_listing, variables_route,
 };
 use super::{TENANT, Tenant};
-use crate::common_palette::{cluster_route_variable, is_masked_variable};
+use crate::common_palette::{cluster_route_variable, is_masked_variable, tag_filter_route};
 
 impl Tenant {
     /// Delete a cluster at the time `at`, as Palette does: the document stays, with the state
@@ -106,7 +107,7 @@ impl Tenant {
         self.write(TENANT, path, &json!({"items": items}));
         self.write(
             TENANT,
-            &format!("v1/filters/tag/{uid}"),
+            &file_route(&tag_filter_route(uid)),
             &json!({"metadata": {"name": name, "uid": uid},
                 "spec": {"filterGroup": {"conjunction": "and", "filters": [
                     {"key": key, "values": [value], "operator": "eq", "negation": false}]}}}),
@@ -175,7 +176,7 @@ impl Tenant {
         );
         self.write(
             project,
-            &cloud_config_route("aws", uid),
+            &cloud_config_route(Cloud::Aws.as_str(), uid),
             &aws_cloud_config(uid, name),
         );
     }
