@@ -2,11 +2,11 @@
 //! whitespace before hashing, so Palette's whitespace, key order and template expansion on read
 //! do not move the hashes.
 
-use serde::Deserialize;
+use serde::de::DeserializeSeed;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::content::number::SecondRead;
+use crate::content::number::{FirstRead, SecondRead};
 use crate::text::cut;
 
 /// Lowercase hex SHA-256 of `bytes`: the bytes of a text or of a file.
@@ -104,10 +104,13 @@ pub enum Canon {
 
 /// The documents of the YAML `text`, each one as the parser reads it. A document that the parser
 /// cannot read gives an error in its place.
+///
+/// An integer that 128 bits hold and 64 bits do not is a float, as a larger integer is: see
+/// [`FirstRead`].
 pub(crate) fn yaml_documents(
     text: &str,
 ) -> impl Iterator<Item = Result<serde_yaml::Value, serde_yaml::Error>> + '_ {
-    serde_yaml::Deserializer::from_str(text).map(serde_yaml::Value::deserialize)
+    serde_yaml::Deserializer::from_str(text).map(|doc| FirstRead.deserialize(doc))
 }
 
 /// YAML text to a JSON value: one document is that document, several documents become an array,
@@ -382,7 +385,8 @@ mod tests {
 
     #[test]
     fn a_map_with_two_keys_of_one_text_does_not_parse_and_its_hash_covers_the_text() {
-        // the parser refuses the last two pairs itself: the two keys are one value
+        // the parser refuses the last three pairs itself: the two keys are one value, or two
+        // integers with one float
         for (first, second) in [
             ("1.5", r#""1.5""#),
             ("1", r#""1""#),
@@ -392,6 +396,7 @@ mod tests {
             ("!custom x", "x"),
             ("x", "x"),
             ("1.5", "1.50"),
+            ("44444444444444444444444", "44444444444444444444445"),
         ] {
             let text = |value: &str| format!("m:\n  {first}: {value}\n  {second}: b\n");
             let (hash, error) = hash_yaml(&text("a"));

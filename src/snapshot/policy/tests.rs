@@ -157,6 +157,16 @@ fn values_with_no_canonical_form_hash_the_text_with_the_mask_and_not_the_passwor
     assert_ne!(group_fields(&other).unwrap(), fields);
 }
 
+#[test]
+fn values_with_an_integer_of_65_to_128_bits_hash_the_mask_and_not_the_password() {
+    let big = "22222222222222222222222";
+    let config = |password: &str| json!({"values": format!("password: {password}\nsize: {big}\n")});
+    let fields = group_fields(&config("s3cr3t")).unwrap();
+    assert!(fields.get(VALUES_PARSE_ERROR).is_none(), "{fields}");
+    assert_eq!(fields["values"]["size"], big);
+    assert_eq!(fields, group_fields(&config("an0ther")).unwrap());
+}
+
 /// Review of Wave 14, D3. Strata 0.27.0 took the hash of the trimmed text for values with no
 /// canonical form. Such values with no password keep that hash, so the book names a change for
 /// a group with a password only.

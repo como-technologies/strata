@@ -72,8 +72,9 @@ hex = "0.4"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a read of a number gives the same float that the write started from. Without
-# it, a read can give the next float, and a record that is read again changes.
-serde_json = { version = "1", features = ["float_roundtrip"] }
+# it, a read can give the next float, and a record that is read again changes. raw_value: a read
+# of an answer of Palette finds the text of a number that its float does not hold.
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 serde_path_to_error = "0.1"
 serde_yaml = "0.9"
 sha2 = "0.11"

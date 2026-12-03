@@ -109,8 +109,8 @@ manifest, so such a value shows its change too.
 
 ### Numbers
 
-The parser reads a number that no 64-bit integer holds as a float of 64 bits.
-Such a float keeps about 17 significant digits. JSON writes the float with the
+Strata reads a number that no 64-bit integer holds as a float of 64 bits. Such
+a float keeps about 17 significant digits. JSON writes the float with the
 shortest text that gives the same float, such as `0.1` or `1e+41`.
 
 When that text has the value of the number in the YAML, the canonical form keeps
@@ -121,13 +121,17 @@ digit give two hashes.
 
 For example, the 42 digits `333…334` give the float `3.3333333333333332e+41`, and
 so do the 42 digits `333…333`. The canonical form holds each one as its 42 digits
-in quotes. A string with the same digits has the same hash.
+in quotes. A string with the same digits has the same hash. The same rule holds
+for an integer that 128 bits hold, such as the 27 digits
+`123456789012345678901234567`.
 
 Three floats have no JSON number: `.inf`, `-.inf`, and `.nan`. The canonical form
 holds each one as that text, as a string.
 
-The parser refuses an integer that 128 bits hold and 64 bits do not: about 20 to
-39 digits. Values with such an integer do not parse, so strata hashes their text.
+Strata compares the values of the two texts only for a decimal number. So an
+integer in base 16, 8, or 2 that 64 bits do not hold keeps its text, as a
+string. An example is `0x10000000000000000`. An integer in such a base that 64
+bits hold is a number, such as `16` for `0x10`.
 
 ### Two keys with the same text
 
@@ -142,7 +146,9 @@ The canonical form refuses such a map, as it refuses a key that is a map. The
 values do not parse, so strata hashes their trimmed text. A change of the value
 of either key changes the hash, and so the root. `valuesParseError` or
 `contentParseError` names the text of the two keys. The parser itself refuses
-two keys that are one value, such as `x` and `x`, or `1.5` and `1.50`.
+two keys that are one value, such as `x` and `x`, or `1.5` and `1.50`. It also
+refuses two number keys that give one float, such as two integers of 27 digits
+that differ only in the last digit.
 
 Helm reads the values of a chart into a map whose keys are text. It keeps one of
 the two values, and the value that it keeps can change from one read to the
@@ -270,6 +276,9 @@ So two clusters built from one definition have one merged root.
 
 The tiers of a cluster record are outside the root. Each tier has its own hash:
 the sha256 of the canonical JSON of its fields, in [The canonical form](#the-canonical-form).
+Strata reads each JSON answer of Palette with the rule of [Numbers](#numbers).
+So a field of a tier holds a number that its float does not hold as its text,
+and the hash covers each digit.
 The `running` tier is in the order of profile uid and then pack name, and the
 `shape` tier holds its machine pools in the order of their names, so the order
 that Palette lists them in does not change a hash. The hash of `policy` does not

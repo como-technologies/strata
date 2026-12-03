@@ -1,7 +1,8 @@
-//! The numbers of the canonical form. The YAML parser reads a number that no 64-bit integer holds
-//! as an `f64`, which keeps about 17 significant digits. When the canonical text of that float is
-//! another number than the text of the YAML, the canonical form keeps the text.
+//! The numbers of the canonical form. Strata reads a number that no 64-bit integer holds as an
+//! `f64`, which keeps about 17 significant digits. When the canonical text of that float is
+//! another number than the text of the document, the canonical form keeps the text.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::Deserialize;
@@ -9,11 +10,131 @@ use serde::de::{
     self, DeserializeSeed, Deserializer, EnumAccess, IgnoredAny, MapAccess, SeqAccess,
     VariantAccess, Visitor,
 };
+use serde_json::Value;
+use serde_json::value::RawValue;
 use serde_yaml::Value as Yaml;
 use serde_yaml::mapping::Entry;
-use serde_yaml::value::TaggedValue;
+use serde_yaml::value::{Tag, TaggedValue};
 
 use crate::content::canon::{key_text, same_text_keys};
+
+/// The first read of a YAML document: each node as [`Yaml`] holds it.
+///
+/// It is the read of [`Yaml`] itself, with one more node. The parser gives an integer that 128
+/// bits hold and 64 bits do not as an `i128` or a `u128`. The read of [`Yaml`] refuses it.
+/// This read gives the float of such an integer, as the parser gives the float of a larger one.
+/// [`SecondRead::exact`] then keeps the text of the integer when the float does not hold it.
+pub(super) struct FirstRead;
+
+impl<'de> DeserializeSeed<'de> for FirstRead {
+    type Value = Yaml;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Yaml, D::Error> {
+        deserializer.deserialize_any(FirstRead)
+    }
+}
+
+impl<'de> Visitor<'de> for FirstRead {
+    type Value = Yaml;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("any YAML value")
+    }
+
+    fn visit_bool<E: de::Error>(self, b: bool) -> Result<Yaml, E> {
+        Ok(Yaml::Bool(b))
+    }
+
+    fn visit_i64<E: de::Error>(self, i: i64) -> Result<Yaml, E> {
+        Ok(Yaml::Number(i.into()))
+    }
+
+    fn visit_u64<E: de::Error>(self, u: u64) -> Result<Yaml, E> {
+        Ok(Yaml::Number(u.into()))
+    }
+
+    // the cast gives the float that is nearest to the integer, as a parse of its digits does
+    fn visit_i128<E: de::Error>(self, i: i128) -> Result<Yaml, E> {
+        Ok(Yaml::Number((i as f64).into()))
+    }
+
+    fn visit_u128<E: de::Error>(self, u: u128) -> Result<Yaml, E> {
+        Ok(Yaml::Number((u as f64).into()))
+    }
+
+    fn visit_f64<E: de::Error>(self, f: f64) -> Result<Yaml, E> {
+        Ok(Yaml::Number(f.into()))
+    }
+
+    fn visit_str<E: de::Error>(self, s: &str) -> Result<Yaml, E> {
+        Ok(Yaml::String(s.to_owned()))
+    }
+
+    fn visit_string<E: de::Error>(self, s: String) -> Result<Yaml, E> {
+        Ok(Yaml::String(s))
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<Yaml, E> {
+        Ok(Yaml::Null)
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<Yaml, E> {
+        Ok(Yaml::Null)
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Yaml, D::Error> {
+        FirstRead.deserialize(deserializer)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Yaml, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element_seed(FirstRead)? {
+            items.push(item);
+        }
+        Ok(Yaml::Sequence(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Yaml, A::Error> {
+        let mut read = serde_yaml::Mapping::new();
+        while let Some(key) = map.next_key_seed(FirstRead)? {
+            match read.entry(key) {
+                Entry::Vacant(entry) => {
+                    entry.insert(map.next_value_seed(FirstRead)?);
+                }
+                Entry::Occupied(entry) => {
+                    return Err(de::Error::custom(duplicate_entry(entry.key())));
+                }
+            }
+        }
+        Ok(Yaml::Mapping(read))
+    }
+
+    // the parser gives a node with a tag as an enum: the tag is the variant
+    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<Yaml, A::Error> {
+        let (tag, variant) = data.variant::<String>()?;
+        if tag.is_empty() {
+            return Err(de::Error::custom("empty YAML tag is not allowed"));
+        }
+        let value = variant.newtype_variant_seed(FirstRead)?;
+        Ok(Yaml::Tagged(Box::new(TaggedValue {
+            tag: Tag::new(tag),
+            value,
+        })))
+    }
+}
+
+/// The error of a map with two keys that are the value `key`, in the words of the parser.
+fn duplicate_entry(key: &Yaml) -> String {
+    match key {
+        Yaml::Null => "duplicate entry with null key".to_string(),
+        Yaml::Bool(b) => format!("duplicate entry with key `{b}`"),
+        Yaml::Number(n) => format!("duplicate entry with key {n}"),
+        Yaml::String(s) => format!("duplicate entry with key {s:?}"),
+        Yaml::Sequence(_) | Yaml::Mapping(_) | Yaml::Tagged(_) => {
+            "duplicate entry in YAML map".to_string()
+        }
+    }
+}
 
 /// The second read of the documents of a YAML text. It gives the text of each float of a
 /// document of the first read.
@@ -166,6 +287,68 @@ fn exact_number(number: serde_yaml::Number, text: String) -> Yaml {
 /// is no number.
 fn same_number(a: &str, b: &str) -> bool {
     matches!((Decimal::parse(a), Decimal::parse(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// The JSON document of `bytes`, with each float that does not hold its number replaced by the
+/// text of the number.
+///
+/// The JSON parser reads a number that no 64-bit integer holds as an `f64`, as the YAML parser
+/// does. So the rule of [`exact_number`] applies. When the canonical text of the float writes
+/// another number than the text of the JSON, the document holds the text, as a string.
+///
+/// # Errors
+///
+/// The error of the JSON parser when `bytes` is not one JSON document.
+pub(crate) fn exact_json(bytes: &[u8]) -> serde_json::Result<Value> {
+    let mut document: Value = serde_json::from_slice(bytes)?;
+    if json_holds_float(&document) {
+        keep_number_texts(&mut document, serde_json::from_slice(bytes)?)?;
+    }
+    Ok(document)
+}
+
+/// True when the JSON `node` holds a float at any depth.
+fn json_holds_float(node: &Value) -> bool {
+    match node {
+        Value::Number(number) => number.is_f64(),
+        Value::Array(items) => items.iter().any(json_holds_float),
+        Value::Object(entries) => entries.values().any(json_holds_float),
+        Value::Null | Value::Bool(_) | Value::String(_) => false,
+    }
+}
+
+/// Replace each float of `node` that does not hold its number by the text of the number. `text`
+/// is the JSON text of `node`.
+///
+/// Strata reads each list and each object that holds a float again from its text, so that it
+/// finds the text of each item.
+fn keep_number_texts(node: &mut Value, text: &RawValue) -> serde_json::Result<()> {
+    match node {
+        Value::Number(number) => {
+            if !same_number(text.get(), &number.to_string()) {
+                *node = Value::String(text.get().to_string());
+            }
+        }
+        Value::Array(items) => {
+            let texts: Vec<&RawValue> = serde_json::from_str(text.get())?;
+            for (item, text) in items.iter_mut().zip(texts) {
+                if json_holds_float(item) {
+                    keep_number_texts(item, text)?;
+                }
+            }
+        }
+        Value::Object(entries) => {
+            // a key that the object holds twice has its last value, as in the first read
+            let texts: BTreeMap<String, &RawValue> = serde_json::from_str(text.get())?;
+            for (key, value) in entries.iter_mut() {
+                if let Some(text) = texts.get(key).filter(|_| json_holds_float(value)) {
+                    keep_number_texts(value, text)?;
+                }
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::String(_) => {}
+    }
+    Ok(())
 }
 
 /// A decimal number in one form for each value: two texts of one number give one form.

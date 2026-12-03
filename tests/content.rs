@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::json;
 use strata::api::{Method, RawCluster, RawProfile};
 use strata::error::{Error, FailureClass};
-use strata::snapshot::Snapshot;
+use strata::snapshot::{Snapshot, Tier};
 
 fn fixtures() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -61,6 +61,11 @@ const NUMBERS_OF_42_DIGITS: [&str; 2] = [
     "333333333333333333333333333333333333333334",
 ];
 
+/// Two integers of 27 digits that differ only in the last digit. 128 bits hold each one and 64
+/// bits do not, and the two have one float.
+const INTEGERS_OF_27_DIGITS: [&str; 2] =
+    ["765432109876543210987654321", "765432109876543210987654322"];
+
 /// The record of the fixture a, with `line` added. The line goes at the end of the values of the
 /// first pack, `ubuntu-aws`, and of the content of the one manifest.
 fn a_with_line(root: &Path, line: &str) -> Snapshot {
@@ -105,6 +110,58 @@ fn two_manifests_that_differ_after_the_17th_digit_of_a_number_give_two_content_h
     let content_hash = |s: &Snapshot| s.packs[4].manifests[0].content_hash.clone();
     assert_eq!(a.packs[4].name, "prometheus-operator");
     assert_ne!(content_hash(&a), content_hash(&b));
+}
+
+#[test]
+fn values_with_an_integer_of_65_to_128_bits_parse_and_two_such_integers_give_two_values_hashes() {
+    let dir = fixtures();
+    let [a, b] = INTEGERS_OF_27_DIGITS.map(|n| a_with_number(dir.path(), n));
+    let quoted = a_with_number(dir.path(), &format!("\"{}\"", INTEGERS_OF_27_DIGITS[0]));
+    assert_eq!(a.packs[0].values_parse_error, None);
+    assert_eq!(
+        a.packs[0].values_canon["bigNumber"],
+        INTEGERS_OF_27_DIGITS[0]
+    );
+    assert_eq!(a.packs[0].values_hash, quoted.packs[0].values_hash);
+    assert_ne!(a.packs[0].values_hash, b.packs[0].values_hash);
+    assert_ne!(a.root, b.root);
+}
+
+#[test]
+fn a_manifest_with_an_integer_of_65_to_128_bits_parses_and_two_such_integers_give_two_content_hashes()
+ {
+    let dir = fixtures();
+    let [a, b] = INTEGERS_OF_27_DIGITS.map(|n| a_with_number(dir.path(), n));
+    let quoted = a_with_number(dir.path(), &format!("\"{}\"", INTEGERS_OF_27_DIGITS[0]));
+    let manifest = |s: &Snapshot| s.packs[4].manifests[0].clone();
+    assert_eq!(manifest(&a).content_parse_error, None);
+    assert_eq!(manifest(&a).content_hash, manifest(&quoted).content_hash);
+    assert_ne!(manifest(&a).content_hash, manifest(&b).content_hash);
+}
+
+/// The record of the saved cluster `cluster-merged`, with a cloud config whose pool has the root
+/// device size `size`. The cloud config is JSON text, as Palette gives it.
+fn cluster_with_device_size(root: &Path, size: &str) -> Snapshot {
+    let dir = root.join("cluster-merged");
+    let pool = format!(r#"{{"name": "worker-pool", "rootDeviceSize": {size}}}"#);
+    let config = format!(r#"{{"spec": {{"machinePoolConfig": [{pool}]}}}}"#);
+    std::fs::write(dir.join(RawCluster::CLOUD_CONFIG), config).unwrap();
+    let raw = RawCluster::load_dir(&dir).unwrap();
+    Snapshot::from_cluster(&raw, None, "lab-cluster", "t").unwrap()
+}
+
+#[test]
+fn two_cloud_configs_that_differ_after_the_17th_digit_of_a_number_give_two_hashes_of_the_shape() {
+    let dir = fixtures();
+    for numbers in [INTEGERS_OF_27_DIGITS, NUMBERS_OF_42_DIGITS] {
+        let [a, b] = numbers.map(|n| {
+            let record = cluster_with_device_size(dir.path(), n);
+            let cluster = record.source.cluster.unwrap();
+            cluster.tier(Tier::Shape).unwrap().clone()
+        });
+        assert_eq!(a.fields["pools"][0]["rootDeviceSize"], numbers[0]);
+        assert_ne!(a.hash, b.hash, "{numbers:?}");
+    }
 }
 
 #[test]
