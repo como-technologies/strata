@@ -68,14 +68,17 @@ the status codes. This page tells how the code keeps them.
 
 ## The page
 
-The route `/` serves the dashboard. The page is nine files, two icons, and two fonts,
+The route `/` serves the dashboard. The page is twelve files, two icons, and two fonts,
 and the program carries them. A person opens it through the port-forward of
 [Access to the page](#access-to-the-page). `observer/internal/web/assets/` holds these files:
 
 | File | What it holds |
 | --- | --- |
 | `index.html` | The frame: the nav, the control of the theme, the top bar, and the place of each screen. |
-| `app.js` | The template, the words of the API, the state, the read of the API, the helpers, the splash, and the question to Palette. |
+| `app.js` | The template, the words of the API, the state, the read of the API, and the helpers. |
+| `sort.js` | The sort and the filter of a table, with the order of versions. |
+| `splash.js` | The splash of each place that has nothing to show, and of each state that the page tells. |
+| `ask.js` | The question to Palette about one move, its answer, and the checks of an update. |
 | `frame.js` | The links of the nav, the top bar, the menus of the cycles, the alert bars, and the cards of the overview. |
 | `screens.js` | The screens, the stack of the packs, the images, and the alerts. |
 | `pack.js` | The screen of a pack: the comparison, and the card "Check this yourself". |
@@ -87,7 +90,7 @@ and the program carries them. A person opens it through the port-forward of
 | `fonts/` | Public Sans and Roboto Mono, as variable Latin files. |
 | `LICENSES.md` | The version, the checksum, and the license of each font. |
 
-The six scripts from `app.js` to `routes.js` are the scripts of the screens.
+The nine scripts from `app.js` to `routes.js` are the scripts of the screens.
 `index.html` loads them at the end of its body, in the order of the table, and they
 share one scope. [The Go of the observer](./code.md#the-go-of-the-observer) gives the
 rules of this order.
@@ -337,11 +340,11 @@ watches one cluster of one project.
 ### The splash
 
 One component draws each place that has nothing to show and each state that the page
-tells: `splash(tone, title, body, extra, size)` in `app.js`. It draws the mark of the
+tells: `splash(tone, title, body, extra, size)` in `splash.js`. It draws the mark of the
 logo, a headline, and a line that states the fact. The mark has the geometry of
 `assets/logo/`: four paths, from the top slab down. `app.css` gives each slab its
 color by class, because the policy of the page refuses an inline style. The function
-`mark()` draws it through `h`, the one template of the script.
+`mark()` draws it through `h`, the one template of the scripts.
 
 The tone sets the look of the mark and its animation:
 
@@ -572,7 +575,7 @@ them:
   Images have a filter by name, as Profiles has.
 - A version sorts in the order of strata: see [The order of
   versions](../internals/palette/profiles.md#the-order-of-versions). The page keeps a
-  copy of the order in `versionCmp` of `app.js`, because it cannot ask strata to order
+  copy of the order in `versionCmp` of `sort.js`, because it cannot ask strata to order
   the versions of two packs. The file `testdata/versions.json` of `internal/web`
   holds a case for each form of the order. A test of strata and a test of the page
   sort them, and the test of the page also compares each pair. So a change of one
