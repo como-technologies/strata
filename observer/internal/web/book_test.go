@@ -201,13 +201,13 @@ func TestTheBookQuotesTheWordsOfTheColumnPaletteAndOfTheCardMoveTo(t *testing.T)
 	mustHold(t, "the scripts", script, `<th class="narrow-hide" title="${ASK_WHAT}">Palette</th>`, askAgain, "${ASK_COVERS}", "It changes nothing.", notYourValues)
 }
 
-// The page of a set and the page of the server say what the screen of a cluster of a set shows after a restart. They quote the
-// words of the scripts.
+// The page of a set and the page of the server say what the screen of a cluster of a set shows after a restart. They also
+// say what the menu of its content pill gives. They quote the words of the scripts.
 func TestTheBookQuotesTheWordsOfTheScreenOfAClusterOfASetAfterARestart(t *testing.T) {
 	script := readScripts(t)
 	for _, place := range []struct{ page, heading string }{{setPage, "## When a read fails"}, {serverPage, "### The state of the page"}} {
 		section := unwrapped(sectionOf(t, place.page, place.heading))
-		for _, quote := range []string{noGoodSinceRestart, lastGoodCheck} {
+		for _, quote := range []string{noGoodSinceRestart, lastGoodCheck, lastGoodEnd} {
 			mustHold(t, place.page, section, `"`+quote+`"`)
 			mustHold(t, "the scripts", script, quote)
 		}

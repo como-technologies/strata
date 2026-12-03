@@ -3,11 +3,11 @@
    writes the page in one place: put(). Each value goes through e(), so a name from a record or from
    Palette shows as text and never as markup.
 
-   The page has five scripts, and they share one scope. index.html loads them in this order: app.js,
-   frame.js, screens.js, pack.js, and routes.js. app.js holds the template, the words of the API, the
-   state, the helpers, the splash, and the question to Palette. frame.js holds the frame and the cards,
-   screens.js holds the screens, and pack.js holds the comparison of a pack. routes.js holds the routes
-   and the events, and it starts the page. So it loads last. */
+   The page has six scripts, and they share one scope. index.html loads them in this order: app.js, frame.js,
+   screens.js, pack.js, clusters.js, and routes.js. app.js holds the template, the words of the API, the state, the
+   helpers, the splash, and the question to Palette. frame.js holds the frame and the cards, screens.js holds the
+   screens, and pack.js holds the comparison of a pack. clusters.js holds the screens of a set. routes.js holds the
+   routes and the events, and it starts the page. So it loads last. */
 
 /* ---- Escape and template ---- */
 const ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
@@ -316,13 +316,13 @@ const ago = iso => {
   const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), mm = Math.floor(s % 3600 / 60);
   return d ? `${d}d` : hh ? (mm ? `${hh}h ${mm}m` : `${hh}h`) : s < 60 ? "under 1m" : `${mm}m`;
 };
-// neverChecked says that no content check has ended well, as at the first start or after a restart in an
-// outage. The counts of the page are then 0 because nothing was read, and not because nothing is wrong.
+// neverChecked says that no content check has ended well, as at the first start or after a restart in an outage. The counts of the
+// page are then 0 because nothing was read, and not because nothing is wrong. startInOutage adds that the page is lost or stale.
 const neverChecked = () => !D.cluster.content.checkedAt;
 const hasChecks = () => D.cluster.page !== PAGE.FIRST_LOAD && D.cluster.page !== PAGE.NO_RECORDS && !neverChecked();
-// heldOnly says that the page is lost or stale with no good check since the start, and that the state holds findings. A restart in
-// an outage gives this. No check read the findings now, and no finding clears until a check proves it, so the page names them.
-const heldOnly = () => neverChecked() && [PAGE.LOST, PAGE.STALE].includes(D.cluster.page) && D.findings.length > 0;
+const startInOutage = () => neverChecked() && [PAGE.LOST, PAGE.STALE].includes(D.cluster.page);
+// heldOnly adds that the state holds findings, which the page names: no check read them now, and none clears until a check proves it.
+const heldOnly = () => startInOutage() && D.findings.length > 0;
 // NOT_READ_NOW is the badge of a finding that the state holds and that no check read now.
 const NOT_READ_NOW = "Not read now";
 const num = n => hasChecks() ? n : "-";

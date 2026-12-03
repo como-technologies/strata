@@ -128,14 +128,22 @@ func TestAScreenOfAClusterOfASetNamesTheSetAndItsImagesSayThatTheObserverReadsIt
 // the page is the same in each run.
 var referenceClock = `Date.now = () => Date.parse("` + devdata.Reference.Format(time.RFC3339) + `")`
 
+// keptAgo and keptClock are the age and the time of the last good check of search, as its row gives them. The clock of the
+// page is at 12:00. keptFact is the sentence of the splash and the bar that gives them.
+const (
+	keptAgo   = "52m ago"
+	keptClock = "11:08Z"
+	keptFact  = lastGoodCheck + " " + keptAgo + ", at " + keptClock + "."
+)
+
 // The state of search keeps the end of its last good check, 11:08, and its key is refused after a restart. With the clock
 // of the page at 12:00, the row of search gives 52m ago. Its screen says that no check since the restart has ended well,
 // and it gives the same age, with the time.
 func TestTheScreenOfAClusterOfASetWithNoGoodCheckSinceTheRestartGivesTheTimeOfItsRow(t *testing.T) {
 	row := rowTo(t, pageWith(t, "testdata/api", devdata.StateFleet, "#clusters", referenceClock), searchHash+"/overview")
-	mustHold(t, "the row of search", row, badge("y", wordNotChecked), `<td class="mut nw">52m ago</td>`)
+	mustHold(t, "the row of search", row, badge("y", wordNotChecked), `<td class="mut nw">`+keptAgo+`</td>`)
 	html := pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock)
-	mustHold(t, "the screen of search", html, lostTitle, noGoodSinceRestart+", and "+noClear+". "+lastGoodCheck+" 52m ago, at 11:08Z.")
+	mustHold(t, "the screen of search", html, lostTitle, noGoodSinceRestart+", and "+noClear+". "+keptFact)
 	mustNotHold(t, "the screen of search", html, noGoodCheck)
 }
 
@@ -146,28 +154,74 @@ func memberCluster(uid, change string) string {
 		`") return r; const c = await r.json(); ` + change + ` return {ok: true, status: 200, json: async () => c}; };`
 }
 
+// staleSearch and firstLoadSearch change the answer of the route of search, which is lost after the restart, because its key
+// is refused. staleSearch makes its page stale, with an error that is no loss of Palette. firstLoadSearch makes its page a
+// first load, with no failed check.
+var (
+	staleSearch     = `c.page = "` + string(model.PageStale) + `"; c.content.lastError = {kind: "` + docs.KindUnknown + `"};`
+	firstLoadSearch = `c.page = "` + string(model.PageFirstLoad) + `"; c.content.failedRuns = 0; c.content.lastError = null;`
+)
+
+// searchAfterRestart shows the overview of search after a restart, with the clock of the page at 12:00. change edits the
+// answer of the route of search, as memberCluster does, and code runs in the page after it.
+func searchAfterRestart(t *testing.T, change, code string) string {
+	t.Helper()
+	return pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock+"; "+memberCluster(searchUID, change)+" "+code)
+}
+
 // The test shows the screen of search after a restart, with the clock of the page at 12:00. search is lost, because its key
 // is refused. The code also makes it stale with an error that is no loss of Palette, and a first load with no failed check.
 // On a lost or a stale page, the chip gives the age of the last good check of the row, as the splash does. The splash of a
 // first load gives no such time, and its chip says that no check ended yet.
 func TestTheChipOfAClusterOfASetAfterARestartGivesTheTimeOfItsRowWhenTheSplashGivesIt(t *testing.T) {
-	const kept = lastGoodCheck + " 52m ago, at 11:08Z."
 	for _, c := range []struct {
 		name, change, fact, chip string
 		kept                     bool
 	}{
-		{"lost", "", noGoodSinceRestart, `<span class="dot r"></span>Palette <b>lost</b> · content checked <b>52m ago</b>`, true},
-		{"stale", `c.page = "` + string(model.PageStale) + `"; c.content.lastError = {kind: "` + docs.KindUnknown + `"};`, noGoodSinceRestart,
-			`<span class="dot a"></span>Content <b>52m ago</b> · every 15m`, true},
-		{"first load", `c.page = "` + string(model.PageFirstLoad) + `"; c.content.failedRuns = 0; c.content.lastError = null;`, firstCheck,
-			`<span class="dot a"></span>Content <b>not checked yet</b> · every 15m`, false},
+		{"lost", "", noGoodSinceRestart, `<span class="dot r"></span>Palette <b>lost</b> · content checked <b>` + keptAgo + `</b>`, true},
+		{"stale", staleSearch, noGoodSinceRestart, `<span class="dot a"></span>Content <b>` + keptAgo + `</b> · every 15m`, true},
+		{"first load", firstLoadSearch, firstCheck, `<span class="dot a"></span>Content <b>not checked yet</b> · every 15m`, false},
 	} {
-		html := pageWith(t, "testdata/api", devdata.StateFleet, searchHash+"/overview", referenceClock+"; "+memberCluster(searchUID, c.change))
+		html := searchAfterRestart(t, c.change, "")
 		mustHold(t, c.name, html, c.fact, cycleMenu+model.CycleContent+chipSummary, c.chip)
 		if c.kept {
-			mustHold(t, c.name, html, kept)
+			mustHold(t, c.name, html, keptFact)
 		} else {
 			mustNotHold(t, c.name, html, lastGoodCheck)
+		}
+	}
+}
+
+// The test opens the menu of the content pill on the screen of search after a restart, with the clock of the page at 12:00.
+// On a lost and on a stale page, the menu gives the age and the time of the row as the last good end. It gives no next
+// cycle. On a first load, the menu says none yet, as its chip gives no time.
+func TestTheMenuOfTheContentPillAfterARestartGivesTheTimeOfTheRowAndNoNextCycle(t *testing.T) {
+	for _, c := range []struct{ name, change, last string }{
+		{"lost", "", keptAgo + " · " + keptClock},
+		{"stale", staleSearch, keptAgo + " · " + keptClock},
+		{"first load", firstLoadSearch, "none yet"},
+	} {
+		html := searchAfterRestart(t, c.change, openContent)
+		mustHold(t, c.name, html, contentOpen, labelRow(lastGoodEnd, c.last))
+		mustNotHold(t, c.name, html, span(nextCycle))
+	}
+}
+
+// The test makes a content cycle run on the screen of search after a restart, with 3 of 12 done. The clock of the page is
+// at 12:00. On a stale page, the pill gives the age of the row as the age of the last good check. On a first load, the
+// pill gives no age, as its splash gives no time.
+func TestThePillOfARunningContentCycleAfterARestartGivesTheAgeOfTheRowOnAStalePage(t *testing.T) {
+	running := runningIn("c", model.CycleContent, "", 3, 12)
+	for _, c := range []struct {
+		name, change string
+		kept         bool
+	}{{"stale", staleSearch, true}, {"first load", firstLoadSearch, false}} {
+		html := searchAfterRestart(t, c.change+" "+running, "")
+		mustHold(t, c.name, html, runningSummary, checkingContent)
+		if c.kept {
+			mustHold(t, c.name, html, checkingContent+" · last "+keptAgo)
+		} else {
+			mustNotHold(t, c.name, html, checkingContent+" · last")
 		}
 	}
 }

@@ -180,7 +180,8 @@ The screen does not say "Nothing changed" while a cluster has such a cause.
   of the new process ends well, the screen of the cluster says "No check ended well
   since the restart". Then it says "The last good check ended", with the age that
   the row gives and the clock time. On a `lost` or a `stale` page, the pill of the
-  content check in the top bar gives the same age.
+  content check in the top bar gives the same age. Its menu gives the same time as
+  "Last good end". A `stale` page gives that age also while a cycle runs.
 - **With no state, the clusters of a refused key are not known.** `projects` of the
   summary gives the error of the project, and no row is in it. This is the first
   cycle of a new pod, or of `once` with an empty `--state`. The next good search of

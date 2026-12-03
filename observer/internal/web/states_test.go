@@ -1220,10 +1220,15 @@ func TestTheNewerPageHasTilesATableAndATimeline(t *testing.T) {
 	}
 }
 
-// runningJS gives the code of the page that sets the progress of the cycle, such as content. The cycle started at the
-// time of the JavaScript expression start, or now when start is empty.
+// runningJS gives the code of the page that sets the progress of the cycle, such as content, in D.cluster.
 func runningJS(cycle, start string, done, total int) string {
-	return fmt.Sprintf("D.cluster.%s.running = {startedAt: new Date(%s).toISOString(), done: %d, total: %d};", cycle, start, done, total)
+	return runningIn("D.cluster", cycle, start, done, total)
+}
+
+// runningIn gives the code that sets the progress of the cycle in the object of a cluster, such as an answer of a route.
+// The cycle started at the time of the JavaScript expression start, or now when start is empty.
+func runningIn(cluster, cycle, start string, done, total int) string {
+	return fmt.Sprintf("%s.%s.running = {startedAt: new Date(%s).toISOString(), done: %d, total: %d};", cluster, cycle, start, done, total)
 }
 
 // versionsUnread is the code of the page for a versions cycle that has not read the registries yet.

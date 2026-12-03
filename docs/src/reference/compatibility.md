@@ -1281,6 +1281,11 @@ field, a value, an input, or an option is in the sections above.
   age, and a `stale` page says "Content" with the age. Before, the pill of a `lost` page gave no
   time, and the pill of a `stale` page said "Content not checked yet". See [The state of the
   page](../development/observer-api.md#the-state-of-the-page).
+- **After a restart, the menu of the content pill gives the time of the row.** It does so on a
+  `lost` or a `stale` page. The menu gives that time as "Last good end", with no "Next". While a
+  cycle runs on a `stale` page, the pill also gives that age after "last". Before, the menu said
+  "Last good end" with "none yet", and the pill of a cycle that runs gave no age. See [The state
+  of the page](../development/observer-api.md#the-state-of-the-page).
 
 ### For a user of the CI drop-ins
 

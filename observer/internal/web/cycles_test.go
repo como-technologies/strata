@@ -22,13 +22,19 @@ func failPost(answer string) string {
 }
 
 // The markup and the scripts of the menus of the cycles that more than one test reads. cycleMenu starts the menu of a
-// cycle, and chipSummary follows its name. nowButton starts the button of a cycle in its menu, and contentNow ends the
-// button of the content cycle.
+// cycle, and chipSummary follows its name. contentOpen starts the open menu of the content cycle. nowButton starts the
+// button of a cycle in its menu, and contentNow ends the button of the content cycle.
 // contentButton is that button, contentOff is the button when it is off, and checkingVersions is the pill of the
-// versions while they are read.
+// versions while they are read. runningSummary starts the pill of a cycle that runs, and checkingContent is the pill of
+// the content cycle with 3 of 12 done. lastGoodEnd and nextCycle are two labels of the panel.
 const (
 	cycleMenu        = `<details class="cyclemenu" data-open="cycle-`
 	chipSummary      = `"><summary class="chip"`
+	contentOpen      = cycleMenu + model.CycleContent + `" open>`
+	runningSummary   = `<summary class="chip run" title="Started`
+	checkingContent  = "Content <b>checking 3 of 12</b>"
+	lastGoodEnd      = "Last good end"
+	nextCycle        = "Next"
 	nowButton        = `<button class="btn" data-now="`
 	contentNow       = "Check the content now</button>"
 	contentButton    = nowButton + `content">` + contentNow
@@ -62,8 +68,8 @@ func TestThePillOfEachCycleIsAMenuThatDrawsNoPanelWhileClosed(t *testing.T) {
 // that starts it now.
 func TestAnOpenMenuShowsTheTimerOfItsCycleAndTheButtonThatStartsIt(t *testing.T) {
 	page := overviewWith(t, openContent)
-	mustHold(t, "the open menu", page, cycleMenu+`content" open>`)
-	for _, want := range []string{labelStart("Last good end"), labelRow("Every", "15m"), labelStart("Next") + "about ",
+	mustHold(t, "the open menu", page, contentOpen)
+	for _, want := range []string{labelStart(lastGoodEnd), labelRow("Every", "15m"), labelStart(nextCycle) + "about ",
 		"Compares the records with the cluster and with Palette.", contentButton} {
 		mustHold(t, "the panel of content", page, want)
 	}
@@ -76,11 +82,11 @@ func TestAnOpenMenuShowsTheTimerOfItsCycleAndTheButtonThatStartsIt(t *testing.T)
 // While a cycle runs, the pill shows its progress and the button is off, with the reason.
 func TestTheButtonIsOffWhileItsCycleRuns(t *testing.T) {
 	page := overviewWith(t, runningJS(model.CycleContent, "", 3, 12)+" "+openContent)
-	mustHold(t, "the pill", page, `<summary class="chip run" title="Started`)
-	mustHold(t, "the pill", page, `Content <b>checking 3 of 12</b>`)
+	mustHold(t, "the pill", page, runningSummary)
+	mustHold(t, "the pill", page, checkingContent)
 	mustHold(t, "the panel", page, labelRow("Now", "checking 3 of 12"))
 	mustHold(t, "the panel", page, contentOff+`<span class="sub">A cycle runs now. The pill shows its progress.</span>`)
-	mustNotHold(t, "a running cycle", page, span("Next"))
+	mustNotHold(t, "a running cycle", page, span(nextCycle))
 }
 
 // A click asks once, also when the person clicks twice, and the pill shows the cycle at once.
