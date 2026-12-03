@@ -1414,7 +1414,7 @@ fn the_scan_for_leave_out_reads_the_tracked_files_and_not_the_runs_of_the_live_e
             "examples/live/clean.sh",
         ],
     );
-    write("docs/src/untracked.md", "Leave out the new page.\n");
+    write(&book_file("untracked.md"), "Leave out the new page.\n");
 
     let tracked: Vec<String> = tracked_files(root, &LEAVE_OUT_SCAN)
         .iter()
