@@ -15,6 +15,7 @@ use strata::closed_set::ClosedSet;
 use strata::json::set_at;
 use strata::model::cluster_state::ClusterState;
 use strata::model::input_type::InputType;
+use strata::model::registry_kind::RegistryKind;
 use strata::model::scope::ProfileScope;
 
 use super::ids::{
@@ -154,7 +155,7 @@ fn registries_and_packs(r: &mut Runner) {
     set_at(&mut stopped, &["message"], json!("sync in progress"));
     r.answer(
         DEV,
-        &registry_summary_route("oci"),
+        &registry_summary_route(RegistryKind::Oci),
         &json!({"items": [
             {"metadata": {"uid": FIELDS_OCI_PACKS}, "spec": {"providerType": "pack"},
                 "status": {"sync": recovered}},
@@ -164,7 +165,7 @@ fn registries_and_packs(r: &mut Runner) {
     );
     r.answer(
         DEV,
-        &registry_summary_route("pack"),
+        &registry_summary_route(RegistryKind::Pack),
         &json!({"items": [
             {"metadata": {"uid": FIELDS_PACKS_SYNCED}, "status": {"sync": recovered}},
             {"metadata": {"uid": FIELDS_PACKS_STOPPED}, "status": {"sync": stopped}},

@@ -429,7 +429,7 @@ mod tests {
 
     use super::*;
     use crate::common_palette::{aws_validate_route, create_validate_route};
-    use crate::tenant::PROJECT_LISTING;
+    use crate::tenant::{PROJECT_LISTING, pack_listing, tag_filter_listing};
 
     /// The body of a search with one condition on `clusterProfiles`.
     fn profile_query(value: &str) -> Vec<u8> {
@@ -505,6 +505,33 @@ mod tests {
     fn a_project_uid_is_the_first_part_of_the_path() {
         let got = file_for(Path::new("/r"), Some("p1"), "/v1/clusterprofiles/abc");
         assert_eq!(got.unwrap(), Path::new("/r/p1/v1/clusterprofiles/abc.json"));
+    }
+
+    /// The tenant names the file of a route of `common_palette` from the route itself. The server
+    /// reads that file for a request of the route, with a query and with none.
+    #[test]
+    fn the_server_reads_the_file_that_the_tenant_names_for_a_route_of_the_test_helpers() {
+        let root = Path::new("/r");
+        for (route, file) in [
+            (
+                crate::common_palette::pack_listing_route("csi"),
+                pack_listing("csi"),
+            ),
+            (
+                crate::common_palette::TAG_FILTER_LISTING.to_string(),
+                tag_filter_listing().to_string(),
+            ),
+            (
+                crate::common_palette::profile_route("u1"),
+                profile_route("u1"),
+            ),
+        ] {
+            assert_eq!(
+                file_for(root, None, &route).unwrap(),
+                root.join(TENANT).join(format!("{file}.json")),
+                "{route}"
+            );
+        }
     }
 
     #[test]

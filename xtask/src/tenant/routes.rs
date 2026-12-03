@@ -1,26 +1,55 @@
 //! The routes of Palette that the tenant serves, as the stand-in names their files.
 
-use serde_json::{Value, json};
+use std::sync::LazyLock;
 
-use crate::common_palette::{cloud_properties_validate_route, create_validate_route};
+use serde_json::{Value, json};
+use strata::model::registry_kind::RegistryKind;
+
+use crate::common_palette;
 
 // The routes of Palette, as the server names their files: the path, and the query after an `@`.
 // A route that two helpers write has one const or one fn here, and the server reads the same
-// one.
+// one. A route that `tests/common/palette.rs` names comes from that file, through `file_route` or
+// `file_path`. So the tests and the stand-in write each such route one time.
+
+/// The route `route` of [`crate::common_palette`], as the stand-in names its file: with no first
+/// `/`, and with an `@` in place of the `?` of the query.
+pub(super) fn file_route(route: &str) -> String {
+    let route = route.trim_start_matches('/');
+    match route.split_once('?') {
+        Some((path, query)) => format!("{path}@{query}"),
+        None => route.to_string(),
+    }
+}
+
+/// The path of the route `route` of [`crate::common_palette`], as the server matches it: with no
+/// first `/` and no query. A const of the stand-in takes its path with it.
+const fn file_path(route: &'static str) -> &'static str {
+    let bytes = route.as_bytes();
+    let mut end = 0;
+    while end < bytes.len() && bytes[end] != b'?' {
+        end += 1;
+    }
+    let (path, _) = route.split_at(end);
+    match path.as_bytes() {
+        [b'/', ..] => path.split_at(1).1,
+        _ => panic!("a route of common_palette starts with a /"),
+    }
+}
 
 /// The projects that the key can see, `GET /v1/dashboard/projects/metadata`.
-pub const PROJECT_LISTING: &str = "v1/dashboard/projects/metadata";
+pub const PROJECT_LISTING: &str = file_path(common_palette::PROJECT_LISTING);
 /// The profile search, `POST /v1/dashboard/clusterprofiles`.
 ///
 /// The server keeps the items of the scope that the body names.
-pub const PROFILE_SEARCH_PATH: &str = "v1/dashboard/clusterprofiles";
+pub const PROFILE_SEARCH_PATH: &str = file_path(common_palette::PROFILE_SEARCH);
 /// The app deployment listing of a project, `POST /v1/dashboard/appDeployments`. The items of a
 /// page are in `appDeployments`.
-pub(super) const APP_DEPLOYMENT_LISTING: &str = "v1/dashboard/appDeployments";
+pub(super) const APP_DEPLOYMENT_LISTING: &str = file_path(common_palette::APP_DEPLOYMENT_LISTING);
 /// The cluster search, `POST /v1/dashboard/spectroclusters/search`.
 ///
 /// The server keeps the clusters that the body selects.
-pub const CLUSTER_SEARCH_PATH: &str = "v1/dashboard/spectroclusters/search";
+pub const CLUSTER_SEARCH_PATH: &str = file_path(common_palette::CLUSTER_SEARCH);
 /// The most entries in one page of the audit log, as Palette serves it. The stand-in models
 /// Palette, not the code that it tests. So it keeps its own copy of the value, and does not take it
 /// from strata. A test holds the literal.
@@ -37,18 +66,24 @@ pub(super) const CLUSTERS: &str = "v1/spectroclusters";
 pub(super) const GROUPS: &str = "v1/clustergroups";
 /// The edge host documents of a project, `v1/edgehosts/{uid}`.
 pub(super) const EDGE_HOSTS: &str = "v1/edgehosts";
-/// The app profile documents of a project, `v1/appProfiles/{uid}`.
-pub(super) const APP_PROFILES: &str = "v1/appProfiles";
 /// The pack registries of a scope, `GET /v1/registries/metadata`.
-pub(crate) const REGISTRY_LISTING: &str = "v1/registries/metadata";
+pub(crate) const REGISTRY_LISTING: &str = file_path(common_palette::REGISTRY_LISTING);
 /// The cluster listing, `GET /v1/dashboard/spectroclusters/meta`.
-pub(crate) const CLUSTER_LISTING: &str = "v1/dashboard/spectroclusters/meta";
+pub(crate) const CLUSTER_LISTING: &str = file_path(common_palette::CLUSTER_LISTING);
+
 /// The saved tag filters of the tenant, `GET /v1/filters/metadata?filterType=tag`, as a file.
-pub(crate) const TAG_FILTER_LISTING: &str = "v1/filters/metadata@filterType=tag";
+///
+/// The file has a query, so no const can name it. A test keeps the file in a list of documents for
+/// the whole run, so the function gives a `&'static str`.
+pub(crate) fn tag_filter_listing() -> &'static str {
+    static FILE: LazyLock<String> =
+        LazyLock::new(|| file_route(common_palette::TAG_FILTER_LISTING));
+    &FILE
+}
 
 /// The last sync of each registry of the kind `kind`, `GET /v1/registries/{kind}/summary`.
-pub(crate) fn registry_summary_route(kind: &str) -> String {
-    format!("v1/registries/{kind}/summary")
+pub(crate) fn registry_summary_route(kind: RegistryKind) -> String {
+    file_route(&common_palette::registry_summary_route(kind))
 }
 
 /// The file of a listing or a search that strata reads by pages: `path` with the page of
@@ -61,45 +96,39 @@ pub(super) fn paged(path: &str) -> String {
 
 /// The document of the profile version `uid`, `GET /v1/clusterprofiles/{uid}`.
 pub(crate) fn profile_route(uid: &str) -> String {
-    format!("{PROFILES}/{uid}")
+    file_route(&common_palette::profile_route(uid))
 }
 
 /// The manifests of the profile version `uid`, `GET /v1/clusterprofiles/{uid}/packs/manifests`.
 pub(crate) fn manifests_route(uid: &str) -> String {
-    format!("{}/packs/manifests", profile_route(uid))
+    file_route(&common_palette::manifests_route(uid))
 }
 
 /// The variables of the profile version `uid`, `GET /v1/clusterprofiles/{uid}/variables`.
 pub(crate) fn variables_route(uid: &str) -> String {
-    format!("{}/variables", profile_route(uid))
+    file_route(&common_palette::variables_route(uid))
 }
 
 /// One manifest of the pack `pack` of the profile version `uid`,
 /// `GET /v1/clusterprofiles/{uid}/packs/{pack}/manifests/{manifest}`.
 pub(super) fn manifest_route(uid: &str, pack: &str, manifest: &str) -> String {
-    format!("{}/packs/{pack}/manifests/{manifest}", profile_route(uid))
+    file_route(&common_palette::manifest_route(uid, pack, manifest))
 }
 
 /// The document of the cluster `uid`, `GET /v1/spectroclusters/{uid}`.
 pub(super) fn cluster_route(uid: &str) -> String {
-    format!("{CLUSTERS}/{uid}")
-}
-
-/// The route `route` of [`crate::common_palette`], as the stand-in names its file: with no first
-/// `/`.
-fn file_route(route: &str) -> String {
-    route.trim_start_matches('/').to_string()
+    file_route(&common_palette::cluster_route(uid))
 }
 
 /// The validate route of a create for the cloud type `cloud`,
 /// `POST /v1/spectroclusters/{cloudType}/validate`.
 pub fn cluster_validate_route(cloud: &str) -> String {
-    file_route(&create_validate_route(cloud))
+    file_route(&common_palette::create_validate_route(cloud))
 }
 
 /// The property route of the cloud type `cloud`, `POST /v1/clouds/{cloud}/properties/validate`.
 pub(crate) fn properties_validate_route(cloud: &str) -> String {
-    file_route(&cloud_properties_validate_route(cloud))
+    file_route(&common_palette::cloud_properties_validate_route(cloud))
 }
 
 /// The cloud type of the validate route of a create, `v1/spectroclusters/{cloudType}/validate`.
@@ -122,13 +151,13 @@ fn segment_between<'a>(path: &'a str, parent: &str, last: &str) -> Option<&'a st
 
 /// The variables of the cluster `uid`, `GET /v1/spectroclusters/{uid}/variables`.
 pub(super) fn cluster_variables_route(uid: &str) -> String {
-    format!("{}/variables", cluster_route(uid))
+    file_route(&common_palette::cluster_variables_route(uid))
 }
 
 /// The pack manifests of each profile of the cluster `uid`,
 /// `GET /v1/spectroclusters/{uid}/profiles/packs/manifests`.
 pub(super) fn cluster_manifests_route(uid: &str) -> String {
-    format!("{}/profiles/packs/manifests", cluster_route(uid))
+    file_route(&common_palette::cluster_manifests_route(uid))
 }
 
 /// The last part of the route of the role bindings of a cluster.
@@ -137,7 +166,7 @@ const RBACS: &str = "config/rbacs";
 /// The role bindings of the cluster `uid`, `GET /v1/spectroclusters/{uid}/config/rbacs`. The
 /// server reads the route with [`is_rbacs_route`].
 pub fn rbacs_route(uid: &str) -> String {
-    format!("{}/{RBACS}", cluster_route(uid))
+    file_route(&common_palette::cluster_rbacs_route(uid))
 }
 
 /// True when `path` is the route of the role bindings of a cluster,
@@ -148,22 +177,22 @@ pub fn is_rbacs_route(path: &str) -> bool {
 
 /// The namespaces of the cluster `uid`, `GET /v1/spectroclusters/{uid}/config/namespaces`.
 pub(super) fn namespaces_route(uid: &str) -> String {
-    format!("{}/config/namespaces", cluster_route(uid))
+    file_route(&common_palette::cluster_namespaces_route(uid))
 }
 
 /// The repave check of the cluster `uid`, `POST /v1/spectroclusters/{uid}/validate/repave`.
 pub(super) fn repave_route(uid: &str) -> String {
-    format!("{}/validate/repave", cluster_route(uid))
+    file_route(&common_palette::cluster_validate_repave_route(uid))
 }
 
 /// The notifications of the cluster `uid`, `GET /v1/notifications/spectrocluster/{uid}`.
 pub(super) fn notifications_route(uid: &str) -> String {
-    format!("v1/notifications/spectrocluster/{uid}")
+    file_route(&common_palette::cluster_notifications_route(uid))
 }
 
 /// The document of the cluster group `uid`, `GET /v1/clustergroups/{uid}`.
 pub(crate) fn group_route(uid: &str) -> String {
-    format!("{GROUPS}/{uid}")
+    file_route(&common_palette::group_route(uid))
 }
 
 /// The virtual clusters of the cluster group `uid`, as the server names the file of
@@ -174,12 +203,12 @@ pub(super) fn virtual_clusters_file(uid: &str) -> String {
 
 /// The document of the app profile `uid`, `GET /v1/appProfiles/{uid}`.
 pub(crate) fn app_profile_route(uid: &str) -> String {
-    format!("{APP_PROFILES}/{uid}")
+    file_route(&common_palette::app_profile_route(uid))
 }
 
 /// The tiers of the app profile `uid`, `GET /v1/appProfiles/{uid}/tiers`.
 pub(crate) fn app_tiers_route(uid: &str) -> String {
-    format!("{}/tiers", app_profile_route(uid))
+    file_route(&common_palette::app_tiers_route(uid))
 }
 
 /// The manifest `manifest` of the tier `tier` of the app profile `uid`,
@@ -208,7 +237,7 @@ const DOWNLOAD: &str = "spc/download";
 /// tests ask the server for it. The server reads the route with [`downloaded_profile`].
 #[cfg(test)]
 pub(crate) fn download_route(uid: &str) -> String {
-    format!("{}/{DOWNLOAD}", profile_route(uid))
+    file_route(&common_palette::download_route(uid))
 }
 
 /// The profile route of the download route `path`, `v1/clusterprofiles/{uid}/spc/download`:
@@ -239,12 +268,18 @@ pub fn exported_profile(path: &str) -> Option<&str> {
 /// The versions of the pack `name` in each registry, as the server names the file of
 /// `GET /v1/packs?filters=spec.name={name}&limit=100&offset=0`: the first page of the listing.
 pub(crate) fn pack_listing(name: &str) -> String {
-    format!("v1/packs@filters=spec.name={name}&limit=100&offset=0")
+    file_route(&common_palette::pack_listing_route(name))
 }
 
 /// The pack `name` in the registry `registry`, `GET /v1/packs/{name}/registries/{registry}`.
 pub(super) fn pack_entity_route(name: &str, registry: &str) -> String {
-    format!("v1/packs/{name}/registries/{registry}")
+    file_route(&common_palette::pack_entity_route(name, registry))
+}
+
+/// The tags of the retired versions of the pack `name` in the registry `registry`, as the server
+/// names the file of [`pack_entity_route`] with `?states=deprecated,disabled,deleted`.
+pub(super) fn pack_states_file(name: &str, registry: &str) -> String {
+    file_route(&common_palette::pack_states_route(name, registry))
 }
 
 /// The audit log of the resource `uid` of the kind `kind`, as the server names the file of
@@ -270,12 +305,31 @@ pub(super) fn cloud_config_uid(uid: &str) -> String {
 /// Palette serves the cloud config of each cloud type at its own path. The stand-in gives the
 /// config the uid of the cluster with a `c` at the end.
 pub(super) fn cloud_config_route(kind: &str, uid: &str) -> String {
-    format!("v1/cloudconfigs/{kind}/{}", cloud_config_uid(uid))
+    file_route(&common_palette::cloud_config_route(
+        kind,
+        &cloud_config_uid(uid),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A const of a search or a listing that strata reads by pages holds only the path of its
+    /// route. With the page of the stand-in, it names the file of the route that the tests serve.
+    #[test]
+    fn the_path_of_a_paged_route_with_the_page_of_the_stand_in_is_the_file_of_its_route() {
+        for (path, route) in [
+            (PROFILE_SEARCH_PATH, common_palette::PROFILE_SEARCH),
+            (CLUSTER_SEARCH_PATH, common_palette::CLUSTER_SEARCH),
+            (
+                APP_DEPLOYMENT_LISTING,
+                common_palette::APP_DEPLOYMENT_LISTING,
+            ),
+        ] {
+            assert_eq!(paged(path), file_route(route), "{route}");
+        }
+    }
 
     #[test]
     fn the_validate_route_of_a_create_names_the_cloud_type_that_it_checks() {

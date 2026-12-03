@@ -50,10 +50,28 @@ mod code_span;
 // The stand-in, the test of its download route, and the chapter `fields` build the answer of the
 // pack listing with `pack_listing_answer`.
 //
-// The tenant takes the validate route of a create from `create_validate_route`, and the property
-// route of a cloud from `cloud_properties_validate_route`. The test of the stand-in uses
-// `aws_validate_route`. The chapter `loop` gives the answer of a body with no fault with
-// `no_create_results`.
+// The tenant names the file of each route below from its helper in this module, with `file_route`
+// or `file_path` of `tenant/routes.rs`. So the tests and the stand-in write each such route one
+// time. The routes of a profile version are `profile_route`, `manifests_route`, `variables_route`,
+// `manifest_route`, and `download_route`. The routes that check a change of a profile are
+// `validate_name_route`, `IMPORT_ROUTE`, `PROFILE_VALIDATE_PACKS`, and
+// `update_validate_packs_route`.
+//
+// The routes of a cluster are `cluster_route`, `cluster_variables_route`,
+// `cluster_manifests_route`, `cluster_rbacs_route`, `cluster_namespaces_route`,
+// `cluster_repave_route`, `cluster_notifications_route`, and `cloud_config_route`. The routes that
+// check a change of a cluster are `cluster_validate_repave_route`, `cluster_validate_packs_route`,
+// and `template_validate_repave_route`. The routes of the other objects are `group_route`,
+// `app_profile_route`, `app_tiers_route`, and `edge_host_route`.
+//
+// The listings and the searches are `PROJECT_LISTING`, `CLUSTER_LISTING`, `REGISTRY_LISTING`,
+// `TAG_FILTER_LISTING`, `PROFILE_SEARCH`, `CLUSTER_SEARCH`, and `APP_DEPLOYMENT_LISTING`. The
+// routes of a pack are `pack_listing_route`, `pack_entity_route`, `pack_states_route`, and
+// `registry_summary_route`. The validate route of a create is `create_validate_route`, and the
+// property route of a cloud is `cloud_properties_validate_route`.
+//
+// The test of the stand-in uses `aws_validate_route`. The chapter `loop` gives the answer of a
+// body with no fault with `no_create_results`.
 #[path = "../../tests/common/palette.rs"]
 #[allow(dead_code)]
 mod common_palette;

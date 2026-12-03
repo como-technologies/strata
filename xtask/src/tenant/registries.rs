@@ -5,14 +5,15 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use strata::model::registry_kind::RegistryKind;
 use strata::reference::{LATEST, version};
 
 use crate::common_palette::pack_listing_answer;
 
 use super::Tenant;
 use super::routes::{
-    REGISTRY_LISTING, manifests_route, pack_entity_route, pack_listing, profile_route,
-    registry_summary_route, variables_route,
+    REGISTRY_LISTING, manifests_route, pack_entity_route, pack_listing, pack_states_file,
+    profile_route, registry_summary_route, variables_route,
 };
 
 /// The uid of the Public Repo pack registry, as Palette gives it.
@@ -258,8 +259,8 @@ impl Tenant {
                 {"name": "Palette Registry", "uid": PALETTE_REGISTRY, "kind": "oci"}]}),
         );
         for (kind, uid, sync) in [
-            ("pack", PUBLIC_REPO, RegistrySync::Complete),
-            ("oci", PALETTE_REGISTRY, RegistrySync::Stopped),
+            (RegistryKind::Pack, PUBLIC_REPO, RegistrySync::Complete),
+            (RegistryKind::Oci, PALETTE_REGISTRY, RegistrySync::Stopped),
         ] {
             self.write(
                 project,
@@ -290,10 +291,7 @@ impl Tenant {
             if retired.exists() {
                 self.write(
                     project,
-                    &format!(
-                        "{}@states=deprecated,disabled,deleted",
-                        pack_entity_route(&name, PUBLIC_REPO)
-                    ),
+                    &pack_states_file(&name, PUBLIC_REPO),
                     &read_json(&retired),
                 );
             }
@@ -602,8 +600,8 @@ mod tests {
         let tenant = Tenant::new(dir.path(), &crate::repository());
         tenant.registries("dev");
         for (kind, sync) in [
-            ("pack", RegistrySync::Complete),
-            ("oci", RegistrySync::Stopped),
+            (RegistryKind::Pack, RegistrySync::Complete),
+            (RegistryKind::Oci, RegistrySync::Stopped),
         ] {
             let summary = tenant.read("dev", &registry_summary_route(kind));
             assert_eq!(summary["items"][0]["status"]["sync"], registry_sync(sync));

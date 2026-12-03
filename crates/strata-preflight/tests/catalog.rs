@@ -63,8 +63,8 @@ use route::route_matches;
 #[path = "../../../tests/common/palette.rs"]
 mod routes;
 use routes::{
-    aws_properties_route, cloud_account_validate_route, cloud_properties_validate_route,
-    create_validate_route, post,
+    aws_properties_route, aws_validate_route, cloud_account_validate_route,
+    cloud_properties_validate_route, create_validate_route, post,
 };
 
 /// The request of the instance type route for the fixtures of the AWS, GCP, and Azure rules, as the
@@ -3634,14 +3634,21 @@ fn the_change_test_refuses_each_form_of_a_change_and_passes_each_read() {
     ] {
         assert!(change_in(bad, "out", None).is_some(), "{bad}");
     }
+    let validate = aws_validate_route();
+    let send = format!(
+        r#"curl -s -X POST -H 'Content-Type: application/json' --data @request.json "https://h{validate}""#
+    );
+    let code = format!(
+        r#"code=$(curl -s -o out/body.json -w '%{{http_code}}' -X POST --data @out/request.json "https://h{validate}")"#
+    );
     for good in [
         "aws ec2 describe-vpcs --filters Name=tag-key,Values=x --query 'Vpcs[].VpcId' --output text   # no id before a force delete",
         "aws resourcegroupstaggingapi get-resources --tag-filters Key=k --output text",
         "maas $PROFILE tag machines palette | jq -r '.[] | .hostname'",
-        r#"curl -s -X POST -H 'Content-Type: application/json' --data @request.json "https://h/v1/spectroclusters/aws/validate""#,
+        send.as_str(),
         "jq '.validateBody' out/world.json > request.json",
         "jq '.validateBody' out/world.json > out/request.json",
-        r#"code=$(curl -s -o out/body.json -w '%{http_code}' -X POST --data @out/request.json "https://h/v1/spectroclusters/aws/validate")"#,
+        code.as_str(),
         r#"for t in tofu jq; do command -v $t >/dev/null || echo "$t is missing"; done"#,
         "aws iam simulate-principal-policy --action-names eks:CreateCluster ec2:RunInstances --output json",
         r#"gcloud logging read 'protoPayload.methodName="CreateCluster" severity>=WARNING' --limit 3"#,

@@ -10,10 +10,11 @@ use super::profiles::template_of;
 use super::registries::PUBLIC_REPO;
 use super::routes::{
     APP_DEPLOYMENT_LISTING, EDGE_HOSTS, app_profile_route, app_tier_manifest_route,
-    app_tiers_route, cluster_route, group_route, manifest_route, manifests_route, paged,
-    profile_route, virtual_clusters_file,
+    app_tiers_route, cluster_route, file_route, group_route, manifest_route, manifests_route,
+    paged, profile_route, virtual_clusters_file,
 };
 use super::{TENANT, Tenant};
+use crate::common_palette::edge_host_route;
 
 /// The host cluster of each cluster group. The book lists no host cluster.
 const GROUP_HOST: &str = "64f5000000000000000000b1";
@@ -32,7 +33,7 @@ impl Tenant {
         });
         self.write(
             project,
-            &format!("{EDGE_HOSTS}/{uid}"),
+            &file_route(&edge_host_route(uid)),
             &json!({
                 "metadata": {"uid": uid, "name": name,
                     "annotations": {"projectUid": project,
