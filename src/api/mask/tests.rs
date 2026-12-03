@@ -528,7 +528,7 @@ fn two_keys_that_differ_only_in_a_tag_do_not_hide_a_password() {
     }
 }
 
-/// The password in each form of [`password_forms`].
+/// The password in each form of [`forms_of_values`].
 const CLEAR: &str = "s3cr3t-of-a-form";
 
 /// A password field of a schema whose key names no password.
@@ -536,7 +536,7 @@ const TOKEN_FIELD: &str = "charts.app.token";
 
 /// Values with the password [`CLEAR`] in each form of YAML that the tests of the mask of a group
 /// use. The parser reads each one.
-fn password_forms() -> Vec<String> {
+fn forms_of_values() -> Vec<String> {
     let s = CLEAR;
     // an integer of 65 bits
     let big = u128::from(u64::MAX) + 1;
@@ -568,7 +568,7 @@ fn no_password_in_clear(text: &str) -> bool {
 
 #[test]
 fn each_form_of_values_with_a_password_gets_the_mask_of_a_group_and_of_a_pack() {
-    for values in password_forms() {
+    for values in forms_of_values() {
         let group = mask_group_values(&values).unwrap();
         let pack = packs::mask_pack("grafana", None, &values).unwrap();
         for masked in [&group, &pack] {
@@ -579,7 +579,7 @@ fn each_form_of_values_with_a_password_gets_the_mask_of_a_group_and_of_a_pack() 
         assert_eq!(packs::mask_pack("grafana", None, &pack).unwrap(), pack);
     }
     // only the line of the password changes, so a comment stays
-    let pack = packs::mask_pack("grafana", None, &password_forms()[0]).unwrap();
+    let pack = packs::mask_pack("grafana", None, &forms_of_values()[0]).unwrap();
     assert!(pack.contains("# the admin"), "{pack}");
 }
 
@@ -625,7 +625,7 @@ fn save_and_load(raw: &RawProfile) -> Result<(Vec<String>, RawProfile)> {
 
 #[test]
 fn a_record_and_a_saved_directory_of_a_published_profile_keep_no_password_of_a_pack_in_clear() {
-    for values in password_forms() {
+    for values in forms_of_values() {
         let raw = published_profile("grafana", &values);
         let snap = record_of(&raw).unwrap();
         let record = snap.to_json(false).unwrap();
@@ -642,8 +642,8 @@ fn a_record_and_a_saved_directory_of_a_published_profile_keep_no_password_of_a_p
 
 #[test]
 fn the_root_of_a_published_version_covers_the_mask_of_a_password_and_not_the_password() {
-    let root = |password: &str| {
-        let values = format!("charts:\n  app:\n    adminPassword: {password}\n    replicas: 2\n");
+    let root = |value: &str| {
+        let values = format!("charts:\n  app:\n    adminPassword: {value}\n    replicas: 2\n");
         record_of(&published_profile("grafana", &values))
             .unwrap()
             .root

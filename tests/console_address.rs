@@ -334,10 +334,10 @@ fn a_question_for_a_cluster_that_does_not_run_the_pack_sends_an_empty_console_ad
 #[test]
 fn a_question_for_a_changed_pack_of_the_os_sends_the_password_of_the_cluster_in_place_of_the_mask()
 {
-    let password = "hunter2-of-the-node";
+    let login = "hunter2-of-the-node";
     let os = |extra: &str| {
         let values =
-            format!("pack:\n  rootPassword: {password} # the root login\n  timezone: UTC\n{extra}");
+            format!("pack:\n  rootPassword: {login} # the root login\n  timezone: UTC\n{extra}");
         packs_in("os", &[("ubuntu-aws", "22.04", values)])
     };
     let doc = cluster_doc(&os(""));
@@ -348,7 +348,7 @@ fn a_question_for_a_changed_pack_of_the_os_sends_the_password_of_the_cluster_in_
     let api = repave_api(doc, &cluster_validate_repave_route(CLUSTER_UID));
     // the version changes the values of the pack of the os, and its record masks the password
     let target = profile_record(&published_raw(&os("ntp: time.invalid\n")));
-    assert!(!serde_json::to_string(&target).unwrap().contains(password));
+    assert!(!serde_json::to_string(&target).unwrap().contains(login));
     ops::palette_repave(
         &Palette::new(&api),
         &cluster_record(&raw),
@@ -358,10 +358,7 @@ fn a_question_for_a_changed_pack_of_the_os_sends_the_password_of_the_cluster_in_
     .unwrap();
     let (_, body) = api.posted().pop().unwrap();
     let sent = values_named(&body["profiles"][0]["packValues"], "ubuntu-aws");
-    assert!(
-        sent.contains(&format!("rootPassword: '{password}'")),
-        "{sent}"
-    );
+    assert!(sent.contains(&format!("rootPassword: '{login}'")), "{sent}");
     assert!(sent.contains("ntp: time.invalid"), "{sent}");
     assert!(!sent.contains(MASKED), "{sent}");
 }
