@@ -29,7 +29,7 @@ use crate::snapshot::Template;
 const SECRET_KIND: &str = "Secret";
 
 /// The fields of a Secret that hold its values: `data`, in base64, and `stringData`, as text.
-const SECRET_FIELDS: [&str; 2] = ["data", "stringData"];
+pub(super) const SECRET_FIELDS: [&str; 2] = ["data", "stringData"];
 
 /// The merge key of YAML. go-yaml puts each entry of the map under this key into the map that
 /// holds the key. When a list is under the key, each map of the list gives its entries.

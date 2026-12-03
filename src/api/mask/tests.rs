@@ -929,32 +929,25 @@ fn forms_of_manifests() -> Vec<String> {
     ]
 }
 
-/// The content of a manifest whose Secret gets `field` through a merge key. The merge key holds
-/// `merge`: a map, an alias, or a list of a map and an alias. The Secret is an item of a `List`
-/// when `item` is true, and else the document. The map of the alias is before the Secret.
-fn merged_secret(field: &str, merge: &str, item: bool) -> String {
-    let (s, b) = (CLEAR, CLEAR_BASE64);
-    let values = format!("data: {{password: {b}}}\nstringData: {{token: {s}}}");
+/// The text under the merge key of [`merged_secret`]: the merged map, an alias of it, and a list
+/// of a map and an alias. `MAP` stands for the merged map.
+const MERGE_VALUES: [&str; 3] = ["MAP", "*base", "[{note: a}, *base]"];
+
+/// The content of a manifest whose Secret gets `field` through a merge key, or its kind when
+/// `field` is `None`. The merge key holds `merge`, one of [`MERGE_VALUES`]. The Secret is an item
+/// of a `List` when `item` is true, and else the document. The anchor of an alias is before the
+/// Secret.
+fn merged_secret(field: Option<&str>, merge: &str, item: bool) -> String {
+    let values = |f: &str| format!("{f}: {{token: {CLEAR}}}");
     let (merged, own) = match field {
-        "kind" => ("{kind: Secret}".to_string(), values),
-        "data" => (
-            format!("{{data: {{password: {b}}}}}"),
-            "kind: Secret".to_string(),
+        None => (
+            "{kind: Secret}".to_string(),
+            manifests::SECRET_FIELDS.map(values).join("\n"),
         ),
-        _ => (
-            format!("{{stringData: {{token: {s}}}}}"),
-            "kind: Secret".to_string(),
-        ),
+        Some(f) => (format!("{{{}}}", values(f)), "kind: Secret".to_string()),
     };
-    let (anchor, value) = match merge {
-        "map" => (None, merged),
-        "alias" => (Some(format!("&base {merged}")), "*base".to_string()),
-        _ => (
-            Some(format!("&base {merged}")),
-            "[{note: a}, *base]".to_string(),
-        ),
-    };
-    let entries = format!("<<: {value}\n{own}");
+    let anchor = merge.contains("*base").then(|| format!("&base {merged}"));
+    let entries = format!("<<: {}\n{own}", merge.replace("MAP", &merged));
     match (item, anchor) {
         (true, anchor) => format!(
             "kind: List\nitems:\n{}- {}\n",
@@ -970,8 +963,9 @@ fn merged_secret(field: &str, merge: &str, item: bool) -> String {
 
 #[test]
 fn each_value_that_a_secret_gets_through_a_merge_key_gets_the_mask() {
-    for field in ["kind", "data", "stringData"] {
-        for merge in ["map", "alias", "list"] {
+    let fields = std::iter::once(None).chain(manifests::SECRET_FIELDS.map(Some));
+    for field in fields {
+        for merge in MERGE_VALUES {
             for item in [false, true] {
                 let content = merged_secret(field, merge, item);
                 let masked = manifests::mask_manifest(&content, "a test").unwrap();
