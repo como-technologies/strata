@@ -863,6 +863,7 @@ pub fn one_line(text: &str) -> String {
 /// `## Install`. It ends as [`heading_section`] ends it.
 pub fn page_section(path: &str, heading: &str) -> String {
     heading_section(&repo_file(path), heading)
+        .map(str::to_string)
         .unwrap_or_else(|| panic!("{path} has no section {heading:?}"))
 }
 
