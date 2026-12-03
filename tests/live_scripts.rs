@@ -1415,7 +1415,7 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
 }
 
 #[test]
-fn common_sh_defines_die_usage_pages_and_aws_text_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
+fn common_sh_defines_its_six_functions_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
  {
     // lib.sh stops on a stale binary of strata. common.sh is for a script that runs no strata, so
     // it holds no check
@@ -1438,7 +1438,8 @@ fn common_sh_defines_die_usage_pages_and_aws_text_and_nothing_else_and_it_prints
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         text(&o.stdout),
-        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\nThe demo of common.sh.\n\n  demo.sh\n"
+        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\ndeclare -f var\n\
+         declare -f var_or_default\nThe demo of common.sh.\n\n  demo.sh\n"
     );
     assert_eq!(text(&o.stderr), "demo: it failed\n");
 }
@@ -1507,10 +1508,10 @@ pages "$MAX" '/v1/things?limit=2' page
 }
 
 #[test]
-fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_source_it()
-{
+fn the_functions_of_common_sh_are_defined_there_alone_and_the_scripts_that_use_them_source_it() {
     // the same two lines were in lib.sh, contract.sh, and contract-profiles.sh, and then in the
-    // scripts that run no strata. aws-inventory.sh and aws-cleanup.sh each had a read of AWS
+    // scripts that run no strata. aws-inventory.sh and aws-cleanup.sh each had a read of AWS, and
+    // eks-nodegroups.sh had a read of terraform.tfvars
     let common = repo_file("examples/live/common.sh");
     let die = r#"die() { echo "$script: $*" >&2; exit 2; }"#;
     assert!(common.lines().any(|l| l == die), "common.sh has die");
@@ -1524,7 +1525,10 @@ fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_ha
         common.lines().any(|l| l == "aws_text() {"),
         "common.sh has aws_text"
     );
-    // any head of the three functions is a copy, also one with another text or an indent
+    for head in ["var() {", "var_or_default() {"] {
+        assert!(common.lines().any(|l| l == head), "common.sh has {head}");
+    }
+    // any head of the functions is a copy, also one with another text or an indent
     for dir in ["examples/live", "deploy"] {
         for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
             if path.extension().is_none_or(|e| e != "sh")
@@ -1536,11 +1540,17 @@ fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_ha
             assert!(
                 !script.lines().any(|l| {
                     let l = l.trim_start();
-                    ["die()", "usage()", "aws_text()"]
-                        .iter()
-                        .any(|head| l.starts_with(head))
+                    [
+                        "die()",
+                        "usage()",
+                        "aws_text()",
+                        "var()",
+                        "var_or_default()",
+                    ]
+                    .iter()
+                    .any(|head| l.starts_with(head))
                 }),
-                "{} defines die, usage, or aws_text again: source common.sh",
+                "{} defines a function of common.sh again: source common.sh",
                 path.display()
             );
         }
@@ -1557,6 +1567,8 @@ fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_ha
         ("examples/live/tofu-install.sh", ". \"$live/common.sh\"\n"),
         ("examples/live/aws-inventory.sh", ". \"$live/common.sh\"\n"),
         ("examples/live/aws-cleanup.sh", ". \"$live/common.sh\"\n"),
+        ("examples/live/eks-nodegroups.sh", ". \"$live/common.sh\"\n"),
+        ("examples/live/gcp-inventory.sh", ". \"$live/common.sh\"\n"),
         (
             "deploy/contract/timer.sh",
             ". \"$repo/examples/live/common.sh\"\n",
@@ -7141,7 +7153,7 @@ fn variable_default(module: &str, name: &str) -> Option<String> {
         .map(|e| e.trim_matches('"').to_string())
 }
 
-/// The values that `var_or_default` of `lib.sh` gives for `names`, one on each line, with the file
+/// The values that `var_or_default` of `common.sh` gives for `names`, one on each line, with the file
 /// of variables `tfvars`.
 fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
     let calls: Vec<String> = names
@@ -7151,8 +7163,8 @@ fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
     let o = Command::new("bash")
         .arg("-c")
         .arg(format!(
-            ". '{lib}'\n{calls}",
-            lib = live_script("lib.sh").display(),
+            ". '{common}'\n{calls}",
+            common = live_script("common.sh").display(),
             calls = calls.join("\n")
         ))
         .env("TFVARS", tfvars)
@@ -7163,7 +7175,7 @@ fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
     text(&o.stdout)
 }
 
-/// `var_or_default` of `lib.sh` gives the value of `terraform.tfvars`, or else the default of
+/// `var_or_default` of `common.sh` gives the value of `terraform.tfvars`, or else the default of
 /// `terraform/variables.tf`. So the scripts read the name of each cluster and the region of GCP
 /// there, and keep no copy of a default (#1087).
 #[test]
@@ -7245,6 +7257,89 @@ fn no_live_script_copies_the_default_of_a_variable_that_it_reads_with_var() {
         }
     }
     assert!(copies.is_empty(), "{copies:#?}");
+}
+
+/// True when the shell line `line` gives `value` to a variable, as `name=fred` or `${name:-fred}`
+/// does. A longer word that starts with `value`, such as `fred-b`, is another value.
+fn gives_value(line: &str, value: &str) -> bool {
+    ["=", ":-"].iter().any(|op| {
+        line.match_indices(&format!("{op}{value}"))
+            .any(|(at, found)| {
+                line[at + found.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !name_char(c) && !['-', '.', '@'].contains(&c))
+            })
+    })
+}
+
+/// No live script gives a variable the default name of a cluster in `terraform/variables.tf`, such
+/// as `name=${1:-fred}`. Each script reads the name with `var_or_default` of `common.sh` (#1105).
+#[test]
+fn no_live_script_gives_a_variable_the_default_name_of_a_cluster_of_the_variables_of_opentofu() {
+    assert!(gives_value("name=${1:-fred}", "fred"));
+    assert!(gives_value("  name=fred", "fred"));
+    assert!(gives_value("echo \"${fred:-fred}\"", "fred"));
+    assert!(!gives_value("name=fred-b", "fred"));
+    assert!(!gives_value("fred=$(out cluster_names)", "fred"));
+    let mut copies = Vec::new();
+    for variable in ["cluster_name", "second_cluster_name"] {
+        let name = variable_default("terraform", variable).expect("a default");
+        for dir in ["examples/live", "deploy"] {
+            for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
+                if path.extension().is_none_or(|e| e != "sh") {
+                    continue;
+                }
+                let code = std::fs::read_to_string(&path).unwrap();
+                for line in code_lines(&code).filter(|line| gives_value(line, &name)) {
+                    copies.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(copies.is_empty(), "{copies:#?}");
+}
+
+/// The inventory scripts and the recovery script of an EKS cluster run no strata, so they source
+/// `common.sh` alone. With no name, each one takes the name of cluster A from `terraform.tfvars`,
+/// or else from the default of `cluster_name` in `terraform/variables.tf` (#1105).
+#[test]
+fn the_inventory_and_recovery_scripts_take_the_name_of_cluster_a_from_the_variables_of_opentofu() {
+    let default = variable_default("terraform", "cluster_name").expect("a default");
+    for (tfvars, name) in [
+        ("", default.as_str()),
+        ("cluster_name = \"wilma\"\n", "wilma"),
+    ] {
+        for (script, args, call) in [
+            ("aws-inventory.sh", &[][..], format!("cluster/{name}")),
+            ("aws-cleanup.sh", &[], format!("cluster/{name}")),
+            ("eks-nodegroups.sh", &[], format!("--cluster-name {name} ")),
+            ("gcp-inventory.sh", &["p-1"], format!("^{name} ")),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let bin = fake_bin(
+                dir.path(),
+                &[("aws", LOGGING_TOOL), ("gcloud", LOGGING_TOOL)],
+            );
+            let vars = dir.path().join("terraform.tfvars");
+            std::fs::write(&vars, tfvars).unwrap();
+            let log = dir.path().join("calls.log");
+            let o = Command::new("bash")
+                .arg(live_script(script))
+                .args(args)
+                .env("PATH", path_with(&bin))
+                .env("TFVARS", &vars)
+                .env("FAKE_LOG", &log)
+                .output_locked()
+                .unwrap();
+            let calls = std::fs::read_to_string(&log).unwrap_or_default();
+            assert!(
+                calls.contains(&call),
+                "{script} with {tfvars:?} does not call {call:?}: {}\n{calls}",
+                text(&o.stderr)
+            );
+        }
+    }
 }
 
 /// The test reads the version of the provider `spectrocloud/spectrocloud` in `terraform/`,

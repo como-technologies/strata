@@ -6,7 +6,7 @@
 #
 #   examples/live/watch.sh [NAME] [--build] [--down] [--out DIR] [--every SECONDS] [--limit SECONDS]
 #
-# NAME is the cluster to watch, by its name in Palette; the default is barney, cluster B of the
+# NAME is the cluster to watch, by its name in Palette; the default is the name of cluster B of the
 # example. --build makes cluster B beside cluster A with `tofu apply -var second_cluster=true` in
 # the background; cluster A stays as it is, and the profiles of the example must be there (just
 # live-profiles, or just live-up). Without --build the script waits, up to 20 minutes, for a build
@@ -20,12 +20,12 @@ set -uo pipefail
 # during a run, which takes 25 minutes, cannot change the run.
 main() {
   script=watch
-  name=barney
   build=""
   down=""
   every=30
   limit=5400
   . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+  name=$(var_or_default second_cluster_name)
   while [ $# -gt 0 ]; do
     case "$1" in
       --build) build=1 ;;

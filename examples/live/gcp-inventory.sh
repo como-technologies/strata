@@ -4,17 +4,21 @@
 #
 #   examples/live/gcp-inventory.sh PROJECT [CLUSTER_NAME] [--gke]
 #
-# CLUSTER_NAME defaults to fred, cluster A. The instances, their disks, the load balancer, the
-# network and its subnets, the router, and the addresses count when their names start with the
-# cluster name, as the cluster API gives them. The firewall rules count when they are on the
+# CLUSTER_NAME defaults to cluster A, as `var_or_default cluster_name` of common.sh names it. An
+# instance, its disks, the load balancer, the network, its subnets, the router, and an address
+# count when the name starts with the cluster name. The cluster API gives such names. The firewall
+# rules count when they are on the
 # network of the cluster, <name>-network: their names are allow-<name>-.... The nodes, disks, and
 # instance groups of a GKE cluster start with gke-<name>-; --gke also counts the GKE cluster, which
 # needs the Kubernetes Engine API. A deletion removes the
 # network last, minutes after the instances, so only 0 on every line means GCP is empty. Run it
 # after `just live-down`, and before any force delete: a force delete drops only Palette's records.
 set -uo pipefail
+live=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+script=gcp-inventory
+. "$live/common.sh"
 project=${1:?usage: gcp-inventory.sh PROJECT [CLUSTER_NAME] [--gke]}
-name=${2:-fred}
+name=${2:-$(var_or_default cluster_name)}
 total=0
 
 err=$(mktemp)

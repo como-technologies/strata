@@ -117,25 +117,6 @@ kubeadm_repave='palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.p
 
 # ---- the body of a create ----------------------------------------------------------------------------
 
-# var NAME: the value of NAME in terraform/terraform.tfvars, or in the file TFVARS, with no quotes,
-# such as true for packs_from_oci = true. It is empty when the file does not set it, or there is
-# no file.
-var() {
-  sed -n -e "s/^$1 *= *\"\(.*\)\"/\1/p" -e t -e "s/^$1 *= *\([^\" #]*\).*/\1/p" \
-    "${TFVARS:-$live/terraform/terraform.tfvars}" 2> /dev/null | head -n 1
-}
-
-# var_or_default NAME [MODULE]: the value of the variable NAME for a plan of the module MODULE. It is
-# the value of var, or else the default in MODULE/variables.tf. MODULE is terraform/ when not given.
-# So no script keeps a copy of a default, such as the name of cluster A.
-var_or_default() {
-  local value
-  value=$(var "$1")
-  [ -n "$value" ] \
-    || value=$(sed -n -E '/^variable "'"$1"'" \{/,/^\}/ s/^ *default *= *"?([^"]*)"? *$/\1/p' "${2:-$live/terraform}/variables.tf")
-  echo "$value"
-}
-
 # create_body ENGINE PROFILE NAME FILE: write the body of the create of a cluster named NAME to FILE,
 # from preflight/ENGINE.json and the tenant: the profile with the uid PROFILE, the cloud account of
 # terraform.tfvars, and its region and zone. ENGINE is aws, eks, gcp, or gke. It stops the script
