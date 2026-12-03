@@ -143,6 +143,49 @@ A mask is no value of the cluster. So a question to Palette sends the values of
 the cluster in place of the mask, when it can: see
 [A password of a pack](../../commands/compare/repave.md#a-password-of-a-pack).
 
+### A Secret in the content of a manifest
+
+The content of a manifest holds Kubernetes objects. A Secret holds its values in
+`data`, in base64, and in `stringData`, as text. Palette serves the content as
+the profile holds it, with no mask: see
+[What the source of Palette says](limits.md#what-the-source-of-palette-says).
+So strata writes `********` over each value of `data` and `stringData` of each
+Secret.
+
+A Secret is a map whose `kind` is `Secret`, in each document and at each depth,
+such as an item of a `List`. The mask goes into a map or a list under the two
+fields. As for a pack, strata does not mask an empty value, or a value that
+holds a variable or a user macro. Strata changes only the line of each value,
+and writes the content again only when it cannot change one line.
+
+Strata writes this mask over each manifest of a published version, of a draft,
+and of a cluster. The manifests of an edge host, of a cluster group, of a tier
+of an app profile, and of a candidate get it too. Each record and each answer
+that `--raw-dir` saves hold the mask.
+
+The digest of a manifest is a digest of its content. So strata also writes
+`********` over the digest of each manifest whose content the mask changed. This
+holds for the record, the answer of `packs/manifests`, the answer of the route
+of each manifest, and the pack of each template.
+
+The root covers the mask and not the value, as for a password of a pack. So a
+new value of a Secret is no change of its manifest in a record, and the root
+does not move. See
+[What the root does not cover](../hashes.md#what-the-root-does-not-cover). The
+root of a version whose manifests hold such a value changes in release 0.40.0:
+see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
+
+When the parser cannot read the content of a manifest, strata cannot find each
+Secret in it. Content whose text holds `Secret` or a backslash can hold one.
+Then a record gives `serialize`, which names the manifest, and `--raw-dir` saves
+no file. Other such content stays as it is, with `contentParseError`.
+
+`snapshot --validate` and `behind` send the content of each manifest of the
+record, with the mask. The mask is a string in quotes, so the content stays
+YAML for the check of the
+[validate routes](validate-routes.md#post-v1clusterprofilesvalidatepacks).
+
 ### The console address of a pack of virtual machines
 
 The packs `virtual-machine-orchestrator`, its older name `spectro-vm-dashboard`,

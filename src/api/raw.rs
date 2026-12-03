@@ -298,15 +298,18 @@ impl RawProfile {
     /// Write the three files and `scope.json` under `dir`, and make `dir` if it is not there. For
     /// a profile that has a draft, also write its manifests, and with `--macros`, the values of
     /// the macros. Strata masks each password in the values of each pack, and the console address
-    /// of each pack of virtual machines. `fetched_at` is the time that the responses were read, in
-    /// RFC 3339.
+    /// of each pack of virtual machines. It masks each value of a Secret in the content of each
+    /// manifest, and the digest of such a manifest. `fetched_at` is the time that the responses
+    /// were read, in RFC 3339.
     ///
     /// # Errors
     ///
     /// [`Error::Io`] when strata cannot write a file, and [`Error::Serialize`] when it cannot write
-    /// a document or the masked values of a pack. It also gives [`Error::Serialize`] for the values
-    /// of a pack that the parser cannot read and that can hold a secret. The message names the
-    /// pack, and strata writes no file.
+    /// a document, the masked values of a pack, or the masked content of a manifest. It also gives
+    /// [`Error::Serialize`] for the values of a pack that the parser cannot read and that can hold a
+    /// secret. The message names the pack, and strata writes no file. The content of a manifest
+    /// that the parser cannot read and that can hold a Secret gives it too, and the message names
+    /// the manifest.
     pub fn save_dir(&self, dir: &Path, fetched_at: &str) -> Result<()> {
         let scope = scope_document(&self.project_uid, fetched_at, self.variables_unavailable);
         let masked = mask_profile(self)?;
@@ -463,16 +466,19 @@ impl RawCluster {
     /// `dir`, and make `dir` if it is not there. Strata masks the values of each pack in the saved
     /// notifications and in the saved repave. It also masks each password in the values of a
     /// cluster group and of each pack. It masks the console address of each pack of virtual
-    /// machines too. `fetched_at` is the time of the read, in RFC 3339.
+    /// machines too. It masks each value of a Secret in the content of each manifest, and the
+    /// digest of such a manifest. `fetched_at` is the time of the read, in RFC 3339.
     ///
     /// # Errors
     ///
     /// [`Error::Io`] when strata cannot write a file. [`Error::Serialize`] when it cannot write a
-    /// document, the masked values of a cluster group, or the masked values of a pack. It also
-    /// gives [`Error::Serialize`] for values of a cluster group that the parser cannot read, and
-    /// the message names `cluster.json`. The values of a pack that the parser cannot read and that
-    /// can hold a secret give it too, and the message names the pack. Strata masks each document
-    /// before the first write, so an error of a mask writes no file.
+    /// document, the masked values of a cluster group, the masked values of a pack, or the masked
+    /// content of a manifest. It also gives [`Error::Serialize`] for values of a cluster group that
+    /// the parser cannot read, and the message names `cluster.json`. The values of a pack that the
+    /// parser cannot read and that can hold a secret give it too, and the message names the pack.
+    /// So does the content of a manifest that the parser cannot read and that can hold a Secret,
+    /// and the message names the manifest. Strata masks each document before the first write, so
+    /// an error of a mask writes no file.
     pub fn save_dir(&self, dir: &Path, fetched_at: &str) -> Result<()> {
         let scope = scope_document(&self.project_uid, fetched_at, self.variables_unavailable);
         let mut cluster = masked_group(&self.cluster, &dir.join(Self::MARKER))?;

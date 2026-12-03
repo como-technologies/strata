@@ -1222,7 +1222,7 @@ section lists each change that can break a script, a program that reads a
 document, a CI pipeline, or code that uses a library. A change that only adds a
 field, a value, an input, or an option is in the sections above.
 
-### First: the masks of a cluster group, of a draft, and of a pack now cover more values
+### First: the masks of a cluster group, of a draft, of a pack, and of a manifest now cover more values
 
 - **The mask of a cluster group now covers keys that differ only in a tag.** An
   example is `!custom "password"` beside `password`. Strata keeps the two keys
@@ -1310,11 +1310,29 @@ field, a value, an input, or an option is in the sections above.
   - Each release before 0.40.0 kept such values as they are, with each
     password in clear. Releases 0.34.0 to 0.39.0 kept the console address in
     clear in the same way.
+- **Strata masks each value of a Secret in the content of a manifest.** Palette
+  serves the content with no mask. Now strata writes `********` over each value
+  of `data` and `stringData` of each Secret, in each document and at each depth.
+  It also writes `********` over the digest of such a manifest, because the
+  digest is a digest of the content. This holds for a published version, a
+  draft, a cluster, an edge host, a cluster group, and an app profile. See
+  [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - Each release before 0.40.0 kept such a value and its digest in a record,
+    and in a directory that `--raw-dir` or `save_dir` saved.
+  - The `contentHash`, `hash.authored`, `hash.node`, `contentDigest`, and
+    `root` of a record with such a value change, because the content holds the
+    mask now. `verify` of an older such record shows a change. A new value of a
+    Secret changes none of these hashes now.
+  - Content that the parser cannot read gives `serialize` when its text holds
+    `Secret` or a backslash. The message names the manifest. Strata writes no
+    record, and `--raw-dir` and `save_dir` save no file. Each release before
+    0.40.0 kept such content as it is.
 - **Save each such directory again with 0.40.0, and take each such record
   again.** Then search each repository that holds one. Look for a value in
-  clear under a key that names a password. A repository keeps an older
-  directory and an older record in its history. Change each password that you
-  find in clear.
+  clear under a key that names a password, and in `data` or `stringData` of a
+  Secret in a manifest. A repository keeps an older directory and an older
+  record in its history. Change each password and each value of a Secret that
+  you find in clear.
 
 ### For a user of the command line or of a document
 
@@ -1497,6 +1515,11 @@ field, a value, an input, or an option is in the sections above.
   another digest for a `pack.json` with a number that its float does not hold. So
   `PackArchive::changed_files` names the file when two such numbers differ after the 17th digit.
   No signature changes.
+- **`Snapshot::from_raw`, `Snapshot::from_cluster`, `RawProfile::save_dir`, and
+  `RawCluster::save_dir` mask each value of a Secret in a manifest.** They write `********` over
+  each value of `data` and `stringData`, and over the digest of the manifest. They give
+  `Error::Serialize` for content that the parser cannot read and whose text holds `Secret` or a
+  backslash. No signature changes.
 
 ## Release 0.39.0: changes that need action
 

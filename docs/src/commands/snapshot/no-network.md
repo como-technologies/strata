@@ -40,6 +40,14 @@ the values of a pack, and they can hold a password, the save gives `serialize`.
 The message names the pack, and strata writes no file. See
 [A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).
 
+`manifests.json` and `manifest-entities.json` keep the content of each
+manifest. Before the save, strata writes `********` over each value of `data`
+and `stringData` of each Secret in the content. It writes `********` over the
+digest of such a manifest too, also in `profile.json` and `cluster.json`. When
+the parser cannot read content that can hold a Secret, the save gives
+`serialize`, which names the manifest. See
+[A Secret in the content of a manifest](../../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+
 `notifications.json` keeps the notifications of a cluster. Palette serves the
 full values of a pack in each event, and these values can hold a password.
 Before the save, strata writes `********` in place of each `packValues`,

@@ -87,7 +87,10 @@ pub(super) fn mask_manifests(
             }
             continue;
         }
-        let what = format!("the manifest {} of the pack {pack}", str_at(m, "/name"));
+        let what = format!(
+            "the documents of the manifest {} of the pack {pack}",
+            str_at(m, "/name")
+        );
         if mask_content(m.get_mut("content"), &what)? {
             mask_field(m, "digest");
             masked.insert(uid);
@@ -107,7 +110,10 @@ pub(super) fn mask_entities(
     let mut changed = false;
     let entities = entities.and_then(Value::as_object_mut);
     for (uid, entity) in entities.into_iter().flatten() {
-        let what = format!("the manifest {}", str_at(entity, "/metadata/name"));
+        let what = format!(
+            "the documents of the manifest {}",
+            str_at(entity, "/metadata/name")
+        );
         for t in [Template::Published, Template::Draft] {
             let Some(side) = entity.pointer_mut(&format!("/spec/{t}")) else {
                 continue;

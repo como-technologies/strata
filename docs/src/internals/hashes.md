@@ -176,6 +176,10 @@ needs them:
   pack of virtual machines can hold its console address, so its values stop
   them too. See
   [A key that names a password](palette/profiles.md#a-key-that-names-a-password).
+- The content of a manifest that can hold a Secret stops the record and the
+  save in the same way, and the message names the manifest. Its text holds
+  `Secret` or a backslash. See
+  [A Secret in the content of a manifest](palette/profiles.md#a-secret-in-the-content-of-a-manifest).
 
 The masks read each other value as the canonical form reads it. So the mask
 covers a value with a tag, a value beside an integer of 65 to 128 bits, and
@@ -195,6 +199,7 @@ value of each key.
 | Whether Palette marks a pack reference invalid | It is what Palette says about the registry: the registry deleted the tag, and the content stays. A record keeps it as `invalid` and `invalidReason`. See [A registry deletes the tag of a pack](../use-cases/invalid-pack.md). |
 | The bytes of each image and chart that a pack pulls | The values name each image by a tag or a digest, and each chart by a version. `authored` covers that text. An image pushed again under the same tag keeps the text, so the root does not move. A digest in the text moves the root. See [A vendor rebuilds an image under one tag](../use-cases/image-tag.md). A chart pushed again under one version keeps its first digest in Palette, so the root does not move: see [What OK means for a Helm pack](../commands/verify.md#what-ok-means-for-a-helm-pack). |
 | The secret behind a masked value | Palette serves `********` in place of a pack value whose schema format is `password`. Strata writes the same mask over each pack value whose key names a password, and over the console address of a pack of virtual machines. `authored` covers the mask, so a change of the secret does not move the root. `same-release`, `compare`, and `verify` name the pack and the path of each masked value. A record holds no list of the paths: the values give them. See [Secrets in the values](palette/profiles.md#secrets-in-the-values) and [A secret changes in a pack value](../use-cases/masked-value.md). |
+| The values of a Secret in a manifest | Strata writes `********` over each value of `data` and `stringData` of each Secret in the content of a manifest. `contentHash` covers the masked content, so a new value of a Secret is no change of its manifest, and the root does not move. Strata writes the mask over the digest of such a manifest too, and the root covers no digest of a manifest. `same-release`, `compare`, and `verify` do not name such a value. See [A Secret in the content of a manifest](palette/profiles.md#a-secret-in-the-content-of-a-manifest). |
 | The value of a macro | The content holds the macro name, `{{.spectro.macro.<name>}}`, and the root covers that text. Palette gives the value when it applies the profile, and a value can be a secret. `snapshot --macros` keeps the digest of each value on a record of a version, a cluster, or a cluster group, outside the root, and `verify` checks it. See [A macro value changes](../use-cases/macros.md). |
 | Whether an update waits for a cluster | It is what Palette says about the copy, not the copy. A cluster record keeps it as `updatesPending`. See [Whether an update waits](../commands/snapshot/cluster.md#whether-an-update-waits). |
 | The cluster templates that link a version | A template links the version, and the content stays the same. Palette shows the templates, and `strata consumers` counts them. See [The cluster templates of a version](../commands/snapshot/profile-version.md#the-cluster-templates-of-a-version). |
