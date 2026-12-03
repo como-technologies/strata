@@ -151,7 +151,7 @@ fn scalar_text(value: &Yaml) -> Option<String> {
 /// Make sure that `masked` is `values` with the mask over each secret of `fields` and no other
 /// change, in each document. The mask reads the values as the canonical form reads them: each
 /// document, with no tag. The read of a draft also writes the mask of a record over each password:
-/// see [`mask_passwords`].
+/// see [`mask_by_key`].
 ///
 /// Strata reads an integer of 65 to 128 bits, and serde_yaml does not, so the check reads no
 /// values that hold one. Strata refuses each other text that it cannot read, because the schema
@@ -181,16 +181,16 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
         })
         .collect();
     for (before, after) in before.iter().zip(&after) {
-        let mut passwords = Passwords::default();
-        let before = mask_passwords(before, &mut passwords);
+        let mut by_key = ByKey::default();
+        let before = mask_by_key(before, &mut by_key);
         let texts = (values, masked);
-        check_document(&leaves(&before), &leaves(after), &secret, &passwords, texts);
+        check_document(&leaves(&before), &leaves(after), &secret, &by_key, texts);
     }
 }
 
-/// The texts of the passwords of a document that [`mask_passwords`] finds.
+/// The texts of the values of a document that [`mask_by_key`] finds by the name of their key.
 #[derive(Default)]
-struct Passwords {
+struct ByKey {
     /// The text of each password that the mask covers.
     masked: BTreeSet<String>,
     /// The text of each password with `{{`. It can be a variable or a macro, which keeps its text,
@@ -201,7 +201,7 @@ struct Passwords {
 /// `doc` with the mask of a record over each password. A password is a scalar with text under a key
 /// that ends with `password`, in capitals or not, at each depth. The walk goes into each other
 /// value. `found` gets the text of each password.
-fn mask_passwords(doc: &Yaml, found: &mut Passwords) -> Yaml {
+fn mask_by_key(doc: &Yaml, found: &mut ByKey) -> Yaml {
     match doc {
         Yaml::Mapping(map) => Yaml::Mapping(
             map.iter()
@@ -217,14 +217,14 @@ fn mask_passwords(doc: &Yaml, found: &mut Passwords) -> Yaml {
                             found.masked.insert(t);
                             Yaml::String(MASKED.to_string())
                         }
-                        None => mask_passwords(value, found),
+                        None => mask_by_key(value, found),
                     };
                     (key.clone(), value)
                 })
                 .collect(),
         ),
         Yaml::Sequence(items) => {
-            Yaml::Sequence(items.iter().map(|v| mask_passwords(v, found)).collect())
+            Yaml::Sequence(items.iter().map(|v| mask_by_key(v, found)).collect())
         }
         other => other.clone(),
     }
@@ -238,14 +238,14 @@ fn mask_passwords(doc: &Yaml, found: &mut Passwords) -> Yaml {
 /// A merge key `<<` gives its map the entries of the maps under it. So a field with no merge key
 /// reaches a value under one, and the mask can change a list under a merge key. In a text with a
 /// `*`, an alias can copy a secret. So the mask can also cover a value that is the same as a
-/// masked value. `passwords` gives the passwords that `before` holds with the mask, and the
-/// passwords that the mask can cover.
+/// masked value. `by_key` gives the values that `before` holds with the mask by the name of a key,
+/// and the values that that mask can cover.
 #[track_caller]
 fn check_document(
     before: &[(Vec<String>, Yaml)],
     after: &[(Vec<String>, Yaml)],
     secret: &BTreeSet<Vec<String>>,
-    passwords: &Passwords,
+    by_key: &ByKey,
     (values, masked): (&str, &str),
 ) {
     let paths = |leaves: &[(Vec<String>, Yaml)]| -> Vec<Vec<String>> {
@@ -264,7 +264,7 @@ fn check_document(
         (secret.contains(path) || secret.contains(&unmerged))
             && path.iter().all(|key| !key.starts_with('\0'))
     };
-    let mut covered = passwords.masked.clone();
+    let mut covered = by_key.masked.clone();
     for ((path, was), (_, now)) in before.iter().zip(after) {
         if reachable(path) || merged(path) {
             masked_texts(was, now, &mut covered);
@@ -284,7 +284,7 @@ fn check_document(
             ),
             _ => assert!(
                 masks_only(was, now, &|t| merged(path)
-                    || passwords.either.contains(t)
+                    || by_key.either.contains(t)
                     || (copies && covered.contains(t))),
                 "the mask changes {path:?} of {values:?}, which is no secret:\n{masked}"
             ),

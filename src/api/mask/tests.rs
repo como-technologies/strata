@@ -1372,22 +1372,22 @@ fn the_content_of_a_manifest_that_the_parser_cannot_read_and_that_can_hold_a_sec
 }
 
 /// The base64 of `Secret`, as a value with the tag of binary data writes the kind.
-const SECRET_BASE64: &str = "U2VjcmV0";
+const KIND_BASE64: &str = "U2VjcmV0";
 
 /// The base64 of `stringData`, as a key with the tag of binary data writes the field.
 const STRING_DATA_BASE64: &str = "c3RyaW5nRGF0YQ==";
 
 /// The base64 of `adminPassword`, as a key with the tag of binary data writes the key.
-const PASSWORD_BASE64: &str = "YWRtaW5QYXNzd29yZA==";
+const KEY_BASE64: &str = "YWRtaW5QYXNzd29yZA==";
 
 /// The prefix of the tags of the core schema of YAML, which the handle `!!` names.
 const YAML_TAG_PREFIX: &str = "tag:yaml.org,2002:";
 
 /// The content of a manifest whose Secret gets its kind or a field from a scalar with the tag of
 /// binary data. Each item writes the tag in one form, and the last one does not parse.
-fn binary_secrets() -> Vec<String> {
+fn binary_forms() -> Vec<String> {
     let data = format!("stringData:\n  token: {CLEAR}\n");
-    let kind = |tag: &str| format!("kind: {tag} {SECRET_BASE64}\n{data}");
+    let kind = |tag: &str| format!("kind: {tag} {KIND_BASE64}\n{data}");
     let tag = binary::BINARY_TAG;
     vec![
         kind(tag),
@@ -1401,7 +1401,7 @@ fn binary_secrets() -> Vec<String> {
 
 #[test]
 fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
-    let forms = binary_secrets();
+    let forms = binary_forms();
     for (i, content) in forms.iter().enumerate() {
         assert!(binary::can_hold_binary(content), "{content}");
         // the parser reads each form but the last, so the mask must refuse the tag itself
@@ -1428,7 +1428,7 @@ fn a_text_that_can_hold_the_tag_of_binary_data_gives_serialize_in_each_mask_that
         assert!(message.contains(name), "{message}");
         assert!(!message.contains(CLEAR), "{message}");
     };
-    for content in binary_secrets() {
+    for content in binary_forms() {
         let raw = manifest_profile(&content);
         refused(
             record_of(&raw).map(|s| s.root),
@@ -1442,7 +1442,7 @@ fn a_text_that_can_hold_the_tag_of_binary_data_gives_serialize_in_each_mask_that
         );
     }
     // a key of the values that names a password for Helm
-    let values = format!("{} {PASSWORD_BASE64}: {CLEAR}\n", binary::BINARY_TAG);
+    let values = format!("{} {KEY_BASE64}: {CLEAR}\n", binary::BINARY_TAG);
     let raw = published_profile("grafana", &values);
     refused(record_of(&raw).map(|s| s.root), "the pack grafana");
     assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
