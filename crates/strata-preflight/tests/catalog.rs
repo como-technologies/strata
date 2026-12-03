@@ -2375,9 +2375,9 @@ fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_i
     assert!(tested.len() >= 40, "the test reads {tested:?}");
 }
 
-/// The test puts an empty text in front of each item of each list of texts of each fixture, and
-/// runs the check of each rule. Each check makes the same commands and the same requests as on the
-/// fixture (#1067).
+/// The test puts an empty text in front of each item of each list of texts of each fixture. Then
+/// it runs the check of each rule. Each check makes the same commands and the same requests as on
+/// the fixture (#1067).
 #[test]
 fn an_empty_text_in_a_list_of_the_world_changes_no_command_and_no_request_of_a_check() {
     let catalog = catalog::builtin().unwrap();
