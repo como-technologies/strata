@@ -245,9 +245,9 @@ A finding is one of these:
    trait asks for such a function in each type, and a short body, such as
    `{ self.0 }`, is in too many functions. The body
    `format!("{PROJECT_PREFIX}{project}/{reference}")` of `reference::in_project`
-   is out too: it has 3 tokens. The check also reads the text of a format as one
-   token, so a body that writes the same text in another form is no copy. The
-   tests cannot name that `pub(crate)` function, so they call `in_project` of
+   is out too: it has 3 tokens. The check reads the text of a format as one token,
+   so a body with the same text in another form is no copy. The tests cannot
+   name that `pub(crate)` function, so they call `in_project` of
    `tests/common/mod.rs`, their one copy.
 
 A const or a function of the kinds 3 and 4 is a copy also when neither of the
@@ -290,10 +290,12 @@ knows two kinds of them, and they are no findings:
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
 
 A list of the words of a sentence, such as the words that a page must not use,
-holds no value of strata. A word of the list can have the text of another
-literal of its module, such as a command in a match arm. Then move the list to a
-module of its own, with the check that reads it. It is private there, so it
-reaches no other literal.
+holds no value of strata. The check cannot tell such a word from a value. So it
+lists a literal with the same text in the reach of the list, such as a command in
+a match arm. When the change adds the list, it lists each such literal of the
+tree. Name each such finding as a word of a sentence in the body of the pull
+request. A list that is private to a module of its own reaches no literal of
+another module.
 
 The check cannot find the other values of the world outside strata, so it lists
 them. Name each one with its reason in the body of the pull request. The verify
@@ -424,9 +426,9 @@ ASD-STE100.
 - Start git with `git` or `isolate_git`, which give git its settings: see
   [The tests get no git setting of the machine](./build-test.md#the-tests-get-no-git-setting-of-the-machine).
   A test makes a git repository with `init_repo` of `tests/common/git.rs`, and
-  commits each file with `commit_all`. A test of `xtask` that needs a git
-  repository makes it with `Repo` of `xtask/src/test_repo.rs`, which does each
-  git step of a change with the same helpers.
+  commits each file with `commit_all`. A test of `xtask` makes a git repository
+  with `Repo` of `xtask/src/test_repo.rs`. `Repo` does each git step of a change
+  with the same helpers.
 - Start a process with `output_locked` or `spawn_locked` of `CommandExt`, never
   with `output`, `spawn`, or `status` of `Command`. To wait for the end of a
   process, call `wait` on the result of `spawn_locked`. Write a script that a test

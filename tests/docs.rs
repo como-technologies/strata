@@ -1050,7 +1050,7 @@ fn the_blocks_that_the_style_review_of_wave_11_named_have_six_sentences_or_fewer
         (DOCUMENTS_PAGE, "Each changed value is a leaf"),
         (DOCUMENTS_PAGE, "`segments` is the path as a list"),
         (DOCUMENTS_PAGE, "`consumers[]`: `kind`"),
-        (DOCUMENTS_PAGE, "A cluster: `ref`, `name`, `uid`, `state`"),
+        (DOCUMENTS_PAGE, "`ref`, `name`, `uid`, `state`"),
         (BUILD_TEST_PAGE, "Each reusable workflow in"),
         ("use-cases/no-digest.md", "Where a pack has none"),
     ];
