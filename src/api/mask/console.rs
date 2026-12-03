@@ -43,8 +43,9 @@ impl ConsolePack {
 
     /// `values` with `********` over the console address of this pack. The rules of
     /// [`mask_values`] apply: an empty value and a value that holds a variable stay as they are.
-    pub(super) fn mask(self, values: &str) -> Result<String> {
-        mask_values(values, &[self.address_field()])
+    /// `what` names the values in the error.
+    pub(super) fn mask(self, values: &str, what: &str) -> Result<String> {
+        mask_values(values, &[self.address_field()], what)
     }
 }
 

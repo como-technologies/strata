@@ -101,7 +101,7 @@ pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) 
     let masked = mask_documents(values, &what)?;
     let masked = masked.as_deref().unwrap_or(values);
     match console {
-        Some(pack) => pack.mask(masked),
+        Some(pack) => pack.mask(masked, &what),
         None => Ok(masked.to_string()),
     }
 }

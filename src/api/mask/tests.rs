@@ -215,7 +215,7 @@ fn the_fields_come_from_the_schema_of_the_pack() {
 fn only_the_line_of_the_secret_changes() {
     let values = "# the app\ncharts:\n  app:\n    user: admin # the login\n    \
                   adminPassword: s3cret # keep it safe\n    replicas: 2\n";
-    let got = mask_values(values, &fields(&["charts.app.adminPassword"])).unwrap();
+    let got = mask_values(values, &fields(&["charts.app.adminPassword"]), "a test").unwrap();
     assert_eq!(
         got,
         "# the app\ncharts:\n  app:\n    user: admin # the login\n    \
@@ -227,7 +227,7 @@ fn only_the_line_of_the_secret_changes() {
 #[test]
 fn a_key_with_the_same_name_in_another_map_stays() {
     let values = "other:\n  password: plain\ncharts:\n  password: s3cret\n";
-    let got = mask_values(values, &fields(&["charts.password"])).unwrap();
+    let got = mask_values(values, &fields(&["charts.password"]), "a test").unwrap();
     assert_eq!(
         got,
         "other:\n  password: plain\ncharts:\n  password: '********'\n"
@@ -238,19 +238,24 @@ fn a_key_with_the_same_name_in_another_map_stays() {
 fn palette_masks_no_empty_value_no_variable_and_no_map() {
     let values = "a: ''\nb: '{{ .spectro.var.db_password }}'\nc:\n  d: 1\ne: null\n";
     let names = fields(&["a", "b", "c", "e", "missing.key"]);
-    assert_eq!(mask_values(values, &names).unwrap(), values);
+    assert_eq!(mask_values(values, &names, "a test").unwrap(), values);
 }
 
 #[test]
 fn a_number_or_a_quoted_key_is_masked() {
-    let got = mask_values("\"pin\": 1234\nflag: true\n", &fields(&["pin", "flag"])).unwrap();
+    let got = mask_values(
+        "\"pin\": 1234\nflag: true\n",
+        &fields(&["pin", "flag"]),
+        "a test",
+    )
+    .unwrap();
     assert_eq!(got, "\"pin\": '********'\nflag: '********'\n");
 }
 
 #[test]
 fn a_block_scalar_is_masked_through_the_parsed_yaml() {
     let values = "# comment\nkey: |\n  line one\n  line two\nother: x\n";
-    let got = mask_values(values, &fields(&["key"])).unwrap();
+    let got = mask_values(values, &fields(&["key"]), "a test").unwrap();
     assert!(!got.contains("line one"), "{got}");
     let doc: Yaml = serde_yaml::from_str(&got).unwrap();
     assert_eq!(doc["key"], Yaml::String(MASKED.into()));
@@ -299,7 +304,7 @@ fn a_character_of_more_than_one_byte_after_spectro_does_not_panic() {
     assert!(!holds_variable("{{ .spectro\u{1f600} }}"));
     let values = "password: '{{ .spectro\u{e9}var.x }}'\n";
     assert_eq!(
-        mask_values(values, &fields(&[PASSWORD])).unwrap(),
+        mask_values(values, &fields(&[PASSWORD]), "a test").unwrap(),
         "password: '********'\n"
     );
 }
@@ -330,7 +335,10 @@ fn the_draft_packs_and_the_served_packs_are_masked_by_uid() {
 #[test]
 fn values_that_are_not_yaml_stay() {
     let values = "a: [unclosed\npassword: s3cret";
-    assert_eq!(mask_values(values, &fields(&[PASSWORD])).unwrap(), values);
+    assert_eq!(
+        mask_values(values, &fields(&[PASSWORD]), "a test").unwrap(),
+        values
+    );
 }
 
 #[test]
@@ -491,12 +499,12 @@ fn the_mask_of_a_pack_goes_through_a_tag_and_into_each_document() {
     let names = fields(&["charts.app.password"]);
     let tagged = "charts:\n  app:\n    password: !custom s3cr3t # keep it\n";
     assert_eq!(
-        mask_values(tagged, &names).unwrap(),
+        mask_values(tagged, &names, "a test").unwrap(),
         "charts:\n  app:\n    password: '********'\n"
     );
     // each document gets the mask, so the parsed values are written again
     let two = "charts:\n  app:\n    password: a\n---\ncharts:\n  app:\n    password: b\n";
-    let masked = mask_values(two, &names).unwrap();
+    let masked = mask_values(two, &names, "a test").unwrap();
     let docs = documents(&masked);
     assert_eq!(docs.len(), 2, "{masked}");
     for doc in &docs {
@@ -722,7 +730,7 @@ fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag()
         format!("charts:\n  !custom app:\n    token: {CLEAR}\n  app:\n    token: {CLEAR}-2\n"),
         format!("name: x\n---\ncharts:\n  app: {{!custom \"token\": {CLEAR}, token: {CLEAR}-2}}\n"),
     ] {
-        let masked = mask_values(&values, &names).unwrap();
+        let masked = mask_values(&values, &names, "a test").unwrap();
         assert!(!masked.contains(CLEAR), "{values}\n{masked}");
         // the masked values keep each key, and a second mask changes nothing
         assert_eq!(
@@ -731,7 +739,7 @@ fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag()
             "{masked}"
         );
         assert!(masked.contains("!custom"), "{masked}");
-        assert_eq!(mask_values(&masked, &names).unwrap(), masked);
+        assert_eq!(mask_values(&masked, &names, "a test").unwrap(), masked);
     }
 }
 
@@ -1028,7 +1036,7 @@ fn strata_reads_a_star_at_the_start_of_a_node_as_an_alias() {
         ("schedule: '*/5 * * * *'\n", false),
         ("a: '********'\n", false),
     ] {
-        assert_eq!(manifests::can_hold_alias(text), alias, "{text:?}");
+        assert_eq!(aliases::can_hold_alias(text), alias, "{text:?}");
     }
 }
 
