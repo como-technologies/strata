@@ -1515,11 +1515,11 @@ field, a value, an input, or an option is in the sections above.
   another digest for a `pack.json` with a number that its float does not hold. So
   `PackArchive::changed_files` names the file when two such numbers differ after the 17th digit.
   No signature changes.
-- **`Snapshot::from_raw`, `Snapshot::from_cluster`, `RawProfile::save_dir`, and
-  `RawCluster::save_dir` mask each value of a Secret in a manifest.** They write `********` over
-  each value of `data` and `stringData`, and over the digest of the manifest. They give
-  `Error::Serialize` for content that the parser cannot read and whose text holds `Secret` or a
-  backslash. No signature changes.
+- **Four functions mask each value of a Secret in a manifest.** They are `Snapshot::from_raw`,
+  `Snapshot::from_cluster`, `RawProfile::save_dir`, and `RawCluster::save_dir`. They write
+  `********` over each value of `data` and `stringData`, and over the digest of the manifest. They
+  give `Error::Serialize` for content that the parser cannot read and whose text holds `Secret` or
+  a backslash. No signature changes.
 
 ## Release 0.39.0: changes that need action
 

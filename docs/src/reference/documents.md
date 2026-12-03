@@ -256,7 +256,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
   - `manifests[]`, sorted by name: `name`, `uid`, `digest`, `content`,
     `contentHash`, and `contentParseError` when the content does not parse.
     Each value of `data` and `stringData` of a Secret in `content` holds
-    `********`, and so does the `digest` of such a manifest: see
+    `********`. So does the `digest` of such a manifest: see
     [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
   - `images`, only when the values declare some: each image of
     `pack.content.images`, as a reference with a tag, sorted. `charts`, only

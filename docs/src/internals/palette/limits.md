@@ -215,8 +215,8 @@ the run shows a fact beside the rule, and not the rule itself.
   [Secrets in the values](profiles.md#secrets-in-the-values). When Palette
   masks the draft too, the values hold `********` already, and the mask of
   strata changes nothing.
-- **The content of a manifest.** Palette serves the content of a manifest as
-  the profile holds it, with no mask, also each value of a Kubernetes Secret.
+- **The content of a manifest.** Palette serves it as the profile holds it, with
+  no mask, also each value of a Kubernetes Secret.
   Strata writes the mask itself: see
   [A Secret in the content of a manifest](profiles.md#a-secret-in-the-content-of-a-manifest).
   When Palette masks such a value too, the content holds `********` already,

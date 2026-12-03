@@ -176,9 +176,9 @@ needs them:
   pack of virtual machines can hold its console address, so its values stop
   them too. See
   [A key that names a password](palette/profiles.md#a-key-that-names-a-password).
-- The content of a manifest that can hold a Secret stops the record and the
-  save in the same way, and the message names the manifest. Its text holds
-  `Secret` or a backslash. See
+- A manifest whose content can hold a Secret stops the record and the save in
+  the same way. The message names the manifest. Such content holds `Secret`
+  or a backslash. See
   [A Secret in the content of a manifest](palette/profiles.md#a-secret-in-the-content-of-a-manifest).
 
 The masks read each other value as the canonical form reads it. So the mask
