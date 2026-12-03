@@ -288,9 +288,10 @@ knows two kinds of them, and they are no findings:
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
 
 A list of the words of a sentence, such as the words that a page must not use,
-holds no value of strata. Keep it private in a module of the check that reads
-it. Then it reaches no other literal, such as the name of a command in a match
-arm.
+holds no value of strata. A word of the list can have the text of a literal of
+its module, such as the name of a command in a match arm. Then move the list to
+a module of its own, with the check that reads it. It is private there, so it
+reaches no other literal.
 
 The check cannot find the other values of the world outside strata, so it lists
 them. Name each one with its reason in the body of the pull request. The verify
