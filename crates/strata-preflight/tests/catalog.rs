@@ -515,6 +515,12 @@ fn the_ids_of_the_catalog_of_the_issue_are_all_here_or_listed_as_pending() {
     );
 }
 
+/// The rule of the SSH keys of vSphere, Edge, and MAAS. Its check fails an empty key.
+const SSH_KEY_FORMAT: &str = "ssh-key-format";
+
+/// The rule of the IAM roles for the service accounts of EKS. Its check fails an empty policy ARN.
+const EKS_IRSA_ROLES: &str = "eks-irsa-roles";
+
 /// The rows of the catalog of #91, in the order of its three comments. A row that
 /// `ANSWERED_BY_THE_ROUTE` names is not here.
 const ISSUE_IDS: &[&str] = &[
@@ -529,7 +535,7 @@ const ISSUE_IDS: &[&str] = &[
     "global-policy-attach-silent",
     "iam-role-policy-quota",
     "ebs-csi-node-policy",
-    "eks-irsa-roles",
+    EKS_IRSA_ROLES,
     "eks-pod-identity-mapusers",
     "iaas-pod-identity",
     "gcp-account-roles",
@@ -1476,11 +1482,11 @@ fn kms_fails_a_disabled_key_that_the_list_of_keys_holds() {
 /// `SshKeyValidationFailure` (#1116). The rule fails the marker in another case on each engine.
 #[test]
 fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
-    let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("ssh-key-format").unwrap();
-    let jq = Jq::new();
     const LOWER: &str = "ops:autogenerate:rsa:4096:";
     const MIXED: &str = "ops:AutoGenerate:rsa:4096:";
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(SSH_KEY_FORMAT).unwrap();
+    let jq = Jq::new();
     for (engine, key, skipped) in [
         ("vsphere", LOWER, true),
         ("vsphere", MIXED, false),
@@ -1515,37 +1521,6 @@ fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
                 "{engine} {key}"
             );
         }
-    }
-}
-
-/// `maas-os-image` reads the name `generic-byoi` in any case, and a value of only spaces as no
-/// value, as Palette does (#1116).
-#[test]
-fn maas_os_image_reads_generic_byoi_in_any_case_and_a_value_of_spaces_as_none() {
-    let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("maas-os-image").unwrap();
-    let jq = Jq::new();
-    let mut upper = fixture::load(&fixture_path("maas", "byoi-no-override.json")).unwrap();
-    *upper.pointer_mut("/profiles/0/packs/0/name").unwrap() = serde_json::json!("Generic-BYOI");
-    let mut spaces = fixture::load(&fixture_path("maas", "byoi-clean.json")).unwrap();
-    *spaces
-        .pointer_mut("/profiles/0/packs/0/valuesCanon/pack/osName")
-        .unwrap() = serde_json::json!("  ");
-    for (doc, message) in [
-        (
-            upper,
-            "OS pack Generic-BYOI of profile maas-stack lacks pack.osImageOverride: Palette refuses \
-             it with \"generic-byoi pack requires osImageOverride, osName, osVersion\"",
-        ),
-        (
-            spaces,
-            "OS pack generic-byoi of profile maas-stack lacks pack.osName: Palette refuses it with \
-             \"generic-byoi pack requires osImageOverride, osName, osVersion\"",
-        ),
-    ] {
-        let out = outcome_of(rule, doc, &jq);
-        assert_eq!(out.verdict, Verdict::Failed, "{message}");
-        assert_eq!(out.messages, [message]);
     }
 }
 
@@ -2579,7 +2554,7 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_mes
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert_eq!(
         refused,
-        BTreeSet::from(["eks-irsa-roles", "ssh-key-format"]),
+        BTreeSet::from([EKS_IRSA_ROLES, SSH_KEY_FORMAT]),
         "the checks that fail an empty item"
     );
     assert!(read.len() >= 20, "a check reads a list of texts: {read:?}");

@@ -536,6 +536,8 @@ rules:
         clean: fixtures/maas/clean.json
       - fault: fixtures/maas/byoi-no-override.json
         clean: fixtures/maas/byoi-clean.json
+      - fault: fixtures/maas/byoi-name-case.json
+      - fault: fixtures/maas/byoi-spaces.json
 
   - id: vsphere-ova-template
     title: The OVA template of the OS and Kubernetes pair is in the image template folder
