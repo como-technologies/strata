@@ -1228,7 +1228,7 @@ section lists each change that can break a script, a program that reads a
 document, a CI pipeline, or code that uses a library. A change that only adds a
 field, a value, an input, or an option is in the sections above.
 
-### First: the masks of a cluster group, of a draft, and of a pack now cover more values
+### First: the masks of a cluster group, of a draft, of a pack, and of a manifest now cover more values
 
 - **The mask of a cluster group now covers keys that differ only in a tag.** An
   example is `!custom "password"` beside `password`. Strata keeps the two keys
@@ -1259,8 +1259,9 @@ field, a value, an input, or an option is in the sections above.
   - The record of such a group does not change: it holds no values.
 - **The mask of a draft reads the values as the canonical form reads them.** So
   it covers a value with a tag. It also covers a value beside an integer of 65
-  to 128 bits, and each document of the values. The mask of the console address
-  of a pack of virtual machines reads the values in the same way. See
+  to 128 bits, and each document of the values. It reads a merge key `<<` too.
+  The mask of the console address of a pack of virtual machines reads the
+  values in the same way. See
   [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
   - Releases 0.17.0 to 0.39.0 kept such values as they are. So a record of a
     draft, and a directory that `--raw-dir` saved, could keep a password in
@@ -1316,11 +1317,64 @@ field, a value, an input, or an option is in the sections above.
   - Each release before 0.40.0 kept such values as they are, with each
     password in clear. Releases 0.34.0 to 0.39.0 kept the console address in
     clear in the same way.
+- **Strata masks each value of a Secret in the content of a manifest.** Palette
+  serves the content with no mask. Now strata writes `********` over each value
+  of `data` and `stringData` of each Secret, in each document and at each depth.
+  It also writes `********` over the digest of such a manifest, because the
+  digest is a digest of the content. This holds for a published version, a
+  draft, a cluster, an edge host, a cluster group, and an app profile. See
+  [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - Each release before 0.40.0 kept such a value and its digest in a record,
+    and in a directory that `--raw-dir` or `save_dir` saved.
+  - The `contentHash`, `hash.authored`, `hash.node`, `contentDigest`, and
+    `root` of a record with such a value change, because the content holds the
+    mask now. `verify` of an older such record shows a change. A new value of a
+    Secret changes none of these hashes now.
+  - `notifications.json` of a cluster directory holds `********` in place of
+    each `manifestDigest` and `appTierManifestDigest` of an event. An event
+    gives no content, so strata masks each such digest. No record changes.
+  - Content that the parser cannot read gives `serialize` when its text holds
+    `Secret` or a backslash. The message names the manifest. Strata writes no
+    record, and `--raw-dir` and `save_dir` save no file. Each release before
+    0.40.0 kept such content as it is.
+  - The mask reads a merge key `<<` as Kubernetes reads it. So a Secret that
+    gets its `kind`, `data`, or `stringData` from a merged map gets the mask.
+- **Each mask covers each copy of a masked value that an alias makes.** An
+  alias is a copy of its anchor. In a document that can hold an alias, strata
+  writes `********` over each scalar that is the same as a masked value. This
+  holds for the values of a pack and of a cluster group, and for a field of the
+  schema of a draft. It also holds for the console address and the content of a
+  manifest. See
+  [An alias of a masked value](../internals/palette/profiles.md#an-alias-of-a-masked-value).
+  - Each release before 0.40.0 kept such a copy in clear in a record, and in a
+    directory that `--raw-dir` or `save_dir` saved.
+  - The `valuesHash`, `contentHash`, `hash.authored`, `hash.node`,
+    `contentDigest`, and `root` of a record with such a copy change. The
+    `hash` of the tier `policy` of such a cluster group changes too.
+  - A key that is the same as a masked value gives `serialize`, which names the
+    pack or the manifest. So do such values of a cluster group with a key that
+    is a map. Strata writes no record, and `--raw-dir` and `save_dir` save no
+    file.
+  - The read of a draft also writes the masks of a record over the values of a
+    pack with a password field. So the mask finds each copy in the values as
+    Palette gives them, also when the mask of a field writes the values again.
+- **Each mask that reads keys refuses the tag of binary data.** Kubernetes and
+  Helm read a scalar with the tag `!!binary` as other text. So a key or a
+  `kind` with the tag can hide a secret from the parser of strata. Values of a
+  pack or of a cluster group, and content of a manifest, that can hold the tag
+  give `serialize`. The message names the pack, the manifest, or the values of
+  the cluster group. Strata writes no record, and `--raw-dir` and `save_dir`
+  save no file. See
+  [The tag of binary data](../internals/palette/profiles.md#the-tag-of-binary-data).
+  - Each release before 0.40.0 recorded such a text. A key or a `kind` with the
+    tag could keep a secret in clear in a record and in a saved directory.
 - **Save each such directory again with 0.40.0, and take each such record
   again.** Then search each repository that holds one. Look for a value in
-  clear under a key that names a password. A repository keeps an older
-  directory and an older record in its history. Change each password that you
-  find in clear.
+  clear under a key that names a password, and in `data` or `stringData` of a
+  Secret in a manifest. Look at each anchor and alias of such a value too, and
+  at each text with the tag of binary data. A repository keeps an older
+  directory and an older record in its history. Change each password and each
+  value of a Secret that you find in clear.
 
 ### For a user of the command line or of a document
 
@@ -1567,6 +1621,11 @@ field, a value, an input, or an option is in the sections above.
   another digest for a `pack.json` with a number that its float does not hold. So
   `PackArchive::changed_files` names the file when two such numbers differ after the 17th digit.
   No signature changes.
+- **Four functions mask each value of a Secret in a manifest.** They are `Snapshot::from_raw`,
+  `Snapshot::from_cluster`, `RawProfile::save_dir`, and `RawCluster::save_dir`. They write
+  `********` over each value of `data` and `stringData`, and over the digest of the manifest. They
+  give `Error::Serialize` for content that the parser cannot read and whose text holds `Secret` or
+  a backslash. No signature changes.
 
 ## Release 0.39.0: changes that need action
 

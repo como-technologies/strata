@@ -1,0 +1,6 @@
+kind: !!str Secret
+stringData:
+  !custom token: a
+  token: b
+  nested:
+    pin: 1234

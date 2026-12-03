@@ -1,10 +1,14 @@
-//! The tests of the masks of a secret: the values of a pack, of a cluster group, and of an answer.
+//! The tests of the masks: the values of a pack and of a cluster group, an answer, and the
+//! content of a manifest.
 
 use super::console::ConsolePack;
 use super::packs::{self, mask_cluster, question_values};
 use super::*;
 use crate::api::raw::RawProfile;
 use crate::api::routes as palette;
+use crate::api::{RawCluster, ReadErrors};
+use crate::content::canon::hash_yaml;
+use crate::reference::CLUSTER_PREFIX;
 use crate::snapshot::Snapshot;
 use serde_json::json;
 
@@ -211,7 +215,7 @@ fn the_fields_come_from_the_schema_of_the_pack() {
 fn only_the_line_of_the_secret_changes() {
     let values = "# the app\ncharts:\n  app:\n    user: admin # the login\n    \
                   adminPassword: s3cret # keep it safe\n    replicas: 2\n";
-    let got = mask_values(values, &fields(&["charts.app.adminPassword"])).unwrap();
+    let got = mask_values(values, &fields(&["charts.app.adminPassword"]), "a test").unwrap();
     assert_eq!(
         got,
         "# the app\ncharts:\n  app:\n    user: admin # the login\n    \
@@ -223,7 +227,7 @@ fn only_the_line_of_the_secret_changes() {
 #[test]
 fn a_key_with_the_same_name_in_another_map_stays() {
     let values = "other:\n  password: plain\ncharts:\n  password: s3cret\n";
-    let got = mask_values(values, &fields(&["charts.password"])).unwrap();
+    let got = mask_values(values, &fields(&["charts.password"]), "a test").unwrap();
     assert_eq!(
         got,
         "other:\n  password: plain\ncharts:\n  password: '********'\n"
@@ -234,19 +238,24 @@ fn a_key_with_the_same_name_in_another_map_stays() {
 fn palette_masks_no_empty_value_no_variable_and_no_map() {
     let values = "a: ''\nb: '{{ .spectro.var.db_password }}'\nc:\n  d: 1\ne: null\n";
     let names = fields(&["a", "b", "c", "e", "missing.key"]);
-    assert_eq!(mask_values(values, &names).unwrap(), values);
+    assert_eq!(mask_values(values, &names, "a test").unwrap(), values);
 }
 
 #[test]
 fn a_number_or_a_quoted_key_is_masked() {
-    let got = mask_values("\"pin\": 1234\nflag: true\n", &fields(&["pin", "flag"])).unwrap();
+    let got = mask_values(
+        "\"pin\": 1234\nflag: true\n",
+        &fields(&["pin", "flag"]),
+        "a test",
+    )
+    .unwrap();
     assert_eq!(got, "\"pin\": '********'\nflag: '********'\n");
 }
 
 #[test]
 fn a_block_scalar_is_masked_through_the_parsed_yaml() {
     let values = "# comment\nkey: |\n  line one\n  line two\nother: x\n";
-    let got = mask_values(values, &fields(&["key"])).unwrap();
+    let got = mask_values(values, &fields(&["key"]), "a test").unwrap();
     assert!(!got.contains("line one"), "{got}");
     let doc: Yaml = serde_yaml::from_str(&got).unwrap();
     assert_eq!(doc["key"], Yaml::String(MASKED.into()));
@@ -295,7 +304,7 @@ fn a_character_of_more_than_one_byte_after_spectro_does_not_panic() {
     assert!(!holds_variable("{{ .spectro\u{1f600} }}"));
     let values = "password: '{{ .spectro\u{e9}var.x }}'\n";
     assert_eq!(
-        mask_values(values, &fields(&[PASSWORD])).unwrap(),
+        mask_values(values, &fields(&[PASSWORD]), "a test").unwrap(),
         "password: '********'\n"
     );
 }
@@ -326,7 +335,10 @@ fn the_draft_packs_and_the_served_packs_are_masked_by_uid() {
 #[test]
 fn values_that_are_not_yaml_stay() {
     let values = "a: [unclosed\npassword: s3cret";
-    assert_eq!(mask_values(values, &fields(&[PASSWORD])).unwrap(), values);
+    assert_eq!(
+        mask_values(values, &fields(&[PASSWORD]), "a test").unwrap(),
+        values
+    );
 }
 
 #[test]
@@ -487,12 +499,12 @@ fn the_mask_of_a_pack_goes_through_a_tag_and_into_each_document() {
     let names = fields(&["charts.app.password"]);
     let tagged = "charts:\n  app:\n    password: !custom s3cr3t # keep it\n";
     assert_eq!(
-        mask_values(tagged, &names).unwrap(),
+        mask_values(tagged, &names, "a test").unwrap(),
         "charts:\n  app:\n    password: '********'\n"
     );
     // each document gets the mask, so the parsed values are written again
     let two = "charts:\n  app:\n    password: a\n---\ncharts:\n  app:\n    password: b\n";
-    let masked = mask_values(two, &names).unwrap();
+    let masked = mask_values(two, &names, "a test").unwrap();
     let docs = documents(&masked);
     assert_eq!(docs.len(), 2, "{masked}");
     for doc in &docs {
@@ -610,9 +622,18 @@ fn record_of(raw: &RawProfile) -> Result<Snapshot> {
 /// Save `raw` with `save_dir`. The text of each saved file, and the raw profile that the directory
 /// loads as. A save that fails writes no file, and gives its error.
 fn save_and_load(raw: &RawProfile) -> Result<(Vec<String>, RawProfile)> {
+    save_in_scratch(|dir| raw.save_dir(dir, "t0"), RawProfile::load_dir)
+}
+
+/// Save with `save` into a new directory. The text of each saved file, and what `load` reads from
+/// the directory. A save that fails writes no file, and gives its error.
+fn save_in_scratch<T>(
+    save: impl FnOnce(&Path) -> Result<()>,
+    load: impl FnOnce(&Path) -> Result<T>,
+) -> Result<(Vec<String>, T)> {
     let dir = tempfile::tempdir().unwrap();
     let saved = dir.path().join("raw");
-    if let Err(e) = raw.save_dir(&saved, "t0") {
+    if let Err(e) = save(&saved) {
         assert!(!saved.exists(), "a save that fails writes a file: {e}");
         return Err(e);
     }
@@ -620,7 +641,7 @@ fn save_and_load(raw: &RawProfile) -> Result<(Vec<String>, RawProfile)> {
         .unwrap()
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
         .collect();
-    Ok((texts, RawProfile::load_dir(&saved).unwrap()))
+    Ok((texts, load(&saved).unwrap()))
 }
 
 #[test]
@@ -709,7 +730,7 @@ fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag()
         format!("charts:\n  !custom app:\n    token: {CLEAR}\n  app:\n    token: {CLEAR}-2\n"),
         format!("name: x\n---\ncharts:\n  app: {{!custom \"token\": {CLEAR}, token: {CLEAR}-2}}\n"),
     ] {
-        let masked = mask_values(&values, &names).unwrap();
+        let masked = mask_values(&values, &names, "a test").unwrap();
         assert!(!masked.contains(CLEAR), "{values}\n{masked}");
         // the masked values keep each key, and a second mask changes nothing
         assert_eq!(
@@ -718,23 +739,149 @@ fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag()
             "{masked}"
         );
         assert!(masked.contains("!custom"), "{masked}");
-        assert_eq!(mask_values(&masked, &names).unwrap(), masked);
+        assert_eq!(mask_values(&masked, &names, "a test").unwrap(), masked);
     }
+}
+
+/// A raw profile that was never published, whose draft holds one pack, `name`, with `values`. The
+/// read masked the draft with the schema field `field` of the pack, or gave its error.
+fn masked_draft(name: &str, values: &str, field: &str) -> Result<RawProfile> {
+    let mut raw = published_profile(name, values);
+    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
+    let secrets = BTreeMap::from([("p1".to_string(), fields(&[field]))]);
+    mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets)?;
+    Ok(raw)
 }
 
 #[test]
 fn a_record_and_a_saved_directory_of_a_draft_keep_no_secret_of_two_keys_that_differ_only_in_a_tag()
 {
     let values = format!("charts:\n  app:\n    !custom token: {CLEAR}\n    token: {CLEAR}-2\n");
-    let mut raw = published_profile("grafana", &values);
-    // the template is a draft: a profile that was never published
-    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
-    let secrets = BTreeMap::from([("p1".to_string(), fields(&[TOKEN_FIELD]))]);
-    mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets).unwrap();
+    let raw = masked_draft("grafana", &values, TOKEN_FIELD).unwrap();
     let record = record_of(&raw).unwrap().to_json(false).unwrap();
     assert!(!record.contains(CLEAR), "{record}");
     for text in save_and_load(&raw).unwrap().0 {
         assert!(!text.contains(CLEAR), "{text}");
+    }
+}
+
+/// Values with the secret [`CLEAR`] under `key`. The secret is also at an anchor or an alias under a
+/// key that names no secret. The forms are an alias at the secret, an anchor at the secret, and
+/// aliases in a list.
+fn aliased_values(key: &str) -> [String; 3] {
+    [
+        format!("note: &value {CLEAR}\n{key}: *value\n"),
+        format!("{key}: &value {CLEAR}\nnote: *value\n"),
+        format!("{key}: &value {CLEAR}\nnotes:\n- *value\n- {{copy: *value}}\n"),
+    ]
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_pack_keep_no_anchor_of_a_password_in_clear() {
+    for values in aliased_values("adminPassword") {
+        let raw = published_profile("grafana", &values);
+        let snap = record_of(&raw).unwrap();
+        let record = snap.to_json(false).unwrap();
+        assert!(!record.contains(CLEAR), "{values}\n{record}");
+        let (texts, saved) = save_and_load(&raw).unwrap();
+        for text in texts {
+            assert!(!text.contains(CLEAR), "{values}\n{text}");
+        }
+        assert_eq!(record_of(&saved).unwrap().root, snap.root, "{values}");
+    }
+    // the mask of the password writes the values again, and then the mask of the console address
+    let vmo = ConsolePack::Orchestrator.as_str();
+    let values = format!(
+        "site: &address https://vmo.invalid\n{}{}",
+        aliased_values("adminPassword")[0],
+        palette::console_pack_values(vmo, "*address", 2)
+    );
+    let masked = packs::mask_pack(vmo, Some(ConsolePack::Orchestrator), &values).unwrap();
+    assert!(
+        !masked.contains(CLEAR) && !masked.contains("vmo.invalid"),
+        "{masked}"
+    );
+    // strata cannot write the mask over a key that holds a copy
+    let values = format!("adminPassword: &value {CLEAR}\nnotes:\n  *value : x\n");
+    let err = record_of(&published_profile("grafana", &values)).unwrap_err();
+    let message = err.to_string();
+    assert!(matches!(err, Error::Serialize(_)), "{message}");
+    assert!(message.contains("the pack grafana"), "{message}");
+    assert!(!message.contains(CLEAR), "{message}");
+}
+
+#[test]
+fn a_record_and_a_saved_file_of_a_cluster_group_keep_no_anchor_of_a_password_in_clear() {
+    use crate::snapshot::policy::group_fields;
+    let file = Path::new("cluster-group.json");
+    for values in aliased_values("adminPassword") {
+        let fields = group_fields(&json!({"values": values})).unwrap();
+        assert!(!fields.to_string().contains(CLEAR), "{values}\n{fields}");
+        let saved = saved_group_values(&values, file).unwrap();
+        assert!(!saved.contains(CLEAR), "{values}\n{saved}");
+        // the record of the saved values is the record of the fetch
+        assert_eq!(group_fields(&json!({"values": saved})).unwrap(), fields);
+    }
+    // strata writes values with no canonical form again to mask a copy, and cannot write such a key
+    for values in aliased_values("adminPassword") {
+        let values = format!("{values}host: {{{{ .spectro.var.host }}}}\n");
+        let err = saved_group_values(&values, file).unwrap_err();
+        assert!(matches!(err, Error::Serialize(_)), "{err}");
+        assert!(!err.to_string().contains(CLEAR), "{err}");
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_anchor_of_a_field_of_the_schema_in_clear() {
+    for values in aliased_values(SCHEMA_FIELD) {
+        let raw = masked_draft("grafana", &values, SCHEMA_FIELD).unwrap();
+        let record = record_of(&raw).unwrap().to_json(false).unwrap();
+        assert!(!record.contains(CLEAR), "{values}\n{record}");
+        for text in save_and_load(&raw).unwrap().0 {
+            assert!(!text.contains(CLEAR), "{values}\n{text}");
+        }
+    }
+    // a merge key gives a map the field
+    let values = format!("charts:\n  app:\n    <<: {{token: {CLEAR}}}\n");
+    let masked = mask_values(&values, &fields(&[TOKEN_FIELD]), "a test").unwrap();
+    assert!(!masked.contains(CLEAR), "{masked}");
+}
+
+/// A field of the schema at the top of the values, whose key names no password.
+const SCHEMA_FIELD: &str = "dbSecret";
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_anchor_of_a_password_or_of_a_console_address_in_clear()
+ {
+    // the read writes the values again to mask the field: for a block scalar, and for an alias
+    let fields = [
+        format!("{SCHEMA_FIELD}: |\n  {CLEAR}-field\n"),
+        format!("{SCHEMA_FIELD}: &field {CLEAR}-field\nalias: *field\n"),
+    ];
+    let vmo = ConsolePack::Orchestrator.as_str();
+    let console = format!(
+        "site: &address https://vmo.invalid\n{}",
+        palette::console_pack_values(vmo, "*address", 2)
+    );
+    for field in &fields {
+        let mut drafts: Vec<(&str, String)> = aliased_values("adminPassword")
+            .into_iter()
+            .map(|values| ("grafana", format!("{field}{values}")))
+            .collect();
+        drafts.push((vmo, format!("{field}{console}")));
+        for (name, values) in drafts {
+            let raw = masked_draft(name, &values, SCHEMA_FIELD).unwrap();
+            let record = record_of(&raw).unwrap().to_json(false).unwrap();
+            let (texts, saved) = save_and_load(&raw).unwrap();
+            for text in texts.iter().chain([&record]) {
+                assert!(
+                    !text.contains(CLEAR) && !text.contains("vmo.invalid"),
+                    "{values}\n{text}"
+                );
+            }
+            // the record of the saved directory is the record of the read
+            assert_eq!(record_of(&saved).unwrap().to_json(false).unwrap(), record);
+        }
     }
 }
 
@@ -845,4 +992,486 @@ fn a_param_of_a_pack_whose_name_names_a_password_gets_the_mask_in_a_record_and_a
         assert!(!text.contains(CLEAR), "{text}");
     }
     assert_eq!(record_of(&saved).unwrap().root, snap.root);
+}
+
+/// The base64 of [`CLEAR`], as `data` of a Secret holds it.
+const CLEAR_BASE64: &str = "czNjcjN0LW9mLWEtZm9ybQ==";
+
+/// The digest that a manifest with a value of a Secret has in the documents of a test.
+const CLEAR_DIGEST: &str = "digest-of-a-secret";
+
+/// The content of a manifest with no Secret. It keeps its digest, [`PLAIN_DIGEST`].
+const PLAIN_MANIFEST: &str = "kind: ConfigMap\ndata:\n  password: plain\n";
+
+/// The digest of [`PLAIN_MANIFEST`] in the documents of a test.
+const PLAIN_DIGEST: &str = "digest-of-a-config";
+
+/// The content of a manifest with the values [`CLEAR`] and [`CLEAR_BASE64`] in a Secret. Each
+/// item is one form of YAML of the tests of the mask of a pack, and the parser reads each one.
+fn forms_of_manifests() -> Vec<String> {
+    let (s, b) = (CLEAR, CLEAR_BASE64);
+    vec![
+        // block style, comments, and a map that is no Secret before the Secret
+        format!(
+            "# the app\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app\ndata:\n  \
+             mode: open\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: db # the database\n\
+             type: Opaque\ndata:\n  password: {b}\nstringData:\n  token: \"{s}\" # keep it\n"
+        ),
+        // the kind after the values, in quotes, and a third document
+        format!("data:\n  password: {b}\nkind: \"Secret\"\n---\nkind: Service\n"),
+        format!("{{kind: Secret, data: {{password: {b}}}, stringData: {{token: {s}}}}}\n"),
+        format!("{{\"kind\": \"Secret\", \"stringData\": {{\"token\": \"{s}\"}}}}\n"),
+        // an item of a list of objects
+        format!("apiVersion: v1\nkind: List\nitems:\n- kind: Secret\n  data:\n    password: {b}\n"),
+        // a tag on the kind, on a field, and on a value
+        format!(
+            "kind: !!str Secret\n!!str data:\n  password: {b}\nstringData:\n  token: !!str {s}\n"
+        ),
+        // two keys that differ only in a tag
+        format!("kind: Secret\nstringData:\n  !custom token: {s}\n  token: {s}-2\n"),
+        // a block scalar, a map under a field, and a number
+        format!(
+            "kind: Secret\nstringData:\n  key.pem: |\n    {s}\n  nested:\n    token: {s}\n  pin: 1234\n"
+        ),
+        // the kind of an item through a merge key with an alias
+        format!(
+            "apiVersion: v1\nkind: List\nitems:\n- &base\n  kind: Secret\n  metadata: {{name: a}}\n  \
+             stringData: {{token: '{{{{ .spectro.var.token }}}}'}}\n- <<: *base\n  \
+             metadata: {{name: b}}\n  stringData: {{token: {s}}}\n"
+        ),
+        // the values through a merge key with a map, and the kind through one
+        format!("kind: Secret\n<<: {{stringData: {{token: {s}}}}}\n"),
+        format!("<<: {{kind: Secret}}\nstringData:\n  token: {s}\n"),
+        // an alias of a value, and an alias as the value of a field
+        format!(
+            "metadata:\n  annotations:\n    note: &token {s}\nkind: Secret\nstringData:\n  token: *token\n"
+        ),
+        format!("values: &values\n  password: {b}\nkind: Secret\ndata: *values\n"),
+        // the anchor of a value of a Secret, and its alias in a ConfigMap
+        format!(
+            "kind: List\nitems:\n- kind: Secret\n  stringData:\n    token: &token {s}\n\
+             - kind: ConfigMap\n  data:\n    copy: *token\n"
+        ),
+        // an alias as the value of the kind, and an alias of a whole Secret
+        format!(
+            "kind: List\nitems:\n- kind: &kind Secret\n  metadata: {{name: a}}\n\
+             - kind: *kind\n  stringData: {{token: {s}}}\n"
+        ),
+        format!(
+            "kind: List\nitems:\n- &secret {{kind: Secret, data: {{password: {b}}}}}\n- *secret\n"
+        ),
+    ]
+}
+
+/// The content of a manifest whose Secret gets `field` through a merge key, or its kind when
+/// `field` is `None`. The merge key holds the merged map, an alias of it, or a list of a map and
+/// the alias. The Secret is the document, or an item of a `List`. The anchor is before the merge
+/// key.
+fn merged_secrets(field: Option<&str>) -> Vec<String> {
+    let values = |f: &str| format!("{f}: {{token: {CLEAR}}}");
+    let (merged, own) = match field {
+        None => (
+            "{kind: Secret}".to_string(),
+            manifests::SECRET_FIELDS.map(values).join("\n"),
+        ),
+        Some(f) => (format!("{{{}}}", values(f)), "kind: Secret".to_string()),
+    };
+    let anchor = format!("&base {merged}");
+    let alias = "*base";
+    let forms = [
+        (None, merged.clone()),
+        (Some(&anchor), alias.to_string()),
+        (Some(&anchor), format!("[{{note: a}}, {alias}]")),
+    ];
+    forms
+        .into_iter()
+        .flat_map(|(anchor, value)| {
+            let entries = format!("<<: {value}\n{own}");
+            let before =
+                |prefix: &str| anchor.map(|a| format!("{prefix}{a}\n")).unwrap_or_default();
+            [
+                format!("{}{entries}\n", before("base: ")),
+                format!(
+                    "kind: List\nitems:\n{}- {}\n",
+                    before("- "),
+                    entries.replace('\n', "\n  ")
+                ),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn each_value_that_a_secret_gets_through_a_merge_key_gets_the_mask() {
+    let fields = std::iter::once(None).chain(manifests::SECRET_FIELDS.map(Some));
+    for content in fields.flat_map(merged_secrets) {
+        let masked = manifests::mask_manifest(&content, "a test").unwrap();
+        assert!(no_secret_in_clear(&masked), "{content}\n{masked}");
+        assert_ne!(masked, content);
+        assert_eq!(manifests::mask_manifest(&masked, "a test").unwrap(), masked);
+    }
+    // a merge key in the map of a merge key
+    let content = format!("<<:\n  <<: {{kind: Secret}}\n  stringData:\n    token: {CLEAR}\n");
+    let masked = manifests::mask_manifest(&content, "a test").unwrap();
+    assert!(no_secret_in_clear(&masked), "{masked}");
+}
+
+#[test]
+fn an_equal_value_at_another_place_gets_the_mask_only_in_content_that_can_hold_an_alias() {
+    let content = "kind: Secret\nmetadata:\n  name: db\nstringData:\n  host: db\n";
+    // with no alias, the name is no copy of the value, so it stays
+    assert_eq!(
+        manifests::mask_manifest(content, "a test").unwrap(),
+        content.replace("host: db", &format!("host: {}", quoted_mask()))
+    );
+    let content = format!("{content}  port: &port '5432'\n  copy: *port\n");
+    let masked = manifests::mask_manifest(&content, "a test").unwrap();
+    let doc = &documents(&masked)[0];
+    assert_eq!(doc["metadata"]["name"], Yaml::masked(), "{masked}");
+}
+
+#[test]
+fn a_key_that_holds_a_copy_of_a_value_of_a_secret_gives_serialize() {
+    let content = format!(
+        "kind: Secret\nstringData:\n  token: &token {CLEAR}\nmetadata:\n  labels:\n    *token : x\n"
+    );
+    let raw = manifest_profile(&content);
+    let err = record_of(&raw).unwrap_err();
+    let message = err.to_string();
+    assert!(matches!(err, Error::Serialize(_)), "{message}");
+    assert!(
+        message.contains("the manifest db of the pack secrets"),
+        "{message}"
+    );
+    assert!(!message.contains(CLEAR), "{message}");
+    assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+}
+
+#[test]
+fn strata_reads_a_star_at_the_start_of_a_node_as_an_alias() {
+    for (text, alias) in [
+        ("a: *b\n", true),
+        ("- *b\n", true),
+        ("[a, *b]\n", true),
+        ("{a: *b}\n", true),
+        ("a:\n  *b : c\n", true),
+        ("? *b\n", true),
+        ("a: x\u{85}*b\n", true),
+        ("a: b*c\n", false),
+        ("a: \"*\"\n", false),
+        ("schedule: '*/5 * * * *'\n", false),
+        ("a: '********'\n", false),
+    ] {
+        assert_eq!(aliases::can_hold_alias(text), alias, "{text:?}");
+    }
+}
+
+/// True when `text` holds no value of a Secret of [`forms_of_manifests`] in clear, and no digest of
+/// a content that holds one.
+fn no_secret_in_clear(text: &str) -> bool {
+    [CLEAR, CLEAR_BASE64, CLEAR_DIGEST]
+        .iter()
+        .all(|clear| !text.contains(clear))
+}
+
+/// A raw profile whose published template holds the manifest pack `secrets` with two manifests:
+/// `db`, with `content` and [`CLEAR_DIGEST`], and `config`, with [`PLAIN_MANIFEST`]. The template
+/// names each manifest with its uid and its digest, and the answer of `packs/manifests` gives each
+/// one with its content too.
+fn manifest_profile(content: &str) -> RawProfile {
+    let mut raw = published_profile("secrets", "");
+    let refs = json!([
+        {"name": "db", "uid": "mu1", "digest": CLEAR_DIGEST},
+        {"name": "config", "uid": "mu2", "digest": PLAIN_DIGEST}]);
+    let pack = &mut raw.profile["spec"]["published"]["packs"][0];
+    pack["type"] = json!("manifest");
+    pack["manifests"] = refs.clone();
+    let mut manifests = refs;
+    manifests[0]["content"] = json!(content);
+    manifests[1]["content"] = json!(PLAIN_MANIFEST);
+    raw.manifests["spec"]["packs"][0]["spec"]["manifests"] = manifests;
+    raw
+}
+
+/// The raw documents of a cluster that runs the profile of [`manifest_profile`] with `content`.
+fn manifest_cluster(content: &str) -> RawCluster {
+    let profile = manifest_profile(content);
+    let published = &profile.profile["spec"]["published"];
+    let mut entry = profile.manifests.clone();
+    entry["metadata"] = json!({"uid": "u1", "name": "barney"});
+    RawCluster {
+        cluster: json!({"metadata": {"uid": "c1", "name": "wilma"}, "spec": {
+            "clusterProfileTemplates": [{"uid": "u1", "name": "barney", "profileVersion": "1.0.0",
+                "type": published["type"], "cloudType": published["cloudType"],
+                "packs": published["packs"]}]}}),
+        manifests: json!({"profiles": [entry]}),
+        variables: json!([]),
+        variables_unavailable: false,
+        project_uid: None,
+        fetched_at: None,
+        notifications: None,
+        repave: None,
+        resolved_values: None,
+        cloud_config: None,
+        rbacs: None,
+        namespaces: None,
+        errors: ReadErrors::default(),
+    }
+}
+
+#[test]
+fn each_value_of_a_secret_in_each_form_of_the_content_of_a_manifest_gets_the_mask() {
+    for content in forms_of_manifests() {
+        let masked = manifests::mask_manifest(&content, "a test").unwrap();
+        assert!(no_secret_in_clear(&masked), "{content}\n{masked}");
+        assert_eq!(
+            documents(&masked).len(),
+            documents(&content).len(),
+            "{masked}"
+        );
+        // a second mask changes nothing
+        assert_eq!(manifests::mask_manifest(&masked, "a test").unwrap(), masked);
+    }
+    // only the line of each value changes, so each comment and the map that is no Secret stay
+    let content = &forms_of_manifests()[0];
+    assert_eq!(
+        manifests::mask_manifest(content, "a test").unwrap(),
+        content
+            .replace(CLEAR_BASE64, &quoted_mask())
+            .replace(&format!("\"{CLEAR}\" # keep it"), &quoted_mask())
+    );
+}
+
+#[test]
+fn a_value_of_a_secret_that_is_empty_or_holds_a_variable_or_a_macro_stays_and_so_does_a_map_that_is_no_secret()
+ {
+    for content in [
+        "kind: Secret\nstringData:\n  empty: ''\n  none:\n  db: '{{ .spectro.var.db }}'\n  \
+         admin: '{{ .spectro.macro.admin }}'\n",
+        PLAIN_MANIFEST,
+        "kind: Secret\nmetadata:\n  name: db\n  labels:\n    data: x\n",
+        "",
+    ] {
+        assert_eq!(
+            manifests::mask_manifest(content, "a test").unwrap(),
+            content
+        );
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_profile_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
+    for content in forms_of_manifests() {
+        let mut raw = manifest_profile(&content);
+        for app_tier in [false, true] {
+            if app_tier {
+                // the read of an app profile gives the manifests of a tier with no metadata
+                raw.manifests["spec"]["packs"][0]["metadata"].take();
+            }
+            let snap = record_of(&raw).unwrap();
+            let record = snap.to_json(false).unwrap();
+            assert!(no_secret_in_clear(&record), "{content}\n{record}");
+            let digests: Vec<&str> = snap.packs[0]
+                .manifests
+                .iter()
+                .map(|m| m.digest.as_str())
+                .collect();
+            assert_eq!(digests, [PLAIN_DIGEST, MASKED], "{record}");
+            let (texts, saved) = save_and_load(&raw).unwrap();
+            for text in texts {
+                assert!(no_secret_in_clear(&text), "{content}\n{text}");
+            }
+            // the template names the manifest with the mask over its digest, and no other
+            let refs = &saved.profile["spec"]["published"]["packs"][0]["manifests"];
+            assert_eq!(refs[0]["digest"], MASKED);
+            assert_eq!(refs[1]["digest"], PLAIN_DIGEST);
+            // the record of the saved directory is the record of the read
+            assert_eq!(record_of(&saved).unwrap().root, snap.root, "{content}");
+        }
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
+    let content = &forms_of_manifests()[0];
+    let mut raw = manifest_profile(content);
+    // a profile that was never published: the route of the manifest gives its two contents, and
+    // `packs/manifests` gives the published content
+    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
+    raw.manifest_entities = Some(json!({"mu1": {"metadata": {"name": "db", "uid": "mu1"},
+        "spec": {"published": {"content": content, "digest": CLEAR_DIGEST},
+            "draft": {"content": content.replace("name: db", "name: db-2"), "digest": CLEAR_DIGEST}}}}));
+    let snap = record_of(&raw).unwrap();
+    let record = snap.to_json(false).unwrap();
+    assert!(no_secret_in_clear(&record), "{record}");
+    assert!(
+        record.contains("db-2"),
+        "the record reads the draft: {record}"
+    );
+    let (texts, saved) = save_and_load(&raw).unwrap();
+    for text in texts {
+        assert!(no_secret_in_clear(&text), "{text}");
+    }
+    assert_eq!(record_of(&saved).unwrap().root, snap.root);
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_cluster_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
+    for content in forms_of_manifests() {
+        let raw = manifest_cluster(&content);
+        let reference = format!("{CLUSTER_PREFIX}c1");
+        let record =
+            |raw: &RawCluster| Snapshot::from_cluster(raw, None, &reference, "t0").unwrap();
+        let snap = record(&raw);
+        let text = snap.to_json(false).unwrap();
+        assert!(no_secret_in_clear(&text), "{content}\n{text}");
+        // the copy of the cluster has the pack of the version
+        let version = record_of(&manifest_profile(&content)).unwrap();
+        assert_eq!(snap.packs[0].hash.node, version.packs[0].hash.node);
+        let (texts, saved) =
+            save_in_scratch(|dir| raw.save_dir(dir, "t0"), RawCluster::load_dir).unwrap();
+        for text in texts {
+            assert!(no_secret_in_clear(&text), "{content}\n{text}");
+        }
+        assert_eq!(record(&saved).root, snap.root, "{content}");
+    }
+}
+
+#[test]
+fn the_content_of_a_manifest_that_the_parser_cannot_read_and_that_can_hold_a_secret_gives_serialize()
+ {
+    for content in [
+        format!("kind: Secret\nstringData:\n  token: {CLEAR}\n  token: b\n"),
+        format!("kind: Secret\nstringData:\n  token: {CLEAR}\nbroken: [\n"),
+        // a kind with an escape, after a line that does not parse
+        format!("broken: [\nkind: \"\\x53ecret\"\nstringData:\n  token: {CLEAR}\n"),
+    ] {
+        let raw = manifest_profile(&content);
+        let err = record_of(&raw).unwrap_err();
+        let message = err.to_string();
+        assert!(matches!(err, Error::Serialize(_)), "{content}: {message}");
+        assert!(
+            message.contains("the manifest db of the pack secrets"),
+            "{message}"
+        );
+        assert!(!message.contains(CLEAR), "{message}");
+        // the save stops at the same mask, and writes no file
+        assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+        let raw = manifest_cluster(&content);
+        assert!(matches!(
+            mask_cluster(&mut raw.cluster.clone(), &mut raw.manifests.clone()),
+            Err(Error::Serialize(_))
+        ));
+    }
+    // content that cannot hold a Secret stays as it is
+    let broken = "kind: ConfigMap\nbroken: [\n";
+    let snap = record_of(&manifest_profile(broken)).unwrap();
+    let manifest = &snap.packs[0].manifests[1];
+    assert_eq!(manifest.content, broken);
+    assert!(manifest.content_parse_error.is_some());
+}
+
+/// The base64 of `Secret`, as a value with the tag of binary data writes the kind.
+const KIND_BASE64: &str = "U2VjcmV0";
+
+/// The base64 of `stringData`, as a key with the tag of binary data writes the field.
+const STRING_DATA_BASE64: &str = "c3RyaW5nRGF0YQ==";
+
+/// The base64 of `adminPassword`, as a key with the tag of binary data writes the key.
+const KEY_BASE64: &str = "YWRtaW5QYXNzd29yZA==";
+
+/// The prefix of the tags of the core schema of YAML, which the handle `!!` names.
+const YAML_TAG_PREFIX: &str = "tag:yaml.org,2002:";
+
+/// The content of a manifest whose Secret gets its kind or a field from a scalar with the tag of
+/// binary data. Each item writes the tag in one form, and the last one does not parse.
+fn binary_forms() -> Vec<String> {
+    let data = format!("stringData:\n  token: {CLEAR}\n");
+    let kind = |tag: &str| format!("kind: {tag} {KIND_BASE64}\n{data}");
+    let tag = binary::BINARY_TAG;
+    vec![
+        kind(tag),
+        format!("kind: Secret\n{tag} {STRING_DATA_BASE64}:\n  token: {CLEAR}\n"),
+        kind(&format!("!<{YAML_TAG_PREFIX}binary>")),
+        format!("%TAG !e! {YAML_TAG_PREFIX}\n---\n{}", kind("!e!binary")),
+        kind("!!bin%61ry"),
+        format!("{}broken: [\n", kind(tag)),
+    ]
+}
+
+#[test]
+fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
+    let forms = binary_forms();
+    for (i, content) in forms.iter().enumerate() {
+        assert!(binary::can_hold_binary(content), "{content}");
+        // the parser reads each form but the last, so the mask must refuse the tag itself
+        let read = untagged_documents(content).is_some();
+        assert_eq!(read, i + 1 < forms.len(), "{content}");
+    }
+    for (text, binary) in [
+        ("kind: ConfigMap\nbinaryData:\n  key: aGk=\n", false),
+        ("a: !custom x\nb: 50%\n", false),
+        ("a: Hello!\nb: 50%\n", false),
+        // a `%` can be the escape of a letter of a tag after `!!`
+        ("a: !!str x\nb: 50%\n", true),
+    ] {
+        assert_eq!(binary::can_hold_binary(text), binary, "{text:?}");
+    }
+}
+
+#[test]
+fn a_text_that_can_hold_the_tag_of_binary_data_gives_serialize_in_each_mask_that_reads_keys() {
+    let refused = |result: Result<String>, name: &str| {
+        let err = result.unwrap_err();
+        let message = err.to_string();
+        assert!(matches!(err, Error::Serialize(_)), "{message}");
+        assert!(message.contains(name), "{message}");
+        assert!(!message.contains(CLEAR), "{message}");
+    };
+    for content in binary_forms() {
+        let raw = manifest_profile(&content);
+        refused(
+            record_of(&raw).map(|s| s.root),
+            "the manifest db of the pack secrets",
+        );
+        assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+        let raw = manifest_cluster(&content);
+        refused(
+            mask_cluster(&mut raw.cluster.clone(), &mut raw.manifests.clone()).map(|()| content),
+            "the manifest db",
+        );
+    }
+    // a key of the values that names a password for Helm
+    let values = format!("{} {KEY_BASE64}: {CLEAR}\n", binary::BINARY_TAG);
+    let raw = published_profile("grafana", &values);
+    refused(record_of(&raw).map(|s| s.root), "the pack grafana");
+    assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+    refused(
+        masked_draft("grafana", &values, SCHEMA_FIELD).map(|_| values.clone()),
+        "the pack grafana",
+    );
+    let file = Path::new("cluster-group.json");
+    refused(saved_group_values(&values, file), "cluster-group.json");
+    refused(
+        crate::snapshot::policy::group_fields(&json!({"values": values})).map(|v| v.to_string()),
+        GROUP_VALUES,
+    );
+}
+
+#[test]
+fn the_root_of_a_version_covers_the_mask_of_a_secret_of_a_manifest_and_not_the_value() {
+    let content = |value: &str| format!("kind: Secret\nstringData:\n  token: {value}\n");
+    let record = |value: &str| record_of(&manifest_profile(&content(value))).unwrap();
+    assert_eq!(record(CLEAR).root, record("another-secret").root);
+    assert_eq!(record(CLEAR).root, record(&quoted_mask()).root);
+    // the hash of the content covers the mask and not the value, as for the values of a pack
+    let snap = record(CLEAR);
+    let hash = &snap.packs[0].manifests[1].content_hash;
+    assert_eq!(*hash, hash_yaml(&content(&quoted_mask())).0);
+    assert_ne!(*hash, hash_yaml(&content(CLEAR)).0);
+    // a variable is no secret, so it stays, and the root covers it
+    assert_ne!(
+        record(CLEAR).root,
+        record("'{{ .spectro.var.token }}'").root
+    );
 }

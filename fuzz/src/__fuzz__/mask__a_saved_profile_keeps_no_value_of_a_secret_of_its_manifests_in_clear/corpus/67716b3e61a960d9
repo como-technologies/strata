@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: List
+items:
+- kind: Secret
+  stringData:
+    key.pem: |
+      line one

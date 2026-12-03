@@ -69,7 +69,7 @@ struct Target {
 type Case = (&'static str, &'static str, Vec<u8>);
 
 /// Each target that reads bytes. The property tests of `properties.rs` build their input.
-const TARGETS: [Target; 22] = [
+const TARGETS: [Target; 23] = [
     Target {
         test: "candidate::a_candidate_file_loads_as_the_candidate_it_writes_or_is_refused_with_a_kind",
         run: candidate::file,
@@ -99,6 +99,11 @@ const TARGETS: [Target; 22] = [
         test: "mask::a_saved_profile_keeps_no_password_of_its_pack_values_in_clear",
         run: mask::pack,
         seeds: yaml_texts,
+    },
+    Target {
+        test: "mask::a_saved_profile_keeps_no_value_of_a_secret_of_its_manifests_in_clear",
+        run: mask::manifest,
+        seeds: manifest_texts,
     },
     Target {
         test: "reference::the_text_of_a_ref_parses_as_a_ref_that_prints_the_same_text",
@@ -246,6 +251,29 @@ const YAML_FILES: [&str; 8] = [
     "examples/live/preflight/lab-probes.yaml",
     ".github/workflows/session-image.yml",
 ];
+
+/// The content of a manifest with a Secret, in the forms that the mask of a manifest reads. The
+/// last two have an alias, and one of them also has a merge key.
+const MANIFEST_CASES: [&str; 6] = [
+    "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ntype: Opaque\ndata:\n  password: \
+     aHVudGVyMg==\nstringData:\n  token: s3cr3t # keep it\n---\nkind: ConfigMap\ndata:\n  mode: open\n",
+    "{kind: Secret, data: {password: aHVudGVyMg==}, stringData: {empty: '', db: '{{ .spectro.var.db }}'}}\n",
+    "apiVersion: v1\nkind: List\nitems:\n- kind: Secret\n  stringData:\n    key.pem: |\n      line one\n",
+    "kind: !!str Secret\nstringData:\n  !custom token: a\n  token: b\n  nested:\n    pin: 1234\n",
+    "kind: List\nitems:\n- &base\n  kind: Secret\n  stringData: {token: a}\n- <<: [*base, {data: {pin: MTIzNA==}}]\n  stringData:\n    token: b\n",
+    "metadata:\n  annotations:\n    note: &token a\nkind: Secret\nstringData:\n  token: *token\n",
+];
+
+/// The seeds of a target that reads the content of a manifest: the manifests with a Secret, and the
+/// seeds of [`yaml_texts`].
+fn manifest_texts() -> Vec<Vec<u8>> {
+    let mut seeds: Vec<Vec<u8>> = MANIFEST_CASES
+        .iter()
+        .map(|t| t.as_bytes().to_vec())
+        .collect();
+    seeds.extend(yaml_texts());
+    seeds
+}
 
 /// The seeds of a target that reads the YAML text of values.
 fn yaml_texts() -> Vec<Vec<u8>> {

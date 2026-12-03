@@ -1,0 +1,1 @@
+{kind: Secret, data: {password: aHVudGVyMg==}, stringData: {empty: '', db: '{{ .spectro.var.db }}'}}

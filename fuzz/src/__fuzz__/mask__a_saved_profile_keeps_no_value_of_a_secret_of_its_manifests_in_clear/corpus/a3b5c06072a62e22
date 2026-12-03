@@ -1,0 +1,6 @@
+metadata:
+  annotations:
+    note: &token a
+kind: Secret
+stringData:
+  token: *token

@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 
 use super::cluster::unread;
 use crate::api::RawCluster;
-use crate::api::mask::{mask_group_values, mask_password_keys};
+use crate::api::mask::{mask_group_canon, mask_group_values, mask_password_keys};
 use crate::content::canon::{canon_yaml_hashed, canonical_json, sha256_hex};
 use crate::error::Result;
 use crate::json::{arr, flag, items, set_at, str_at, value_at, value_or_null};
@@ -378,7 +378,9 @@ pub(crate) fn errors(raw: &RawCluster) -> BTreeMap<String, String> {
 ///
 /// The group applies `values` to each virtual cluster as YAML, as a pack applies its values. So
 /// the tier holds the values in canonical form with their hash, and the host clusters sorted by
-/// uid. The values hold `********` over each password, and the hash covers the masked values.
+/// uid. The values hold `********` over each password, and the hash covers the masked values. When
+/// the text can hold an alias, the mask also covers each copy of a masked value: see
+/// [`mask_group_canon`].
 ///
 /// Some values have no canonical form, and the tier holds `values` as `null`. The hash then covers
 /// the text, so it covers the text with the mask. A new password changes no hash. The record of the
@@ -391,12 +393,16 @@ pub(crate) fn errors(raw: &RawCluster) -> BTreeMap<String, String> {
 /// # Errors
 ///
 /// [`Error::Serialize`](crate::Error::Serialize) when the values have no canonical form and
-/// strata cannot mask a password in them: see [`mask_group_values`].
+/// strata cannot mask a password in them: see [`mask_group_values`]. A key that holds a copy of a
+/// masked value gives it too.
 pub(crate) fn group_fields(config: &Value) -> Result<Value> {
     let text = str_at(config, "/values");
-    let (values, mut values_hash, values_parse_error) = canon_yaml_hashed(text);
+    let (mut values, mut values_hash, values_parse_error) = canon_yaml_hashed(text);
     if values_parse_error.is_some() {
         values_hash = sha256_hex(mask_group_values(text)?.trim());
+    }
+    if !values.is_null() {
+        mask_group_canon(&mut values, text)?;
     }
     let mut hosts: Vec<Value> = arr(config, "/hostClustersConfig")
         .iter()

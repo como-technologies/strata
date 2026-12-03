@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::mask::packs::{mask_cluster, mask_profile};
-use super::mask::{MASKED, saved_group_values};
+use super::mask::{mask_field, saved_group_values};
 use crate::content::number::exact_json;
 use crate::error::{Error, Result};
 use crate::json::{arr, flag, opt_text, str_at, take_items, value_or_null};
@@ -181,10 +181,15 @@ fn read_json_file<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<T> {
 /// serves them with no mask, also the fields that `passwordFields` names.
 const EVENT_VALUE_FIELDS: [&str; 3] = ["packValues", "appTierValues", "appTierProperties"];
 
-/// A copy of `notifications` with each value field of each event masked, so a raw directory holds
-/// no secret of a pack. The mask covers all of the values, not only the fields that
-/// `passwordFields` names: a value can hold a secret that the pack does not mark. Strata reads
-/// none of these fields.
+/// The fields of a notification event that hold the digest of the content of a manifest, of a
+/// pack or of an app tier. The digest is a digest of the content, and the content can hold a
+/// Secret. The event gives no content, so strata masks each such digest.
+const EVENT_DIGEST_FIELDS: [&str; 2] = ["manifestDigest", "appTierManifestDigest"];
+
+/// A copy of `notifications` with the mask over each value field and each digest field of each
+/// event. So a raw directory holds no secret of a pack. The mask covers all of the values, not
+/// only the fields that `passwordFields` names. A value can hold a secret that the pack does not
+/// mark. Strata reads none of these fields.
 fn masked_notifications(notifications: &Value) -> Value {
     let mut out = notifications.clone();
     let events = out
@@ -195,7 +200,7 @@ fn masked_notifications(notifications: &Value) -> Value {
         .filter_map(Value::as_object_mut)
         .flat_map(|m| m.values_mut());
     for event in events {
-        for field in EVENT_VALUE_FIELDS {
+        for field in EVENT_VALUE_FIELDS.iter().chain(&EVENT_DIGEST_FIELDS) {
             mask_field(event, field);
         }
     }
@@ -219,17 +224,6 @@ fn masked_repave(repave: &Value) -> Value {
         mask_field(side, "values");
     }
     out
-}
-
-/// Put the mask over `field` of `object`, when the field holds a value. A null or empty value
-/// stays as it is, so the directory still says that it held none.
-fn mask_field(object: &mut serde_json::Value, field: &str) {
-    if let Some(v) = object
-        .get_mut(field)
-        .filter(|v| !v.is_null() && v.as_str() != Some(""))
-    {
-        *v = Value::String(MASKED.to_string());
-    }
 }
 
 /// A copy of `cluster` with `********` over each password in the values of a cluster group, as
@@ -309,15 +303,18 @@ impl RawProfile {
     /// Write the three files and `scope.json` under `dir`, and make `dir` if it is not there. For
     /// a profile that has a draft, also write its manifests, and with `--macros`, the values of
     /// the macros. Strata masks each password in the values of each pack, and the console address
-    /// of each pack of virtual machines. `fetched_at` is the time that the responses were read, in
-    /// RFC 3339.
+    /// of each pack of virtual machines. It masks each value of a Secret in the content of each
+    /// manifest, and the digest of such a manifest. `fetched_at` is the time that the responses
+    /// were read, in RFC 3339.
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] when strata cannot write a file, and [`Error::Serialize`] when it cannot write
-    /// a document or the masked values of a pack. It also gives [`Error::Serialize`] for the values
-    /// of a pack that the parser cannot read and that can hold a secret. The message names the
-    /// pack, and strata writes no file.
+    /// [`Error::Io`] when strata cannot write a file. [`Error::Serialize`] when it cannot write a
+    /// document, the masked values of a pack, or the masked content of a manifest. It also gives
+    /// [`Error::Serialize`] for the values of a pack that the parser cannot read and that can hold a
+    /// secret. The message names the pack, and strata writes no file. The content of a manifest
+    /// that the parser cannot read and that can hold a Secret gives it too, and the message names
+    /// the manifest.
     pub fn save_dir(&self, dir: &Path, fetched_at: &str) -> Result<()> {
         let scope = scope_document(&self.project_uid, fetched_at, self.variables_unavailable);
         let masked = mask_profile(self)?;
@@ -327,7 +324,7 @@ impl RawProfile {
             (VARIABLES_FILE, &self.variables),
             (SCOPE_FILE, &scope),
         ];
-        if let Some(entities) = &self.manifest_entities {
+        if let Some(entities) = &masked.manifest_entities {
             files.push((MANIFEST_ENTITIES_FILE, entities));
         }
         if let Some(r) = &self.resolved_values {
@@ -474,16 +471,19 @@ impl RawCluster {
     /// `dir`, and make `dir` if it is not there. Strata masks the values of each pack in the saved
     /// notifications and in the saved repave. It also masks each password in the values of a
     /// cluster group and of each pack. It masks the console address of each pack of virtual
-    /// machines too. `fetched_at` is the time of the read, in RFC 3339.
+    /// machines too. It masks each value of a Secret in the content of each manifest, and the
+    /// digest of such a manifest. `fetched_at` is the time of the read, in RFC 3339.
     ///
     /// # Errors
     ///
     /// [`Error::Io`] when strata cannot write a file. [`Error::Serialize`] when it cannot write a
-    /// document, the masked values of a cluster group, or the masked values of a pack. It also
-    /// gives [`Error::Serialize`] for values of a cluster group that the parser cannot read, and
-    /// the message names `cluster.json`. The values of a pack that the parser cannot read and that
-    /// can hold a secret give it too, and the message names the pack. Strata masks each document
-    /// before the first write, so an error of a mask writes no file.
+    /// document or a masked text, such as the content of a manifest. It also gives
+    /// [`Error::Serialize`] for values of a cluster group that
+    /// the parser cannot read, and the message names `cluster.json`. The values of a pack that the
+    /// parser cannot read and that can hold a secret give it too, and the message names the pack.
+    /// So does the content of a manifest that the parser cannot read and that can hold a Secret,
+    /// and the message names the manifest. Strata masks each document before the first write, so
+    /// an error of a mask writes no file.
     pub fn save_dir(&self, dir: &Path, fetched_at: &str) -> Result<()> {
         let scope = scope_document(&self.project_uid, fetched_at, self.variables_unavailable);
         let mut cluster = masked_group(&self.cluster, &dir.join(Self::MARKER))?;

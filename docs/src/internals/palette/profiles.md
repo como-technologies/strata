@@ -82,13 +82,16 @@ Strata changes only the line of each secret, so the rest of the values text
 stays. When a value takes more than one line, strata writes the values again
 from the parsed YAML, with no comments. The layout does not change the digest
 of the values. A masked draft has the values digest of the same version that
-Palette masks after the publish.
+Palette masks after the publish. Such a write loses each alias. So the read
+also writes the masks of a record over these values: see
+[An alias of a masked value](#an-alias-of-a-masked-value).
 
 Strata reads the values of a draft as the canonical form reads them. So the
 mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
 and each document of the values. A key with a tag is its text. When two keys of
 a map differ only in a tag, such as `!custom token` and `token`, the mask covers
-each value.
+each value. A merge key `<<` gives a map the entries of the maps under it, so
+the mask covers a field in such a map too.
 
 When a pack of the draft has a password field, and the parser cannot read its
 values, strata cannot find each secret in them. Then a read of the profile gives
@@ -135,13 +138,70 @@ publish.
 When the parser cannot read the values of a pack, strata cannot find each
 password in them. Values whose text holds `password`, in capitals or not, can
 hold one. So can values with a backslash, because a backslash can write a
-letter of a key in double quotes. Then a record gives `serialize`, which names
-the pack, and `--raw-dir` saves no file. Other such values stay as they are,
-with `valuesParseError`.
+letter of a key in double quotes. So can values that can hold the tag of binary
+data: see [The tag of binary data](#the-tag-of-binary-data). Then a record
+gives `serialize`, which names the pack, and `--raw-dir` saves no file. Other
+such values stay as they are, with `valuesParseError`.
 
 A mask is no value of the cluster. So a question to Palette sends the values of
 the cluster in place of the mask, when it can: see
 [A password of a pack](../../commands/compare/repave.md#a-password-of-a-pack).
+
+### A Secret in the content of a manifest
+
+The content of a manifest holds Kubernetes objects. A Secret holds its values in
+`data`, in base64, and in `stringData`, as text. Palette serves the content as
+the profile holds it, with no mask: see
+[What the source of Palette says](limits.md#what-the-source-of-palette-says).
+So strata writes `********` over each value of `data` and `stringData` of each
+Secret.
+
+A Secret is a map whose `kind` is `Secret`, in each document and at each depth,
+such as an item of a `List`. The mask goes into a map or a list under the two
+fields. As for a pack, strata does not mask an empty value, or a value that
+holds a variable or a user macro. Strata changes only the line of each value,
+and writes the content again only when it cannot change one line.
+
+Kubernetes reads a manifest with go-yaml, which applies a merge key `<<`. A map
+gets each entry of the map under its merge key, or of each map of a list under
+it. So a Secret can get its `kind`, `data`, or `stringData` from a merged map,
+at each depth. Strata reads each merged map too. When a map and a merged map
+both have a `kind`, the readers of YAML do not all give the same one. So strata
+masks the map when one of them is `Secret`.
+
+A value of a Secret can also be at an anchor or at an alias outside of the
+Secret. Strata masks such a copy too: see
+[An alias of a masked value](#an-alias-of-a-masked-value).
+
+Strata writes this mask over each manifest of a published version, of a draft,
+and of a cluster. The manifests of an edge host, of a cluster group, of a tier
+of an app profile, and of a candidate get it too. Each record and each answer
+that `--raw-dir` saves hold the mask.
+
+The digest of a manifest is a digest of its content. So strata also writes
+`********` over the digest of each manifest whose content the mask changed. This
+holds for the record, the answer of `packs/manifests`, the answer of the route
+of each manifest, and the pack of each template.
+
+The root covers the mask and not the value, as for a password of a pack. So a
+new value of a Secret is no change of its manifest in a record, and the root
+does not move. See
+[What the root does not cover](../hashes.md#what-the-root-does-not-cover). The
+root of a version whose manifests hold such a value changes in release 0.40.0:
+see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
+
+When the parser cannot read the content of a manifest, strata cannot find each
+Secret in it. Content whose text holds `Secret` or a backslash can hold one.
+So can content that can hold the tag of binary data: see
+[The tag of binary data](#the-tag-of-binary-data).
+Then a record gives `serialize`, which names the manifest, and `--raw-dir` saves
+no file. Other such content stays as it is, with `contentParseError`.
+
+`snapshot --validate` and `behind` send the content of each manifest of the
+record, with the mask. The mask is a string in quotes, so the content stays
+YAML for the check of the
+[validate routes](validate-routes.md#post-v1clusterprofilesvalidatepacks).
 
 ### The console address of a pack of virtual machines
 
@@ -172,6 +232,56 @@ root: see
 [Release 0.34.0](../../reference/compatibility.md#release-0340-changes-that-need-action).
 `compare --repave` sends the address of the cluster in place of the mask: see
 [Ask Palette if the change repaves](../../commands/compare/repave.md#the-console-address-of-a-pack-of-virtual-machines).
+
+### An alias of a masked value
+
+An anchor, `&name`, gives a node of YAML a name, and an alias, `*name`, is a
+copy of that node. The parser of strata gives each copy as a node of its own,
+and so does the parser of Kubernetes and of Helm. So when a mask covers a value
+at an alias, its anchor keeps the value in clear, and the reverse.
+
+So in a document that can hold an alias, strata writes `********` over each
+scalar that is the same as a masked value. A document can hold an alias when
+its text has a `*` at the start of a node. This holds for each mask of this
+page, and for the mask of a cluster group. Strata does not know if an equal
+value is a copy, so it masks each one.
+
+A mask can write the values again from the parsed YAML, which holds no alias.
+So when a second mask reads that text, strata finds the copies of its values in
+the text as Palette gives it. The read of a draft masks each field of the
+schema, and a record masks the values again. So the read also writes the masks
+of a record over the values of such a pack. They are the mask of each key that
+names a password, and the mask of the console address.
+
+Strata cannot write the mask over a key. So a key that is the same as a masked
+value gives `serialize`, which names the pack or the manifest. Strata then
+writes no record, and `--raw-dir` saves no file. Strata also writes the values
+again from the parsed YAML to mask a copy, and it cannot write a key that is a
+map. So such values give `serialize` too.
+
+The root covers the mask, so the root of a version whose values hold such a
+copy changes in release 0.40.0: see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
+
+### The tag of binary data
+
+The tag `!!binary` marks a scalar of YAML as binary data in base64. go-yaml
+reads such a scalar as the text of its base64, and Kubernetes and Helm read
+YAML with go-yaml. So a key with the tag can name a password, and a `kind` with
+the tag can be `Secret`. The parser of strata reads the base64 text, and gives
+no tag. So strata cannot find such a key or such a `kind`.
+
+So each mask that reads keys refuses a text that can hold the tag. They are the
+masks of the values of a pack and of a cluster group, and of the content of a
+manifest. A text can hold the tag when it holds `!!binary`, a verbatim tag
+`!<`, a `%TAG` directive, or `!!` and a `%`. A `%` can write a letter of a tag
+with an escape. The parser gives no tag, so strata also refuses the tag on a
+value.
+
+A record of such a text gives `serialize`, which names the pack, the manifest,
+or the values of the cluster group. `--raw-dir` and `save_dir` save no file. A
+release before 0.40.0 recorded such a text: see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
 
 ## The export of a version
 
