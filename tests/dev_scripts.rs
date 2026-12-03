@@ -197,15 +197,18 @@ fn set_version_rewrites_the_example_tag_of_each_message_for_an_empty_version() {
     let messages = [
         (
             workflow_path(VERIFY_WORKFLOW),
-            "The input strata-version has no value",
+            "The input strata-version has no value".to_string(),
         ),
-        (GITLAB_DROP_IN.to_string(), "need STRATA_VERSION "),
+        (
+            GITLAB_DROP_IN.to_string(),
+            format!("need {VERSION_VARIABLE} "),
+        ),
     ];
     let mut lines = Vec::new();
     for (file, message) in messages {
         let line = repo_file(&file)
             .lines()
-            .find(|line| line.contains(message))
+            .find(|line| line.contains(&message))
             .unwrap_or_else(|| panic!("{file} checks no empty version"))
             .to_string();
         assert!(line.contains(&tag), "{line}");
