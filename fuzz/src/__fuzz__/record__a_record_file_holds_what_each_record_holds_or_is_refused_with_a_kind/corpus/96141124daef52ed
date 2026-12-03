@@ -1,0 +1,66 @@
+{
+  "schema": "strata-snapshot/1",
+  "tool": {
+    "name": "strata",
+    "version": "0.32.2",
+    "impl": "rust"
+  },
+  "source": {
+    "ref": "seed",
+    "uid": "64f0000000000000000000a1",
+    "projectUid": "",
+    "name": "demo",
+    "version": "1.0.0",
+    "cloudType": "aws",
+    "type": "add-on",
+    "template": "published",
+    "tags": {},
+    "consumers": {
+      "clusters": [],
+      "count": 0
+    },
+    "fetchedAt": "2026-09-17T09:30:00Z"
+  },
+  "variables": [],
+  "variablesHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "packs": [
+    {
+      "key": "addon/pack",
+      "layer": "addon",
+      "name": "pack",
+      "type": "spectro",
+      "tag": "1.0.0",
+      "version": "1.0.0",
+      "packUid": "p1",
+      "registryUid": "r1",
+      "refDigest": "sha256:0123",
+      "registryDigest": "sha256:0123",
+      "params": {},
+      "values": "password: '********'\nname: x\n",
+      "valuesCanon": {
+        "name": "x",
+        "password": "********"
+      },
+      "valuesHash": "2fcf21282a22cfa694d922f5562d0e55290396446e7052f728166016efdc9c52",
+      "manifests": [
+        {
+          "name": "m",
+          "uid": "m1",
+          "digest": "d",
+          "content": "password: |\n  line one\n  line two\nname: x\n",
+          "contentHash": "2b07541a1ec8dfc04b83a1169077d2db4e1f71441056a1fccd1ee0220aaa8bfc"
+        }
+      ],
+      "hash": {
+        "identity": "ab0cf3586b4e6144ea1c699aa5ed7b81893815a5d6651ce76882ee3b38696ee3",
+        "upstream": "e88869a38f28b0cae0822c86d31346990e58b58e2f118b87c002b3ab4f842a71",
+        "upstreamRaw": "sha256:0123",
+        "upstreamSource": "packRef.digest",
+        "authored": "2764ee6833bcaa1cb63155c8d7144e6a5c893c3d2a73c7666918f8acaf51f405",
+        "node": "17fe3739fce9a1d35ac9ce0f47cad87c64393d5cf6f82733a283392ed6c75db7"
+      }
+    }
+  ],
+  "root": "9c89f2fc89f0a890ae6bdad11417eb5b7394acfa67cdf1c0decc0fc3ebc0bdb6",
+  "contentDigest": "1f9a6d337875d36b92b3ed02caa3411777f09051c6ff7417cd1e2159749af98b"
+}

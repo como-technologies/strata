@@ -28,6 +28,13 @@ pub(super) fn cases() -> Vec<Case> {
             "adminPassword: \"{{ .spectroévar.x }}\"\nsync:\n  password: \"{{ .spectroévar.y }}\"\n"
                 .into(),
         ),
+        // The mask of a draft found a field under the key with no tag alone. When two keys differed
+        // only in a tag, the value of the key with the tag stayed in clear.
+        (
+            draft,
+            "a-field-key-that-differs-only-in-a-tag",
+            b"!custom \"password\": s3cr3t\npassword: x\n".to_vec(),
+        ),
         // The mask of group values with no canonical form read the keys with no tag. Two keys that
         // differed only in a tag were one key, and the check of the mask did not see one of them.
         (

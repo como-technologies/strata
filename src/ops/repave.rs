@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
-use crate::api::mask::console::console_values;
+use crate::api::mask::packs::question_values;
 use crate::api::{Palette, PaletteApi};
 use crate::closed_set::Open;
 use crate::diff::{ImpactLevel, PaletteRepave, Side};
@@ -430,11 +430,14 @@ fn pending_body(doc: &Value, pending: &Snapshot, source: &ClusterSource) -> Resu
     ))
 }
 
-/// `snap` with the values that a question to Palette sends for each pack of virtual machines. In
-/// those values, the console address that the cluster `doc` holds takes the place of the mask of
-/// strata. See [`console_values`]. Only the values text of such a pack changes, because a body
-/// reads no other field of it. A record with no such mask gives `snap` as it is.
-pub(super) fn with_console_of<'a>(snap: &'a Snapshot, doc: &Value) -> Result<Cow<'a, Snapshot>> {
+/// `snap` with the values that a question to Palette sends for each pack. The values of the pack
+/// that the cluster `doc` runs take the place of the mask of strata: see [`question_values`].
+/// Only the values text of a pack changes, because a body reads no other field of it. A record
+/// with no such mask gives `snap` as it is.
+pub(super) fn with_cluster_values<'a>(
+    snap: &'a Snapshot,
+    doc: &Value,
+) -> Result<Cow<'a, Snapshot>> {
     let mut out: Option<Snapshot> = None;
     for (i, p) in snap.packs.iter().enumerate() {
         let held = arr(doc, "/spec/clusterProfileTemplates")
@@ -442,7 +445,7 @@ pub(super) fn with_console_of<'a>(snap: &'a Snapshot, doc: &Value) -> Result<Cow
             .flat_map(|t| arr(t, "/packs"))
             .find(|pk| str_at(pk, "/name") == p.name)
             .and_then(|pk| opt_str(pk, "/values"));
-        if let Some(values) = console_values(&p.name, &p.values, held)? {
+        if let Some(values) = question_values(&p.name, &p.values, held)? {
             out.get_or_insert_with(|| snap.clone()).packs[i].values = values;
         }
     }
@@ -478,7 +481,7 @@ fn pending_packs(current: &[Value], pending: &[Pack], new: &[&Pack]) -> Option<V
 /// update that waits for that cluster, `cluster:<c>@pending`, in either order. It reads the
 /// cluster document for the profiles it runs now, and sends one POST. The POST changes no setting,
 /// and it can save the address of the console of a pack: see [`Palette::validate_repave`]. So the
-/// body holds the console address of the cluster in place of the mask of strata.
+/// body holds the values of the cluster in place of the mask of strata.
 /// `a` and `b` are the two sides of the comparison. `level` is the most severe level of the impact
 /// table, for `agrees`.
 ///
@@ -513,7 +516,7 @@ pub fn palette_repave<A: PaletteApi>(
             let (pending, _) = pick(side, a, b);
             let source = cluster_of(pending, question)?;
             let doc = palette.subject_document(SubjectKind::Cluster, &source.uid)?;
-            let body = pending_body(&doc, &*with_console_of(pending, &doc)?, source)?;
+            let body = pending_body(&doc, &*with_cluster_values(pending, &doc)?, source)?;
             let asked = format!(
                 "the update that waits for the cluster {}: the update changes a profile that the \
                  cluster runs",
@@ -526,7 +529,7 @@ pub fn palette_repave<A: PaletteApi>(
             let doc = palette.subject_document(SubjectKind::Cluster, &cluster.uid)?;
             let body = validate_body(
                 &AppliedProfile::of_cluster(&doc),
-                &*with_console_of(target, &doc)?,
+                &*with_cluster_values(target, &doc)?,
             );
             let asked = format!(
                 "{}: the cluster {} runs it",

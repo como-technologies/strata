@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::{
     CLUSTER_FIELD, SNAPSHOT_SCHEMA, Source, SubjectKind, macro_placeholder, parse_document,
 };
+use crate::api::mask::PASSWORD;
 use crate::api::{RawCluster, profile_variables};
 use crate::closed_set::{ClosedSet, Open, impl_closed_set};
 use crate::content::canon::{canonical_json, sha256_digest, sha256_hex};
@@ -596,7 +597,7 @@ impl ClusterVariable {
 }
 
 /// The words that make a variable name read as a secret, with no case.
-const SECRET_WORDS: [&str; 4] = ["secret", "password", "passwd", "token"];
+const SECRET_WORDS: [&str; 4] = ["secret", PASSWORD, "passwd", "token"];
 
 /// The pairs of words that make a variable name read as a secret, with no case. One character or
 /// none is between the two words: `apikey`, `api_key`, `private-key`.

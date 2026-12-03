@@ -24,10 +24,13 @@ Three more objects of Palette hold profiles, and strata records each:
 The params of a tier also hold `installOrder`, the install order of the tier,
 and `containerRegistryUid`, the registry of its image, when Palette gives them.
 The author of the app profile sets each one, as for a property. So the root
-covers them, and a change of the install order changes the root. The record
-lists the tiers by `installOrder`. A tier with no `installOrder` is at 0, and
-tiers of one order keep the order in which Palette lists them. So an app
-profile whose tiers have no install order keeps the root of an older record.
+covers them, and a change of the install order changes the root. A property
+whose name ends with `password`, in capitals or not, holds `********`: see
+[A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).
+
+The record lists the tiers by `installOrder`. A tier with no `installOrder` is
+at 0, and tiers of one order keep the order in which Palette lists them. So an
+app profile whose tiers have no install order keeps the root of an older record.
 
 An edge host and a cluster group give no variable values, so their records hold
 the variable definitions of each profile, as a profile record does. So a record
@@ -57,7 +60,9 @@ Palette gives the values as a person writes them, with no mask, and the values
 have no schema. So strata finds a secret by its key. Strata writes `********`
 over each value whose key ends with `password`, in capitals or not, at each
 depth. Strata does not mask an empty value, a map, a list, or a value that holds
-a variable. Here the values of the group hold `database.password`:
+a variable or a user macro, `{{.spectro.macro.NAME}}`. A macro keeps its name,
+so `--macros` keeps the digest of its value. Here the values of the group hold
+`database.password`:
 
 ```text
 {{#include ../../output/group-policy-values.txt}}
