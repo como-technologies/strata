@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{
-    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, FACTS_PAGE, INSTALL_PAGE,
+    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, FACTS_PAGE, GITLAB_PAGE, INSTALL_PAGE,
     INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE,
     MOST_WORDS, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES,
     OUTPUT_FOLDER, REPORT_ENDPOINT_PAGE, block_sentences, book_file, cells, code_of, code_spans,
@@ -705,7 +705,7 @@ fn the_variables_of_the_gitlab_preflight_job_are_described_on_gitlab_md_and_list
     assert!(names.len() >= 17, "the drop-in sets {names:?}");
 
     // the table abbreviates a run of names: `STRATA_PREFLIGHT_CLOUD`, `_TIER`, `_RECORDS`
-    let gitlab = read(&docs().join("automation/gitlab.md"));
+    let gitlab = read(&docs().join(GITLAB_PAGE));
     let table = section(&gitlab, "## The variables");
     for name in &names {
         let short = format!("`{}`", name.trim_start_matches("STRATA_PREFLIGHT"));
@@ -719,7 +719,7 @@ fn the_variables_of_the_gitlab_preflight_job_are_described_on_gitlab_md_and_list
     for page in walk(&docs()) {
         if page.extension().is_none_or(|e| e != "md")
             || page.starts_with(output_folder())
-            || page.ends_with("automation/gitlab.md")
+            || page.ends_with(GITLAB_PAGE)
             || page.ends_with(LIVE_RUNS_PAGE)
         {
             continue;
@@ -931,12 +931,12 @@ fn the_sentences_that_the_style_review_of_wave_11_named_keep_to_the_limits() {
             MOST_WORDS,
         ),
         (
-            "automation/gitlab.md",
+            GITLAB_PAGE,
             "downloads one release. When `cosign` 3 or later is on the",
             MOST_WORDS,
         ),
         (
-            "automation/gitlab.md",
+            GITLAB_PAGE,
             "To require the check, install",
             MOST_WORDS_IN_A_PROCEDURE,
         ),
@@ -1165,7 +1165,7 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
 const WAVE_8_PAGES: [&str; 31] = [
     "automation/drift-issues.md",
     "automation/gates.md",
-    "automation/gitlab.md",
+    GITLAB_PAGE,
     "automation/library.md",
     MERGE_GATE_PAGE,
     "automation/pr-comments.md",

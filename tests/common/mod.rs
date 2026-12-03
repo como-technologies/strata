@@ -923,7 +923,7 @@ pub fn repo_yaml(path: &str) -> serde_yaml::Value {
 }
 
 /// The path of the workflow `file` of `.github/workflows/`, from the root of the repository.
-fn workflow_path(file: &str) -> String {
+pub fn workflow_path(file: &str) -> String {
     format!(".github/workflows/{file}")
 }
 
@@ -997,6 +997,10 @@ pub fn runs_of(file: &str, job: &str) -> Vec<String> {
 /// The GitLab drop-in for the jobs of strata, from the root of the repository.
 pub const GITLAB_DROP_IN: &str = "examples/ci/gitlab/strata.yml";
 
+/// The variable of the GitLab drop-in that names the strata release that its jobs install. The
+/// installer reads it too.
+pub const VERSION_VARIABLE: &str = "STRATA_VERSION";
+
 /// The GitLab drop-in [`GITLAB_DROP_IN`], parsed.
 pub fn gitlab_drop_in() -> serde_yaml::Value {
     repo_yaml(GITLAB_DROP_IN)
@@ -1062,6 +1066,9 @@ pub const FACTS_PAGE: &str = "development/facts.md";
 
 /// The page of the knurl adapter.
 pub const KNURL_PAGE: &str = "automation/knurl.md";
+
+/// The page of the jobs of strata on GitLab CI.
+pub const GITLAB_PAGE: &str = "automation/gitlab.md";
 
 // ---- the pages of the observer -----------------------------------------------------------------
 

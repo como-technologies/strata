@@ -57,19 +57,38 @@ install_no_token() {
 $command"
 }
 
+# drop_in_lines FILE JOB KEY: the lines of KEY of JOB in the GitLab drop-in FILE, as a job runs
+# them. A line `!reference [OTHER, KEY2]` gives the lines of KEY2 of OTHER. The lines of apt-get
+# need the image of the job, so the function omits them.
+drop_in_lines() {
+  local line
+  awk -v head="$2:" -v key="  $3:" '$0 == head { job = 1; next }
+    job && /^[^ ]/ { exit }
+    job && $0 == key { steps = 1; next }
+    steps && /^  [^ ]/ { exit }
+    steps && /^    - \|$/ { next }
+    steps && /^    - / { sub(/^    - /, ""); print; next }
+    steps { sub(/^      /, ""); print }' "$1" |
+    while IFS= read -r line; do
+      case "$line" in
+        '!reference ['*', '*']')
+          line=${line#'!reference ['}
+          line=${line%]}
+          drop_in_lines "$1" "${line%%, *}" "${line#*, }"
+          ;;
+        'apt-get '*) ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done
+}
+
 # gitlab_install_no_token: the lines of the template .strata of the GitLab drop-in, as a job runs
-# them, with no token (#483). They install the STRATA_VERSION of the drop-in from REPO. The lines of
-# apt-get need the image of the job, so the check omits them. Then the job runs STRATA_BIN.
+# them, with no token (#483). They install the STRATA_VERSION of the drop-in from REPO. Then the
+# job runs STRATA_BIN.
 gitlab_install_no_token() {
   local drop_in=$live/../ci/gitlab/strata.yml lines version
   version=$(sed -n 's/^  STRATA_VERSION: //p' "$drop_in")
-  lines=$(awk '/^\.strata:$/ { job = 1; next }
-    job && /^[^ ]/ { exit }
-    job && /^  before_script:$/ { steps = 1; next }
-    steps && /^  [^ ]/ { exit }
-    steps && /^    - \|$/ { next }
-    steps && /^    - / { sub(/^    - /, ""); if ($0 !~ /^apt-get /) print; next }
-    steps { sub(/^      /, ""); print }' "$drop_in")
+  lines=$(drop_in_lines "$drop_in" .strata before_script)
   [ -n "$version" ] && [ -n "$lines" ] || { echo "the drop-in has no STRATA_VERSION or no .strata" >&2; return 1; }
   echo "$lines"
   mkdir -p "$run/gitlab"

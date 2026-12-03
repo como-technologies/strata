@@ -41,6 +41,13 @@ empty, or holds only spaces, the job stops with exit `2` before the install. The
 log of the job names the variable and the form of its value, such as
 `releases/**/*.json`.
 
+A pipeline can also give an empty value to a variable with a default. Each job
+downloads the installer from an address that holds `STRATA_REPO` and
+`STRATA_VERSION`. The two jobs of the observer also download kubectl from an
+address that holds `STRATA_KUBECTL_VERSION`. When such a variable is empty, or
+holds only spaces, the job stops with exit `2` before the first download. The
+log names the variable and gives the default of the drop-in as an example.
+
 | Job | Runs on | Does |
 | --- | --- | --- |
 | `strata-comment` | each merge request pipeline | Compares `STRATA_A` with `STRATA_B`, and keeps one note and the label. |
@@ -68,6 +75,8 @@ in Settings, Merge requests, turn on "Pipelines must succeed".
 | `STRATA_A`, `STRATA_B` | the comment | The two refs to compare: the record that the target branch has, and what the merge request proposes. No default: see [The pipeline](#the-pipeline). |
 | `STRATA_RECORDS` | the merge gate, the drift report, the upstream report | The records to check: files or patterns, separated by spaces, such as `releases/**/*.json`. The job gives each pattern to its script, and the shell of the job does not expand it. No default: see [The pipeline](#the-pipeline). |
 | `STRATA_REPAVE` | the comment | `true` asks Palette if the change repaves the cluster, and its answer decides the label. `false` by default. See [Pull request comments](./pr-comments.md#ask-palette-if-the-change-repaves). |
+| `STRATA_VERSION` | the download | The tag of the strata release that each job installs. The default is the release of the drop-in. Not empty: see [The pipeline](#the-pipeline). |
+| `STRATA_REPO` | the download | The repository of the strata releases, `como-technologies/strata` by default. Not empty: see [The pipeline](#the-pipeline). |
 | `STRATA_TOKEN` | the download | Optional: a GitHub token for the installer. See [Install](../install.md#one-command). Mask it. |
 | `STRATA_PROMOTE` | the promotion gate | The records, in promotion order. Give it on the pipeline run, not as a project variable: the job appears only in a pipeline that carries it. |
 | `STRATA_RETIRE` | the retire gate | The version to retire, as `name@version`. Give it on the pipeline run, as above. |
@@ -89,7 +98,7 @@ in Settings, Merge requests, turn on "Pipelines must succeed".
 | `STRATA_OBSERVER_KUBECONFIG` | the two jobs of the observer | A CI/CD variable of the type File: a kubeconfig of the publisher of the chart. Without it, the two jobs do not run. See [Approve the records with a pipeline](./observer.md#approve-the-records-with-a-pipeline). |
 | `STRATA_OBSERVER_DIR`, `_NAMESPACE` | `strata-observer-propose` | `--dir` and `--namespace` of `observer-propose.sh`. `releases/observer` and `strata-observer` by default. |
 | `STRATA_OBSERVER_RECORDS` | `strata-observer-publish` | The approved records that the job writes into the Secrets, with the revision of the push. `releases/observer/*.json` by default. |
-| `STRATA_KUBECTL_VERSION` | the two jobs of the observer | The version of kubectl that the jobs install, with its checksum checked. |
+| `STRATA_KUBECTL_VERSION` | the two jobs of the observer | The version of kubectl that the jobs install, with its checksum checked. Not empty: see [The pipeline](#the-pipeline). |
 
 The jobs read the merge request from `CI_MERGE_REQUEST_IID`, the project from
 `CI_PROJECT_ID`, and the API from `CI_API_V4_URL`, so a self-hosted GitLab needs
