@@ -1349,6 +1349,15 @@ field, a value, an input, or an option is in the sections above.
   - An option with no value after it, such as `--dir` at the end of the line, stops the installer
     with exit `2` too. The message names the option. Before, bash stopped it with exit `1` and
     `unbound variable`.
+- **An empty `STRATA_VERSION`, `STRATA_REPO`, or `STRATA_KUBECTL_VERSION` stops a job of the
+  GitLab drop-in before the first download.** The job exits `2`. A value of only spaces is empty
+  too. The message names the variable and gives the default of the drop-in as its example. See
+  [The pipeline](../automation/gitlab.md#the-pipeline).
+  - Before, the job asked GitHub for the installer at an address with no tag or no repository.
+    An empty `STRATA_KUBECTL_VERSION` gave an address of kubectl with no version. No message
+    named the variable.
+  - The template `.strata` now runs the check of the variables, and then the lines of the new
+    template `.strata-install`. A job of your own that runs the lines of `.strata` gets the check.
 
 ### For a user of the library of strata
 

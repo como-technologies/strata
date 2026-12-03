@@ -923,7 +923,7 @@ pub fn repo_yaml(path: &str) -> serde_yaml::Value {
 }
 
 /// The path of the workflow `file` of `.github/workflows/`, from the root of the repository.
-fn workflow_path(file: &str) -> String {
+pub fn workflow_path(file: &str) -> String {
     format!(".github/workflows/{file}")
 }
 
@@ -1062,6 +1062,9 @@ pub const FACTS_PAGE: &str = "development/facts.md";
 
 /// The page of the knurl adapter.
 pub const KNURL_PAGE: &str = "automation/knurl.md";
+
+/// The page of the jobs of strata on GitLab CI.
+pub const GITLAB_PAGE: &str = "automation/gitlab.md";
 
 // ---- the pages of the observer -----------------------------------------------------------------
 

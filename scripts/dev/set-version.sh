@@ -24,7 +24,8 @@
 # about the version now. So free text is never rewritten, whatever version it holds.
 #
 # The message of a reusable workflow for an empty strata-version gives the version as its
-# example. That example follows this repository too, so the command rewrites it.
+# example. The message of the GitLab drop-in for an empty STRATA_VERSION does the same. Each example
+# follows this repository, so the command rewrites it.
 #
 # Recorded evidence is never touched, because it says which build produced a result:
 #   examples/live/runs/                   the raw output of each live run
@@ -101,6 +102,7 @@ for f in "${files[@]}"; do
     -e "s/@v${old}\b/@v${new}/g" \
     -e "s/strata-version: v${old}\b/strata-version: v${new}/g" \
     -e "s/\(input strata-version has no value\..*, such as \"\)v${old}\"/\1v${new}\"/g" \
+    -e "s/\(need STRATA_VERSION .*, such as \"\)v${old}\"/\1v${new}\"/g" \
     -e "s/^\( *\)STRATA_VERSION: v${old}\b/\1STRATA_VERSION: v${new}/g" \
     -e "s/tag = \"v${old}\"/tag = \"v${new}\"/g" \
     -e "s/^version: ${old}$/version: ${new}/" \

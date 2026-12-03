@@ -186,37 +186,50 @@ fn set_version_rewrites_the_chart_of_the_observer_and_its_helm_install_command()
     assert!(committed(d, "helm.md").contains("--version 0.9.10 -n strata-observer"));
 }
 
-/// The line of the message of `verify.yml` for an empty `strata-version`, with its example tag at
-/// `0.9.9`, goes in a workflow of the tree. The command rewrites the tag to `0.9.10`, and says
-/// nothing of the file.
+/// Two messages for an empty version give an example tag: `verify.yml` for `strata-version`, and
+/// the GitLab drop-in for `STRATA_VERSION`. The line of each one, with the tag at `0.9.9`, goes in
+/// its file of the tree. The command rewrites each tag to `0.9.10`, and says nothing of the files.
 #[test]
-fn set_version_rewrites_the_example_tag_of_the_message_for_an_empty_strata_version() {
+fn set_version_rewrites_the_example_tag_of_each_message_for_an_empty_version() {
     let dir = release_tree("0.9.9");
     let d = dir.path();
     let tag = format!("v{}", version_of("Cargo.toml"));
-    let line = workflow_text(VERIFY_WORKFLOW)
-        .lines()
-        .find(|line| line.contains("The input strata-version has no value"))
-        .unwrap_or_else(|| panic!("{VERIFY_WORKFLOW} checks no empty strata-version"))
-        .to_string();
-    assert!(line.contains(&tag), "{line}");
-    let file = format!(".github/workflows/{VERIFY_WORKFLOW}");
-    std::fs::create_dir_all(d.join(".github/workflows")).unwrap();
-    std::fs::write(d.join(&file), format!("{}\n", line.replace(&tag, "v0.9.9"))).unwrap();
-    commit_all(d, "a workflow");
+    let messages = [
+        (
+            workflow_path(VERIFY_WORKFLOW),
+            "The input strata-version has no value",
+        ),
+        (GITLAB_DROP_IN.to_string(), "need STRATA_VERSION "),
+    ];
+    let mut lines = Vec::new();
+    for (file, message) in messages {
+        let line = repo_file(&file)
+            .lines()
+            .find(|line| line.contains(message))
+            .unwrap_or_else(|| panic!("{file} checks no empty version"))
+            .to_string();
+        assert!(line.contains(&tag), "{line}");
+        let at = d.join(&file);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, format!("{}\n", line.replace(&tag, "v0.9.9"))).unwrap();
+        lines.push((file, line));
+    }
+    commit_all(d, "the messages");
     let (o, _) = set_version(d, "0.9.10", &[]);
     assert!(o.status.success(), "{}", text(&o.stderr));
-    assert_eq!(
-        committed(d, &file),
-        format!("{}\n", line.replace(&tag, "v0.9.10"))
-    );
-    assert!(
-        text(&o.stdout).contains(&format!("set-version: {file}\n"))
-            && !text(&o.stderr).contains(&file),
-        "{}{}",
-        text(&o.stdout),
-        text(&o.stderr)
-    );
+    for (file, line) in &lines {
+        assert_eq!(
+            committed(d, file),
+            format!("{}\n", line.replace(&tag, "v0.9.10"))
+        );
+        assert!(
+            text(&o.stdout).contains(&format!("set-version: {file}\n"))
+                && !text(&o.stderr).contains(file.as_str()),
+            "{}{}",
+            text(&o.stdout),
+            text(&o.stderr)
+        );
+    }
 }
 
 // A seed of the fuzz corpus names a fixed version of strata. A rewrite of a seed makes it differ
