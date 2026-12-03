@@ -129,6 +129,33 @@ func TestIndexLoadsEachScriptOnceAndTheScriptThatStartsThePageLast(t *testing.T)
 	}
 }
 
+// countWords gives the word of a count, as a text of the repository writes it.
+var countWords = []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
+
+// The section of the observer in code.md and the head comment of app.js give the count of the scripts that index.html
+// loads, theme.js too. Each text names each script. So a script that index.html gains fails the test until the two texts
+// count it and name it.
+func TestTheTwoTextsThatCountTheScriptsGiveTheCountOfIndexAndNameEachScript(t *testing.T) {
+	var loaded []string
+	for _, m := range scriptSrc.FindAllStringSubmatch(string(readPage(t, "index.html")), -1) {
+		loaded = append(loaded, m[1])
+	}
+	if len(loaded) >= len(countWords) {
+		t.Fatalf("index.html loads %d scripts, and the test has the words of the counts up to %d", len(loaded), len(countWords)-1)
+	}
+	first := screenScripts(t)[0]
+	head, _, _ := strings.Cut(string(readPage(t, first)), "*/")
+	count := "The page has " + countWords[len(loaded)] + " scripts."
+	for _, c := range []struct{ where, text string }{
+		{"the section of the observer in code.md", sectionOf(t, testkit.CodePage, "## The Go of the observer")},
+		{"the head comment of " + first, head},
+	} {
+		text := unwrapped(c.text)
+		mustHold(t, c.where, text, count)
+		mustHold(t, c.where, text, loaded...)
+	}
+}
+
 func TestTheRouteOfThePageGivesTheIndexAndNoPathElseGivesAFile(t *testing.T) {
 	index := readPage(t, "index.html")
 	if rec := serve(t, "/"); rec.Code != http.StatusOK || rec.Body.String() != string(index) {
@@ -832,6 +859,9 @@ func TestAPackWithAnErrorRowDoesNotSayIdenticalForThePublishedSide(t *testing.T)
 	}
 }
 
+// vaultHash is the page of the pack vault of the set read-error. Strata could not compare its move.
+const vaultHash = "#k-bambam-secrets@2.0.1/addon/vault"
+
 // A move that strata could not compare keeps its row, and the row has no counts and no impact.
 func TestAMoveThatWasNotReadShowsNoCount(t *testing.T) {
 	var table, pack bool
@@ -849,7 +879,7 @@ func TestAMoveThatWasNotReadShowsNoCount(t *testing.T) {
 					mustHold(t, "the row", row, "Repave")
 				}
 			}
-		case s.Hash == "#k-bambam-secrets@2.0.1/addon/vault" && s.Variant == "":
+		case s.Hash == vaultHash && s.Variant == "":
 			pack = true
 			const where = "the pack of the move that was not read"
 			mustHold(t, where, s.HTML, "Strata could not compare these versions now")

@@ -287,38 +287,40 @@ func TestTheChoiceOfAProjectFiltersTheClustersAndTheSharedVersions(t *testing.T)
 }
 
 // The crawl of the set fleet sends each request to the server of the dev server, with the data of fleet. The first request
-// reads the mode, and a route of the server serves each request. Each request of a summary route gets 200, so the console of
-// the browser logs no error at the start of a screen. A read of a cluster names its uid. The detail tier is out of the check
-// of the status: it answers 404 for a diff that the data does not hold.
+// reads the mode, and a route of the server serves each request. Each request gets 200, also a request for a diff of the
+// detail tier. So the console of the browser logs no error on a screen of the set. A read of a cluster names its uid.
 func TestThePageOfASetAsksOnlyTheRoutesThatTheServerOfASetServes(t *testing.T) {
 	set, err := devdata.LoadSet(os.DirFS("testdata/api"), devdata.StateFleet, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := &api.Server{Set: set}
-	h, routes, tiers := srv.Handler(), http.NewServeMux(), map[string]api.Tier{}
+	h, routes, served := srv.Handler(), http.NewServeMux(), map[string]bool{}
 	for _, r := range srv.Routes() {
 		pattern := r.Method + " " + r.Pattern
 		routes.Handle(pattern, h)
-		tiers[pattern] = r.Tier
+		served[pattern] = true
 	}
 	var paths []string
+	var diffs int
 	for _, r := range requestsOf(t, devdata.StateFleet) {
 		paths = append(paths, r.Path)
-		_, pattern := routes.Handler(httptest.NewRequest(r.Method, r.Path, nil))
-		tier, served := tiers[pattern]
-		if !served {
+		if _, pattern := routes.Handler(httptest.NewRequest(r.Method, r.Path, nil)); !served[pattern] {
 			t.Errorf("no route of a set serves %s %s", r.Method, r.Path)
 		}
-		if rec := testkit.Get(h, r.Path); tier == api.TierSummary && rec.Code != http.StatusOK {
+		if rec := testkit.Get(h, r.Path); rec.Code != http.StatusOK {
 			t.Errorf("the server of a set answers %s with %d", r.Path, rec.Code)
 		}
+		diffs += strings.Count(r.Path, testkit.DiffSide)
 	}
 	if len(paths) == 0 || paths[0] != api.PatternMode {
 		t.Errorf("the first request is not %s: %q", api.PatternMode, paths)
 	}
 	if !slices.Contains(paths, testkit.MemberPath(ledgerUID, api.PatternProfiles)) {
 		t.Errorf("the page did not read a cluster under its uid: %q", paths)
+	}
+	if diffs == 0 {
+		t.Error("the crawl of the set read no diff")
 	}
 }
 

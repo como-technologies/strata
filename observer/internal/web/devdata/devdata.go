@@ -21,7 +21,9 @@
 // well, and it holds the cause pods-not-read.
 //
 // The file diffs.json holds the answers of the detail route, with the unified text of the values and of
-// the manifests. The set text-too-large is ok with two packs whose text the observer dropped.
+// the manifests. The set text-too-large is ok with two packs whose text the observer dropped. A set holds the
+// diff of each side of a move that the page asks for, as the model gives it. Not checked names a move that
+// strata could not compare with the cause pin-error. The detail route answers 502 for its side newer.
 //
 // The file asks.json holds the answers of Palette that the observer holds. The set asks is ok with one
 // answer of each verdict. The set update-checks is ok with three answers, and with the checks of the
@@ -34,7 +36,7 @@
 // The set profile-checks is ok with the checks of strata on the move of two profiles. The versions cycle
 // read kubernetes 1.37.0, and the newest version barney-base@1.6.0 moves the pack to it. The move skips a
 // minor version and adds two required variables. The move of wilma-gateway adds one required variable. The
-// reply for the move of kubernetes is for 1.37.0, with its skip.
+// reply for the move of kubernetes is for 1.37.0, with its skip. Its diffs.json holds the two sides of that move.
 //
 // The file alerts.json is optional: it holds the answer of /v1/alerts. A set that lacks it, and whose base lacks
 // it, is a page of an observer that started without --alerts. The set alerts is ok with rules, and the set
@@ -277,8 +279,18 @@ func (s *Set) Observed() model.Observed {
 	return s.Images
 }
 
-// PackDiff gives the entry of a pack that the set holds for a side.
+// errCompareFailed is the error of the side newer of a move that strata could not compare.
+var errCompareFailed = errors.New("the compare of the move failed")
+
+// PackDiff gives the entry of a pack that the set holds for a side. Not checked names a move that strata could not compare
+// with the cause pin-error. A real observer runs the compare again for the side newer of such a move. The set holds no
+// answer of that compare. So the side gives an error, as a compare that fails again does, and the server answers 502.
 func (s *Set) PackDiff(_ context.Context, profile, key string, side model.Side) (docs.Pack, bool, error) {
+	if side == model.SideNewer && slices.ContainsFunc(s.NotChecked.NotChecked, func(r model.NotChecked) bool {
+		return r.Cause == model.PinError && slices.Contains(r.Profiles, profile) && slices.Contains(r.Packs, key)
+	}) {
+		return docs.Pack{}, false, errCompareFailed
+	}
 	for _, d := range s.Diffs {
 		if d.Profile == profile && d.Key == key && d.Side == side {
 			return packOf(d), true, nil

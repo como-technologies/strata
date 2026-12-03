@@ -589,6 +589,16 @@ func TestTheSetsOfThePodsHoldTheirStates(t *testing.T) {
 	}
 	// Images and images-split change the findings, the events, and the profile of the image. The off set changes only the
 	// pods. The unread set also changes the cluster and the list of what was not checked.
+	for _, state := range []State{StateImages, StateImagesSplit} {
+		s := load(t, state)
+		sameAsOK(t, ok, s, state, &s.Cluster, &s.Findings, &s.Events, &s.Profiles, &s.Images)
+		// Apart from the finding of the image and its count, the profiles and the cluster are those of ok.
+		profileOf(s, testkit.GatewayProfile).Findings = profileOf(ok, testkit.GatewayProfile).Findings
+		s.Cluster.Counts.Findings = ok.Cluster.Counts.Findings
+		if !reflect.DeepEqual(s.Profiles, ok.Profiles) || !reflect.DeepEqual(s.Cluster, ok.Cluster) {
+			t.Errorf("%s changes more of the profiles or of the cluster of ok than the finding of the image", state)
+		}
+	}
 	off, unread := load(t, StateImagesOff), load(t, StateImagesUnread)
 	sameAsOK(t, ok, off, StateImagesOff, &off.Images)
 	sameAsOK(t, ok, unread, StateImagesUnread, &unread.Cluster, &unread.Images, &unread.NotChecked)
@@ -873,9 +883,9 @@ func TestTheSetUpdateChecksHoldsEachCheckOfStrataBesideAnAnswer(t *testing.T) {
 }
 
 // The set profile-checks holds the checks of strata on the move of two profiles (#897). It changes nothing of ok but the
-// profiles, the newer rows, the counts, and the replies. The versions cycle read kubernetes 1.37.0. So the row of the pack,
-// the move of barney-base, and the reply for the pack agree on it. The skip of the move of a profile has no next step,
-// because the compare reads no registry.
+// profiles, the newer rows, the counts, the replies, and the diffs of kubernetes. The versions cycle read kubernetes 1.37.0.
+// So the row of the pack, the move of barney-base, the reply for the pack, and the two sides of the move agree on it. The
+// skip of the move of a profile has no next step, because the compare reads no registry.
 func TestTheSetProfileChecksHoldsEachCheckOnTheMoveOfAProfile(t *testing.T) {
 	ok, checks := load(t, StateOK), load(t, StateProfileChecks)
 	moves := movesOf(checks)
@@ -918,7 +928,14 @@ func TestTheSetProfileChecksHoldsEachCheckOnTheMoveOfAProfile(t *testing.T) {
 			t.Errorf(notAMove, "reply", a.Profile+" "+a.Key)
 		}
 	}
-	sameAsOK(t, ok, checks, StateProfileChecks, &checks.Profiles, &checks.Newer, &checks.Cluster, &checks.Replies)
+	sameAsOK(t, ok, checks, StateProfileChecks, &checks.Profiles, &checks.Newer, &checks.Cluster, &checks.Replies, &checks.Diffs)
+	// The side newer of kubernetes moves to 1.37.0, and the side newest of barney-base holds that move. Each other diff is that of ok.
+	notKubernetes := func(ds []api.PackDiff) []api.PackDiff {
+		return slices.DeleteFunc(slices.Clone(ds), func(d api.PackDiff) bool { return d.Profile == testkit.BaseProfile && d.Key == testkit.KubernetesKey })
+	}
+	if !reflect.DeepEqual(notKubernetes(checks.Diffs), notKubernetes(ok.Diffs)) || len(checks.Diffs) != len(ok.Diffs)+1 {
+		t.Errorf("%s holds %d diffs, and changes a diff of ok that is not of kubernetes", StateProfileChecks, len(checks.Diffs))
+	}
 }
 
 // A click gives the answer that the set holds. A move with no answer gets its reply, and the set keeps

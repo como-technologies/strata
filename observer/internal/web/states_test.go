@@ -217,8 +217,8 @@ const (
 
 // places are the places of the issue. They are the first check, no records, lost with nothing read, a page that cannot reach the
 // observer, and a route that does not exist. They are also no findings, no newer versions, nothing unchecked, the pods off, the read
-// of the pods failed, and alerts not set. They are also a pack that matches its record, a pack not checked, a diff that a cycle
-// holds, and a text too large. The last three are an empty tab, a filter with no match, and no events.
+// of the pods failed, and alerts not set. They are also a pack that matches its record and a pack not checked. They are also a
+// diff that a cycle holds, a diff that failed, and a text too large. The last three are an empty tab, a filter with no match, and no events.
 //
 // The page also has a place for a first read that the observer has not ended. It also has a place for the stop of the checks
 // before a good one. A third place is for the read of the pods that is not done yet.
@@ -277,6 +277,10 @@ var places = []place{
 	}, "warn", "md", hiddenTitle,
 		[]string{"This pack was not fully checked. velero has no upstream digest. The content check runs every 15m."}, []string{nextStep + `<a href="#notchecked">Why, on the ` + wordNotChecked + ` page</a></div>`}},
 	{placeBusy, func(t *testing.T) string { return retried(t, dexHash)[0] }, "build", "sm", busyTitle, []string{"The observer answers one read at a time. This page asks again each 30 seconds."},
+		[]string{retryButton("diff")}},
+	// Strata could not compare the move of vault, and the compare of the request fails again: the server answers 502.
+	{"a diff that failed", func(t *testing.T) string { return pageOf(t, crawl(t, devdata.StateReadError), vaultHash, "") }, "warn", "sm",
+		"The observer could not read these changes", []string{"The request failed with HTTP 502. This page asks again each 30 seconds."},
 		[]string{retryButton("diff")}},
 	{placeTooLarge, func(t *testing.T) string { return pageOf(t, crawl(t, devdata.StateTextTooLarge), dexHash, "") }, "off", "sm", tooLargeTitle,
 		[]string{tooLargeFact},
