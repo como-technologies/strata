@@ -759,6 +759,80 @@ fn a_record_and_a_saved_directory_of_a_draft_keep_no_secret_of_two_keys_that_dif
     }
 }
 
+/// Values whose secret, [`CLEAR`] under `key`, is also at an anchor or at an alias under a key that
+/// names no secret: the alias at the secret, the anchor at the secret, and aliases in a list.
+fn aliased_values(key: &str) -> [String; 3] {
+    [
+        format!("note: &value {CLEAR}\n{key}: *value\n"),
+        format!("{key}: &value {CLEAR}\nnote: *value\n"),
+        format!("{key}: &value {CLEAR}\nnotes:\n- *value\n- {{copy: *value}}\n"),
+    ]
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_pack_keep_no_anchor_of_a_password_in_clear() {
+    for values in aliased_values("adminPassword") {
+        let raw = published_profile("grafana", &values);
+        let snap = record_of(&raw).unwrap();
+        let record = snap.to_json(false).unwrap();
+        assert!(!record.contains(CLEAR), "{values}\n{record}");
+        let (texts, saved) = save_and_load(&raw).unwrap();
+        for text in texts {
+            assert!(!text.contains(CLEAR), "{values}\n{text}");
+        }
+        assert_eq!(record_of(&saved).unwrap().root, snap.root, "{values}");
+    }
+    // strata cannot write the mask over a key that holds a copy
+    let values = format!("adminPassword: &value {CLEAR}\nnotes:\n  *value : x\n");
+    let err = record_of(&published_profile("grafana", &values)).unwrap_err();
+    let message = err.to_string();
+    assert!(matches!(err, Error::Serialize(_)), "{message}");
+    assert!(message.contains("the pack grafana"), "{message}");
+    assert!(!message.contains(CLEAR), "{message}");
+}
+
+#[test]
+fn a_record_and_a_saved_file_of_a_cluster_group_keep_no_anchor_of_a_password_in_clear() {
+    use crate::snapshot::policy::group_fields;
+    let file = Path::new("cluster-group.json");
+    for values in aliased_values("adminPassword") {
+        let fields = group_fields(&json!({"values": values})).unwrap();
+        assert!(!fields.to_string().contains(CLEAR), "{values}\n{fields}");
+        let saved = saved_group_values(&values, file).unwrap();
+        assert!(!saved.contains(CLEAR), "{values}\n{saved}");
+        // the record of the saved values is the record of the fetch
+        assert_eq!(group_fields(&json!({"values": saved})).unwrap(), fields);
+    }
+    // strata writes values with no canonical form again to mask a copy, and cannot write such a key
+    for values in aliased_values("adminPassword") {
+        let values = format!("{values}host: {{{{ .spectro.var.host }}}}\n");
+        let err = saved_group_values(&values, file).unwrap_err();
+        assert!(matches!(err, Error::Serialize(_)), "{err}");
+        assert!(!err.to_string().contains(CLEAR), "{err}");
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_anchor_of_a_field_of_the_schema_in_clear() {
+    // a field of the schema whose key names no password
+    let field = "dbSecret";
+    for values in aliased_values(field) {
+        let mut raw = published_profile("grafana", &values);
+        raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
+        let secrets = BTreeMap::from([("p1".to_string(), fields(&[field]))]);
+        mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets).unwrap();
+        let record = record_of(&raw).unwrap().to_json(false).unwrap();
+        assert!(!record.contains(CLEAR), "{values}\n{record}");
+        for text in save_and_load(&raw).unwrap().0 {
+            assert!(!text.contains(CLEAR), "{values}\n{text}");
+        }
+    }
+    // a merge key gives a map the field
+    let values = format!("charts:\n  app:\n    <<: {{token: {CLEAR}}}\n");
+    let masked = mask_values(&values, &fields(&[TOKEN_FIELD]), "a test").unwrap();
+    assert!(!masked.contains(CLEAR), "{masked}");
+}
+
 #[test]
 fn a_question_sends_the_values_of_the_cluster_in_place_of_each_mask_of_a_password() {
     let held = format!("password: {CLEAR}\nreplicas: 1\n");
