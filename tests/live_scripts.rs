@@ -11199,16 +11199,15 @@ fn reach_stage(engines: &[Cloud], state: ClusterState, deletes: bool) -> Stage {
             &create_route(engine.as_str()),
             &serde_json::json!({ "uid": uid }).to_string(),
         );
-        let (route, delete) = (Stage::route_key(&cluster_route(uid)), Method::Delete);
+        let route = Stage::route_key(&cluster_route(uid));
         executable(
             &stage.path("routes").join(format!("{route}.sh")),
             &format!(
                 r#"#!/usr/bin/env bash
 state={state}
-grep -qx '{} {}' "$FAKE_LOG" && state={after}
+grep -qx 'DELETE {}' "$FAKE_LOG" && state={after}
 printf '{{"metadata": {{"uid": "{uid}"}}, "status": {{"state": "%s"}}}}' "$state"
 "#,
-                delete.as_str(),
                 cluster_route(uid)
             ),
         );
@@ -11263,7 +11262,7 @@ fn api_server_reach_sh_builds_one_cluster_for_each_case_records_what_it_sees_and
                 "spec": {"cloudConfig": {"region": "us-east-2",
                     "controlPlaneLoadBalancer": "internal"}}})
         );
-        let delete = format!("{} {}\n", Method::Delete.as_str(), cluster_route(uid));
+        let delete = format!("DELETE {}\n", cluster_route(uid));
         assert!(calls.contains(&delete), "{calls}");
     }
     // the lab has no body of AKS: the case is named, and makes no request

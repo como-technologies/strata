@@ -99,8 +99,8 @@ mod tests {
         }
     }
 
-    /// A definition names only the ones before it in the table, so a line of the `jq` tool can
-    /// put the definitions in the order of the table.
+    /// A definition names only the ones before it in the table. So a line of the `jq` tool puts
+    /// the definitions in the order of the table.
     #[test]
     fn a_program_gets_each_definition_that_it_names_and_each_one_that_those_name_in_order() {
         let [fallback, annotations, ipv4, ipv6, dns] = NAMES;
