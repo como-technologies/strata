@@ -4,9 +4,9 @@
 //! serves the published packs of a profile. It serves the draft packs with no mask. Strata writes
 //! the same mask over the draft, so that a record and a saved answer hold no clear secret. Strata
 //! also writes the mask over each password in the values of a cluster group that a record or a
-//! saved answer keeps. It writes the mask over the console address of a pack of virtual machines
-//! too: see [`console`]. The body of an error of an answer holds no copy of the API key: see
-//! [`mask_secret`].
+//! saved answer keeps. It writes the same mask over each password in the values of each pack, and
+//! over the console address of a pack of virtual machines: see [`packs`] and [`console`]. The body
+//! of an error of an answer holds no copy of the API key: see [`mask_secret`].
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -22,9 +22,14 @@ use crate::json::{arr, opt_text, str_at};
 use crate::model::pack_type::PackType;
 
 pub(crate) mod console;
+pub(crate) mod packs;
 
 /// The text that Palette writes over a secret, such as the value of a sensitive variable.
 pub const MASKED: &str = "********";
+
+/// The end of a key that names a password, in small letters, as in `adminPassword`. It is also the
+/// name of the schema format of a secret, `${password}`.
+const PASSWORD: &str = "password";
 
 /// The length of a long secret, in characters. A shorter secret can be a part of a word.
 const LONG_SECRET: usize = 16;
@@ -74,7 +79,7 @@ pub(crate) fn mask_secret(text: &str, secret: &str) -> String {
 pub(super) fn is_password_format(format: &str) -> bool {
     format.split("${").skip(1).any(|part| {
         let end = part.find([':', '}']).unwrap_or(part.len());
-        &part[..end] == "password"
+        &part[..end] == PASSWORD
     })
 }
 
@@ -194,7 +199,8 @@ pub(super) fn mask_values(values: &str, fields: &[String]) -> Result<String> {
 ///
 /// Strata reads the values as the canonical form reads them: see [`untagged_documents`]. So the
 /// record of the values gets the value at each field that its canonical form holds. Each document
-/// of the values gets it.
+/// of the values gets it. A key with a tag is its text: see [`each_at`]. So when two keys of a map
+/// differ only in a tag, the value of each key gets it.
 ///
 /// Strata changes only the line of each field, so the rest of the text stays. When it cannot
 /// change one line alone, for example for a block scalar, it writes the values again from the
@@ -217,7 +223,9 @@ fn put_values(
         let path: Vec<&str> = field.split('.').collect();
         let mut put = false;
         for doc in &mut docs {
-            if let Some(slot) = lookup_mut(doc, &path).filter(|slot| takes(slot)) {
+            let mut slots = Vec::new();
+            each_at(doc, &path, &mut slots);
+            for slot in slots.into_iter().filter(|slot| takes(slot)) {
                 *slot = Yaml::String(value.to_string());
                 put = true;
             }
@@ -239,15 +247,16 @@ fn put_values(
 
 /// The text of the scalar at `field` of `values`, or `None` when the values are not YAML or hold
 /// no scalar there. `field` is a path of keys with dots, as for [`put_values`]. Strata reads the
-/// values as [`put_values`] reads them, and gives the scalar of the first document that holds one.
+/// values as [`put_values`] reads them, and gives the first scalar at the field.
 fn field_text(values: &str, field: &str) -> Option<String> {
-    let docs = untagged_documents(values)?;
+    let mut docs = untagged_documents(values)?;
     let path: Vec<&str> = field.split('.').collect();
-    docs.iter().find_map(|doc| {
-        path.iter()
-            .try_fold(doc, |node, key| node.as_mapping()?.get(*key))?
-            .scalar_text()
-            .map(Cow::into_owned)
+    docs.iter_mut().find_map(|doc| {
+        let mut slots = Vec::new();
+        each_at(doc, &path, &mut slots);
+        slots
+            .into_iter()
+            .find_map(|slot| slot.scalar_text().map(Cow::into_owned))
     })
 }
 
@@ -271,10 +280,21 @@ fn serialize_error(message: String) -> Error {
     Error::Serialize(<serde_json::Error as serde::ser::Error>::custom(message))
 }
 
-/// The value at `path` in `doc`, through maps only.
-fn lookup_mut<'a>(doc: &'a mut Yaml, path: &[&str]) -> Option<&'a mut Yaml> {
-    path.iter()
-        .try_fold(doc, |node, key| node.as_mapping_mut()?.get_mut(*key))
+/// Put each value at `path` in `doc` into `out`, through maps only. A key with a tag is its text,
+/// as for [`Tree::each_child`]. So two keys of a map that differ only in a tag give two values.
+fn each_at<'a>(doc: &'a mut Yaml, path: &[&str], out: &mut Vec<&'a mut Yaml>) {
+    let Some((key, rest)) = path.split_first() else {
+        out.push(doc);
+        return;
+    };
+    if let Yaml::Mapping(map) = doc {
+        for (k, v) in map.iter_mut() {
+            // `as_str` reads a key through its tag
+            if k.as_str() == Some(*key) {
+                each_at(v, rest, out);
+            }
+        }
+    }
 }
 
 /// The text of a scalar of a document: a string, a number, or a boolean. A map, a list, and a
@@ -316,7 +336,7 @@ fn holds_secret(v: &impl ScalarText) -> bool {
 /// it ends with `password`, in capitals or not: `password` or `adminPassword`. The value is a
 /// scalar that [`holds_secret`] covers.
 fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
-    key.to_ascii_lowercase().ends_with("password") && holds_secret(value)
+    key.to_ascii_lowercase().ends_with(PASSWORD) && holds_secret(value)
 }
 
 /// A document that the mask of a cluster group walks. The two types are `serde_json::Value` for
@@ -349,13 +369,7 @@ impl Tree for Value {
 impl Tree for Yaml {
     fn each_child(&mut self, visit: &mut impl FnMut(Option<&str>, &mut Self)) {
         match self {
-            Yaml::Mapping(map) => map.iter_mut().for_each(|(k, v)| {
-                let key = match k {
-                    Yaml::Tagged(tagged) => tagged.value.as_str(),
-                    k => k.as_str(),
-                };
-                visit(key, v);
-            }),
+            Yaml::Mapping(map) => map.iter_mut().for_each(|(k, v)| visit(k.as_str(), v)),
             Yaml::Sequence(items) => items.iter_mut().for_each(|v| visit(None, v)),
             _ => {}
         }
@@ -394,8 +408,9 @@ fn masked_copy<T: Tree + Clone + PartialEq>(values: &T) -> Option<T> {
 /// The rule of a password is the rule of [`mask_password_keys`]. When strata masks a value, it
 /// writes the values again with no comments, from their canonical form. It does this so that a
 /// record of the saved document is the record of the fetch. Values with no password stay as they
-/// are. Values that are not YAML also stay as they are, as for a pack: strata cannot find a key
-/// in them.
+/// are. Values that are not YAML also stay as they are: strata cannot find a key in them. A record
+/// of such values holds only their hash, and a saved directory holds none: see
+/// [`saved_group_values`].
 ///
 /// Some YAML has no canonical form: it has a key that is a map or a list. Two examples are an
 /// explicit `? key` and a template with no quotes, `{{ .spectro.var.x }}`. Such values keep their
@@ -405,7 +420,10 @@ pub(crate) fn mask_group_values(values: &str) -> Result<String> {
         Canon::Parsed(parsed) => masked_copy(&parsed)
             .map(|m| to_yaml(&m, "the masked values of a cluster group"))
             .transpose()?,
-        Canon::Unparseable(_) => mask_values_with_no_canon(values)?,
+        Canon::Unparseable(_) => mask_password_documents(
+            values,
+            "the masked values of a cluster group, which have a key that is not text",
+        )?,
     };
     Ok(masked.unwrap_or_else(|| values.to_string()))
 }
@@ -427,15 +445,15 @@ pub(crate) fn saved_group_values(values: &str, file: &Path) -> Result<String> {
     mask_group_values(values)
 }
 
-/// `values` with the mask over each password, when the parser reads `values` as YAML and the
-/// values have no canonical form. `None` when the parser cannot read them, or when no password is
-/// there.
+/// `values` with the mask of [`mask_password_keys`] over each password, when the parser reads
+/// `values` as YAML. `None` when the parser cannot read them, or when no password is there.
 ///
-/// Strata changes only the line of each password, so that the key that is a map stays as it is.
-/// When the edited text does not read as the masked documents, for example for a block scalar, it
-/// writes the documents again. A parser cannot write a key that is a map: then the result is an
-/// error, and never values with a password in clear.
-fn mask_values_with_no_canon(values: &str) -> Result<Option<String>> {
+/// Strata changes only the line of each password, so that the rest of the text stays: a comment,
+/// and a key that is a map. When the edited text does not read as the masked documents, for
+/// example for a block scalar, it writes the documents again, with no comments. A parser cannot
+/// write a key that is a map: then the result is an error, and never values with a password in
+/// clear. `what` names the values in the error.
+fn mask_password_documents(values: &str, what: &str) -> Result<Option<String>> {
     let Some(docs) = untagged_documents(values) else {
         return Ok(None);
     };
@@ -447,11 +465,7 @@ fn mask_values_with_no_canon(values: &str) -> Result<Option<String>> {
     if untagged_documents(&edited).is_some_and(|read| read == masked) {
         return Ok(Some(edited));
     }
-    documents_yaml(
-        &masked,
-        "the masked values of a cluster group, which have a key that is not text",
-    )
-    .map(Some)
+    documents_yaml(&masked, what).map(Some)
 }
 
 /// The documents of `text` with no tag, or `None` when the parser cannot read the text.

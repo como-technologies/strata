@@ -137,9 +137,9 @@ fn a_draft_pack_with_a_secret_field_and_values_that_the_parser_cannot_read_gives
         // the answers that a saved directory takes stop at the same mask
         let fetched = Palette::new(&api).fetch_profile(DRAFT_PROFILE_UID, &Progress::silent());
         assert!(matches!(fetched, Err(Error::Serialize(_))));
-        // with no schema, the pack has no secret field, and its values stay as they are
-        let snap = snapshot_of(&draft_of(&values), DRAFT_PROFILE_UID).unwrap();
-        assert!(snap.packs[0].values_parse_error.is_some(), "{values}");
+        // with no schema, a key of the values still names a password, so the record stops too
+        let err = snapshot_of(&draft_of(&values), DRAFT_PROFILE_UID).unwrap_err();
+        assert!(matches!(err, Error::Serialize(_)), "{err}");
     }
 }
 
@@ -193,10 +193,16 @@ fn a_published_profile_with_a_draft_saves_no_clear_secret_of_the_draft() {
 }
 
 #[test]
-fn a_pack_that_palette_no_longer_has_is_not_masked_as_in_palette() {
+fn a_pack_that_palette_no_longer_has_gets_only_the_mask_of_the_names_of_its_keys() {
     // with no pack, Palette has no schema and masks nothing; the memory client answers 404
+    let raw = Palette::new(&draft_only())
+        .fetch_profile(DRAFT_PROFILE_UID, &Progress::silent())
+        .unwrap();
+    assert!(raw.profile.to_string().contains(SECRET));
+    // the record masks the value of the key that names a password, as for a cluster group
     let snap = snapshot_of(&draft_only(), DRAFT_PROFILE_UID).unwrap();
-    assert!(snap.packs[0].values.contains(SECRET));
+    assert!(!snap.to_json(false).unwrap().contains(SECRET));
+    assert!(snap.packs[0].values.contains("adminUser: fred"));
 }
 
 #[test]

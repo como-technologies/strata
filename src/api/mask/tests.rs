@@ -1,8 +1,11 @@
 //! The tests of the masks of a secret: the values of a pack, of a cluster group, and of an answer.
 
-use super::console::{console_values, mask_console_cluster};
+use super::console::ConsolePack;
+use super::packs::{self, mask_cluster, question_values};
 use super::*;
+use crate::api::raw::RawProfile;
 use crate::api::routes as palette;
+use crate::snapshot::Snapshot;
 use serde_json::json;
 
 fn fields(names: &[&str]) -> Vec<String> {
@@ -399,7 +402,7 @@ fn the_console_address_of_a_pack_of_virtual_machines_gets_the_mask_and_an_empty_
     let mut manifests = json!({"profiles": [{"spec": {"packs": [
         {"metadata": {"name": vma}, "spec": {"values": values(vma, "https://vma.invalid")}},
     ]}}]});
-    mask_console_cluster(&mut cluster, &mut manifests).unwrap();
+    mask_cluster(&mut cluster, &mut manifests).unwrap();
     for (i, (name, of, address, masked)) in cases.iter().enumerate() {
         assert_eq!(
             cluster["spec"]["clusterProfileTemplates"][0]["packs"][i]["values"],
@@ -413,7 +416,7 @@ fn the_console_address_of_a_pack_of_virtual_machines_gets_the_mask_and_an_empty_
     );
     // a second mask changes nothing
     let (before, before_manifests) = (cluster.clone(), manifests.clone());
-    mask_console_cluster(&mut cluster, &mut manifests).unwrap();
+    mask_cluster(&mut cluster, &mut manifests).unwrap();
     assert_eq!((cluster, manifests), (before, before_manifests));
 }
 
@@ -425,13 +428,13 @@ fn a_question_sends_the_console_address_of_the_cluster_in_place_of_the_mask() {
     let held = palette::console_pack_values(vmo, "https://vmo.invalid/it's # the console", 2);
     // the values of the cluster with the mask are the values of the record: they go as they are
     assert_eq!(
-        console_values(vmo, &masked, Some(&held)).unwrap(),
+        question_values(vmo, &masked, Some(&held)).unwrap(),
         Some(held.clone())
     );
     // other values take the address of the cluster in place of the mask
     let more = palette::console_pack_values(vmo, &mask, 3);
     assert_eq!(
-        console_values(vmo, &more, Some(&held)).unwrap(),
+        question_values(vmo, &more, Some(&held)).unwrap(),
         Some(palette::console_pack_values(
             vmo,
             "'https://vmo.invalid/it''s'",
@@ -440,12 +443,15 @@ fn a_question_sends_the_console_address_of_the_cluster_in_place_of_the_mask() {
     );
     // a cluster that does not run the pack gives an empty address
     assert_eq!(
-        console_values(vmo, &masked, None).unwrap(),
+        question_values(vmo, &masked, None).unwrap(),
         Some(palette::console_pack_values(vmo, "''", 2))
     );
     // values with no mask, and another pack, go as they are
-    assert_eq!(console_values(vmo, &held, None).unwrap(), None);
-    assert_eq!(console_values("cert-manager", &masked, None).unwrap(), None);
+    assert_eq!(question_values(vmo, &held, None).unwrap(), None);
+    assert_eq!(
+        question_values("cert-manager", &masked, None).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -461,7 +467,7 @@ fn the_console_address_in_values_with_an_integer_of_65_to_128_bits_gets_the_mask
     };
     let mut cluster = json!({"spec": {"clusterProfileTemplates": [
         {"packs": [{"name": vmo, "values": values(address, "")}]}]}});
-    mask_console_cluster(&mut cluster, &mut json!({})).unwrap();
+    mask_cluster(&mut cluster, &mut json!({})).unwrap();
     let masked = values(&quoted_mask(), "");
     assert_eq!(
         cluster["spec"]["clusterProfileTemplates"][0]["packs"][0]["values"],
@@ -471,7 +477,7 @@ fn the_console_address_in_values_with_an_integer_of_65_to_128_bits_gets_the_mask
     let held = values(address, "");
     let other = values(&quoted_mask(), "extra: 1\n");
     assert_eq!(
-        console_values(vmo, &other, Some(&held)).unwrap(),
+        question_values(vmo, &other, Some(&held)).unwrap(),
         Some(values(&format!("'{address}'"), "extra: 1\n"))
     );
 }
@@ -520,4 +526,244 @@ fn two_keys_that_differ_only_in_a_tag_do_not_hide_a_password() {
             "{masked}"
         );
     }
+}
+
+/// The password in each form of [`password_forms`].
+const CLEAR: &str = "s3cr3t-of-a-form";
+
+/// Values with the password [`CLEAR`] in each form of YAML that the tests of the mask of a group
+/// use. The parser reads each one.
+fn password_forms() -> Vec<String> {
+    let s = CLEAR;
+    // an integer of 65 bits
+    let big = u128::from(u64::MAX) + 1;
+    vec![
+        // block style, a comment, and an item of a list
+        format!(
+            "# the admin\nsync:\n  adminPassword: {s} # keep it\n  replicas: 1\n\
+                 users:\n- name: fred\n  password: {s}\n"
+        ),
+        // a template with no quotes is a key that is a map, so the values have no canonical form
+        format!("# the host\npassword: {s}\nhost: {{{{ .spectro.var.host }}}}\n"),
+        format!("password: {s}\nsize: {big}\n"),
+        format!("? [a]\n: {{adminPassword: {s}}}\nPASSWORD: {s}\n"),
+        // a tag on a key and on a value
+        format!("!!str password: {s}\ntoken: x\nsecretPassword: !!str {s}\n"),
+        format!("password: {s}\n---\n? [b]\n: c\nadminPassword: {s}\n---\nname: e\n"),
+        // two keys that differ only in a tag
+        format!("!custom \"password\": {s}\npassword: {s}-2\n"),
+        format!("m: {{!custom password: {s}, password: {s}-2}}\n"),
+        format!("adminPassword: |\n  {s}\nother: x\n"),
+    ]
+}
+
+/// True when `text` holds no value under a key that names a password, apart from the mask: the
+/// mask of a group finds no more of them.
+fn no_password_in_clear(text: &str) -> bool {
+    matches!(mask_password_documents(text, "a test"), Ok(None))
+}
+
+#[test]
+fn each_form_of_values_with_a_password_gets_the_mask_of_a_group_and_of_a_pack() {
+    for values in password_forms() {
+        let group = mask_group_values(&values).unwrap();
+        let pack = packs::mask_pack("grafana", None, &values).unwrap();
+        for masked in [&group, &pack] {
+            assert!(!masked.contains(CLEAR), "{values}\n{masked}");
+            assert!(no_password_in_clear(masked), "{values}\n{masked}");
+        }
+        // a second mask changes nothing
+        assert_eq!(packs::mask_pack("grafana", None, &pack).unwrap(), pack);
+    }
+    // only the line of the password changes, so a comment stays
+    let pack = packs::mask_pack("grafana", None, &password_forms()[0]).unwrap();
+    assert!(pack.contains("# the admin"), "{pack}");
+}
+
+/// A raw profile whose published template and answer of `packs/manifests` hold one pack, `name`,
+/// with `values`.
+fn published_profile(name: &str, values: &str) -> RawProfile {
+    RawProfile {
+        profile: json!({"metadata": {"uid": "u1", "name": "barney"}, "spec": {"version": "1.0.0",
+            "published": {"type": "add-on", "cloudType": "all", "packs": [
+                {"name": name, "layer": "addon", "type": "spectro", "tag": "1.0.0",
+                 "version": "1.0.0", "packUid": "p1", "values": values}]}}}),
+        manifests: json!({"spec": {"packs": [
+            {"metadata": {"name": name, "uid": "p1"}, "spec": {"name": name, "values": values}}]}}),
+        variables: json!({"variables": []}),
+        variables_unavailable: false,
+        project_uid: None,
+        fetched_at: None,
+        manifest_entities: None,
+        resolved_values: None,
+    }
+}
+
+/// The text of each file under `dir`.
+fn saved_texts(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_published_profile_keep_no_password_of_a_pack_in_clear() {
+    for values in password_forms() {
+        let raw = published_profile("grafana", &values);
+        let snap = Snapshot::from_raw(&raw, "barney@1.0.0", "t0").unwrap();
+        let record = snap.to_json(false).unwrap();
+        assert!(!record.contains(CLEAR), "{values}\n{record}");
+        assert!(no_password_in_clear(&snap.packs[0].values), "{record}");
+        let dir = tempfile::tempdir().unwrap();
+        raw.save_dir(dir.path(), "t0").unwrap();
+        for text in saved_texts(dir.path()) {
+            assert!(!text.contains(CLEAR), "{values}\n{text}");
+        }
+        // the record of the saved directory is the record of the read
+        let saved = RawProfile::load_dir(dir.path()).unwrap();
+        let again = Snapshot::from_raw(&saved, "barney@1.0.0", "t0").unwrap();
+        assert_eq!(again.root, snap.root, "{values}");
+    }
+}
+
+#[test]
+fn the_root_of_a_published_version_covers_the_mask_of_a_password_and_not_the_password() {
+    let root = |password: &str| {
+        let values = format!("charts:\n  app:\n    adminPassword: {password}\n    replicas: 2\n");
+        Snapshot::from_raw(&published_profile("app", &values), "barney@1.0.0", "t0")
+            .unwrap()
+            .root
+    };
+    assert_eq!(root(CLEAR), root(&quoted_mask()));
+    assert_eq!(root(CLEAR), root("another-password"));
+    // a variable is no secret, so it stays, and the root covers it
+    assert_ne!(root(CLEAR), root("'{{ .spectro.var.admin }}'"));
+}
+
+#[test]
+fn the_values_of_a_pack_that_the_parser_cannot_read_and_that_can_hold_a_secret_give_serialize() {
+    let vmo = "virtual-machine-orchestrator";
+    for (name, values) in [
+        ("grafana", format!("adminPassword: {CLEAR}\nbroken: [\n")),
+        // two equal keys, in YAML and in JSON
+        ("grafana", format!("password: {CLEAR}\npassword: b\n")),
+        (
+            "grafana",
+            format!("{{\"password\": \"{CLEAR}\", \"password\": \"b\"}}\n"),
+        ),
+        // a key with an escape, and a line that does not parse before it
+        (
+            "grafana",
+            format!("broken: [\n\"admin\\x50assword\": {CLEAR}\n"),
+        ),
+        (
+            vmo,
+            format!("{}broken: [\n", palette::console_pack_values(vmo, CLEAR, 2)),
+        ),
+    ] {
+        let raw = published_profile(name, &values);
+        let err = Snapshot::from_raw(&raw, "barney@1.0.0", "t0").unwrap_err();
+        let message = err.to_string();
+        assert!(matches!(err, Error::Serialize(_)), "{values}: {message}");
+        assert!(
+            message.contains(&format!("the values of the pack {name}")),
+            "{message}"
+        );
+        assert!(!message.contains(CLEAR), "{message}");
+        // the save stops at the same mask, and writes no file
+        let dir = tempfile::tempdir().unwrap();
+        let saved = dir.path().join("raw");
+        assert!(matches!(
+            raw.save_dir(&saved, "t0"),
+            Err(Error::Serialize(_))
+        ));
+        assert!(!saved.exists(), "{values}");
+        // the save of a cluster that runs the pack stops too
+        let mut cluster = json!({"spec": {"clusterProfileTemplates": [
+            {"packs": [{"name": name, "values": values}]}]}});
+        assert!(matches!(
+            mask_cluster(&mut cluster, &mut json!({})),
+            Err(Error::Serialize(_))
+        ));
+    }
+    // values that cannot hold a secret stay as they are
+    let broken = "replicas: [\n";
+    let snap =
+        Snapshot::from_raw(&published_profile("grafana", broken), "barney@1.0.0", "t0").unwrap();
+    assert_eq!(snap.packs[0].values, broken);
+    assert!(snap.packs[0].values_parse_error.is_some());
+}
+
+#[test]
+fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag() {
+    let names = fields(&["charts.app.token"]);
+    for values in [
+        format!("charts:\n  app:\n    !custom token: {CLEAR}\n    token: {CLEAR}-2\n"),
+        format!("charts:\n  !custom app:\n    token: {CLEAR}\n  app:\n    token: {CLEAR}-2\n"),
+        format!("name: x\n---\ncharts:\n  app: {{!custom \"token\": {CLEAR}, token: {CLEAR}-2}}\n"),
+    ] {
+        let masked = mask_values(&values, &names).unwrap();
+        assert!(!masked.contains(CLEAR), "{values}\n{masked}");
+        // the masked values keep each key, and a second mask changes nothing
+        assert_eq!(
+            documents(&masked).len(),
+            documents(&values).len(),
+            "{masked}"
+        );
+        assert!(masked.contains("!custom"), "{masked}");
+        assert_eq!(mask_values(&masked, &names).unwrap(), masked);
+    }
+}
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_secret_of_two_keys_that_differ_only_in_a_tag()
+{
+    let values = format!("charts:\n  app:\n    !custom token: {CLEAR}\n    token: {CLEAR}-2\n");
+    let mut raw = published_profile("app", &values);
+    // the template is a draft: a profile that was never published
+    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
+    let secrets = BTreeMap::from([("p1".to_string(), fields(&["charts.app.token"]))]);
+    mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets).unwrap();
+    let record = Snapshot::from_raw_draft(&raw, "barney@1.0.0", "t0")
+        .unwrap()
+        .to_json(false)
+        .unwrap();
+    assert!(!record.contains(CLEAR), "{record}");
+    let dir = tempfile::tempdir().unwrap();
+    raw.save_dir(dir.path(), "t0").unwrap();
+    for text in saved_texts(dir.path()) {
+        assert!(!text.contains(CLEAR), "{text}");
+    }
+}
+
+#[test]
+fn a_question_sends_the_values_of_the_cluster_in_place_of_the_mask_of_a_password() {
+    let held = format!("password: {CLEAR}\nreplicas: 1\n");
+    let masked = packs::mask_pack("app", None, &held).unwrap();
+    assert_eq!(
+        question_values("app", &masked, Some(&held)).unwrap(),
+        Some(held.clone())
+    );
+    // values that the cluster does not run keep the mask, as a mask of Palette stays
+    let other = masked.replace("replicas: 1", "replicas: 2");
+    assert_eq!(question_values("app", &other, Some(&held)).unwrap(), None);
+    assert_eq!(question_values("app", &masked, None).unwrap(), None);
+    // values that the cluster runs go as they are
+    assert_eq!(question_values("app", &held, Some(&held)).unwrap(), None);
+    // a pack of virtual machines gets its password and its address back
+    let vmo = "virtual-machine-orchestrator";
+    let held = format!(
+        "{}password: {CLEAR}\n",
+        palette::console_pack_values(vmo, "https://vmo.invalid", 2)
+    );
+    let masked = packs::mask_pack(vmo, ConsolePack::from_text(vmo), &held).unwrap();
+    assert!(
+        !masked.contains(CLEAR) && !masked.contains("vmo.invalid"),
+        "{masked}"
+    );
+    assert_eq!(
+        question_values(vmo, &masked, Some(&held)).unwrap(),
+        Some(held)
+    );
 }

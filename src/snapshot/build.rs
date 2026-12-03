@@ -12,7 +12,7 @@ use super::cluster::{
 use super::pack::Pack;
 use super::variable::{Variable, hash_of};
 use super::{Consumers, SNAPSHOT_SCHEMA, Snapshot, Source, SubjectKind, Template, Tool, macros_of};
-use crate::api::mask::console::mask_console_profile;
+use crate::api::mask::packs::mask_profile;
 use crate::api::registry::registry_name;
 use crate::api::{CLUSTER_TEMPLATE, PROFILE_TEMPLATE, RawCluster, RawProfile};
 use crate::content::hash::{content_of, root_of};
@@ -72,9 +72,9 @@ impl Snapshot {
     ///
     /// # Errors
     ///
-    /// [`Error::Serialize`] when strata cannot write the values of a pack of virtual machines with
-    /// the mask over its console address. The build reads only `raw`, and a field that is not
-    /// there is empty.
+    /// [`Error::Serialize`] when strata cannot write the masked values of a pack, or when the
+    /// parser cannot read the values of a pack that can hold a secret. The build reads only `raw`,
+    /// and a field that is not there is empty.
     pub fn from_raw(raw: &RawProfile, reference: &str, fetched_at: &str) -> Result<Snapshot> {
         Self::from_raw_at(raw, reference, fetched_at, PROFILE_TEMPLATE)
     }
@@ -131,8 +131,8 @@ impl Snapshot {
     }
 
     /// Build a snapshot of one template of a profile: [`Template::Published`] or
-    /// [`Template::Draft`]. The record holds `********` over the console address of each pack of
-    /// virtual machines: see [`mask_console_profile`].
+    /// [`Template::Draft`]. The record holds `********` over each password in the values of each
+    /// pack, and over the console address of each pack of virtual machines: see [`mask_profile`].
     fn from_raw_template(
         raw: &RawProfile,
         reference: &str,
@@ -140,7 +140,7 @@ impl Snapshot {
         template: Template,
         route: &'static str,
     ) -> Result<Snapshot> {
-        let raw = &*mask_console_profile(raw)?;
+        let raw = &*mask_profile(raw)?;
         let prof = &raw.profile;
         let tpl_ptr = format!("/spec/{template}");
         let tpl_packs = arr(prof, &format!("{tpl_ptr}/packs"));
