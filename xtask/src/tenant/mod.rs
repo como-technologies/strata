@@ -52,13 +52,13 @@ pub use routes::{
 // the routes and the sync answers that the chapter `fields` writes: each document there has the
 // route and the answer of its kind
 pub(crate) use registries::{BITNAMI, RegistrySync, registry_sync};
-#[cfg(test)]
-pub(crate) use routes::download_route;
 pub(crate) use routes::{
     CLUSTER_LISTING, REGISTRY_LISTING, app_profile_route, app_tier_manifest_route, app_tiers_route,
-    group_route, manifests_route, pack_listing, profile_route, properties_validate_route,
-    registry_summary_route, tag_filter_listing, variables_route,
+    file_route, group_route, manifests_route, pack_listing, profile_route,
+    properties_validate_route, registry_summary_route, tag_filter_listing, variables_route,
 };
+#[cfg(test)]
+pub(crate) use routes::{audit_log_file, export_file};
 
 /// The directory of the documents that Palette serves at tenant scope, with no `ProjectUid`.
 pub const TENANT: &str = "tenant";
@@ -187,10 +187,13 @@ fn profile_record(doc: &Value, manifests: &Value, variables: &Value) -> strata::
     use strata::term::progress::Progress;
 
     let uid = doc["metadata"]["uid"].as_str().expect("a uid");
-    let api = MemoryApi::new()
-        .with(format!("/{}", profile_route(uid)), doc.clone())
-        .with(format!("/{}", manifests_route(uid)), manifests.clone())
-        .with(format!("/{}", variables_route(uid)), variables.clone());
+    let api = crate::common_palette::serve_profile(
+        MemoryApi::new(),
+        uid,
+        doc.clone(),
+        manifests.clone(),
+        variables.clone(),
+    );
     ops::snapshot_for(
         &Ref::Uid(uid.to_string()),
         &SnapshotOptions::default(),
@@ -209,18 +212,18 @@ mod tests {
     fn the_routes_of_a_tenant_are_the_routes_of_its_documents_in_each_project() {
         let dir = tempfile::tempdir().unwrap();
         let tenant = Tenant::new(dir.path(), Path::new("/nowhere"));
-        tenant.put("p1", "v1/clusterprofiles/u1", &json!({}));
-        tenant.put("p2", "v1/clusterprofiles/u1", &json!({}));
-        tenant.put(TENANT, "v1/clusterprofiles/u2", &json!({}));
-        tenant.put("p1", "v1/packs@filters=spec.name=a&limit=100", &json!({}));
-        tenant.forbid("p1", "v1/spectroclusters/c1/config/rbacs");
+        tenant.put("p1", &profile_route("u1"), &json!({}));
+        tenant.put("p2", &profile_route("u1"), &json!({}));
+        tenant.put(TENANT, &profile_route("u2"), &json!({}));
+        tenant.put("p1", &pack_listing("a"), &json!({}));
+        tenant.forbid("p1", &rbacs_route("c1"));
         let routes = tenant.routes();
         let want = [
-            "v1/clusterprofiles/u1",
-            "v1/clusterprofiles/u2",
-            "v1/packs",
-            "v1/spectroclusters/c1/config/rbacs",
+            profile_route("u1"),
+            profile_route("u2"),
+            "v1/packs".to_string(),
+            rbacs_route("c1"),
         ];
-        assert_eq!(routes, want.iter().map(|r| r.to_string()).collect());
+        assert_eq!(routes, want.into_iter().collect());
     }
 }

@@ -56,16 +56,21 @@ mod code_span;
 // `cluster-secret` and `record-questions` give a profile its variables with `variable`.
 //
 // The tests of the contract and of the facts use `TAG_FILTER_LISTING`, the route of the saved tag
-// filters. The tests of the contract also use `CLUSTER_LISTING`, the route of the cluster listing.
-// The stand-in, the test of its download route, and the chapter `fields` build the answer of the
-// pack listing with `pack_listing_answer`.
+// filters. The tests of the contract also use `CLUSTER_LISTING`, the route of the cluster listing,
+// and `CLUSTER_SEARCH_SCHEMA`, the schema of the cluster search. The stand-in, the test of its
+// download route, and the chapter `fields` build the answer of the pack listing with
+// `pack_listing_answer`. The test of the edits builds a record from `serve_profile`.
 //
 // The tenant names the file of each route below from its helper in this module, with `file_route`
-// or `file_path` of `tenant/routes.rs`. So the tests and the stand-in write each such route one
-// time. The routes of a profile version are `profile_route`, `manifests_route`, `variables_route`,
+// of `tenant/routes.rs`. That function calls `file_name` of `palette.rs`, which names the file of a
+// request for the server. A const of the stand-in takes its path with `route_path` of `palette.rs`.
+// So the tests and the stand-in write each such route one time, and name its file in one way.
+//
+// The routes of a profile version are `profile_route`, `manifests_route`, `variables_route`,
 // `manifest_route`, `download_route`, and `resolved_values_route`. The routes that check a change
 // of a profile are `validate_name_route`, `IMPORT_ROUTE`, `PROFILE_VALIDATE_PACKS`, and
-// `update_validate_packs_route`.
+// `update_validate_packs_route`. The audit log of a resource is `audits_route`, and the tests of
+// the server ask the log of a profile with `profile_audits_route`.
 //
 // The routes of a cluster are `cluster_route`, `cluster_variables_route`,
 // `cluster_manifests_route`, `cluster_rbacs_route`, `cluster_namespaces_route`,
@@ -80,7 +85,8 @@ mod code_span;
 // `EDGE_HOST_SEARCH`, and `APP_DEPLOYMENT_LISTING`. The routes of a pack are `pack_listing_route`,
 // `pack_entity_route`, `pack_states_route`, and `registry_summary_route`. The validate route of a
 // create is `create_validate_route`, and the property route of a cloud is
-// `cloud_properties_validate_route`.
+// `cloud_properties_validate_route`. The chapter `preflight` serves the cloud account of a create
+// at `cloud_account_route`.
 //
 // The test of the stand-in uses `aws_validate_route`. The chapter `loop` gives the answer of a
 // body with no fault with `no_create_results`.

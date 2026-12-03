@@ -62,11 +62,14 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
     let p = Palette::new(
         MemoryApi::new()
             .with(
-                "/v1/packs/a%2Fb%3Fc/registries/r%201",
+                routes::pack_entity_route("a%2Fb%3Fc", "r%201"),
                 routes::pack_entity_answer(&[("1.x", "pk-1")]),
             )
             .with(
-                "/v1/packs/a%2Fb%3Fc/registries/r%201?states=disabled",
+                format!(
+                    "{}?states=disabled",
+                    routes::pack_entity_route("a%2Fb%3Fc", "r%201")
+                ),
                 routes::pack_entity_answer(&[]),
             )
             .with(
@@ -114,8 +117,7 @@ fn the_registry_listings_read_the_metadata_and_the_summary_of_a_kind() {
 
 #[test]
 fn resolve_finds_the_exact_name_and_version() {
-    let p =
-        Palette::new(MemoryApi::new().with("/v1/dashboard/clusterprofiles/metadata", listing()));
+    let p = Palette::new(MemoryApi::new().with(routes::PROFILE_LISTING, listing()));
     assert_eq!(p.resolve("aws-stack", "1.1.0").unwrap(), "u2");
     let err = p.resolve("aws-stack", "9.9.9").unwrap_err();
     assert!(matches!(err, Error::ProfileNotFound { .. }));
@@ -129,7 +131,7 @@ fn resolve_finds_the_exact_name_and_version() {
     // in a project, the listing is the right next command, and the name may be a pack's
     let in_project = Palette::new(
         MemoryApi::new()
-            .with("/v1/dashboard/clusterprofiles/metadata", listing())
+            .with(routes::PROFILE_LISTING, listing())
             .in_project("p1"),
     );
     let err = in_project.resolve("aws-stack", "9.9.9").unwrap_err();
@@ -145,7 +147,7 @@ fn two_scopes() -> MemoryApi {
     MemoryApi::new()
             .in_project("p1")
             .with(
-                "/v1/dashboard/clusterprofiles/metadata",
+                routes::PROFILE_LISTING,
                 json!({"items": [
                     {"metadata": {"name": "aws-stack", "uid": "u-tenant"}, "spec": {"version": "1.1.1"}},
                     {"metadata": {"name": "aws-stack", "uid": "u-project"}, "spec": {"version": "1.1.1"}},
@@ -153,11 +155,11 @@ fn two_scopes() -> MemoryApi {
                 ]}),
             )
             .with(
-                "/v1/clusterprofiles/u-tenant",
+                routes::profile_route("u-tenant"),
                 json!({"metadata": {"uid": "u-tenant", "annotations": {"scope": "tenant"}}}),
             )
             .with(
-                "/v1/clusterprofiles/u-project",
+                routes::profile_route("u-project"),
                 json!({"metadata": {"uid": "u-project", "annotations": {"scope": "project"}}}),
             )
 }
@@ -212,7 +214,7 @@ fn latest_is_ambiguous_only_when_two_scopes_hold_the_highest_version() {
         {"metadata": {"name": "aws-stack", "uid": "u-project"}, "spec": {"version": "1.0.0"}},
         {"metadata": {"name": "aws-stack", "uid": "u-new"}, "spec": {"version": "1.1.0"}},
     ]});
-    let p = Palette::new(MemoryApi::new().with("/v1/dashboard/clusterprofiles/metadata", listing));
+    let p = Palette::new(MemoryApi::new().with(routes::PROFILE_LISTING, listing));
     assert_eq!(p.resolve_latest("aws-stack").unwrap(), "u-new");
 }
 
@@ -268,7 +270,7 @@ fn latest_resolves_to_the_highest_version_that_is_not_a_pre_release() {
         {"metadata": {"name": "aws-stack", "uid": "u0"}, "spec": {"version": "1.2.0"}},
         {"metadata": {"name": "other", "uid": "u3"}, "spec": {"version": "9.0.0"}},
     ]});
-    let p = Palette::new(MemoryApi::new().with("/v1/dashboard/clusterprofiles/metadata", listing));
+    let p = Palette::new(MemoryApi::new().with(routes::PROFILE_LISTING, listing));
     assert_eq!(p.resolve_latest("aws-stack").unwrap(), "u2");
     assert_eq!(p.resolve("aws-stack", "latest").unwrap(), "u2");
     let err = p.resolve_latest("nope").unwrap_err();
@@ -293,9 +295,15 @@ fn latest_reads_a_version_that_does_not_parse_by_its_three_numbers_and_ties_two_
         {"metadata": {"name": "two", "uid": "u9"}, "spec": {"version": "1.2.0"}},
     ]});
     let api = MemoryApi::new()
-        .with("/v1/dashboard/clusterprofiles/metadata", listing)
-        .with("/v1/clusterprofiles/u8", json!({"metadata": {"uid": "u8"}}))
-        .with("/v1/clusterprofiles/u9", json!({"metadata": {"uid": "u9"}}));
+        .with(routes::PROFILE_LISTING, listing)
+        .with(
+            routes::profile_route("u8"),
+            json!({"metadata": {"uid": "u8"}}),
+        )
+        .with(
+            routes::profile_route("u9"),
+            json!({"metadata": {"uid": "u9"}}),
+        );
     let p = Palette::new(api);
     assert_eq!(p.resolve_latest("barney").unwrap(), "u3");
     assert_eq!(p.resolve_latest("four").unwrap(), "u5");
@@ -329,9 +337,15 @@ fn latest_skips_a_text_with_no_three_numbers_while_the_name_has_a_version() {
         {"metadata": {"name": "vee", "uid": "u9"}, "spec": {"version": "1.1.8.1"}},
     ]});
     let api = MemoryApi::new()
-        .with("/v1/dashboard/clusterprofiles/metadata", listing)
-        .with("/v1/clusterprofiles/u8", json!({"metadata": {"uid": "u8"}}))
-        .with("/v1/clusterprofiles/u9", json!({"metadata": {"uid": "u9"}}));
+        .with(routes::PROFILE_LISTING, listing)
+        .with(
+            routes::profile_route("u8"),
+            json!({"metadata": {"uid": "u8"}}),
+        )
+        .with(
+            routes::profile_route("u9"),
+            json!({"metadata": {"uid": "u9"}}),
+        );
     let p = Palette::new(api);
     assert_eq!(p.resolve_latest("short").unwrap(), "u2");
     assert_eq!(p.resolve_latest("barney").unwrap(), "u12");
@@ -356,7 +370,7 @@ fn an_item_with_no_version_or_no_uid_is_not_a_version_of_the_name() {
         {"metadata": {"name": "y"}, "spec": {"version": "2.0.0"}},
         {"metadata": {"name": "y", "uid": "u2"}, "spec": {"version": "1.0.0"}},
     ]});
-    let p = Palette::new(MemoryApi::new().with("/v1/dashboard/clusterprofiles/metadata", listing));
+    let p = Palette::new(MemoryApi::new().with(routes::PROFILE_LISTING, listing));
     let err = p.resolve_latest("x").unwrap_err();
     assert!(matches!(err, Error::ProfileNotFound { .. }), "{err}");
     assert_eq!(p.resolve_latest("y").unwrap(), "u2");
@@ -368,9 +382,12 @@ fn an_item_with_no_version_or_no_uid_is_not_a_version_of_the_name() {
 #[test]
 fn fetch_profile_tolerates_a_missing_variables_endpoint_only() {
     let base = MemoryApi::new()
-        .with("/v1/clusterprofiles/u1", json!({"metadata": {"uid": "u1"}}))
         .with(
-            "/v1/clusterprofiles/u1/packs/manifests",
+            routes::profile_route("u1"),
+            json!({"metadata": {"uid": "u1"}}),
+        )
+        .with(
+            routes::manifests_route("u1"),
             json!({"spec": {"packs": []}}),
         );
     let raw = Palette::new(base.clone())
@@ -378,7 +395,7 @@ fn fetch_profile_tolerates_a_missing_variables_endpoint_only() {
         .unwrap();
     assert_eq!(raw.variables, json!({"variables": []}));
 
-    let err = Palette::new(base.failing("/v1/clusterprofiles/u1/variables", 500, "boom"))
+    let err = Palette::new(base.failing(routes::variables_route("u1"), 500, "boom"))
         .fetch_profile("u1", &Progress::silent())
         .unwrap_err();
     assert!(matches!(err, Error::Api { status: 500, .. }), "{err}");
@@ -391,26 +408,30 @@ fn a_uid_with_a_slash_goes_into_each_route_escaped() {
         route(PROFILES, &["a/b", "packs", "x?y"]),
         "/v1/clusterprofiles/a%2Fb/packs/x%3Fy"
     );
-    let uid = "a/b";
-    let cluster = "/v1/spectroclusters/a%2Fb";
-    let profile = "/v1/clusterprofiles/a%2Fb";
+    let (uid, escaped) = ("a/b", "a%2Fb");
     let p = Palette::new(
         MemoryApi::new()
-            .with(cluster, json!({"metadata": {"uid": uid}}))
             .with(
-                format!("{cluster}/packs/resolvedValues"),
+                routes::cluster_route(escaped),
+                json!({"metadata": {"uid": uid}}),
+            )
+            .with(
+                routes::cluster_resolved_values_route(escaped),
                 json!({"profiles": []}),
             )
             .with(
-                "/v1/notifications/spectrocluster/a%2Fb",
+                routes::cluster_notifications_route(escaped),
                 json!({"items": [1], "listmeta": {"continue": ""}}),
             )
-            .with(profile, json!({"metadata": {"uid": uid}}))
             .with(
-                format!("{profile}/packs/manifests"),
+                routes::profile_route(escaped),
+                json!({"metadata": {"uid": uid}}),
+            )
+            .with(
+                routes::manifests_route(escaped),
                 json!({"spec": {"packs": []}}),
             )
-            .with(format!("{profile}/variables"), json!({"variables": []})),
+            .with(routes::variables_route(escaped), json!({"variables": []})),
     );
     let doc = p.subject_document(SubjectKind::Cluster, uid).unwrap();
     assert_eq!(text(&doc, "/metadata/uid"), uid);
@@ -427,11 +448,11 @@ fn a_uid_with_a_slash_goes_into_each_route_escaped() {
 
 #[test]
 fn one_pager_walks_a_get_listing_and_a_post_search_by_continue() {
-    let notifications = "/v1/notifications/spectrocluster/c1";
+    let notifications = routes::cluster_notifications_route("c1");
     let search = with_limit(EDGE_HOST_SEARCH);
     let api = MemoryApi::new()
         .with(
-            notifications,
+            &notifications,
             json!({"items": [1, 2], "listmeta": {"continue": "t1"}}),
         )
         .with(
@@ -473,23 +494,23 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
             json!([{"metadata": {"name": "lab", "uid": "c1"}}]),
         )
         .with(CLUSTER_SEARCH_SCHEMA, json!({"schema": {"properties": []}}))
-        .with("/v1/spectroclusters/c1", templates("c1"))
+        .with(routes::cluster_route("c1"), templates("c1"))
         .with(
-            "/v1/spectroclusters/c1/profiles/packs/manifests",
+            routes::cluster_manifests_route("c1"),
             json!({"profiles": []}),
         )
-        .with("/v1/spectroclusters/c1/variables", json!([]))
+        .with(routes::cluster_variables_route("c1"), json!([]))
         .with(
             CLUSTER_GROUP_LISTING,
             json!({"items": [{"name": "dev", "uid": "g1"}]}),
         )
-        .with("/v1/clustergroups/g1", templates("g1"))
+        .with(routes::group_route("g1"), templates("g1"))
         .with(
             format!("POST {}", with_limit(EDGE_HOST_SEARCH)),
             json!({"items": [{"metadata": {"name": "store", "uid": "e1"}}],
                     "listmeta": {"continue": ""}}),
         )
-        .with("/v1/edgehosts/e1", templates("e1"));
+        .with(routes::edge_host_route("e1"), templates("e1"));
     let p = Palette::new(&api);
     let quiet = Progress::silent();
     for (kind, name, uid) in [
@@ -511,7 +532,7 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
     }
     // another error of the document by uid returns, and strata tries no name
     let lookups = api.calls(CLUSTER_LISTING);
-    let broken = api.clone().failing("/v1/spectroclusters/c9", 500, "{}");
+    let broken = api.clone().failing(routes::cluster_route("c9"), 500, "{}");
     let err = Palette::new(&broken)
         .fetch_subject(SubjectKind::Cluster, "c9", &quiet)
         .unwrap_err();
@@ -524,13 +545,16 @@ fn the_pack_the_cloud_account_and_the_events_of_a_cluster_go_into_the_path_escap
     // with no escape, a `/` in a uid ends the segment, and a `?` starts the query
     let p = Palette::new(
         MemoryApi::new()
-            .with("/v1/packs/a%2Fb%3Fc", json!({"metadata": {"uid": "a/b?c"}}))
             .with(
-                "/v1/cloudaccounts/aws/a%2Fb%3Fc",
+                routes::pack_route("a%2Fb%3Fc"),
                 json!({"metadata": {"uid": "a/b?c"}}),
             )
             .with(
-                "/v1/events/components/spectrocluster/a%2Fb%3Fc?limit=50",
+                routes::cloud_account_route("aws", "a%2Fb%3Fc"),
+                json!({"metadata": {"uid": "a/b?c"}}),
+            )
+            .with(
+                routes::cluster_events_route("a%2Fb%3Fc"),
                 json!({"items": [1, 2]}),
             ),
     );
@@ -549,9 +573,9 @@ fn the_pack_the_cloud_account_and_the_events_of_a_cluster_go_into_the_path_escap
 
 #[test]
 fn the_events_of_a_cluster_with_items_null_or_with_no_items_are_an_empty_list() {
-    let events = "/v1/events/components/spectrocluster/c1?limit=50";
+    let events = routes::cluster_events_route("c1");
     for answer in [json!({"items": null}), json!({}), json!({"items": {}})] {
-        let p = Palette::new(MemoryApi::new().with(events, answer.clone()));
+        let p = Palette::new(MemoryApi::new().with(&events, answer.clone()));
         assert!(p.cluster_events("c1").unwrap().is_empty(), "{answer}");
     }
 }
@@ -560,19 +584,19 @@ fn the_events_of_a_cluster_with_items_null_or_with_no_items_are_an_empty_list() 
 fn the_path_functions_give_the_route_that_the_read_sends() {
     assert_eq!(
         subject_path(SubjectKind::Cluster, "a/b"),
-        "/v1/spectroclusters/a%2Fb"
+        routes::cluster_route("a%2Fb")
     );
     assert_eq!(
         subject_path(SubjectKind::EdgeHost, "u1"),
-        "/v1/edgehosts/u1"
+        routes::edge_host_route("u1")
     );
     assert_eq!(
         cluster_summary_path("u1"),
-        "/v1/dashboard/spectroclusters/u1"
+        routes::cluster_summary_route("u1")
     );
     assert_eq!(
         cluster_events_path("u1"),
-        "/v1/events/components/spectrocluster/u1?limit=50"
+        routes::cluster_events_route("u1")
     );
     // the read sends the path that the function gives
     let api = MemoryApi::new()
@@ -592,8 +616,11 @@ fn the_path_functions_give_the_route_that_the_read_sends() {
 fn the_variables_of_a_cluster_come_with_a_flag_for_a_missing_route() {
     let entries = json!([{"profileUid": "p1", "variables": [{"name": "a", "value": "1"}]}]);
     let api = MemoryApi::new()
-        .with("/v1/spectroclusters/c1", json!({"metadata": {"uid": "c1"}}))
-        .with("/v1/spectroclusters/c1/variables", entries.clone());
+        .with(
+            routes::cluster_route("c1"),
+            json!({"metadata": {"uid": "c1"}}),
+        )
+        .with(routes::cluster_variables_route("c1"), entries.clone());
     let read = Palette::new(&api)
         .cluster_variables("c1", &Progress::silent())
         .unwrap();
@@ -607,8 +634,11 @@ fn the_variables_of_a_cluster_come_with_a_flag_for_a_missing_route() {
     // an older Palette answers 404 or 405 for the route: no variable, and the flag
     for status in [404, 405] {
         let older = MemoryApi::new()
-            .with("/v1/spectroclusters/c1", json!({"metadata": {"uid": "c1"}}))
-            .failing("/v1/spectroclusters/c1/variables", status, "{}");
+            .with(
+                routes::cluster_route("c1"),
+                json!({"metadata": {"uid": "c1"}}),
+            )
+            .failing(routes::cluster_variables_route("c1"), status, "{}");
         let read = Palette::new(&older)
             .cluster_variables("c1", &Progress::silent())
             .unwrap();
@@ -627,7 +657,7 @@ fn the_variables_of_a_cluster_come_with_a_flag_for_a_missing_route() {
         .cluster_variables("c1", &Progress::silent())
         .unwrap_err();
     assert!(matches!(err, Error::Api { status: 404, .. }), "{err}");
-    let broken = MemoryApi::new().failing("/v1/spectroclusters/c1/variables", 500, "boom");
+    let broken = MemoryApi::new().failing(routes::cluster_variables_route("c1"), 500, "boom");
     let err = Palette::new(&broken)
         .cluster_variables("c1", &Progress::silent())
         .unwrap_err();
@@ -825,7 +855,10 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
                 {"metadata": {"name": "other", "uid": "u5"}, "spec": {"version": "2.0.0"}},
             ]}),
         )
-        .with("/v1/clusterprofiles/u1", json!({"metadata": {"uid": "u1"}}));
+        .with(
+            routes::profile_route("u1"),
+            json!({"metadata": {"uid": "u1"}}),
+        );
     let p = Palette::new(&api);
     let read =
         |reference: &Ref, id: &str| p.or_name_with_no_version(reference, p.profile_document(id));

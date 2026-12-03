@@ -11,7 +11,7 @@ use std::path::Path;
 
 use strata::api::JSON_TYPE;
 
-use super::{Request, file_for};
+use super::{Request, file_for, route_path};
 use crate::tenant::{downloaded_profile, exported_profile};
 
 /// The answer of a route of a file to a request that accepts JSON: `{"Reader":{}}`, and not the
@@ -32,11 +32,7 @@ pub(super) fn file_reader(root: &Path, request: &Request) -> Option<Vec<u8>> {
     if !accepts_json(request) {
         return None;
     }
-    let path = request
-        .target
-        .split_once('?')
-        .map_or(request.target.as_str(), |(path, _)| path)
-        .trim_start_matches('/');
+    let path = route_path(&request.target);
     let profile = exported_profile(path).or_else(|| downloaded_profile(path))?;
     file_for(root, request.project(), profile)?
         .is_file()
@@ -51,6 +47,7 @@ mod tests {
 
     use super::*;
     use crate::palette::served;
+    use crate::tenant::{Tenant, export_file, profile_route};
 
     /// The export route gives the file to a request that accepts a file. It gives `{"Reader":{}}`
     /// to a request that accepts JSON, as a live run shows (#156). The answer for JSON needs the
@@ -59,14 +56,9 @@ mod tests {
     fn the_export_route_answers_a_request_that_accepts_json_with_a_reader_and_not_the_file() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let profiles = dir.join("p1/v1/clusterprofiles");
-        fs::create_dir_all(profiles.join("u1")).unwrap();
-        fs::write(profiles.join("u1.json"), "{}").unwrap();
-        fs::write(
-            profiles.join("u1/export@format=json.json"),
-            r#"{"spec":{}}"#,
-        )
-        .unwrap();
+        let tenant = Tenant::new(dir, dir);
+        fs::write(tenant.doc("p1", &profile_route("u1")), "{}").unwrap();
+        fs::write(tenant.doc("p1", &export_file("u1")), r#"{"spec":{}}"#).unwrap();
         let answer = |target: &str, accept: Option<&str>| {
             let headers = [(PROJECT_UID_HEADER, Some("p1")), ("Accept", accept)];
             let request = Request::new("GET", target, &headers, "");
@@ -86,7 +78,8 @@ mod tests {
         assert_eq!(answer(route, None), file);
         // another route under the same profile gives its own file, and a profile with no
         // document has no export
-        assert_eq!(answer("/v1/clusterprofiles/u1", Some(JSON_TYPE)).1, "{}");
+        let profile = crate::common_palette::profile_route("u1");
+        assert_eq!(answer(&profile, Some(JSON_TYPE)).1, "{}");
         let missing = answer("/v1/clusterprofiles/u2/export?format=json", Some(JSON_TYPE));
         assert_eq!(missing.0, 404);
     }

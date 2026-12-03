@@ -157,27 +157,33 @@ pub const PROFILE_TEMPLATE: &str = "/v1/clusterprofiles/{uid}";
 
 /// The pack manifests of the profile version `uid`.
 pub fn manifests_route(uid: &str) -> String {
-    format!("/v1/clusterprofiles/{uid}/packs/manifests")
+    format!("{}/packs/manifests", profile_route(uid))
 }
 
 /// The variables of the profile version `uid`.
 pub fn variables_route(uid: &str) -> String {
-    format!("/v1/clusterprofiles/{uid}/variables")
+    format!("{}/variables", profile_route(uid))
+}
+
+/// The value of each macro of the object at the route `object`, as Palette resolves it. A profile
+/// version, a cluster, and a cluster group each give it under their own route.
+fn resolved_values_of(object: &str) -> String {
+    format!("{object}/packs/resolvedValues")
 }
 
 /// The value of each macro of the profile version `uid`, as Palette resolves it.
 pub fn resolved_values_route(uid: &str) -> String {
-    format!("/v1/clusterprofiles/{uid}/packs/resolvedValues")
+    resolved_values_of(&profile_route(uid))
 }
 
 /// The value of each macro of the cluster `uid`, as Palette resolves it.
 pub fn cluster_resolved_values_route(uid: &str) -> String {
-    format!("{}/packs/resolvedValues", cluster_route(uid))
+    resolved_values_of(&cluster_route(uid))
 }
 
 /// The value of each macro of the cluster group `uid`, as Palette resolves it.
 pub fn group_resolved_values_route(uid: &str) -> String {
-    format!("{}/packs/resolvedValues", group_route(uid))
+    resolved_values_of(&group_route(uid))
 }
 
 /// The document of the cluster `uid`, `GET /v1/spectroclusters/{uid}`.
@@ -217,7 +223,7 @@ pub fn pack_route(uid: &str) -> String {
 
 /// The download of the profile version `uid`, `GET /v1/clusterprofiles/{uid}/spc/download`.
 pub fn download_route(uid: &str) -> String {
-    format!("/v1/clusterprofiles/{uid}/spc/download")
+    format!("{}/spc/download", profile_route(uid))
 }
 
 /// The body of the HTTP 429 that Palette gives to a download of a profile version. Palette gives
@@ -246,17 +252,17 @@ pub fn edge_host_route(uid: &str) -> String {
 
 /// The profiles of the cluster `uid`, which a `PUT` or a `PATCH` changes.
 pub fn cluster_profiles_route(uid: &str) -> String {
-    format!("/v1/spectroclusters/{uid}/profiles")
+    format!("{}/profiles", cluster_route(uid))
 }
 
 /// The pack manifests of each profile of the cluster `uid`.
 pub fn cluster_manifests_route(uid: &str) -> String {
-    format!("/v1/spectroclusters/{uid}/profiles/packs/manifests")
+    format!("{}/packs/manifests", cluster_profiles_route(uid))
 }
 
 /// The variables of the cluster `uid`.
 pub fn cluster_variables_route(uid: &str) -> String {
-    format!("/v1/spectroclusters/{uid}/variables")
+    format!("{}/variables", cluster_route(uid))
 }
 
 /// The kubeconfig of the cluster `uid`, which `api.sh get-kubeconfig` reads.
@@ -453,9 +459,29 @@ pub fn registry_summary_route(kind: strata::model::registry_kind::RegistryKind) 
     format!("/v1/registries/{}/summary", kind.as_str())
 }
 
+/// The first page of the audit log of the resource `uid`, `GET /v1/audits`, as strata reads it.
+///
+/// `kind` gives `resourceKind`, and strata sends none for a cluster. With `since`, the log starts
+/// at that time. The stand-in names the file of a log with no time, so it gives no `since`.
+pub fn audits_route(
+    kind: Option<strata::api::AuditKind>,
+    uid: &str,
+    since: Option<&str>,
+) -> String {
+    let kind = kind.map_or(String::new(), |kind| {
+        format!("resourceKind={}&", kind.as_str())
+    });
+    let since = since.map_or(String::new(), |since| format!("&startTime={since}"));
+    format!("/v1/audits?{kind}resourceUid={uid}{since}&limit=100")
+}
+
 /// The audit log of the profile version `uid` from the time `since`, as `verify --who` reads it.
 pub fn profile_audits_route(uid: &str, since: &str) -> String {
-    format!("/v1/audits?resourceKind=clusterprofile&resourceUid={uid}&startTime={since}&limit=100")
+    audits_route(
+        Some(strata::api::AuditKind::ClusterProfile),
+        uid,
+        Some(since),
+    )
 }
 
 /// The answer of the pack listing, `GET /v1/packs`, on a page that holds each pack: the pack
@@ -490,7 +516,7 @@ pub fn serve_registry_pack(
 /// One manifest `manifest` of the pack `pack` of the profile version `uid`, with the content of
 /// each template.
 pub fn manifest_route(uid: &str, pack: &str, manifest: &str) -> String {
-    format!("/v1/clusterprofiles/{uid}/packs/{pack}/manifests/{manifest}")
+    format!("{}/packs/{pack}/manifests/{manifest}", profile_route(uid))
 }
 
 // ---- the profile documents ---------------------------------------------------------------------

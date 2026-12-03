@@ -430,10 +430,17 @@ ASD-STE100.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.
+- A route helper of `tests/common/palette.rs` for a part of an object builds on the route of the
+  object, as `variables_route` builds on `profile_route`. One function writes each end that two
+  objects share, as `resolved_values_of` writes `packs/resolvedValues`. `audits_route` writes the
+  query of the audit log, with the time as an option.
 - The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
-  that helper. `file_route` of `xtask/src/tenant/routes.rs` changes the route into the name of its
-  file, and a const of the stand-in takes its path with `file_path`. The stand-in writes a route as
-  text only when no helper gives it, such as `v1/clusterprofiles`, the path of each profile.
+  that helper. `file_name` of `xtask/src/palette.rs` changes a route into the name of its file. The
+  server reads the file of a request with it, and the tenant writes the file of a route with it,
+  through `file_route` of `xtask/src/tenant/routes.rs`. So a route with an escape or a time has one
+  file. `route_path` gives the path of a route with no query, for the server and for a const of the
+  stand-in. The stand-in writes a route as text only when no helper gives it, such as
+  `v1/clusterprofiles`, the path of each profile.
 - A test that serves HTTP on this machine uses `serve` or `serve_each` of `tests/common/server.rs`.
   `serve_each` gives a list of answers, one for each request in turn. The stand-in of `xtask/`
   reads each request with `read_request` and writes each answer with `write_answer` of the same

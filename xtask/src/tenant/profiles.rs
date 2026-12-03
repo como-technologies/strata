@@ -2,6 +2,7 @@
 //! drafts.
 
 use serde_json::{Value, json};
+use strata::api::AuditKind;
 use strata::api::codes::PROFILE_EXISTS_CODE;
 use strata::closed_set::ClosedSet;
 use strata::model::scope::ProfileScope;
@@ -216,7 +217,7 @@ impl Tenant {
         let mut manifests = self.read(project, &listed);
         let listing = |name: &str| self.listing_of(project, name);
         apply_edits(edits, &mut doc, &mut manifests, &listing);
-        let at = self.log_write(project, "clusterprofile", uid, &doc);
+        let at = self.log_write(project, AuditKind::ClusterProfile, uid, &doc);
         doc["metadata"]["lastModifiedTimestamp"] = json!(at);
         self.write(project, &path, &doc);
         self.write(project, &listed, &manifests);
@@ -250,7 +251,7 @@ impl Tenant {
         // and the version are not in the template, so they change on the profile at once.
         doc["spec"]["draft"] = std::mem::replace(&mut doc["spec"]["published"], published);
         self.refuse_a_taken_name_and_version(project, &doc);
-        let at = self.log_write(project, "clusterprofile", uid, &doc);
+        let at = self.log_write(project, AuditKind::ClusterProfile, uid, &doc);
         doc["metadata"]["lastModifiedTimestamp"] = json!(at);
         self.write(project, &path, &doc);
         self.write(project, &listed, &manifests);
@@ -329,7 +330,7 @@ impl Tenant {
         doc["spec"]["published"] = doc["spec"]["draft"].clone();
         doc["spec"]["draft"] = json!({"packs": []});
         doc["status"]["isPublished"] = json!(true);
-        let at = self.log_write(project, "clusterprofile", uid, &doc);
+        let at = self.log_write(project, AuditKind::ClusterProfile, uid, &doc);
         doc["metadata"]["lastModifiedTimestamp"] = json!(at);
         self.write(project, &path, &doc);
         self.notify_clusters(project, uid, &doc);
@@ -340,7 +341,7 @@ impl Tenant {
     /// The server omits the time from the query, so one file holds the log of the resource,
     /// newest first, as Palette lists it. Each entry is one minute after the one before it. It
     /// gives the time of the entry.
-    fn log_write(&self, project: &str, kind: &str, uid: &str, doc: &Value) -> String {
+    fn log_write(&self, project: &str, kind: AuditKind, uid: &str, doc: &Value) -> String {
         let path = audit_log_file(kind, uid);
         let mut log = if self.doc(project, &path).is_file() {
             self.read(project, &path)
@@ -370,7 +371,7 @@ impl Tenant {
                             "uid": "64fb00000000000000000001",
                         },
                     },
-                    "resource": {"kind": kind, "label": "Profile", "name": name, "uid": uid},
+                    "resource": {"kind": kind.as_str(), "label": "Profile", "name": name, "uid": uid},
                 },
             }),
         );
