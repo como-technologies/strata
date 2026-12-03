@@ -79,9 +79,10 @@ fn a_with_number(root: &Path, number: &str) -> Snapshot {
     a_with_line(root, &format!("bigNumber: {number}"))
 }
 
-/// Two records of the fixture a for each key that the canonical form writes as its text: a number,
-/// a boolean, null, and a number that a float does not hold. Each record has a map with the key,
-/// and with a string of the text of the key. The two records differ only in the value of the key.
+/// Two records of the fixture a for each key that the canonical form writes as its text. The keys
+/// are a number, a boolean, null, and a number that a float does not hold. Each record has a map
+/// with the key, and with a string of the text of the key. The two records differ only in the
+/// value of the key.
 fn a_with_keys_of_one_text(root: &Path) -> [(&'static str, [Snapshot; 2]); 4] {
     ["1.5", "true", "null", NUMBERS_OF_42_DIGITS[1]].map(|key| {
         let line = |first: &str| format!("sameText: {{{key}: {first}, \"{key}\": b}}");

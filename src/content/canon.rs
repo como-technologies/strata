@@ -182,8 +182,8 @@ pub(super) fn same_text_keys(key: &str) -> String {
 
 /// The text of the key `k` of a map, as the canonical form writes it.
 ///
-/// A key must be a scalar, as in `PyYAML`: an unquoted Go template such as `{{ .spectro.var.x }}`
-/// parses as a key that is a map, and the error says so.
+/// A key must be a scalar, as in `PyYAML`. An unquoted Go template such as `{{ .spectro.var.x }}`
+/// is a key that is a map, so it gives an error.
 pub(super) fn key_text(k: serde_yaml::Value) -> Result<String, String> {
     use serde_yaml::Value as Y;
     Ok(match k {
