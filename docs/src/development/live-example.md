@@ -97,6 +97,12 @@ under the line `pack:` of the values of the pack, and changes no other line.
 Cluster A needs it for `tiers.sh 10`: see [Prerequisites](#prerequisites).
 `just live-values` tests the edit with mock providers, and sends no request.
 
+The profile version 1.0.9 of `eks.sh` and `gke.sh` is 1.0.0 with the Kubernetes
+pack at the version of the bump. Each other pack is the pack of 1.0.0, from the
+same registry, also with `move_os_registry` or `packs_from_oci`. With
+`k8s_identity_provider`, the pack of the bump names the identity provider too
+(#1077).
+
 `cluster-group.sh` sets `cluster_group`, which adds a cluster group
 `strata-live-group` on cluster A that pins the add-on version, and a virtual
 cluster `strata-live-member` in it. The virtual cluster runs in cluster A, so it
@@ -759,9 +765,13 @@ packs of `registry_name`. The copy of the release profile of the lab on
 fluentbit or crossplane, and `just live-platform-images` resolves no image of
 them.
 
-`just live-platform-pins` writes a pin of fluentbit and crossplane too, and its
-output says why. The plan uses no pin of a pack that leaves. So one file of pins
-serves both values of the variable, and the window keeps that file.
+`just live-platform-pins` reads the two variables as the plan does: from
+`terraform/terraform.tfvars`, or their defaults. With the variable, it takes the
+version of each of the five packs from the OCI registry, and the pin names that
+registry. So the plan finds the version of each pin (#1077). The recipe also
+writes a pin of fluentbit and crossplane, and the plan does not use these pins.
+After a change of the variable, remove `terraform-platform/terraform.tfvars`, and
+run the recipe again.
 
 `platform.sh` names the packs that leave in `steps.log`, and the check `images`
 names them in its output. Case 3 of `platform.sh` moves fluentbit, so it does not
