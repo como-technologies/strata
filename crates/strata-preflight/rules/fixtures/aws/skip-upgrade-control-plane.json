@@ -1,0 +1,13 @@
+{
+  "_base": "clean.json",
+  "_note": "the control plane pool sets skipK8sUpgrade: Palette refuses the flag there with InvalidParam, and palette-validate gives that answer",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "machinepoolconfig": [
+          { "poolConfig": { "name": "cp-pool", "skipK8sUpgrade": "enabled" } }
+        ]
+      }
+    }
+  }
+}

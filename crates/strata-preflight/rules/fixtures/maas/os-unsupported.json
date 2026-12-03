@@ -1,25 +1,18 @@
 {
   "_base": "clean.json",
-  "_note": "an Ubuntu 16.04 OS pack; Palette maps 18.04, 20.04, 22.04, and 24.04 alone",
+  "_note": "an Ubuntu 16.04 OS pack: the image u-1604-0-k-1323-0 has no release that Palette maps to a MAAS base image",
   "_patch": {
     "profiles": [
       {
-        "source": {
-          "uid": "prof-maas-1"
-        },
+        "source": { "uid": "prof-maas-1" },
         "packs": [
-          {
-            "key": "os/ubuntu-maas",
-            "layer": "os",
-            "name": "ubuntu-maas",
-            "version": "16.04",
-            "tag": "16.04",
-            "packUid": "pk-os-maas",
-            "registryUid": "5eecc89d0b150045ae661cef",
-            "valuesCanon": null
-          }
+          { "key": "os/ubuntu-maas", "layer": "os", "name": "ubuntu-maas", "version": "16.04", "tag": "16.04", "packUid": "pk-os-maas-1604", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null },
+          { "key": "k8s/kubernetes", "layer": "k8s", "name": "kubernetes", "version": "1.32.3", "tag": "1.32.3", "packUid": "pk-k8s-maas", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null }
         ]
       }
-    ]
+    ],
+    "packs": {
+      "pk-os-maas-1604": { "name": "ubuntu-maas", "layer": "os", "cloudTypes": ["maas"], "packValues": [{ "packUid": "pk-os-maas-1604", "annotations": { "os_version": "u-1604", "os_spectro_version": "0" } }] }
+    }
   }
 }

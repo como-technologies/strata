@@ -641,27 +641,55 @@ fn the_pack_facts_hold_the_support_of_the_cloud_and_the_state_of_each_pack() {
     let facts = |uid: &str| world["packFacts"][uid].clone();
     assert_eq!(
         facts("any"),
-        json!({"supportsCloud": true, "state": "", "retired": false}),
+        json!({"supportsCloud": true, "state": "", "retired": false, "annotations": {}}),
         "a pack that lists no cloud type supports each cloud"
     );
     assert_eq!(
         facts("listed"),
-        json!({"supportsCloud": true, "state": "deprecated", "retired": false}),
+        json!({"supportsCloud": true, "state": "deprecated", "retired": false,
+            "annotations": {"system_state": "deprecated"}}),
         "a deprecated pack builds"
     );
     assert_eq!(
         facts("other"),
-        json!({"supportsCloud": false, "state": "disabled", "retired": true})
+        json!({"supportsCloud": false, "state": "disabled", "retired": true,
+            "annotations": {"system_state": "disabled"}})
     );
     assert_eq!(
         facts("all"),
-        json!({"supportsCloud": true, "state": "deleted", "retired": true})
+        json!({"supportsCloud": true, "state": "deleted", "retired": true,
+            "annotations": {"system_state": "deleted"}})
     );
     assert_eq!(
         facts("unknown"),
-        json!({"supportsCloud": false, "state": "quarantined", "retired": false}),
+        json!({"supportsCloud": false, "state": "quarantined", "retired": false,
+            "annotations": {"system_state": "quarantined"}}),
         "a state of a later release is not retired"
     );
+}
+
+/// `annotations` of a pack fact is the object of the entry of `packValues` that holds the uid of
+/// the pack, as Palette gives it. An entry with no object there, or a document with no such entry,
+/// gives an empty object (#1117).
+#[test]
+fn the_pack_facts_hold_the_annotations_of_the_entry_with_the_uid_of_the_pack() {
+    let engine = json!({"spectrocloud.com/edge-native/k8s-engine": "k3s", "k8s_version": "k-1324"});
+    let mut world = json!({
+        "cloud": "edge",
+        "packs": {
+            "k3s": {"packValues": [
+                {"packUid": "another", "annotations": {"os_version": "u-2204"}},
+                {"packUid": "k3s", "annotations": engine},
+            ]},
+            "text": {"packValues": [{"packUid": "text", "annotations": "k3s"}]},
+            "none": {"packValues": [{"packUid": "another", "annotations": {"system_state": "deleted"}}]},
+        },
+    });
+    add_derived_fields(&mut world).unwrap();
+    assert_eq!(world["packFacts"]["k3s"]["annotations"], engine);
+    assert_eq!(world["packFacts"]["text"]["annotations"], json!({}));
+    assert_eq!(world["packFacts"]["none"]["annotations"], json!({}));
+    assert_eq!(world["packFacts"]["none"]["state"], "");
 }
 
 #[test]

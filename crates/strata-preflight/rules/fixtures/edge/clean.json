@@ -177,6 +177,14 @@
       "layer": "k8s",
       "cloudTypes": [
         "edge-native"
+      ],
+      "packValues": [
+        {
+          "packUid": "pk-k8s-edge",
+          "annotations": {
+            "spectrocloud.com/edge-native/k8s-engine": "kubeadm"
+          }
+        }
       ]
     },
     "pk-cni-edge": {

@@ -1,0 +1,18 @@
+{
+  "_base": "clean.json",
+  "_note": "an OS pack with another name and version, and the annotation os_version u-2204: Palette maps the image to ubuntu/jammy",
+  "_patch": {
+    "profiles": [
+      {
+        "source": { "uid": "prof-maas-1" },
+        "packs": [
+          { "key": "os/hardened-os", "layer": "os", "name": "hardened-os", "version": "3.1.0", "tag": "3.1.0", "packUid": "pk-os-hardened", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null },
+          { "key": "k8s/kubernetes", "layer": "k8s", "name": "kubernetes", "version": "1.32.3", "tag": "1.32.3", "packUid": "pk-k8s-maas", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null }
+        ]
+      }
+    ],
+    "packs": {
+      "pk-os-hardened": { "name": "hardened-os", "layer": "os", "cloudTypes": ["maas"], "packValues": [{ "packUid": "pk-os-hardened", "annotations": { "os_version": "u-2204", "os_spectro_version": "1" } }] }
+    }
+  }
+}

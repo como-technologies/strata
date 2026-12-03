@@ -207,25 +207,38 @@ rules:
     engines: [gke]
     tier: static
     severity: warn
-    status: inferred
-    when: ([ (.profiles // [])[] | .packs[] | select(.layer == "csi") ] | length) > 0
+    status: proposed
+    when: .packFacts as $f | ([ (.profiles // [])[] | .packs[] | select(.layer == "csi") | select(($f[.packUid // ""] // {}).supportsCloud == true) ] | length) > 0
     what: |
-      GKE runs its own Persistent Disk CSI driver. Palette does nothing for the CSI layer of a GKE
-      cluster: the step of the GCP provider for the default CSI returns at once. The `gke-csi-gcp-driver`
-      pack is the placeholder for that. Another CSI pack installs a second driver next to the
-      built-in one, or fails. This is a reading of the source, not a run.
+      This is a rule of strata, and not a check of Palette. GKE runs its own Persistent Disk CSI
+      driver. The pack `gke-csi-gcp-driver` is the CSI layer of a GKE profile for that driver, and
+      its values hold comments alone. Palette installs each other CSI pack that the catalog takes
+      for GKE, and that pack adds a second driver beside the driver of GKE. The check reads the
+      cloud types of each CSI pack from the catalog, in `packFacts`, so it needs the key. A pack
+      that the catalog does not take for GKE is a fault of `pack-cloud-support`.
     check:
       kind: static
       expr: |
-        [ (.profiles // [])[] | .packs[] | select(.layer == "csi") | select(.name != "gke-csi-gcp-driver")
-          | "pack \(.name)@\(.version) is a CSI on GKE: GKE runs its own Persistent Disk CSI, and Palette does nothing for the CSI layer; use gke-csi-gcp-driver" ]
+        .packFacts as $f
+        | [ (.profiles // [])[] | .packs[] | select(.layer == "csi") | select(.name != "gke-csi-gcp-driver")
+            | select(($f[.packUid // ""] // {}).supportsCloud == true)
+            | "pack \(.name)@\(.version) is a CSI pack that the catalog takes for GKE: Palette installs it beside the Persistent Disk CSI driver of GKE, and strata proposes gke-csi-gcp-driver" ]
+    fix:
+      owner: operator
+      text: Put the pack gke-csi-gcp-driver in the CSI layer of the GKE profile.
     evidence:
-      - kind: source
-        note: returns nil for GCP
+      - kind: doc
+        ref: https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver
+        note: GKE runs the Compute Engine persistent disk CSI driver on a new cluster
       - kind: doc
         ref: https://docs.spectrocloud.com/integrations/gke-csi-gcp-driver/
+      - kind: run
+        ref: "#90"
+        note: the values of gke-csi-gcp-driver hold comments alone
+      - kind: source
+        note: Palette installs each CSI pack of a GKE profile that the catalog takes for gke
     tests:
-      - fault: fixtures/gke/second-csi.json
+      - fault: fixtures/gke/portworx-csi.json
         clean: fixtures/gke/clean.json
 
   - id: storageclass-immutable

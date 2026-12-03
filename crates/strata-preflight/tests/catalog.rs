@@ -1524,6 +1524,183 @@ fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
     }
 }
 
+/// The annotation of a pack that names its Kubernetes engine, such as `k3s`. Its key holds the
+/// text `edge-native`, and it maps no engine to a cloud.
+const ENGINE_ANNOTATION: &str = "spectrocloud.com/edge-native/k8s-engine";
+
+/// The value of the `when` of `rule` on the fixture `doc`.
+fn when_of(rule: &Rule, doc: serde_json::Value, jq: &Jq) -> serde_json::Value {
+    let (_, world) = FixtureBackend::split(doc);
+    let when = rule.when.as_deref().unwrap();
+    jq.first(&rule.id, when, &world, None).unwrap()
+}
+
+/// `skip-k8s-upgrade` notes a worker pool with the value `enabled` alone, on the engines that take
+/// the flag (#1117). Palette refuses the flag on a control plane pool, and on EKS, AKS, and GKE,
+/// with `InvalidParam`. The API refuses another value, such as `true`.
+#[test]
+fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that_takes_the_flag() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("skip-k8s-upgrade").unwrap();
+    for engine in ["aws", "gcp", "azure", "maas", "vsphere", "edge"] {
+        assert!(rule.applies_to(engine), "{engine}");
+    }
+    for engine in ["eks", "aks", "gke"] {
+        assert!(!rule.applies_to(engine), "{engine}");
+    }
+    let jq = Jq::new();
+    // the pools of the clean fixture of AWS: 0 is the control plane, 1 is the workers
+    for (pool, value, noted) in [
+        (1, serde_json::json!("enabled"), true),
+        (1, serde_json::json!("disabled"), false),
+        (1, serde_json::json!("Enabled"), false),
+        (1, serde_json::json!(true), false),
+        (0, serde_json::json!("enabled"), false),
+    ] {
+        let mut doc = fixture::load(&fixture_path("aws", "clean.json")).unwrap();
+        doc["entity"]["spec"]["machinepoolconfig"][pool]["poolConfig"]["skipK8sUpgrade"] =
+            value.clone();
+        let out = outcome_of(rule, doc, &jq);
+        if noted {
+            assert_eq!(
+                out.messages,
+                ["worker pool worker-pool sets skipK8sUpgrade enabled: a Kubernetes bump does \
+                  not roll this pool, so the repave level of strata does not hold for it"]
+            );
+        } else {
+            assert_eq!(out.verdict, Verdict::Passed, "pool {pool}, {value}");
+        }
+    }
+}
+
+/// `maas-os-image` reads the image annotations of the OS and Kubernetes packs, as Palette does,
+/// and not the name or the version of the OS pack (#1117). With no document of the OS pack, the
+/// rule is `SKIP`. The message of `generic-byoi` names each missing value, as Palette does.
+#[test]
+fn maas_os_image_reads_the_image_annotations_and_not_the_name_or_the_version_of_the_os_pack() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("maas-os-image").unwrap();
+    let jq = Jq::new();
+    let clean = || fixture::load(&fixture_path("maas", "clean.json")).unwrap();
+
+    // the annotations say u-2204, so another name and version of the pack pass
+    let mut doc = clean();
+    doc["profiles"][0]["packs"][0]["name"] = serde_json::json!("ubuntu-legacy");
+    doc["profiles"][0]["packs"][0]["version"] = serde_json::json!("16.04");
+    assert_eq!(outcome_of(rule, doc, &jq).verdict, Verdict::Passed);
+
+    // the annotations say u-1604, so the name ubuntu-maas and the version 22.04 do not pass
+    let mut doc = clean();
+    doc["packs"]["pk-os-maas"]["packValues"][0]["annotations"]["os_version"] =
+        serde_json::json!("u-1604");
+    let doc = derived_again(&doc);
+    assert_eq!(
+        outcome_of(rule, doc, &jq).messages,
+        ["OS pack ubuntu-maas of profile maas-stack gives the image u-1604-0-k-1323-0: Palette \
+          maps u-1804, u-2004, u-2204, and u-2404 to a MAAS base image, and refuses \
+          u-1604-0-k-1323-0 with \"unsupported image\""]
+    );
+
+    // an empty annotation of the Kubernetes pack is missing
+    let mut doc = clean();
+    doc["packs"]["pk-k8s-maas"]["packValues"][0]["annotations"]["k8s_version"] =
+        serde_json::json!("");
+    let doc = derived_again(&doc);
+    assert_eq!(
+        outcome_of(rule, doc, &jq).messages,
+        ["OS pack ubuntu-maas of profile maas-stack: the image annotations k8s_version of the OS \
+          and Kubernetes packs are missing or empty, so Palette names no image, and the cluster \
+          stops in Provisioning with MissingPackImageAnnotations"]
+    );
+
+    // with no pack document, nothing shows the annotations
+    let mut doc = clean();
+    doc["packs"] = serde_json::json!({});
+    let doc = derived_again(&doc);
+    assert_eq!(when_of(rule, doc, &jq), false);
+
+    // generic-byoi names each missing value, and no other
+    let doc = fixture::load(&fixture_path("maas", "byoi-no-override.json")).unwrap();
+    assert_eq!(
+        outcome_of(rule, doc, &jq).messages,
+        ["OS pack generic-byoi of profile maas-stack lacks pack.osImageOverride: Palette refuses \
+          it with \"generic-byoi pack requires osImageOverride\""]
+    );
+}
+
+/// `edge-two-node` finds the k3s engine by the annotation of a pack, as Palette does, and not by
+/// the name (#1117). One pack of the profiles with the annotation is enough. With no document of a
+/// pack, nothing shows the annotations, and the rule gives no message about the engine.
+#[test]
+fn edge_two_node_finds_k3s_by_the_engine_annotation_of_a_pack_and_not_by_its_name() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("edge-two-node").unwrap();
+    let jq = Jq::new();
+    let messages = |file: &str| {
+        let doc = fixture::load(&fixture_path("edge", file)).unwrap();
+        outcome_of(rule, doc, &jq).messages
+    };
+    assert_eq!(
+        messages("two-node-k3s-name.json"),
+        [format!(
+            "no pack of the profiles has the annotation {ENGINE_ANNOTATION} with the value k3s \
+             (the Kubernetes pack is k3s-custom): Palette refuses the two-node cluster with \
+             TwoNodeClusterPackMissing"
+        )]
+    );
+    assert!(messages("two-node-k3s-annotation.json").is_empty());
+
+    // the annotation on a pack of another layer is enough, as for Palette
+    let mut doc = fixture::load(&fixture_path("edge", "two-node-k3s-name.json")).unwrap();
+    doc["packs"]["pk-cni-edge"]["packValues"] = serde_json::json!([{"packUid": "pk-cni-edge",
+        "annotations": {"spectrocloud.com/edge-native/k8s-engine": "k3s"}}]);
+    let doc = derived_again(&doc);
+    assert!(outcome_of(rule, doc, &jq).messages.is_empty());
+
+    // a pack with no document: the rule cannot read the engine, and says nothing about it
+    let mut doc = fixture::load(&fixture_path("edge", "two-node-pxk.json")).unwrap();
+    doc["packs"].as_object_mut().unwrap().remove("pk-csi-edge");
+    let doc = derived_again(&doc);
+    assert!(outcome_of(rule, doc, &jq).messages.is_empty());
+
+    // with the mode off, a priority on a host of any pool is refused
+    assert_eq!(
+        messages("two-node-off-worker-priority.json"),
+        ["twoNodeCandidatePriority is set on 1 host and isTwoNodeCluster is off: Palette refuses \
+          it with TwoNodeClusterNotEnabled"]
+    );
+}
+
+/// `gke-csi-builtin` is a rule of strata, and it reads the cloud types of the pack catalog (#1117).
+/// It warns for a CSI pack that the catalog takes for GKE, other than `gke-csi-gcp-driver`. A pack
+/// that the catalog does not take for GKE is the fault of `pack-cloud-support`. With no catalog
+/// document of a CSI pack, the rule is `SKIP`.
+#[test]
+fn gke_csi_builtin_is_a_rule_of_strata_that_follows_the_cloud_types_of_the_pack_catalog() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("gke-csi-builtin").unwrap();
+    assert_eq!(rule.status.as_str(), "proposed");
+    assert!(rule.what.starts_with("This is a rule of strata"), "{}", rule.what);
+    let jq = Jq::new();
+    let load = |file: &str| fixture::load(&fixture_path("gke", file)).unwrap();
+    assert_eq!(
+        outcome_of(rule, load("portworx-csi.json"), &jq).messages,
+        ["pack csi-portworx-generic@3.6.0 is a CSI pack that the catalog takes for GKE: Palette \
+          installs it beside the Persistent Disk CSI driver of GKE, and strata proposes \
+          gke-csi-gcp-driver"]
+    );
+    assert_eq!(when_of(rule, load("second-csi.json"), &jq), false);
+    let support = catalog.rule("pack-cloud-support").unwrap();
+    assert_eq!(
+        outcome_of(support, load("second-csi.json"), &jq).messages,
+        ["pack csi-gcp-driver@1.15.4 of profile strata-live-profile supports gcp, not gke"]
+    );
+    let mut offline = load("portworx-csi.json");
+    offline["packs"] = serde_json::json!({});
+    let offline = derived_again(&offline);
+    assert_eq!(when_of(rule, offline, &jq), false);
+}
+
 /// The world gives `accountKind` and `routeCloud`, so no rule maps the engine to a cloud itself
 /// (#430). A path or a program that writes `edge-native`, or `then "aws"`, is a second copy of
 /// `account_kind` or `route_cloud`.
@@ -1560,6 +1737,7 @@ fn no_check_maps_the_engine_to_a_cloud_itself() {
         };
         let when = rule.when.as_deref().into_iter();
         for text in texts.into_iter().chain(when) {
+            let text = text.replace(ENGINE_ANNOTATION, "");
             for copy in [
                 "edge-native",
                 "then \"aws\"",
@@ -1883,27 +2061,13 @@ fn a_version_that_does_not_parse_reads_in_ccm_version_and_edge_agent_version_as_
     }
 }
 
-/// Two of the seven rules read a text that is no version in another way than release 0.27.0, and
-/// `compatibility.md` says so (#608). `maas-os-image` reads the first two parts as numbers, so
-/// `22.4.x` and `22.4.1.1` pass. `capa-stack-release-behind` stops with an error for a tag of four
+/// `capa-stack-release-behind` reads a text that is no version in another way than release
+/// 0.27.0, and `compatibility.md` says so (#608). It stops with an error for a tag of four
 /// numbers, which it compared before. A tag such as `1.26.x` was an error before too.
 #[test]
-fn maas_os_image_reads_the_first_two_parts_as_numbers_and_capa_stops_on_a_tag_of_four_numbers() {
+fn capa_stack_release_behind_stops_on_a_tag_of_four_numbers_and_on_a_smart_tag() {
     let catalog = catalog::builtin().unwrap();
     let jq = Jq::new();
-    let maas = catalog.rule("maas-os-image").unwrap();
-    for version in ["22.4.x", "22.4.1.1"] {
-        let mut doc = fixture::load(&fixture_path("maas", "clean.json")).unwrap();
-        doc["profiles"][0]["packs"][0]["version"] = serde_json::json!(version);
-        let outcome = outcome_of(maas, doc, &jq);
-        assert_eq!(
-            outcome.verdict,
-            Verdict::Passed,
-            "{version}: {:?}",
-            outcome.messages
-        );
-    }
-
     let capa = catalog.rule("capa-stack-release-behind").unwrap();
     for tag in ["1.26.15.1", "1.26.x"] {
         let mut doc = fixture::load(&fixture_path("eks", "capa-release-behind.json")).unwrap();
@@ -3080,7 +3244,7 @@ fn verdict_with_version(
 
 /// The rules that read the version of a pack: the rule, its clean fixture, and the place of the
 /// version in that fixture.
-const VERSION_RULES: [(&str, &str, &str); 4] = [
+const VERSION_RULES: [(&str, &str, &str); 3] = [
     (
         "eks-version-not-offered",
         "fixtures/eks/eks-version-not-offered-clean.json",
@@ -3096,16 +3260,11 @@ const VERSION_RULES: [(&str, &str, &str); 4] = [
         "fixtures/eks/eks-addon-version-clean.json",
         "/profiles/0/packs/1/version",
     ),
-    (
-        "maas-os-image",
-        "fixtures/maas/clean.json",
-        "/profiles/0/packs/0/version",
-    ),
 ];
 
 /// One version text is one version for each rule that reads it. `semver_numbers` reads `1.32.1`,
-/// `v1.32.1`, and `1.32+build.5` as the numbers 1 and 32. The four rules once cut the text at the
-/// dots, so `v1.32.1` and `1.32+build.5` gave a release line that no cloud offers (#594).
+/// `v1.32.1`, and `1.32+build.5` as the numbers 1 and 32. The rules once cut the text at the dots,
+/// so `v1.32.1` and `1.32+build.5` gave a release line that no cloud offers (#594).
 #[test]
 fn the_rules_that_read_the_release_line_of_a_pack_read_a_v_a_pre_release_and_build_data() {
     let catalog = catalog::builtin().unwrap();
@@ -3141,21 +3300,6 @@ fn the_rules_that_read_the_release_line_of_a_pack_read_a_v_a_pre_release_and_bui
             "1.34.11+build.5",
         ],
     );
-    // Palette maps 18.04, 20.04, 22.04, and 24.04. The numbers 22 and 4 are 22.04
-    passes(
-        "maas-os-image",
-        &[
-            "22.04",
-            "v22.04",
-            "22.04.3",
-            "22.04-rc.1",
-            "22.04+build.5",
-            "22.4",
-            "18.04",
-            "20.04",
-            "24.04.1",
-        ],
-    );
     // a version outside the offer still fails, and the message names the line that the check read
     let fails = |id: &str, version: &str| {
         let (_, fixture, pointer) = VERSION_RULES.iter().find(|r| r.0 == id).unwrap();
@@ -3168,14 +3312,13 @@ fn the_rules_that_read_the_release_line_of_a_pack_read_a_v_a_pre_release_and_bui
     assert!(
         fails("gke-version-not-offered", "v1.34.99").contains("offers no Kubernetes 1.34.99 in")
     );
-    assert!(fails("maas-os-image", "v16.04.1").contains("refuses v16.04.1 with"));
 }
 
-/// A text that is no version reads in the four rules as it did in release 0.27.0. The rule keeps
+/// A text that is no version reads in the three rules as it did in release 0.27.0. The rule keeps
 /// the first two parts between the dots. The verdicts below are those of release 0.27.0. A smart
 /// tag such as `1.32.x` is such a text. Only a text that parses reads another way.
 #[test]
-fn a_version_that_does_not_parse_reads_in_the_four_rules_as_in_release_0_27_0() {
+fn a_version_that_does_not_parse_reads_in_the_three_rules_as_in_release_0_27_0() {
     let catalog = catalog::builtin().unwrap();
     let jq = Jq::new();
     // the rule, the version, the verdict, and a part of the message
@@ -3229,21 +3372,6 @@ fn a_version_that_does_not_parse_reads_in_the_four_rules_as_in_release_0_27_0() 
             "1.34.x",
             Verdict::Error,
             "--kubernetes-version 1.34 --addon-name",
-        ),
-        ("maas-os-image", "22.04.x", Verdict::Passed, ""),
-        ("maas-os-image", "20.04.x", Verdict::Passed, ""),
-        ("maas-os-image", "22.04.1.5", Verdict::Passed, ""),
-        (
-            "maas-os-image",
-            "22.x",
-            Verdict::Failed,
-            "refuses 22.x with",
-        ),
-        (
-            "maas-os-image",
-            "LTS__22.04",
-            Verdict::Failed,
-            "refuses LTS__22.04 with",
         ),
     ];
     for (id, version, expected, part) in table {

@@ -309,6 +309,8 @@ rules:
       - fault: fixtures/edge/pack-no-edge.json
         clean: fixtures/edge/clean.json
       - clean: fixtures/gcp/pack-no-cloud-types.json
+      - fault: fixtures/gke/second-csi.json
+        clean: fixtures/gke/clean.json
 
   - id: engine-repave-rules
     title: The repave answer of Palette is the truth on edge, EKS, and GKE
@@ -433,26 +435,32 @@ rules:
         clean: fixtures/gke/repave-none.json
 
   - id: skip-k8s-upgrade
-    title: No pool skips the Kubernetes upgrade
-    engines: [all]
+    title: No worker pool skips the Kubernetes upgrade
+    engines: [aws, gcp, azure, maas, vsphere, edge]
     tier: static
     severity: note
     status: source
     what: |
-      A pool with `skipK8sUpgrade: enabled` keeps its Kubernetes version when the cluster
-      upgrades. The `repave` level of strata says the whole cluster rolls; for that pool it does
-      not. The scope is each machine pool of the entity, on every engine.
+      A worker pool with `skipK8sUpgrade: enabled` keeps its Kubernetes version when the cluster
+      upgrades. The `repave` level of strata says that the whole cluster rolls, and for that pool
+      it does not. Palette takes the flag on a worker pool of these engines alone, with the value
+      `enabled` or `disabled`. It refuses the flag on a control plane pool, and on EKS, AKS, and
+      GKE, with `InvalidParam`, and `palette-validate` gives that answer. The API refuses each
+      other value, such as `true` or `Enabled`. The code of Palette shows it; no live run shows it
+      yet.
     check:
       kind: static
       expr: |
         [ .entity.spec.machinepoolconfig[]
-          | select((.poolConfig.skipK8sUpgrade // "") as $s | $s == "enabled" or $s == true)
-          | "pool \(.poolConfig.name) sets skipK8sUpgrade \(.poolConfig.skipK8sUpgrade): a Kubernetes bump does not roll this pool, so the repave level of strata does not hold for it" ]
+          | select((.poolConfig.isControlPlane // false) | not)
+          | select(.poolConfig.skipK8sUpgrade == "enabled")
+          | "worker pool \(.poolConfig.name) sets skipK8sUpgrade enabled: a Kubernetes bump does not roll this pool, so the repave level of strata does not hold for it" ]
     evidence:
       - kind: run
         ref: "#73"
       - kind: source
-        note: an enum of enabled and disabled on each pool config
+        note: Palette takes skipK8sUpgrade, enabled or disabled, on a worker pool of AWS, GCP, Azure, MAAS, vSphere, and Edge. It refuses the flag on a control plane pool, and on EKS, AKS, and GKE, with InvalidParam
     tests:
-      - fault: fixtures/eks/skip-upgrade.json
-        clean: fixtures/eks/clean.json
+      - fault: fixtures/aws/skip-upgrade.json
+        clean: fixtures/aws/clean.json
+      - clean: fixtures/aws/skip-upgrade-control-plane.json

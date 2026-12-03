@@ -1,0 +1,19 @@
+{
+  "_base": "two-node-clean.json",
+  "_note": "the Kubernetes pack has k3s in its name and no k3s engine annotation: Palette refuses the two-node cluster with TwoNodeClusterPackMissing",
+  "_patch": {
+    "profiles": [
+      {
+        "source": { "uid": "prof-edge-1" },
+        "packs": [
+          { "key": "os/edge-native-byoi", "layer": "os", "name": "edge-native-byoi", "version": "1.0.0", "tag": "1.0.0", "packUid": "pk-os-edge", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null },
+          { "key": "k8s/k3s-custom", "layer": "k8s", "name": "k3s-custom", "version": "1.32.4", "tag": "1.32.4", "packUid": "pk-k8s-k3s-custom", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null },
+          { "key": "cni/cni-calico", "layer": "cni", "name": "cni-calico", "version": "3.29.3", "tag": "3.29.3", "packUid": "pk-cni-edge", "registryUid": "5eecc89d0b150045ae661cef", "valuesCanon": null }
+        ]
+      }
+    ],
+    "packs": {
+      "pk-k8s-k3s-custom": { "name": "k3s-custom", "layer": "k8s", "cloudTypes": ["edge-native"], "packValues": [{ "packUid": "pk-k8s-k3s-custom", "annotations": {} }] }
+    }
+  }
+}

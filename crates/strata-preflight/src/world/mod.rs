@@ -14,7 +14,7 @@
 //!   "accountKind": "aws",              the kind of cloud account of the engine: eks has aws
 //!   "routeCloud": "edge-native",       the cloud type of the engine in a route: edge has edge-native
 //!   "edgeHosts": [ {pool, host} ],     each edge host with a uid, with the poolConfig of its pool
-//!   "packFacts": { "<packUid>": {...} } supportsCloud, state, and retired for each pack
+//!   "packFacts": { "<packUid>": {...} } supportsCloud, state, retired, and annotations of each pack
 //!   "validateBody": { metadata, spec } the body that the checks send to the validate route
 //! }
 //! ```

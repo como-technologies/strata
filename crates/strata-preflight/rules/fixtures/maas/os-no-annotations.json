@@ -1,0 +1,9 @@
+{
+  "_base": "clean.json",
+  "_note": "the OS pack has no os_version annotation: Palette names no image, and the cluster stops in Provisioning with MissingPackImageAnnotations",
+  "_patch": {
+    "packs": {
+      "pk-os-maas": { "packValues": [{ "packUid": "pk-os-maas", "annotations": { "os_spectro_version": "0" } }] }
+    }
+  }
+}
