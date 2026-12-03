@@ -308,7 +308,7 @@ rules:
     tier: palette
     severity: note
     status: seen
-    when: .clusterUid != null and .before != null
+    when: (.clusterUid // "") != "" and .before != null
     what: |
       The impact table of strata is of the kubeadm engine. Edge repaves on the OS `uri` alone; a
       managed engine (EKS, GKE) rolls the node groups as the cloud decides. On these engines, ask
@@ -348,7 +348,7 @@ rules:
     tier: palette
     severity: warn
     status: seen
-    when: .clusterUid != null and .before != null
+    when: (.clusterUid // "") != "" and .before != null
     what: |
       On EKS, a bump of the `kubernetes-eks` tag repaves: EKS rolls each node group. A change of
       the `kubernetes-eks` values or of the CSI values does not. `validate/repave` gives the answer
@@ -388,7 +388,7 @@ rules:
     tier: palette
     severity: warn
     status: seen
-    when: .clusterUid != null and .before != null
+    when: (.clusterUid // "") != "" and .before != null
     what: |
       On GKE, a bump of the `kubernetes-gke` tag repaves. The four GKE packs (`cos-gke`,
       `kubernetes-gke`, `cni-vpc-native-gke`, `gke-csi-gcp-driver`) have values of comments alone,

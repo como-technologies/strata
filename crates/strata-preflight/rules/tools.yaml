@@ -144,7 +144,7 @@ rules:
     tier: cloud
     severity: warn
     status: seen
-    when: '[ .profiles[] | .packs[] | (.images // [])[] ] | length > 0'
+    when: '[ .profiles[] | .packs[] | (.images // [])[] | select((. // "") != "") ] | length > 0'
     what: |
       `crane auth login` reports a success when it reads an empty password, for example when
       `aws ecr get-login-password` before it failed. The login exit code proves nothing. The check
@@ -156,9 +156,9 @@ rules:
       argv:
         - crane
         - digest
-        - '{{ [ .profiles[] | .packs[] | (.images // [])[] ] | .[0] }}'
+        - '{{ [ .profiles[] | .packs[] | (.images // [])[] | select((. // "") != "") ] | .[0] }}'
       expr: |
-        def image: [ .profiles[] | .packs[] | (.images // [])[] ] | .[0];
+        def image: [ .profiles[] | .packs[] | (.images // [])[] | select((. // "") != "") ] | .[0];
         if .exec.exit == 0 then []
         else ["crane digest \(image) failed: \(.exec.stderr | tostring | .[:200]); the stored login is not valid, log in again with a password that is not empty"] end
     reproduce:

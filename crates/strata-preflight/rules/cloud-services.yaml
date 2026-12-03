@@ -99,7 +99,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: .entity.spec.cloudAccountUid != null and (.entity.spec.cloudConfig.project // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.project // "") != ""
     what: |
       `POST /v1/clouds/gcp/properties/validate` reads the project with Cloud Resource Manager and
       each zone with Compute, under the cloud account. Palette refuses a project that the account
@@ -137,7 +137,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: .entity.spec.cloudAccountUid != null
+    when: (.entity.spec.cloudAccountUid // "") != ""
     what: |
       An opt-in region (`af-south-1`, `ap-east-1`, `eu-south-1`, `me-south-1`, and others) that the
       account has not enabled refuses each call with `AuthFailure` or `OptInRequired`. Palette lists
@@ -230,7 +230,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: .entity.spec.cloudAccountUid != null
+    when: (.entity.spec.cloudAccountUid // "") != ""
     what: |
       The create checks `cloudConfig.location` against the regions of the cloud and refuses an
       unknown one with `CloudRegionInvalid`. The validate route does not run that check. A region
@@ -268,7 +268,7 @@ rules:
     tier: palette
     severity: warn
     status: source
-    when: .entity.spec.cloudAccountUid != null and (.entity.spec.cloudConfig.resourceGroup // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.resourceGroup // "") != ""
     what: |
       Palette places the cluster in an existing resource group, and copies the node image into a
       storage account in it. A group that does not exist fails the first ARM call of the build. The

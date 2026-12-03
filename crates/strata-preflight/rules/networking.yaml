@@ -310,7 +310,7 @@ rules:
 
       The VPC route of Palette (`GET /v1/clouds/aws/regions/{region}/vpcs`) lists no count of free
       addresses for a subnet. So the check stays at the cloud tier.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
     check:
       kind: exec
       needs: [aws]
@@ -373,7 +373,7 @@ rules:
 
       The check runs for a static VPC on aws and eks. For GCP and GKE the router with NAT needs
       `gcloud compute routers list` (see reproduce), and the watch sees the nodes that never join.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
     check:
       kind: exec
       needs: [aws]
@@ -438,7 +438,7 @@ rules:
       it. The check reads that list with the key alone, and needs no tool of the cloud. It fails a
       subnet that no VPC lists. It also fails a subnet in another VPC than the cluster, and a subnet
       in another zone than the pool says.
-    when: (.cloud == "aws" or .cloud == "eks") and .entity.spec.cloudAccountUid != null and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
     check:
       kind: palette
       method: GET
@@ -481,7 +481,7 @@ rules:
       finds it and answers `InvalidSubnetMapping`; the console calls it, and
       `POST /v1/spectroclusters/eks/validate` does not. The route also checks the SSH key, and that
       no EKS cluster of the name exists in the region.
-    when: .cloud == "eks" and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | length) > 0
+    when: .cloud == "eks" and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
     check:
       kind: palette
       method: POST
@@ -521,7 +521,7 @@ rules:
       them on the public subnets before the build. The check reads the tags of the pool subnets as
       they are now. The VPC route of Palette lists no tag of a subnet. So the check stays at the cloud
       tier.
-    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty ] | length) > 0
+    when: (.cloud == "aws" or .cloud == "eks") and (.entity.spec.cloudConfig.vpcId // "") != "" and ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) > 0
     check:
       kind: exec
       needs: [aws]
@@ -573,7 +573,7 @@ rules:
       the create. The docs name `<cluster>-node` as the one to check. The security group route of
       Palette lists the groups of a VPC with `groupId` and `groupName`. The check reads that list
       with the key alone, and needs no tool of the cloud.
-    when: .entity.spec.cloudAccountUid != null and (.entity.spec.cloudConfig.vpcId // "") != ""
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.vpcId // "") != ""
     check:
       kind: palette
       method: GET
@@ -900,7 +900,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudConfig.vnetName // "") != "" and .entity.spec.cloudAccountUid != null
+    when: (.entity.spec.cloudConfig.vnetName // "") != "" and (.entity.spec.cloudAccountUid // "") != ""
     what: |
       With `vnetName` set, the provider builds the id of each subnet under the vnet in
       `vnetResourceGroup` (or the resource group of the cluster) and passes it to CAPZ. A vnet or a
@@ -991,7 +991,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: .entity.spec.cloudAccountUid != null
+    when: (.entity.spec.cloudAccountUid // "") != ""
     what: |
       `cloudConfig.domain` is required. Palette passes it to CAPMAAS as the DNS domain of the
       machines and registers the record of the cluster in it. Palette checks nothing about it.
@@ -1031,7 +1031,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: .entity.spec.cloudAccountUid != null
+    when: (.entity.spec.cloudAccountUid // "") != ""
     what: |
       The zones of a pool are the MAAS zones CAPMAAS allocates machines from. A zone that is not in
       MAAS matches no machine, and the pool never fills. The create refuses a pool with no zone

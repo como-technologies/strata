@@ -438,7 +438,7 @@ rules:
     tier: palette
     severity: warn
     status: inferred
-    when: .release != null
+    when: (.release // "") != ""
     what: |
       The compatibility matrix pairs each Palette release with an agent (Stylus) release, such as
       4.10.16 with 4.10.4. Palette sets no floor on the agent version at create. A host with an

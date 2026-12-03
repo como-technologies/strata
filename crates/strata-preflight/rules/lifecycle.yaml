@@ -112,7 +112,7 @@ rules:
     tier: cloud
     severity: fail
     status: seen
-    when: .clusterUid != null
+    when: (.clusterUid // "") != ""
     what: |
       On a `Running` cluster, a change of the machine type deletes the GKE node pool first. The
       new `GCPManagedMachinePool` object takes the GKE name of the old one, so CAPG deletes the
@@ -302,7 +302,7 @@ rules:
     tier: palette
     severity: fail
     status: seen
-    when: .clusterUid != null
+    when: (.clusterUid // "") != ""
     what: |
       A delete while a repave waits for approval stays in `Deleting`, and the instances stay.
     check:
@@ -407,7 +407,7 @@ rules:
     tier: palette
     severity: fail
     status: seen
-    when: .clusterUid != null
+    when: (.clusterUid // "") != ""
     what: |
       A cluster deleted while it provisions stays in `Deleting`.
     check:
@@ -430,7 +430,7 @@ rules:
     tier: palette
     severity: warn
     status: inferred
-    when: .clusterUid != null
+    when: (.clusterUid // "") != ""
     what: |
       The Pause Agent Upgrades setting of a cluster is the annotation
       `spectroComponentsUpgradeForbidden=true` on the cluster document. `POST
@@ -469,7 +469,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: .clusterUid != null
+    when: (.clusterUid // "") != ""
     what: |
       A delete waits on what the cluster still holds. Palette shows the virtual clusters of a host
       cluster and the app deployments in `status.virtual` of the cluster document. AWS holds the

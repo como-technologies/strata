@@ -1232,6 +1232,14 @@ field, a value, an input, or an option is in the sections above.
   - `rules[].check.argv` of `leftovers-before-build` holds the same template. The check fills
     it, and runs the same command as before.
   - A script that fills a line of `--rules --json` itself must fill the new template.
+- **A `when` of `strata preflight` reads an empty text as no value.** The rule is `SKIP` for it.
+  An example is `cloudAccountUid: ""`, or a list of only empty texts, such as `subnetIds: [""]`.
+  Before, such a rule ran. Its check gave `ERROR` and exit `2`, or `PASS` or
+  `FAIL` on the empty value. See [When a rule applies](./preflight-rules.md#when-a-rule-applies).
+  - `rules[].when` of `--rules --json` holds the new programs, such as
+    `(.entity.spec.cloudAccountUid // "") != ""` in place of `.entity.spec.cloudAccountUid != null`.
+  - The commands of `crane-empty-password` and `eks-fargate-private` skip an empty item of a
+    list. `crane-empty-password` reads the first image that has a value.
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the
