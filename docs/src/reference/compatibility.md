@@ -1358,13 +1358,13 @@ field, a value, an input, or an option is in the sections above.
   - The read of a draft also writes the masks of a record over the values of a
     pack with a password field. So the mask finds each copy in the values as
     Palette gives them, also when the mask of a field writes the values again.
-- **Each mask that reads keys refuses a text that can hold the tag of binary
-  data.** Kubernetes and Helm read a scalar with the tag `!!binary` as the text
-  of its base64, and the parser of strata does not. So such a key can name a
-  password, and such a `kind` can be `Secret`. Such values of a pack or of a
-  cluster group, and such content of a manifest, give `serialize`. The message
-  names the pack, the manifest, or the values of the cluster group. Strata
-  writes no record, and `--raw-dir` and `save_dir` save no file. See
+- **Each mask that reads keys refuses the tag of binary data.** Kubernetes and
+  Helm read a scalar with the tag `!!binary` as other text. So a key or a
+  `kind` with the tag can hide a secret from the parser of strata. Values of a
+  pack or of a cluster group, and content of a manifest, that can hold the tag
+  give `serialize`. The message names the pack, the manifest, or the values of
+  the cluster group. Strata writes no record, and `--raw-dir` and `save_dir`
+  save no file. See
   [The tag of binary data](../internals/palette/profiles.md#the-tag-of-binary-data).
   - Each release before 0.40.0 recorded such a text. A key or a `kind` with the
     tag could keep a secret in clear in a record and in a saved directory.

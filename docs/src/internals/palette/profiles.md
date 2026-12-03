@@ -76,14 +76,15 @@ schema of each pack of the draft with `GET /v1/packs/{uid}`. That answer gives
 `password`, with the rules of Palette, in the draft and in `packs/manifests`.
 It does this before it makes the record, and before `--raw-dir` saves the
 answers. The record of a profile with a draft only holds `********`, and not
-the secret. The read also writes the masks of a record over the values of such
-a pack: see [An alias of a masked value](#an-alias-of-a-masked-value).
+the secret.
 
 Strata changes only the line of each secret, so the rest of the values text
 stays. When a value takes more than one line, strata writes the values again
 from the parsed YAML, with no comments. The layout does not change the digest
 of the values. A masked draft has the values digest of the same version that
-Palette masks after the publish.
+Palette masks after the publish. Such a write loses each alias. So the read
+also writes the masks of a record over these values: see
+[An alias of a masked value](#an-alias-of-a-masked-value).
 
 Strata reads the values of a draft as the canonical form reads them. So the
 mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
