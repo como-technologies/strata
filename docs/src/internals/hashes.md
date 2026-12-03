@@ -132,11 +132,11 @@ The parser refuses an integer that 128 bits hold and 64 bits do not: about 20 to
 ### Two keys with the same text
 
 Each key of a map in the canonical form is text. The parser reads a key such as
-`1.5`, `true`, or `null` as a number, a boolean, or null, and the canonical form
-writes it as its text. So two keys of one map can have the same text: `1.5` and
-`"1.5"`, `true` and `"true"`, or `null` and `"null"`. A number that its float
-does not hold is its text too: see [Numbers](#numbers). Two keys that differ
-only in a tag, such as `!custom x` and `x`, also have one text.
+`1.5`, `true`, or `null` as a number, a boolean, or null. The canonical form
+writes such a key as its text. So two keys of one map can have the same text:
+`1.5` and `"1.5"`, `true` and `"true"`, or `null` and `"null"`. A number that
+its float does not hold is its text too: see [Numbers](#numbers). Two keys that
+differ only in a tag, such as `!custom x` and `x`, also have one text.
 
 The canonical form refuses such a map, as it refuses a key that is a map. The
 values do not parse, so strata hashes their trimmed text. A change of the value

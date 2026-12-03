@@ -1218,27 +1218,30 @@ field, a value, an input, or an option is in the sections above.
 
 ### First: the mask now covers each key of a map whose keys differ only in a tag
 
-- **The mask of the values of a cluster group now covers each key of a map
-  whose keys differ only in a YAML tag.** An example is `!custom "password"`
-  beside `password`. Strata keeps the two keys apart, and writes `********`
-  over the value of each. See
+- **The mask of a cluster group now covers keys that differ only in a tag.** An
+  example is `!custom "password"` beside `password`. Strata keeps the two keys
+  apart, and writes `********` over the value of each. See
   [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
   - Releases 0.26.0 to 0.39.0 read such keys as one key in values with no
-    canonical form, such as values with a key that is a list. So a saved
+    canonical form. Values with a key that is a list are such values. So a saved
     directory of such a group could keep the value of one key in clear.
   - Only a program that calls `RawCluster::save_dir` saves the directory of a
-    cluster group. Save each such directory again with 0.40.0.
+    cluster group.
   - The `hash` of the tier `policy` of such a group changes, because
     `valuesHash` covers the masked text.
+- **Save each such directory again with 0.40.0.** Then search each repository
+  that holds one. Look for a value in clear under a key that names a
+  password. A repository keeps an older directory in its history. Change each
+  password that you find in clear.
 
 ### For a user of the command line or of a document
 
-- **A map with two keys of one text does not parse.** Examples are `1.5` and
-  `"1.5"`, `true` and `"true"`, `null` and `"null"`, and two keys that differ
-  only in a tag. The values or the manifest get `valuesParseError` or
-  `contentParseError`, and the hash covers the trimmed text. Before, the
-  canonical form kept the last of the two keys. So a change of the value of the
-  first key changed no hash. See
+- **A map with two keys of one text does not parse.** An example is `1.5`
+  beside `"1.5"`. Other examples are `true` and `"true"`, `null` and `"null"`,
+  and two keys that differ only in a tag. The values or the manifest get
+  `valuesParseError` or `contentParseError`, and the hash covers the trimmed
+  text. Before, the canonical form kept the last of the two keys. So a change of
+  the value of the first key changed no hash. See
   [Two keys with the same text](../internals/hashes.md#two-keys-with-the-same-text).
   - `valuesHash`, `contentHash`, `hash.authored`, `hash.node`, `contentDigest`,
     and the `root` of a version that holds such a map change. The `hash` of the

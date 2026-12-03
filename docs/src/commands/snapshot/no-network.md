@@ -55,7 +55,7 @@ keys of one map have the same text. An example is a template with no quotes,
 values, also under a key with a tag. It changes the line of the password, and
 the rest of the text stays, with its comments. When it cannot change one line,
 for example for a block scalar, it writes the values again from the parsed YAML.
-Two keys that differ only in a tag stay two keys. See
+Two keys that differ only in a tag stay two keys: see
 [Two keys with the same text](../../internals/hashes.md#two-keys-with-the-same-text).
 
 A parser cannot write a key that is a map. Then `save_dir` gives `serialize`
