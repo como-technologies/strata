@@ -11,11 +11,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{
-    CommandExt, GITLAB_DROP_IN, INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED,
-    LIVE_RUNS_PAGE, MOST_WORDS, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER, block_sentences,
-    cells, code_of, code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in,
-    go_line, marks_of, name_char, observer_book_pages, observer_style_pages, one_line, recipe,
-    repo_file, schema, script, sentences, table_rows, toml_entries, toml_table, toml_value,
+    CommandExt, INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE,
+    MOST_WORDS, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER, block_sentences, cells, code_of,
+    code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, marks_of,
+    name_char, observer_book_pages, observer_style_pages, one_line, recipe, repo_file, schema,
+    script, section, sentences, strings, table_rows, toml_entries, toml_table, toml_value,
     version_of, walk, without_code, without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
@@ -82,40 +82,19 @@ fn linked(text: &str, prefix: &str) -> Vec<String> {
     out
 }
 
-/// The part of `text` from the first `from` up to the first `to` after it, or up to the end. The
-/// search for `to` starts after `from`, so `from` can start with `to`, as `"\n## A\n"` does.
-fn section<'a>(text: &'a str, from: &str, to: Option<&str>) -> &'a str {
-    let start = text
-        .find(from)
-        .unwrap_or_else(|| panic!("the page has no {from:?} heading"));
-    let rest = &text[start..];
-    match to.and_then(|t| rest[from.len()..].find(t)) {
-        Some(end) => &rest[..from.len() + end],
-        None => rest,
-    }
-}
-
-#[test]
-fn a_section_ends_at_the_first_end_after_its_heading_also_when_the_heading_starts_with_the_end() {
-    let page = "# Page\n\n## One\ntext\n## Two\nmore\n";
-    assert_eq!(section(page, "\n## One\n", Some("\n## ")), "\n## One\ntext");
-    assert_eq!(section(page, "## One", Some("\n## ")), "## One\ntext");
-    assert_eq!(section(page, "## Two", Some("\n## ")), "## Two\nmore\n");
-}
-
 #[test]
 fn a_heading_section_ends_at_the_next_heading_of_its_level_or_of_a_higher_level_outside_a_block() {
     let page = "# Page\n## A\n### A1\none\n```bash\n# a comment\n## no heading\n```\n### A2\ntwo\n\
                 ## B\n### B1\nthree\n";
     let of = |heading| common::heading_section(page, heading);
     let block = "```bash\n# a comment\n## no heading\n```";
-    assert_eq!(of("### A1"), Some(format!("### A1\none\n{block}")));
-    assert_eq!(of("### A2").as_deref(), Some("### A2\ntwo"));
+    assert_eq!(of("### A1"), Some(format!("### A1\none\n{block}").as_str()));
+    assert_eq!(of("### A2"), Some("### A2\ntwo"));
     assert_eq!(
         of("## A"),
-        Some(format!("## A\n### A1\none\n{block}\n### A2\ntwo"))
+        Some(format!("## A\n### A1\none\n{block}\n### A2\ntwo").as_str())
     );
-    assert_eq!(of("### B1").as_deref(), Some("### B1\nthree"));
+    assert_eq!(of("### B1"), Some("### B1\nthree"));
     assert_eq!(of("## no heading"), None);
 }
 
@@ -125,10 +104,7 @@ fn every_use_case_is_in_the_navigation_and_the_list_in_one_order() {
     let summary = read(&docs().join("SUMMARY.md"));
 
     let nav = linked(&summary, "use-cases/");
-    let listed_in_order = linked(
-        section(&index, "## The pages, in order", Some("## The examples")),
-        "](./",
-    );
+    let listed_in_order = linked(section(&index, "## The pages, in order"), "](./");
 
     assert_eq!(
         nav, listed_in_order,
@@ -467,7 +443,7 @@ const RELEASE_0_18_0_FIELDS: &[&str] = &[
 #[test]
 fn compatibility_names_release_0_18_0_and_what_each_absent_field_of_wave_4_means() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let table = section(&page, "### The fields of release 0.18.0", Some("\n### "));
+    let table = section(&page, "### The fields of release 0.18.0");
     let rows: Vec<&str> = table.lines().filter(|l| l.starts_with('|')).collect();
     for field in RELEASE_0_18_0_FIELDS {
         let name = format!("`{field}`");
@@ -500,7 +476,7 @@ fn release_heading(release: &str) -> String {
 /// The section of `release` in the compatibility page, such as "0.25.0", with each run of white
 /// space as one space.
 fn release_section(page: &str, release: &str) -> String {
-    one_line(section(page, &release_heading(release), Some("\n## ")))
+    one_line(section(page, &release_heading(release)))
 }
 
 /// The compatibility page `page` has the sections of release `newer` and of release `older`, and
@@ -518,25 +494,24 @@ fn assert_release_above(page: &str, newer: &str, older: &str) {
 
 /// The changes of Wave 11 were in a few paragraphs. The page had no section that tells a
 /// reader of the release notes what to do. The section sits above the one of release 0.24.0, and
-/// the opening of the page links to both.
+/// the section of the Rust library links to both.
 #[test]
 fn compatibility_has_a_section_for_release_0_25_0_above_release_0_24_0_and_links_to_both() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
     assert_release_above(&page, "0.25.0", "0.24.0");
 
-    let opening = &page[..page.find("\n## The documents").unwrap()];
+    let rust_library = section(&page, "## The Rust library");
     for anchor in [
         "(#release-0250-changes-that-need-action)",
         "(#release-0240-changes-that-need-action)",
     ] {
-        assert!(opening.contains(anchor), "the opening lacks {anchor}");
+        assert!(
+            rust_library.contains(anchor),
+            "the section of the Rust library lacks {anchor}"
+        );
     }
 
-    let release = section(
-        &page,
-        "## Release 0.25.0: changes that need action",
-        Some("\n## "),
-    );
+    let release = section(&page, "## Release 0.25.0: changes that need action");
     for heading in [
         "### For a user of the command line or of a document\n",
         "### For a user of the CI drop-ins\n",
@@ -660,7 +635,7 @@ fn the_page_names_each_document_that_carries_the_record_of_a_cluster_with_the_re
 
     let page = read(&docs().join(COMPATIBILITY_PAGE));
     let release = release_section(&page, "0.25.0");
-    let documents = one_line(section(&page, "## The documents", Some("\n## ")));
+    let documents = one_line(section(&page, "## The documents"));
     for id in &carrying {
         assert!(
             release.contains(&format!("`{id}`")),
@@ -733,7 +708,7 @@ fn the_variables_of_the_gitlab_preflight_job_are_described_on_gitlab_md_and_list
 
     // the table abbreviates a run of names: `STRATA_PREFLIGHT_CLOUD`, `_TIER`, `_RECORDS`
     let gitlab = read(&docs().join("automation/gitlab.md"));
-    let table = section(&gitlab, "## The variables", Some("\n## "));
+    let table = section(&gitlab, "## The variables");
     for name in &names {
         let short = format!("`{}`", name.trim_start_matches("STRATA_PREFLIGHT"));
         assert!(
@@ -775,7 +750,7 @@ fn the_variables_of_the_gitlab_preflight_job_are_described_on_gitlab_md_and_list
 #[test]
 fn stop_a_build_shows_the_comment_and_the_watch_of_the_workflow() {
     let page = read(&docs().join("use-cases/stop-a-build.md"));
-    let runs = section(&page, "## Where this runs", None);
+    let runs = section(&page, "## Where this runs");
     let flat = one_line(runs);
     for needle in [
         "`preflight-comment.yml`, or `pr-comment.sh --preflight` on another host, posts the report as a comment",
@@ -1485,7 +1460,7 @@ fn the_rows_of_the_checks_that_the_wave_16_live_window_ran_state_a_result() {
 #[test]
 fn the_rows_of_the_checks_of_public_sh_state_a_result() {
     let page = read(&docs().join(LIVE_RUNS_PAGE));
-    let public = section(&page, "## public.sh", Some("\n## "));
+    let public = section(&page, "## public.sh");
     rows_with_a_result(
         public,
         &[
@@ -1520,7 +1495,7 @@ fn the_rows_of_the_checks_that_the_wave_11_live_window_ran_state_a_result() {
     );
 
     // stage 6 needs a cluster two minor versions behind, and a baseline check needs the same
-    let packs = section(&page, "## validate-packs.sh", Some("\n## "));
+    let packs = section(&page, "## validate-packs.sh");
     for needle in ["-var k8s_version=1.35.8", "TF_VAR_k8s_version=1.35.8"] {
         assert!(
             packs.contains(needle),
@@ -1535,17 +1510,9 @@ fn the_rows_of_the_checks_that_the_wave_11_live_window_ran_state_a_result() {
 #[test]
 fn a_rule_that_waits_for_the_route_says_why_and_a_rule_that_the_route_answers_does_not_wait() {
     let page = read(&docs().join(PREFLIGHT_RULES_PAGE));
-    let answers = section(
-        &page,
-        "### The checks that the route answers",
-        Some("\n### "),
-    );
-    let waits = section(
-        &page,
-        "### The checks that wait for a call of the route",
-        Some("\n### "),
-    );
-    let gaps = section(&page, "### The gaps that preflight fills", Some("\n## "));
+    let answers = section(&page, "### The checks that the route answers");
+    let waits = section(&page, "### The checks that wait for a call of the route");
+    let gaps = section(&page, "### The gaps that preflight fills");
     assert!(answers.contains("| `eks-ami-type` |"), "{answers}");
     for (name, table) in [("waits", waits), ("gaps", gaps)] {
         assert!(
@@ -1564,7 +1531,7 @@ fn a_rule_that_waits_for_the_route_says_why_and_a_rule_that_the_route_answers_do
     }
 
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
-    let route = section(&runs, "## validate-route.sh", Some("\n## route-bodies.sh"));
+    let route = section(&runs, "## validate-route.sh");
     for row in route
         .lines()
         .filter(|l| l.starts_with('|') && l.to_lowercase().contains("no result yet"))
@@ -1620,11 +1587,10 @@ fn names_a_command(text: &str, names: &[String]) -> bool {
 #[test]
 fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a_day() {
     let page = read(&docs().join(LOOP_PAGE));
-    let top = section(&page, "# The everyday loop", Some("\n## "));
+    let first = blocks_of(&page).into_iter().next().unwrap_or_default();
     assert!(
-        one_line(top)
-            .contains("its content can still change, and its name and number stay the same."),
-        "the page does not open with the reason: {top}"
+        first.contains("its content can still change, and its name and number stay the same."),
+        "the page does not open with the reason: {first}"
     );
     let headings: Vec<&str> = page.lines().filter(|l| l.starts_with("## ")).collect();
     assert_eq!(
@@ -1637,7 +1603,7 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
         ]
     );
     // the jobs of the file that a team copies, in the order of the page
-    let start = section(&page, "## Start from nothing", Some("\n## "));
+    let start = section(&page, "## Start from nothing");
     for job in [
         "`comment`",
         "`verify`",
@@ -1659,7 +1625,7 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
 #[test]
 fn a_day_of_work_gives_each_step_what_you_do_what_strata_tells_you_and_where_it_runs() {
     let text = the_loop();
-    let part = section(&text, "## Each step at a glance", Some("\n## "));
+    let part = section(&text, "## Each step at a glance");
     let header = part
         .lines()
         .find(|l| l.starts_with('|'))
@@ -1690,8 +1656,11 @@ fn a_day_of_work_gives_each_step_what_you_do_what_strata_tells_you_and_where_it_
 fn the_chart_of_the_everyday_loop_has_a_lane_for_you_the_pipeline_and_the_night_and_no_box_names_a_command()
  {
     let text = the_loop();
-    let part = section(&text, "## Each step at a glance", Some("\n## "));
-    let chart = section(part, "```mermaid", Some("\n```\n"));
+    let part = section(&text, "## Each step at a glance");
+    let chart = common::code_blocks(part, "mermaid")
+        .into_iter()
+        .next()
+        .expect("the part has a chart");
     let names = command_words();
 
     let mut lanes: Vec<(String, Vec<String>)> = Vec::new();
@@ -1737,7 +1706,7 @@ fn the_chart_of_the_everyday_loop_has_a_lane_for_you_the_pipeline_and_the_night_
 #[test]
 fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_today() {
     let text = the_loop();
-    let part = section(&text, "## The jobs and their commands", Some("\n## "));
+    let part = section(&text, "## The jobs and their commands");
     let header = part
         .lines()
         .find(|l| l.starts_with('|'))
@@ -1925,7 +1894,7 @@ fn each_place_that_says_what_latest_picks_says_that_a_pre_release_is_not_the_pic
 #[test]
 fn the_merge_step_of_a_day_of_work_says_that_the_gate_fails_and_each_step_names_a_place() {
     let text = the_loop();
-    let part = section(&text, "## Each step at a glance", Some("\n## "));
+    let part = section(&text, "## Each step at a glance");
     let names = command_words();
     for row in table_rows(part, "|") {
         let place = &row[2];
@@ -2101,11 +2070,7 @@ fn the_book_names_each_file_of_tests_common_that_another_package_includes() {
     assert_eq!(named, included, "the rule of Tests in code.md: {rule}");
 
     let page = read(&docs().join(BUILD_TEST_PAGE));
-    let table = section(
-        &page,
-        "## Where the code goes",
-        Some("## Where a script goes"),
-    );
+    let table = section(&page, "## Where the code goes");
     let rows = table_rows(table, "|");
     for file in &included {
         let cell = format!("`tests/common/{file}`");
@@ -2200,13 +2165,11 @@ fn the_rule_of_the_reads_in_code_md_names_each_function_of_src_json() {
         "the scan finds the functions: {functions:?}"
     );
     let page = read(&docs().join(CODE_PAGE));
-    let types = one_line(section(&page, "\n## Types and data\n", Some("\n## ")));
-    let rule = section(
-        &types,
+    let rule = block(
+        section(&page, "## Types and data"),
         "Read them with the helpers of `src/json.rs`.",
-        Some(" - "),
     );
-    let named: BTreeSet<&str> = code_spans(rule).into_iter().collect();
+    let named: BTreeSet<&str> = code_spans(&rule).into_iter().collect();
     let left_out: Vec<&String> = functions
         .iter()
         .filter(|f| !named.contains(f.as_str()))
@@ -2322,27 +2285,26 @@ fn the_block_of_a_numbered_step_does_not_hold_the_next_step() {
 // ---- the release notes and the live results at the end of Wave 12 -------------------------------
 
 /// The changes of Wave 12 were in paragraphs that start "After 0.25.0", and most gave no action.
-/// The section sits above the one of release 0.25.0, and the opening of the page links to all
-/// three sections.
+/// The section sits above the one of release 0.25.0, and the section of the Rust library links
+/// to all three sections.
 #[test]
 fn compatibility_has_a_section_for_release_0_26_0_above_release_0_25_0_and_links_to_all_three() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
     assert_release_above(&page, "0.26.0", "0.25.0");
 
-    let opening = &page[..page.find("\n## The documents").unwrap()];
+    let rust_library = section(&page, "## The Rust library");
     for anchor in [
         "(#release-0260-changes-that-need-action)",
         "(#release-0250-changes-that-need-action)",
         "(#release-0240-changes-that-need-action)",
     ] {
-        assert!(opening.contains(anchor), "the opening lacks {anchor}");
+        assert!(
+            rust_library.contains(anchor),
+            "the section of the Rust library lacks {anchor}"
+        );
     }
 
-    let release = section(
-        &page,
-        "## Release 0.26.0: changes that need action",
-        Some("\n## "),
-    );
+    let release = section(&page, "## Release 0.26.0: changes that need action");
     for heading in [
         "### First: a saved directory of a cluster group can hold a password in clear\n",
         "### For a user of the command line or of a document\n",
@@ -2434,19 +2396,17 @@ fn the_section_of_release_0_26_0_names_the_characters_that_the_canonical_text_es
 /// `strata-upstream` keeps none.
 #[test]
 fn the_gitlab_job_that_the_section_names_keeps_the_artifact_and_strata_upstream_keeps_none() {
-    let yml = repo_file(GITLAB_DROP_IN);
-    let upstream = section(
-        &yml,
-        "\nstrata-upstream:\n",
-        Some("\nstrata-upstream-save:\n"),
-    );
+    let drop_in = gitlab_drop_in();
+    let upstream = drop_in["strata-upstream"]
+        .as_mapping()
+        .expect("the drop-in has the job strata-upstream");
     assert!(
-        !upstream.contains("artifacts:"),
+        !upstream.contains_key("artifacts"),
         "strata-upstream keeps an artifact"
     );
-    let save = section(&yml, "\nstrata-upstream-save:\n", Some("\n# "));
-    assert!(
-        save.contains("paths: [\"$STRATA_SAVE\"]"),
+    assert_eq!(
+        strings(&drop_in["strata-upstream-save"]["artifacts"]["paths"]),
+        ["$STRATA_SAVE"],
         "strata-upstream-save keeps no artifact"
     );
 }
@@ -2518,7 +2478,6 @@ fn the_behind_pages_link_the_version_that_palette_calls_the_latest_from_the_pre_
     let latest = one_line(section(
         &packs,
         "## The version that Palette calls the latest",
-        Some("\n## "),
     ));
     assert!(
         latest.contains(
@@ -2577,7 +2536,7 @@ fn riff_mounts_the_code_of_palette_and_the_book_says_where_a_session_finds_it() 
     ] {
         assert!(page.contains(needle), "changes.md lacks {needle:?}");
     }
-    let code = section(&changes, "\n## The code of Palette\n", Some("\n## "));
+    let code = section(&changes, "## The code of Palette");
     assert!(
         !code.contains("`~/"),
         "the section names a path of the host:\n{code}"
@@ -2628,7 +2587,7 @@ fn each_cache_and_the_state_of_a_session_are_in_a_folder_that_the_session_can_wr
 
     let page = read(&docs().join("development/changes.md"));
     let heading = "### Where the caches and the state go";
-    let page = one_line(section(&page, heading, Some("\n## ")));
+    let page = one_line(section(&page, heading));
     for needle in [
         format!("`{cargo}`, the volume `strata-cargo`"),
         format!("`{sccache}`, the volume `strata-sccache`"),
@@ -2684,7 +2643,7 @@ fn the_go_of_the_session_image_is_not_older_than_the_go_line_of_each_module() {
     );
 
     let changes = read(&docs().join("development/changes.md"));
-    let page = one_line(section(&changes, "\n## The session image\n", Some("\n## ")));
+    let page = one_line(section(&changes, "## The session image"));
     for needle in [
         "When a pull request changes the `go` line of a `go.mod`, change `GO_VERSION` and `GO_SHA256` in the same pull request.",
         "The test fails when `GO_VERSION` is older than the `go` line of a module that Git tracks.",
@@ -2935,27 +2894,15 @@ fn the_pages_of_the_observer_keep_to_the_style_rules() {
 #[test]
 fn the_page_of_the_service_states_four_limits_and_five_costs() {
     let page = read(&docs().join(OBSERVER_PAGE));
-    let section = |from: &str, to: &str| {
-        let start = page
-            .find(from)
-            .unwrap_or_else(|| panic!("no section {from}"));
-        let end = page[start..]
-            .find(to)
-            .unwrap_or_else(|| panic!("no section {to}"));
-        page[start..start + end].to_string()
-    };
-    let limits = section(
-        "## What the observer does not see",
-        "## What you give the observer",
-    );
-    let costs = section("## What you give the observer", "## `re-baseline needed`");
+    let limits = section(&page, "## What the observer does not see");
+    let costs = section(&page, "## What you give the observer");
     let items = |text: &str| {
         text.lines()
             .filter(|l| l.starts_with(|c: char| c.is_ascii_digit()))
             .count()
     };
-    assert_eq!(items(&limits), 4, "{limits}");
-    assert_eq!(items(&costs), 5, "{costs}");
+    assert_eq!(items(limits), 4, "{limits}");
+    assert_eq!(items(costs), 5, "{costs}");
     for fact in [
         "A tag that moves at its source",
         "A change on the cluster with `kubectl edit`",
@@ -3095,7 +3042,7 @@ fn the_results_of_the_wave_15_live_window_are_in_the_book() {
     ] {
         // the rows of #647, #648, and #732 wait for the next live window, so they are not in this
         // test. The window of Wave 17 ran the rows of #619.
-        let part = section(&runs, &format!("## {script}"), Some("\n## "))
+        let part = section(&runs, &format!("## {script}"))
             .lines()
             .filter(|line| {
                 !["#647", "#648", "#732"]
@@ -3116,7 +3063,7 @@ fn the_results_of_the_wave_15_live_window_are_in_the_book() {
             );
         }
     }
-    let part = section(&runs, "## observer.sh", Some("\n## "));
+    let part = section(&runs, "## observer.sh");
     let rows = [
         "| A content cycle | 12 | 13 |",
         "| `behind`, the first command of a versions cycle | 13 | 13 |",
@@ -3158,7 +3105,7 @@ fn the_results_of_the_wave_15_live_window_are_in_the_book() {
             assert!(!text.contains(old), "{page} still says {old:?}");
         }
     }
-    let role = section(&runs, "## observer-role.sh", Some("\n## "));
+    let role = section(&runs, "## observer-role.sh");
     assert!(
         role.contains("`role-audits`") && role.contains("HTTP 403 with the code `AccessDenied`")
     );
@@ -3602,7 +3549,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     }
     let new = "| `vault-runs` |";
     // each other row of the script passed, and so did the row of pebbles of platform.sh
-    let section = section(&runs, "\n## platform-boundary.sh\n", Some("\n## "));
+    let section = section(&runs, "## platform-boundary.sh");
     let rows: Vec<&str> = section.lines().filter(|l| l.starts_with("| `")).collect();
     let passed: Vec<&str> = rows
         .iter()
@@ -3864,7 +3811,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_20() {
         rows_say(&[refused_rows], result);
     }
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
-    let said = one_line(section(&runs, "\n## platform-boundary.sh\n", Some("\n## ")));
+    let said = one_line(section(&runs, "## platform-boundary.sh"));
     for needle in [
         "A live run of case 3 took the packs from an OCI registry with the variable, and `fluentbit` and `crossplane` left the platform.",
         "That run passed 9 checks and failed none, and `set-refused` gave 0.",
@@ -4030,7 +3977,7 @@ fn the_pages_state_the_results_of_platform_sh_in_the_third_live_window_of_wave_1
     // each other row of the script passed, apart from the row of #701
     let workload = "| `workload-packs-ready` |";
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
-    let rows: Vec<&str> = section(&runs, "\n## platform.sh\n", Some("\n## "))
+    let rows: Vec<&str> = section(&runs, "## platform.sh")
         .lines()
         .filter(|l| l.starts_with("| `"))
         .collect();
@@ -4125,7 +4072,7 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
     }
     // the rows above are each row of the table
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
-    let release = section(&runs, "\n## The release of the provider\n", Some("\n## "));
+    let release = section(&runs, "## The release of the provider");
     let named: BTreeSet<&str> = passed
         .into_iter()
         .chain(others.map(|(start, _)| start))
@@ -4452,17 +4399,17 @@ fn step_6_of_the_deploy_states_the_three_results_of_cloud_run() {
 /// `strata report` adds two changes that break code outside the crate. One is a required method of
 /// the public trait `Renderer`. The other is a variant of `Error`, which is not
 /// `#[non_exhaustive]`. The section of release 0.27.0 sits above the one of release 0.26.0. The
-/// opening of the page links to each section of a release, and the section gives the action for
+/// section of the Rust library links to each section of a release, and the section gives the action for
 /// each change.
 #[test]
 fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_of_the_report() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
     assert_release_above(&page, "0.27.0", "0.26.0");
 
-    let opening = &page[..page.find("\n## The documents").unwrap()];
+    let rust_library = section(&page, "## The Rust library");
     assert!(
-        one_line(opening).contains("Thirteen sections list the changes that need action"),
-        "the opening does not name thirteen sections"
+        one_line(rust_library).contains("Thirteen sections list the changes that need action"),
+        "the section of the Rust library does not name thirteen sections"
     );
     for anchor in [
         "(#release-0400-changes-that-need-action)",
@@ -4479,15 +4426,14 @@ fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_o
         "(#release-0250-changes-that-need-action)",
         "(#release-0240-changes-that-need-action)",
     ] {
-        assert!(opening.contains(anchor), "the opening lacks {anchor}");
+        assert!(
+            rust_library.contains(anchor),
+            "the section of the Rust library lacks {anchor}"
+        );
     }
 
-    let release = section(
-        &page,
-        "## Release 0.27.0: changes that need action",
-        Some("\n## "),
-    );
-    let library = section(release, "### For a user of the library of strata\n", None);
+    let release = section(&page, "## Release 0.27.0: changes that need action");
+    let library = section(release, "### For a user of the library of strata");
     let renderer = block(library, "`render::Renderer`");
     for needed in ["`render_report`", "required", "Add `fn render_report"] {
         assert!(renderer.contains(needed), "the item lacks {needed:?}");
@@ -4588,12 +4534,8 @@ fn the_section_of_release_0_36_0_names_each_change_of_the_markdown_of_a_quoted_t
 #[test]
 fn the_section_of_release_0_27_0_gives_the_new_path_for_each_removed_old_path() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let release = section(
-        &page,
-        "## Release 0.27.0: changes that need action",
-        Some("\n## "),
-    );
-    let library = section(release, "### For a user of the library of strata\n", None);
+    let release = section(&page, "## Release 0.27.0: changes that need action");
+    let library = section(release, "### For a user of the library of strata");
     let paths = block(library, "The old paths of the types of Palette are gone");
     for needed in [
         "`strata::cloud`",
@@ -4613,13 +4555,13 @@ fn the_section_of_release_0_27_0_gives_the_new_path_for_each_removed_old_path() 
         assert!(constants.contains(needed), "the item lacks {needed:?}");
     }
 
-    let opening = one_line(&page[..page.find("\n## The documents").unwrap()]);
+    let rust_library = one_line(section(&page, "## The Rust library"));
     assert!(
-        opening.contains("release 0.27.0 removed the old paths"),
+        rust_library.contains("release 0.27.0 removed the old paths"),
         "the page does not say that release 0.27.0 removed the old paths"
     );
     assert!(
-        !opening.contains("They stay for one minor release"),
+        !rust_library.contains("They stay for one minor release"),
         "the page says that the constants of a state stay"
     );
 }
@@ -4630,19 +4572,15 @@ fn the_section_of_release_0_27_0_gives_the_new_path_for_each_removed_old_path() 
 /// the heading `heading` and ends at the next heading of its level.
 fn release_0_27_0_part(heading: &str) -> String {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let release = section(
-        &page,
-        "## Release 0.27.0: changes that need action",
-        Some("\n## "),
-    );
-    one_line(section(release, heading, Some("\n### ")))
+    let release = section(&page, "## Release 0.27.0: changes that need action");
+    one_line(section(release, heading))
 }
 
 /// The section of release 0.27.0 said nothing of the rule `eks-ami-type` and of five changes of
 /// `strata-preflight` that can break a script or a pipeline. Each one has its action.
 #[test]
 fn the_section_of_release_0_27_0_names_each_change_of_strata_preflight_that_can_break_a_script() {
-    let part = release_0_27_0_part("### For a user of the command line or of a document\n");
+    let part = release_0_27_0_part("### For a user of the command line or of a document");
     for needle in [
         // the rule that left the catalog
         "**`strata-preflight`: the rule `eks-ami-type` is gone.**",
@@ -4672,17 +4610,23 @@ fn the_section_of_release_0_27_0_names_each_change_of_strata_preflight_that_can_
     }
 }
 
+/// The item whose `id` is `id` in the list `list` of the YAML document `doc`, such as a rule of
+/// `strata-preflight`.
+fn item_with_id<'a>(doc: &'a serde_yaml::Value, list: &str, id: &str) -> &'a serde_yaml::Value {
+    doc[list]
+        .as_sequence()
+        .and_then(|items| items.iter().find(|item| item["id"] == id))
+        .unwrap_or_else(|| panic!("the document has no item {id} in {list}"))
+}
+
 /// The rule `gke-no-release-channel` has the range `<4.11`, so the section says "below 4.11", and
 /// the example of the page uses a release in that range.
 #[test]
 fn compatibility_says_that_gke_no_release_channel_is_demoted_below_4_11_only() {
     let rules = repo_file("crates/strata-preflight/rules/kubernetes.yaml");
-    let rule = section(
-        &rules,
-        "  - id: gke-no-release-channel\n",
-        Some("\n  - id: "),
-    );
-    assert!(rule.contains("releases: \"<4.11\""), "{rule}");
+    let rules: serde_yaml::Value = serde_yaml::from_str(&rules).unwrap();
+    let rule = item_with_id(&rules, "rules", "gke-no-release-channel");
+    assert_eq!(rule["releases"], "<4.11", "{rule:?}");
 
     let page = one_line(&read(&docs().join(COMPATIBILITY_PAGE)));
     assert!(
@@ -4701,7 +4645,7 @@ fn compatibility_says_that_gke_no_release_channel_is_demoted_below_4_11_only() {
 /// the 5xx said that each 5xx other than a named code is an error.
 #[test]
 fn the_section_of_release_0_27_0_names_each_change_of_the_library_of_strata_preflight() {
-    let part = release_0_27_0_part("### For a user of the library of strata-preflight\n");
+    let part = release_0_27_0_part("### For a user of the library of strata-preflight");
     for needle in [
         "The list [After 0.26.0](#the-rust-library) gives the details.",
         "`confidence::promotion` has a third argument, `release: Option<&str>`.",
@@ -4782,7 +4726,7 @@ fn each_row_of_live_runs_with_no_result_gives_its_reason() {
 fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for() {
     let page = read(&docs().join(LIVE_RUNS_PAGE));
     let none = |row: &str| !row.to_lowercase().contains("no result yet");
-    let contract = section(&page, "## contract.sh", Some("\n## "));
+    let contract = section(&page, "## contract.sh");
     for item in [
         "#390", "#393", "#530", "#539", "#540", "#543", "#554", "#567", "#576",
     ] {
@@ -4793,18 +4737,18 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
         assert!(!rows.is_empty(), "contract.sh has no row for {item}");
         assert!(rows.iter().all(|r| none(r)), "{item}: {rows:?}");
     }
-    let profiles = section(&page, "## contract-profiles.sh", Some("\n## "));
+    let profiles = section(&page, "## contract-profiles.sh");
     for row in profiles.lines().filter(|l| l.contains("#531")) {
         assert!(none(row), "{row}");
     }
-    let tiers = section(&page, "## tiers.sh", Some("\n## "));
+    let tiers = section(&page, "## tiers.sh");
     let pool: Vec<&str> = tiers
         .lines()
         .filter(|l| l.starts_with("| `pool-"))
         .collect();
     assert_eq!(pool.len(), 9, "{pool:?}");
     assert!(pool.iter().all(|r| none(r)), "{pool:?}");
-    let plan = section(&page, "## preflight-plan.sh", Some("\n## "));
+    let plan = section(&page, "## preflight-plan.sh");
     for name in [
         "instancetypes-cpu",
         "instancetypes-default-filter",
@@ -4820,7 +4764,7 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
     }
 
     let has_result = |section_name: &str, anchor: &str| {
-        let part = section(&page, section_name, Some("\n## "));
+        let part = section(&page, section_name);
         let rows: Vec<&str> = part.lines().filter(|l| l.contains(anchor)).collect();
         assert!(!rows.is_empty(), "{section_name} has no row for {anchor}");
         for row in rows {
@@ -4831,7 +4775,7 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
         has_result("## report-send.sh", &format!("| {check}"));
     }
     // #574 gave the endpoint a label of its own, and a live run found the issue under it
-    let send = section(&page, "## report-send.sh", Some("\n## "));
+    let send = section(&page, "## report-send.sh");
     let issue = send
         .lines()
         .find(|l| l.starts_with("| `issue`"))
@@ -4884,16 +4828,16 @@ fn the_rules_of_the_instance_type_routes_that_only_the_code_of_palette_gives_are
     }
 
     let facts = repo_file("xtask/facts/limits.yaml");
+    let facts: serde_yaml::Value = serde_yaml::from_str(&facts).unwrap();
     for id in [
         "limit-instance-type-default-filter",
         "limit-instance-type-free-credit",
     ] {
-        let fact = section(&facts, &format!("  - id: {id}\n"), Some("\n  - id: "));
-        assert!(
-            fact.contains(
-                "unchecked: The page states the rule from the source of Palette, and no run shows it."
-            ),
-            "{fact}"
+        let fact = item_with_id(&facts, "facts", id);
+        assert_eq!(
+            fact["unchecked"],
+            "The page states the rule from the source of Palette, and no run shows it.",
+            "{id}"
         );
     }
 }
@@ -5173,14 +5117,14 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
         "loop.md still says that only the setting starts the send"
     );
 
-    let day = section(&text, "## Each step at a glance", Some("\n## "));
+    let day = section(&text, "## Each step at a glance");
     assert!(
         table_rows(day, "|").iter().any(|row| row[0]
             == "A job writes a note about a value that strata does not know"
             && row[1].contains("Strata sends nothing unless you choose the send.")),
         "the day of work has no row for the note"
     );
-    let jobs = section(&text, "## The jobs and their commands", Some("\n## "));
+    let jobs = section(&text, "## The jobs and their commands");
     let row = table_rows(jobs, "|")
         .into_iter()
         .find(|row| row[0] == "A note of an unknown value")
@@ -5191,7 +5135,7 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
     );
     assert!(row[4].contains("(./use-cases/unknown-value.md)"), "{row:?}");
 
-    let unknown = section(&text, "## A value that strata does not know", Some("\n## "));
+    let unknown = section(&text, "## A value that strata does not know");
     assert!(
         unknown.contains("`just playground unknown-value` serves a tenant with such a value."),
         "the section of the note has no seed"
@@ -5218,7 +5162,7 @@ fn loop_sh_has_the_check_report_log_and_the_book_has_its_row() {
     );
 
     let page = read(&docs().join(LIVE_RUNS_PAGE));
-    let part = section(&page, "## loop.sh", Some("\n## "));
+    let part = section(&page, "## loop.sh");
     let row = part
         .lines()
         .find(|l| l.starts_with("| `report-log` |"))
@@ -5235,12 +5179,8 @@ fn loop_sh_has_the_check_report_log_and_the_book_has_its_row() {
 /// the heading `heading` and ends at the next heading of its level.
 fn release_0_28_0_part(heading: &str) -> String {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let release = section(
-        &page,
-        "## Release 0.28.0: changes that need action",
-        Some("\n## "),
-    );
-    one_line(section(release, heading, Some("\n### ")))
+    let release = section(&page, "## Release 0.28.0: changes that need action");
+    one_line(section(release, heading))
 }
 
 /// The section of release 0.28.0 sits above the one of release 0.27.0. It gives the action for
@@ -5253,13 +5193,9 @@ fn the_section_of_release_0_28_0_gives_the_action_for_each_change_of_the_cleanup
     let page = read(&docs().join(COMPATIBILITY_PAGE));
     assert_release_above(&page, "0.28.0", "0.27.0");
 
-    let release = section(
-        &page,
-        "## Release 0.28.0: changes that need action",
-        Some("\n## "),
-    );
-    let part = |heading: &str| one_line(section(release, heading, Some("\n### ")));
-    let command_line = part("### For a user of the command line or of a document\n");
+    let release = section(&page, "## Release 0.28.0: changes that need action");
+    let part = |heading: &str| one_line(section(release, heading));
+    let command_line = part("### For a user of the command line or of a document");
     for needle in [
         "**`strata packs`: `latest` marks the version that `<name>@latest` records.**",
         "`latest` marks `1.29.0` now.",
@@ -5277,7 +5213,7 @@ fn the_section_of_release_0_28_0_gives_the_action_for_each_change_of_the_cleanup
             "the part of the command line lacks {needle:?}"
         );
     }
-    let strata = part("### For a user of the library of strata\n");
+    let strata = part("### For a user of the library of strata");
     for needle in [
         "`snapshot::cluster_tiers` gives a `Result`.",
         "`error::Error::StaleRecord` has the new field `name: String`.",
@@ -5285,7 +5221,7 @@ fn the_section_of_release_0_28_0_gives_the_action_for_each_change_of_the_cleanup
     ] {
         assert!(strata.contains(needle), "the library part lacks {needle:?}");
     }
-    let preflight = part("### For a user of the library of strata-preflight\n");
+    let preflight = part("### For a user of the library of strata-preflight");
     for needle in [
         "`world::Engine`, `world::ENGINES`, and `run::RULES_SCHEMA` are not public.",
         "`semver_numbers`",
@@ -5296,11 +5232,7 @@ fn the_section_of_release_0_28_0_gives_the_action_for_each_change_of_the_cleanup
         );
     }
     // the additions are in the first section of the page
-    let library = one_line(section(
-        &page,
-        "## The Rust library",
-        Some("\n## The documents"),
-    ));
+    let library = one_line(section(&page, "## The Rust library"));
     for needle in [
         "After 0.27.0, `timestamp` is a public module of `strata`.",
         "After 0.27.0, `render::Format` has `ALL`, `as_str`, and `from_text`",
@@ -5319,7 +5251,7 @@ fn the_section_of_release_0_28_0_gives_the_action_for_each_change_of_the_cleanup
 /// pre-release.
 #[test]
 fn the_book_states_the_cases_where_latest_is_not_the_version_that_the_ref_records() {
-    let command_line = release_0_28_0_part("### For a user of the command line or of a document\n");
+    let command_line = release_0_28_0_part("### For a user of the command line or of a document");
     for needle in [
         "The two differ when the highest version is a pre-release and the registry has a version that is not a pre-release.",
         "`latest` marks one of the versions that the listing keeps.",
@@ -5338,7 +5270,7 @@ fn the_book_states_the_cases_where_latest_is_not_the_version_that_the_ref_record
         !command_line.contains("the registry has another version"),
         "two pre-releases are another version, and the marks are on one version"
     );
-    let library = release_0_28_0_part("### For a user of the library of strata\n");
+    let library = release_0_28_0_part("### For a user of the library of strata");
     assert!(
         library.contains("`ops::PackBuild::latest` is true for the version that `pack:<name>@latest` records, of the versions that the listing keeps."),
         "the library item lacks the versions that the listing keeps"
@@ -5393,11 +5325,9 @@ fn the_book_states_the_cases_where_latest_is_not_the_version_that_the_ref_record
 #[test]
 fn the_older_paragraph_of_strata_packs_points_at_the_change_of_latest_in_release_0_28_0() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let order = one_line(section(&page, "### The order of versions", Some("\n### ")));
-    let item = section(
-        &order,
+    let item = block(
+        section(&page, "### The order of versions"),
         "**`strata packs` lists a pre-release below its version.**",
-        Some("Three more results"),
     );
     assert!(
         item.contains(
@@ -5428,7 +5358,7 @@ fn the_book_says_that_an_older_read_error_that_is_not_text_names_the_older_key()
 #[test]
 fn the_book_states_which_groups_get_a_new_values_hash_and_what_a_password_that_strata_cannot_mask_does()
  {
-    let command_line = release_0_28_0_part("### For a user of the command line or of a document\n");
+    let command_line = release_0_28_0_part("### For a user of the command line or of a document");
     for needle in [
         "Other values keep their hash. That includes values of no canonical form that hold no password.",
         "A record of 0.27.0 of a group with such values has the same `policy` tier as a new record.",
@@ -5457,7 +5387,7 @@ fn the_book_states_which_groups_get_a_new_values_hash_and_what_a_password_that_s
 #[test]
 fn the_page_of_the_versions_names_the_four_values_that_change_after_0_27_0_with_no_new_id() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let documents = one_line(section(&page, "## The documents", Some("\n## ")));
+    let documents = one_line(section(&page, "## The documents"));
     for needle in [
         "Four values change after 0.27.0 with no new id.",
         "[Release 0.28.0](#release-0280-changes-that-need-action) gives the action for each one.",
@@ -5513,16 +5443,7 @@ fn the_section_of_release_0_28_0_names_each_non_exhaustive_type_of_the_send() {
         .filter_map(|(_, item)| item.strip_prefix("pub enum ")?.split_whitespace().next())
         .collect();
     assert!(marked.len() >= 2, "the send has marked types: {marked:?}");
-    let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let library = one_line(section(
-        section(
-            &page,
-            "## Release 0.28.0: changes that need action",
-            Some("\n## "),
-        ),
-        "### For a user of the library of strata\n",
-        Some("\n### "),
-    ));
+    let library = release_0_28_0_part("### For a user of the library of strata");
     for name in marked {
         assert!(
             library.contains(&format!("`closed_set::unknown::send::{name}`")),
@@ -5696,23 +5617,22 @@ fn the_top_of_the_everyday_loop_says_what_a_row_is_and_uses_one_word_for_each_th
 }
 
 /// The canonical text of a string moves more hashes than the item of release 0.26.0 names. The
-/// general paragraph names each one, and the section of release 0.28.0 corrects the item.
+/// section of the documents names each one, and the section of release 0.28.0 corrects the item.
 #[test]
 fn compatibility_names_each_hash_that_the_canonical_text_moves_and_what_same_release_says() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let general = one_line(section(
-        &page,
-        "One root changes after 0.25.0 with no new id.",
-        Some("One saved directory changes after 0.25.0"),
-    ));
+    let documents = one_line(section(&page, "## The documents"));
     for needle in [
         "Each hash that covers such a character changes. These are `valuesHash`, `contentHash`, `variablesHash`, `hash.authored` and `hash.node` of a pack, `contentDigest`, and the `hash` of a tier. So the `root` changes.",
         "The policy tier of a cluster sorts its role bindings, their subjects, and its namespaces by the same text",
         "`same-release` of such a pair gives `different` and exit `1`.",
     ] {
-        assert!(general.contains(needle), "the paragraph lacks {needle:?}");
+        assert!(
+            documents.contains(needle),
+            "the section of the documents lacks {needle:?}"
+        );
     }
-    let command_line = release_0_28_0_part("### For a user of the command line or of a document\n");
+    let command_line = release_0_28_0_part("### For a user of the command line or of a document");
     for needle in [
         "**The root item of release 0.26.0 names four hashes. Four more hashes change with it.**",
         "They are `contentDigest`, `hash.authored` and `hash.node` of a pack, and the `hash` of a tier.",
@@ -5732,11 +5652,7 @@ fn compatibility_names_each_hash_that_the_canonical_text_moves_and_what_same_rel
 #[test]
 fn the_order_of_versions_names_the_equal_versions_and_the_version_that_does_not_parse() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let order = one_line(section(
-        &page,
-        "### The order of versions",
-        Some("\n## Release 0.28.0"),
-    ));
+    let order = one_line(section(&page, "### The order of versions"));
     for needle in [
         "Two versions that differ only by a `v`, a missing `.0`, or build data are one version.",
         "`1.2` equals `1.2.0`, and `v1.2.3` equals `1.2.3`.",
@@ -6037,7 +5953,7 @@ fn the_book_says_that_the_gate_stops_for_an_older_strata_and_the_legend_of_regis
         ),
         "the page of the gate does not say it"
     );
-    let command_line = release_0_28_0_part("### For a user of the command line or of a document\n");
+    let command_line = release_0_28_0_part("### For a user of the command line or of a document");
     for needle in [
         "**`merge-gate.sh` stops with exit `2` when strata is older than the script.**",
         "A local run or a custom job must use the strata of the same release.",
@@ -6105,7 +6021,7 @@ fn the_section_of_release_0_28_0_names_each_schema_description_that_has_new_word
             "{kind} {pointer}: {description}"
         );
     }
-    let command_line = release_0_28_0_part("### For a user of the command line or of a document\n");
+    let command_line = release_0_28_0_part("### For a user of the command line or of a document");
     for needle in [
         "**Some descriptions in `strata schema` and in `strata-preflight --schema` have new words.**",
         "No key or id changes. One type changes: see the item for `fix.owner` below.",
@@ -6570,11 +6486,9 @@ fn the_what_of_each_rule_that_the_review_named_has_six_sentences_or_fewer_in_a_p
     for (section, id) in named {
         let text = repo_file(&format!("crates/strata-preflight/rules/{section}.yaml"));
         let file: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
-        let what = file["rules"]
-            .as_sequence()
-            .and_then(|rules| rules.iter().find(|rule| rule["id"] == id))
-            .and_then(|rule| rule["what"].as_str())
-            .unwrap_or_else(|| panic!("{section}.yaml has no rule {id} with a `what`"));
+        let what = item_with_id(&file, "rules", id)["what"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{section}.yaml: the rule {id} has no `what`"));
         let paragraphs: Vec<&str> = what.split("\n\n").collect();
         assert!(paragraphs.len() > 1, "{id}: one paragraph");
         for paragraph in paragraphs {
@@ -6692,7 +6606,7 @@ fn compatibility_compares_each_change_of_the_wave_with_release_0_26_0() {
     ] {
         assert!(!page.contains(old), "compatibility.md still holds {old:?}");
     }
-    let library = release_0_28_0_part("### For a user of the library of strata\n");
+    let library = release_0_28_0_part("### For a user of the library of strata");
     for needle in [
         "**A correction to the section of release 0.27.0.**",
         "The module `closed_set::unknown` is new in 0.27.0",
@@ -6819,12 +6733,8 @@ fn compatibility_says_that_the_whole_text_of_the_tool_agrees_each_noun_with_its_
 #[test]
 fn the_rules_that_compatibility_names_for_the_new_nouns_are_rules_of_the_catalog() {
     let page = read(&docs().join(COMPATIBILITY_PAGE));
-    let item = section(
-        &page,
-        "  - The rules are `aws-region-not-enabled`",
-        Some("\n  - Six messages"),
-    );
-    let ids: Vec<&str> = code_spans(item)
+    let item = block(&page, "The rules are `aws-region-not-enabled`");
+    let ids: Vec<&str> = code_spans(&item)
         .into_iter()
         .filter(|word| word.contains('-'))
         .collect();
@@ -7757,7 +7667,7 @@ fn the_table_of_colors_gives_the_color_of_each_cluster_state() {
     use strata::term::color::{ColorMode, Paint, Stream};
     let on = Paint::resolve(ColorMode::Always, Stream::Stdout);
     let page = read(&docs().join("reference/formats.md"));
-    let table = section(&page, "### Colors", Some("Strata decides the color"));
+    let table = section(&page, "### Colors");
     let row_of = |color: &str| {
         table
             .lines()
@@ -7940,7 +7850,7 @@ fn no_page_teaches_the_key_of_palette_in_an_argument_of_curl() {
 #[test]
 fn the_book_states_that_a_reproduce_line_reads_and_names_no_path_of_the_lab() {
     let rules = read(&docs().join(PREFLIGHT_RULES_PAGE));
-    let lines = one_line(section(&rules, "## The reproduce lines", Some("\n## ")));
+    let lines = one_line(section(&rules, "## The reproduce lines"));
     for needle in [
         "each line reads, and changes nothing",
         // a `POST` to `validate/repave` can save a record of Palette (#717)
@@ -8054,7 +7964,7 @@ fn the_page_of_your_own_pipeline_keeps_to_the_style_rules() {
 #[test]
 fn the_loop_and_the_boundary_link_to_the_page_of_your_own_pipeline() {
     let summary = read(&docs().join("SUMMARY.md"));
-    let how_it_works = section(&summary, "\n# How it works\n", Some("\n# Development"));
+    let how_it_works = section(&summary, "# How it works");
     assert!(
         how_it_works.contains("(./internals/sample-pipeline.md)"),
         "How it works does not list the page of your own pipeline"
@@ -8084,7 +7994,7 @@ fn the_page_gives_a_command_for_each_event_before_the_sample_pipeline() {
         fits < ideas && ideas < sample,
         "the section for your own pipeline does not come before the sample pipeline"
     );
-    let rows = table_rows(section(&text, "## Where strata fits", Some("\n## ")), "|");
+    let rows = table_rows(section(&text, "## Where strata fits"), "|");
     for (event, command) in [
         ("A publish", "strata snapshot"),
         ("A promotion", "strata same-release"),
@@ -8103,7 +8013,6 @@ fn the_page_gives_a_command_for_each_event_before_the_sample_pipeline() {
     let ideas = one_line(section(
         &text,
         "## Add the ideas of strata to your pipeline",
-        Some("\n## "),
     ));
     for idea in [
         "**A record.**",
@@ -8115,11 +8024,7 @@ fn the_page_gives_a_command_for_each_event_before_the_sample_pipeline() {
             "the page does not add the idea {idea:?}"
         );
     }
-    let sample = one_line(section(
-        &text,
-        "## A sample pipeline and its versions",
-        None,
-    ));
+    let sample = one_line(section(&text, "## A sample pipeline and its versions"));
     assert!(
         sample.contains("It is one opinionated example, and not a rule."),
         "the page does not name the sample pipeline as one opinionated example"
@@ -8159,33 +8064,27 @@ fn the_page_names_the_renumber_as_open_while_same_release_does_not_take_it() {
 }
 
 /// The text of a renumber: the use case, and its section in each page that says what a renumber
-/// is. Each one is a page, the heading of its text, and the heading after it.
-const RENUMBER_TEXT: [(&str, &str, Option<&str>); 4] = [
+/// is. Each one is a page and the heading of its text.
+const RENUMBER_TEXT: [(&str, &str); 4] = [
     (
         "use-cases/renumber.md",
         "# A release gets new version numbers",
-        None,
     ),
-    (
-        SAME_RELEASE_PAGE,
-        "## A release under new version numbers",
-        Some("\n## "),
-    ),
+    (SAME_RELEASE_PAGE, "## A release under new version numbers"),
     (
         "commands/compare/versions.md",
         "## A version that only changes its numbers",
-        Some("\n## "),
     ),
-    ("reference/impact.md", "## A renumber", Some("\n## ")),
+    ("reference/impact.md", "## A renumber"),
 ];
 
 /// The text of a renumber keeps to the limits and the words of "The style rules".
 #[test]
 fn the_text_of_a_renumber_keeps_to_the_style_rules() {
     let mut faults = Vec::new();
-    for (page, from, to) in RENUMBER_TEXT {
+    for (page, heading) in RENUMBER_TEXT {
         let text = read(&docs().join(page));
-        for block in blocks_of(section(&text, from, to)) {
+        for block in blocks_of(section(&text, heading)) {
             faults.extend(block_faults(page, &block));
             faults.extend(wording_faults(page, &block));
         }
@@ -8204,9 +8103,9 @@ fn the_book_shows_a_renumber_with_the_outputs_of_the_runner() {
             .any(|v| v == "renumber"),
         "the help of same-release does not name renumber"
     );
-    for (page, from, to) in RENUMBER_TEXT {
+    for (page, heading) in RENUMBER_TEXT {
         let text = read(&docs().join(page));
-        let part = one_line(section(&text, from, to));
+        let part = one_line(section(&text, heading));
         assert!(
             part.contains("{{#include ../") && part.contains("output/renumber-"),
             "{page}: the text includes no output of the chapter renumber"
@@ -8391,7 +8290,7 @@ fn the_template_of_a_real_pipeline_asks_for_each_field_and_links_the_rule_of_the
 #[test]
 fn the_page_of_a_real_pipeline_states_the_rule_of_made_up_names_and_no_client_data() {
     let page = read(&docs().join(REAL_PIPELINE_PAGE));
-    let rule = one_line(section(&page, "## The rule of the names", Some("\n## ")));
+    let rule = one_line(section(&page, "## The rule of the names"));
     for says in [
         "with a made-up name",
         "`barney` and `fred`",
@@ -8427,11 +8326,7 @@ fn the_review_at_the_end_of_a_wave_reads_the_issues_of_the_template() {
         .strip_prefix("https://github.com/")
         .expect("the repository is on GitHub");
     let review = read(&docs().join(WAVE_REVIEW_PAGE));
-    let reads = section(
-        &review,
-        "## Read the reports of real pipelines",
-        Some("\n## "),
-    );
+    let reads = section(&review, "## Read the reports of real pipelines");
     let commands = one_line(
         &common::code_blocks(reads, "bash")
             .join("\n")
@@ -8453,7 +8348,7 @@ fn the_review_at_the_end_of_a_wave_reads_the_issues_of_the_template() {
     assert!(page.contains("(./wave-review.md)"));
 
     let summary = read(&docs().join("SUMMARY.md"));
-    let development = section(&summary, "\n# Development\n", None);
+    let development = section(&summary, "# Development");
     for listed in [REAL_PIPELINE_PAGE, WAVE_REVIEW_PAGE] {
         assert!(
             development.contains(&format!("(./{listed})")),
@@ -9007,7 +8902,7 @@ fn the_use_case_of_one_label_with_two_contents_shows_the_problem_the_commands_th
             "{TWO_CONTENTS_PAGE} does not include {output}"
         );
     }
-    let fix = section(&page, "\n## The fix\n", Some("\n## "));
+    let fix = section(&page, "## The fix");
     assert!(fix.contains("`just playground two-contents-2`"), "{fix}");
     assert!(
         page.contains("live-runs.md#scopesh)"),
@@ -9086,11 +8981,7 @@ fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_n
 #[test]
 fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in_the_loop() {
     let page = read(&docs().join(SAME_RELEASE_PAGE));
-    let labels = section(
-        &page,
-        "\n## Find each label with two contents\n",
-        Some("\n## "),
-    );
+    let labels = section(&page, "## Find each label with two contents");
     for output in [
         "two-contents-labels",
         "projects-labels",
@@ -9104,14 +8995,14 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
         );
     }
     let use_case = read(&docs().join(TWO_CONTENTS_PAGE));
-    let what = section(&use_case, "\n## What to do\n", Some("\n## "));
+    let what = section(&use_case, "## What to do");
     assert!(what.contains("`strata same-release --labels`"), "{what}");
     assert!(
         !use_case.contains("A script can find each label"),
         "{use_case}"
     );
     let the_loop = read(&docs().join(LOOP_PAGE));
-    let night = section(&the_loop, "\n### 4. Check each night\n", Some("\n### "));
+    let night = section(&the_loop, "### 4. Check each night");
     assert!(night.contains("strata same-release --labels"), "{night}");
     assert!(night.contains("`version-labels: true`"), "{night}");
     assert!(

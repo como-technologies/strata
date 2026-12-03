@@ -9,6 +9,11 @@ use std::path::Path;
 #[path = "../../../../tests/common/toml.rs"]
 pub mod toml;
 
+// The read of a section of a page, so that the tests of the endpoint and of strata cut it in one
+// way.
+#[path = "../../../../tests/common/code_block.rs"]
+pub mod code_block;
+
 /// The text of the file `path`, which is relative to the directory of the package.
 pub fn read(path: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
