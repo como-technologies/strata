@@ -145,15 +145,36 @@ differ only in a tag, such as `!custom x` and `x`, also have one text.
 The canonical form refuses such a map, as it refuses a key that is a map. The
 values do not parse, so strata hashes their trimmed text. A change of the value
 of either key changes the hash, and so the root. `valuesParseError` or
-`contentParseError` names the text of the two keys. The parser itself refuses
-two keys that are one value, such as `x` and `x`, or `1.5` and `1.50`. It also
-refuses two number keys that give one float, such as two integers of 27 digits
-that differ only in the last digit.
+`contentParseError` names the text of the two keys. The reader of strata,
+`FirstRead`, refuses two keys that are one value, such as `x` and `x`, or `1.5`
+and `1.50`. It also refuses two number keys that give one float, such as two
+integers of 27 digits that differ only in the last digit. Its error has the
+words of the parser.
 
 Helm reads the values of a chart into a map whose keys are text. It keeps one of
 the two values, and the value that it keeps can change from one read to the
 next. So the values have no one meaning, and the canonical form does not choose
 a value.
+
+### Values that the parser cannot read
+
+The parser cannot read some values, for example values with two equal keys, or
+with a line that does not parse. Strata finds a password only in values that it
+reads. So it cannot mask such values, and it keeps no copy of them where a mask
+needs them:
+
+- The record of a cluster group holds no values. Its `valuesHash` covers the
+  text as Palette gives it, so a new password changes the hash.
+- A saved directory of a cluster group holds no such values. `save_dir` gives
+  `serialize`, which names `cluster.json`, and writes no file. See
+  [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+- A pack of a draft with a password field and such values stops the record and
+  the save with `serialize`, which names the pack. See
+  [Secrets in the values](palette/profiles.md#secrets-in-the-values).
+
+The masks read each other value as the canonical form reads it. So the mask
+covers a value with a tag, a value beside an integer of 65 to 128 bits, and
+each document of the values.
 
 ## What the root does not cover
 

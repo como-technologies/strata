@@ -1222,7 +1222,7 @@ section lists each change that can break a script, a program that reads a
 document, a CI pipeline, or code that uses a library. A change that only adds a
 field, a value, an input, or an option is in the sections above.
 
-### First: the mask of a cluster group now covers two more forms of values
+### First: the masks of a cluster group and of a draft now cover more forms of values
 
 - **The mask of a cluster group now covers keys that differ only in a tag.** An
   example is `!custom "password"` beside `password`. Strata keeps the two keys
@@ -1243,10 +1243,37 @@ field, a value, an input, or an option is in the sections above.
   - The `valuesHash` of such a group covered the text with each password in
     clear. Now it covers the canonical form with the mask, so the `hash` of the
     tier `policy` changes. A new password changes no hash now.
-- **Save each such directory again with 0.40.0.** Then search each repository
-  that holds one. Look for a value in clear under a key that names a
-  password. A repository keeps an older directory in its history. Change each
-  password that you find in clear.
+- **A saved directory of a cluster group holds no values that the parser cannot
+  read.** Strata cannot find each password in them. Such values can have two
+  equal keys, or a line that does not parse. So `save_dir` gives `serialize`,
+  which names `cluster.json`, and writes no file. See
+  [Values that the parser cannot read](../internals/hashes.md#values-that-the-parser-cannot-read).
+  - Releases 0.20.0 to 0.39.0 saved such values as they are, with each password
+    in clear.
+  - The record of such a group does not change: it holds no values.
+- **The mask of a draft reads the values as the canonical form reads them.** So
+  it covers a value with a tag. It also covers a value beside an integer of 65
+  to 128 bits, and each document of the values. The mask of the console address
+  of a pack of virtual machines reads the values in the same way. See
+  [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
+  - Releases 0.17.0 to 0.39.0 kept such values as they are. So a record of a
+    draft, and a directory that `--raw-dir` saved, could keep a password in
+    clear. Releases 0.34.0 to 0.39.0 could keep a console address in clear in
+    the same way.
+  - The `valuesHash`, `hash.authored`, `hash.node`, `contentDigest`, and `root`
+    of such a record change, because the values hold the mask now. So do these
+    hashes of a record of a profile, a cluster, or a candidate with such a pack
+    of virtual machines. `verify` of an older such record shows a change.
+- **A pack of a draft with a password field and values that the parser cannot
+  read gives `serialize`.** The message names the pack. Strata writes no record
+  of the profile, and `--raw-dir` saves no file.
+  - Releases 0.17.0 to 0.39.0 kept such values as they are, with each password
+    in clear.
+- **Save each such directory again with 0.40.0, and take each such record
+  again.** Then search each repository that holds one. Look for a value in
+  clear under a key that names a password. A repository keeps an older
+  directory and an older record in its history. Change each password that you
+  find in clear.
 
 ### For a user of the command line or of a document
 

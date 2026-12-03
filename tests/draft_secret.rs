@@ -38,11 +38,11 @@ fn profile_doc(published: Value, draft: Option<Value>) -> Value {
     profile_document(DRAFT_PROFILE_UID, "barney", "1.0.0", published, draft)
 }
 
-/// The answer of `packs/manifests` for the pack `grafana` with the uid `uid`: its values in
+/// The answer of `packs/manifests` for the pack `grafana` with the uid `uid`: its `values` in
 /// clear, as Palette serves a draft.
-fn grafana_manifests(uid: &str) -> Value {
+fn grafana_manifests(uid: &str, values: &str) -> Value {
     manifests_answer(vec![json!({"metadata": {"name": "grafana", "uid": uid},
-        "spec": {"name": "grafana", "version": "1.0.0", "values": VALUES}})])
+        "spec": {"name": "grafana", "version": "1.0.0", "values": values}})])
 }
 
 /// The answer of `GET /v1/packs/{uid}`: the schema marks `adminPassword` as a password.
@@ -54,11 +54,16 @@ fn pack_doc() -> Value {
 
 /// Palette with a draft-only profile, as it answers: the packs and `packs/manifests` in clear.
 fn draft_only() -> MemoryApi {
+    draft_of(VALUES)
+}
+
+/// [`draft_only`] with `values` as the values of the pack `grafana`.
+fn draft_of(values: &str) -> MemoryApi {
     serve_profile(
         MemoryApi::new(),
         DRAFT_PROFILE_UID,
-        profile_doc(no_template(), Some(grafana_template(VALUES))),
-        grafana_manifests(PACK),
+        profile_doc(no_template(), Some(grafana_template(values))),
+        grafana_manifests(PACK, values),
         no_variables(),
     )
 }
@@ -81,6 +86,61 @@ fn a_record_of_a_draft_holds_no_clear_secret() {
         "********"
     );
     assert_eq!(api.calls(&pack_route(PACK)), 1);
+}
+
+#[test]
+fn a_record_of_a_draft_with_values_that_only_the_canonical_form_reads_holds_no_clear_secret() {
+    let big = "11111111111111111111111";
+    let grafana = |rest: &str| format!("charts:\n  grafana:\n    adminPassword: {rest}\n");
+    for values in [
+        // an integer of 65 to 128 bits
+        format!("{}    size: {big}\n", grafana(SECRET)),
+        // a tag on the secret
+        grafana(&format!("!custom {SECRET}")),
+        // two documents
+        format!("{}---\nother: x\n", grafana(SECRET)),
+    ] {
+        let api = draft_of(&values).with(pack_route(PACK), pack_doc());
+        let snap = snapshot_of(&api, DRAFT_PROFILE_UID).unwrap();
+        let record = snap.to_json(false).unwrap();
+        assert!(!record.contains(SECRET), "{record}");
+        let pack = &snap.packs[0];
+        assert!(
+            pack.values.contains("adminPassword: '********'"),
+            "{values}"
+        );
+        assert_eq!(pack.values_parse_error, None, "{values}");
+        // the saved profile holds no clear secret either
+        let raw = Palette::new(&api)
+            .fetch_profile(DRAFT_PROFILE_UID, &Progress::silent())
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        raw.save_dir(dir.path(), "t0").unwrap();
+        assert_no_saved_file_holds(dir.path(), &[SECRET]);
+    }
+}
+
+#[test]
+fn a_draft_pack_with_a_secret_field_and_values_that_the_parser_cannot_read_gives_serialize() {
+    for values in [
+        // a second document that does not parse
+        format!("{VALUES}---\nbroken: [\n"),
+        // two equal keys in a second document
+        format!("{VALUES}---\npassword: a\npassword: b\n"),
+    ] {
+        let api = draft_of(&values).with(pack_route(PACK), pack_doc());
+        let err = snapshot_of(&api, DRAFT_PROFILE_UID).unwrap_err();
+        assert!(matches!(err, Error::Serialize(_)), "{err}");
+        let message = err.to_string();
+        assert!(message.contains("draft pack grafana"), "{message}");
+        assert!(!message.contains(SECRET), "{message}");
+        // the answers that a saved directory takes stop at the same mask
+        let fetched = Palette::new(&api).fetch_profile(DRAFT_PROFILE_UID, &Progress::silent());
+        assert!(matches!(fetched, Err(Error::Serialize(_))));
+        // with no schema, the pack has no secret field, and its values stay as they are
+        let snap = snapshot_of(&draft_of(&values), DRAFT_PROFILE_UID).unwrap();
+        assert!(snap.packs[0].values_parse_error.is_some(), "{values}");
+    }
 }
 
 #[test]
@@ -157,7 +217,7 @@ fn a_pack_uid_with_a_character_that_is_not_alphanumeric_is_masked() {
         MemoryApi::new(),
         DRAFT_PROFILE_UID,
         profile,
-        grafana_manifests(uid),
+        grafana_manifests(uid, VALUES),
         no_variables(),
     )
     // strata escapes the uid in the path, as for each other uid

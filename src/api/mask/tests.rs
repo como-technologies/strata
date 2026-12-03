@@ -449,6 +449,55 @@ fn a_question_sends_the_console_address_of_the_cluster_in_place_of_the_mask() {
 }
 
 #[test]
+fn the_console_address_in_values_with_an_integer_of_65_to_128_bits_gets_the_mask_and_goes_back() {
+    let vmo = "virtual-machine-orchestrator";
+    let address = "https://vmo.invalid";
+    let values = |address: &str, more: &str| {
+        let size = "size: 11111111111111111111111\n";
+        format!(
+            "{}{size}{more}",
+            palette::console_pack_values(vmo, address, 2)
+        )
+    };
+    let mut cluster = json!({"spec": {"clusterProfileTemplates": [
+        {"packs": [{"name": vmo, "values": values(address, "")}]}]}});
+    mask_console_cluster(&mut cluster, &mut json!({})).unwrap();
+    let masked = values(&quoted_mask(), "");
+    assert_eq!(
+        cluster["spec"]["clusterProfileTemplates"][0]["packs"][0]["values"],
+        masked
+    );
+    // a question with other values sends the address of the cluster in place of the mask
+    let held = values(address, "");
+    let other = values(&quoted_mask(), "extra: 1\n");
+    assert_eq!(
+        console_values(vmo, &other, Some(&held)).unwrap(),
+        Some(values(&format!("'{address}'"), "extra: 1\n"))
+    );
+}
+
+#[test]
+fn the_mask_of_a_pack_goes_through_a_tag_and_into_each_document() {
+    let names = fields(&["charts.app.password"]);
+    let tagged = "charts:\n  app:\n    password: !custom s3cr3t # keep it\n";
+    assert_eq!(
+        mask_values(tagged, &names).unwrap(),
+        "charts:\n  app:\n    password: '********'\n"
+    );
+    // each document gets the mask, so the parsed values are written again
+    let two = "charts:\n  app:\n    password: a\n---\ncharts:\n  app:\n    password: b\n";
+    let masked = mask_values(two, &names).unwrap();
+    let docs = documents(&masked);
+    assert_eq!(docs.len(), 2, "{masked}");
+    for doc in &docs {
+        assert_eq!(
+            doc["charts"]["app"]["password"],
+            Yaml::String(MASKED.into())
+        );
+    }
+}
+
+#[test]
 fn two_keys_that_differ_only_in_a_tag_do_not_hide_a_password() {
     // the tag keeps the two keys apart for the parser, and the canonical form refuses the map. The
     // last key holds no secret in the first case, and a key is a list in the second.

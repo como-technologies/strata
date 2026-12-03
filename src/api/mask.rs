@@ -10,6 +10,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
@@ -106,6 +107,10 @@ pub(super) fn draft_pack_uids(profile: &Value) -> Vec<String> {
 /// published packs. `secrets` gives the secret fields of each pack, by pack uid. The values of a
 /// draft pack are in `spec.draft.packs` of `profile`, and in `spec.packs` of `manifests`, the
 /// answer of `packs/manifests`.
+///
+/// Strata finds a secret field only in values that the parser reads. When the parser cannot read
+/// the values of a pack with a secret field, strata cannot make sure that they hold no secret in
+/// clear. Then the result is an error: see [`readable`].
 pub(super) fn mask_draft_packs(
     profile: &mut Value,
     manifests: &mut Value,
@@ -114,8 +119,9 @@ pub(super) fn mask_draft_packs(
     if secrets.is_empty() {
         return Ok(());
     }
-    let mask_at = |v: &mut Value, fields: &[String]| -> Result<()> {
+    let mask_at = |v: &mut Value, fields: &[String], name: &str| -> Result<()> {
         if let Some(text) = v.as_str().filter(|t| !t.is_empty()) {
+            readable(text, &format!("the values of the draft pack {name}"))?;
             *v = Value::String(mask_values(text, fields)?);
         }
         Ok(())
@@ -124,23 +130,45 @@ pub(super) fn mask_draft_packs(
         .pointer_mut("/spec/draft/packs")
         .and_then(Value::as_array_mut);
     for pk in draft.into_iter().flatten() {
+        let name = str_at(pk, "/name").to_string();
         if let Some(fields) = opt_text(pk, "/packUid").and_then(|u| secrets.get(&u))
             && let Some(v) = pk.get_mut("values")
         {
-            mask_at(v, fields)?;
+            mask_at(v, fields, &name)?;
         }
     }
     let served = manifests
         .pointer_mut("/spec/packs")
         .and_then(Value::as_array_mut);
     for pk in served.into_iter().flatten() {
+        let name = str_at(pk, "/metadata/name").to_string();
         if let Some(fields) = opt_text(pk, "/metadata/uid").and_then(|u| secrets.get(&u))
             && let Some(v) = pk.pointer_mut("/spec/values")
         {
-            mask_at(v, fields)?;
+            mask_at(v, fields, &name)?;
         }
     }
     Ok(())
+}
+
+/// An error when the parser cannot read `values`, which `what` names: then strata cannot find
+/// each secret in them.
+///
+/// Such a text can hold a secret in clear, for example under two equal keys, or after a line that
+/// does not parse. Strata cannot read a masked text again to make sure of the mask either. So a
+/// mask that needs to read such values gives this error, and strata writes no record and saves no
+/// file of them.
+///
+/// # Errors
+///
+/// [`Error::Serialize`] with the first error of the parser, when the parser cannot read `values`.
+fn readable(values: &str, what: &str) -> Result<()> {
+    match yaml_documents(values).find_map(std::result::Result::err) {
+        Some(e) => Err(serialize_error(format!(
+            "{what}: the parser cannot read them, so strata cannot find each secret in them: {e}"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// `values` with `********` over each field of `fields`, as Palette masks a published pack. A
@@ -164,6 +192,10 @@ pub(super) fn mask_values(values: &str, fields: &[String]) -> Result<String> {
 /// is a path of keys with dots, such as `charts.app.adminPassword`. Values that are not YAML stay
 /// as they are, and so do values with no such field.
 ///
+/// Strata reads the values as the canonical form reads them: see [`untagged_documents`]. So the
+/// record of the values gets the value at each field that its canonical form holds. Each document
+/// of the values gets it.
+///
 /// Strata changes only the line of each field, so the rest of the text stays. When it cannot
 /// change one line alone, for example for a block scalar, it writes the values again from the
 /// parsed YAML, with no comments. When that write fails, the result is an error, and never values
@@ -175,7 +207,7 @@ fn put_values(
     takes: impl Fn(&Yaml) -> bool,
     what: &str,
 ) -> Result<String> {
-    let Ok(mut doc) = serde_yaml::from_str::<Yaml>(values) else {
+    let Some(mut docs) = untagged_documents(values) else {
         return Ok(values.to_string());
     };
     let mut text = Some(values.to_string());
@@ -183,43 +215,60 @@ fn put_values(
     for field in fields {
         let field = field.replace('\\', "");
         let path: Vec<&str> = field.split('.').collect();
-        let Some(slot) = lookup_mut(&mut doc, &path) else {
-            continue;
-        };
-        if !takes(&*slot) {
+        let mut put = false;
+        for doc in &mut docs {
+            if let Some(slot) = lookup_mut(doc, &path).filter(|slot| takes(slot)) {
+                *slot = Yaml::String(value.to_string());
+                put = true;
+            }
+        }
+        if !put {
             continue;
         }
-        *slot = Yaml::String(value.to_string());
         changed = true;
         text = text
             .and_then(|t| edit_line(&t, &path, value))
-            .filter(|t| serde_yaml::from_str::<Yaml>(t).is_ok_and(|v| v == doc));
+            .filter(|t| untagged_documents(t).is_some_and(|read| read == docs));
     }
     match (changed, text) {
         (false, _) => Ok(values.to_string()),
         (true, Some(t)) => Ok(t),
-        (true, None) => to_yaml(&doc, what),
+        (true, None) => documents_yaml(&docs, what),
     }
 }
 
 /// The text of the scalar at `field` of `values`, or `None` when the values are not YAML or hold
-/// no scalar there. `field` is a path of keys with dots, as for [`put_values`].
+/// no scalar there. `field` is a path of keys with dots, as for [`put_values`]. Strata reads the
+/// values as [`put_values`] reads them, and gives the scalar of the first document that holds one.
 fn field_text(values: &str, field: &str) -> Option<String> {
-    let doc = serde_yaml::from_str::<Yaml>(values).ok()?;
+    let docs = untagged_documents(values)?;
     let path: Vec<&str> = field.split('.').collect();
-    path.iter()
-        .try_fold(&doc, |node, key| node.as_mapping()?.get(*key))?
-        .scalar_text()
-        .map(Cow::into_owned)
+    docs.iter().find_map(|doc| {
+        path.iter()
+            .try_fold(doc, |node, key| node.as_mapping()?.get(*key))?
+            .scalar_text()
+            .map(Cow::into_owned)
+    })
+}
+
+/// `docs`, the documents of a text, as YAML text: each document in turn, with `---` between two
+/// documents. `what` names the documents in the error.
+fn documents_yaml(docs: &[Yaml], what: &str) -> Result<String> {
+    let texts = docs
+        .iter()
+        .map(|doc| to_yaml(doc, what))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(texts.join("---\n"))
 }
 
 /// `value` as YAML text. `what` names the value in the error.
 fn to_yaml(value: &impl serde::Serialize, what: &str) -> Result<String> {
-    serde_yaml::to_string(value).map_err(|e| {
-        Error::Serialize(<serde_json::Error as serde::ser::Error>::custom(format!(
-            "{what}: {e}"
-        )))
-    })
+    serde_yaml::to_string(value).map_err(|e| serialize_error(format!("{what}: {e}")))
+}
+
+/// The error [`Error::Serialize`] with the text `message`: strata cannot write a document.
+fn serialize_error(message: String) -> Error {
+    Error::Serialize(<serde_json::Error as serde::ser::Error>::custom(message))
 }
 
 /// The value at `path` in `doc`, through maps only.
@@ -356,9 +405,26 @@ pub(crate) fn mask_group_values(values: &str) -> Result<String> {
         Canon::Parsed(parsed) => masked_copy(&parsed)
             .map(|m| to_yaml(&m, "the masked values of a cluster group"))
             .transpose()?,
-        Canon::Unparseable(_) => mask_unreadable_values(values)?,
+        Canon::Unparseable(_) => mask_values_with_no_canon(values)?,
     };
     Ok(masked.unwrap_or_else(|| values.to_string()))
+}
+
+/// `values`, the YAML text of the values of a cluster group, as a saved directory keeps them: with
+/// the mask of [`mask_group_values`]. `file` is the saved file that holds them.
+///
+/// Strata saves no values that the parser cannot read: see [`readable`]. A record of such values
+/// holds no values, and `valuesHash` covers their text: see
+/// [`crate::snapshot::policy::group_fields`].
+///
+/// # Errors
+///
+/// [`Error::Serialize`], which names `file`, when the parser cannot read `values`, or when
+/// [`mask_group_values`] cannot write the masked values.
+pub(crate) fn saved_group_values(values: &str, file: &Path) -> Result<String> {
+    let what = format!("{}: the values of the cluster group", file.display());
+    readable(values, &what)?;
+    mask_group_values(values)
 }
 
 /// `values` with the mask over each password, when the parser reads `values` as YAML and the
@@ -369,7 +435,7 @@ pub(crate) fn mask_group_values(values: &str) -> Result<String> {
 /// When the edited text does not read as the masked documents, for example for a block scalar, it
 /// writes the documents again. A parser cannot write a key that is a map: then the result is an
 /// error, and never values with a password in clear.
-fn mask_unreadable_values(values: &str) -> Result<Option<String>> {
+fn mask_values_with_no_canon(values: &str) -> Result<Option<String>> {
     let Some(docs) = untagged_documents(values) else {
         return Ok(None);
     };
@@ -381,19 +447,17 @@ fn mask_unreadable_values(values: &str) -> Result<Option<String>> {
     if untagged_documents(&edited).is_some_and(|read| read == masked) {
         return Ok(Some(edited));
     }
-    let texts = masked
-        .iter()
-        .map(|doc| {
-            to_yaml(
-                doc,
-                "the masked values of a cluster group, which have a key that is not text",
-            )
-        })
-        .collect::<Result<Vec<_>>>()?;
-    Ok(Some(texts.join("---\n")))
+    documents_yaml(
+        &masked,
+        "the masked values of a cluster group, which have a key that is not text",
+    )
+    .map(Some)
 }
 
 /// The documents of `text` with no tag, or `None` when the parser cannot read the text.
+///
+/// It is the first read of the canonical form: see [`yaml_documents`]. So it reads each text
+/// that the canonical form reads, such as an integer of 65 to 128 bits.
 fn untagged_documents(text: &str) -> Option<Vec<Yaml>> {
     yaml_documents(text)
         .map(|doc| doc.map(untagged))
@@ -519,9 +583,8 @@ fn masked_password_line(line: &str) -> Option<String> {
         body = item.trim_start_matches(' ');
     }
     let (key, rest) = split_key(body)?;
-    let value = serde_yaml::from_str::<Yaml>(rest.trim())
-        .ok()
-        .map(untagged)?;
+    // the value is one document: a text with no document, or with more, is no scalar
+    let [value] = <[Yaml; 1]>::try_from(untagged_documents(rest.trim())?).ok()?;
     if !is_group_secret(key, &value) {
         return None;
     }
