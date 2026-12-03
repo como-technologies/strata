@@ -632,12 +632,17 @@ the Rust code, and these rules are for the Go code.
   fails on a `max-width` on `.page`. Other tests of the package fail on a copy of the
   logo that differs from `assets/logo/`. They also fail on a `prefers-color-scheme`
   rule in `app.css`, and on a drift that is not white on `#c9252f`. See [The page](./observer-api.md#the-page).
-- The page has nine scripts: `app.js`, `sort.js`, `splash.js`, `ask.js`, `frame.js`,
-  `screens.js`, `pack.js`, `clusters.js`, and `routes.js`. Each one is a classic script,
-  with no module and no build step. `index.html` loads them in this order at the end of
-  its body, and they share one scope. `app.js` holds the template, so it loads first.
-  `routes.js` starts the page, so it loads last. A test of `internal/web` fails on a
-  script of `assets/` that `index.html` does not load, and on another first or last script.
+- The page has ten scripts. Each one is a classic script, with no module and no build
+  step. `theme.js` loads in the head, and it sets the theme before the first paint: see
+  [The colors and the theme](./observer-api.md#the-colors-and-the-theme). All of its code
+  is in one function, so it gives no name to the other scripts.
+- The other nine are the scripts of the screens: `app.js`, `sort.js`, `splash.js`,
+  `ask.js`, `frame.js`, `screens.js`, `pack.js`, `clusters.js`, and `routes.js`.
+  `index.html` loads them in this order at the end of its body, and they share one scope.
+  `app.js` holds the template, so it loads first. `routes.js` starts the page, so it loads
+  last. A test of `internal/web` fails on a script of `assets/` that `index.html` does not
+  load, and on another first or last script. Another test fails when this count or the
+  count in the head of `app.js` is not the count of the scripts of `index.html`.
 - `app.js` keeps its path and the largest part of the old script, so `git log --follow`
   keeps its history. The other parts are new files beside it.
 - A test that reads the scripts as text reads each one, in the order of `index.html`. So

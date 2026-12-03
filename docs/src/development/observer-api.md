@@ -90,10 +90,11 @@ and the program carries them. A person opens it through the port-forward of
 | `fonts/` | Public Sans and Roboto Mono, as variable Latin files. |
 | `LICENSES.md` | The version, the checksum, and the license of each font. |
 
-The nine scripts from `app.js` to `routes.js` are the scripts of the screens.
-`index.html` loads them at the end of its body, in the order of the table, and they
-share one scope. [The Go of the observer](./code.md#the-go-of-the-observer) gives the
-rules of this order.
+The page has ten scripts. The nine scripts from `app.js` to `routes.js` are the scripts
+of the screens. `index.html` loads them at the end of its body, in the order of the
+table, and they share one scope. `theme.js` loads in the head: see [The colors and the
+theme](#the-colors-and-the-theme). [The Go of the observer](./code.md#the-go-of-the-observer)
+gives the rules of this order.
 
 The page reads its routes at the start, and again each 30 seconds. Each read asks
 `/v1/mode` first. Its field `set` is `true` for a set of clusters, and `false` for one
@@ -668,7 +669,9 @@ the page are those of the data.
   that the set holds the fields of the output.
 - The set `read-error` holds 3 profiles. One has a `verify` row that strata could
   not read, and one has a cluster side that it could not read. One has a move
-  that it could not compare.
+  that it could not compare. A real observer runs the compare again when the page
+  asks for the newer side of that move. The set holds no answer of that compare, so
+  the detail route answers `502`, as for a compare that fails again.
 - The set `read-error-held` names `read-error` in a file `base`. It is a restart after the
   findings of `fred-identity@2.3.0`, and then a good content check that could not read its
   `verify` row. The state holds the finding of that row, so `findings.json` holds it with
@@ -707,6 +710,9 @@ the page are those of the data.
   `images-split` holds one tag with two digests. `images-off` has the state `off`.
   `images-unread` has the state `not-read`, after a refused read. See [The
   images](../reference/observer-api.md#the-images).
+- `images` and `images-split` also hold the finding of the image, its event, and its
+  profile. Apart from that finding and its count, a test makes sure that their profiles
+  and their cluster are those of `ok`.
 - The set `asks` names `ok` in a file `base`. Its `asks.json` holds one answer of
   each verdict on three moves: no error, a refusal, and a 403. The set
   `text-too-large` names `ok` and marks the text of two packs as too large. In the
@@ -721,8 +727,13 @@ the page are those of the data.
   of two profiles the checks of strata. The versions cycle read `kubernetes` 1.37.0, and the
   newest version `barney-base@1.6.0` moves the pack to it. The move skips a minor version and
   adds two required variables, and the move of `wilma-gateway` adds one. Its `newer.json`,
-  `cluster.json`, and `replies.json` agree with the move of `kubernetes`. See [The move to a
-  newer profile version](../automation/observer.md#the-move-to-a-newer-profile-version).
+  `cluster.json`, `replies.json`, and `diffs.json` agree with the move of `kubernetes`. See
+  [The move to a newer profile version](../automation/observer.md#the-move-to-a-newer-profile-version).
+- Each set holds the diff of each side of a move that the page asks for. The model makes the
+  row of `newer.json` and the diff of its newer side from one compare. So a test compares the
+  two: the flags, the impact, the counts, and the two versions of the build. It compares the
+  diff of the newest side with the pack of the move of the profile. On a newer side, the page
+  shows the table "The build of the pack" above the tabs.
 - The file `alerts.json` is the answer of `/v1/alerts`. A set can lack it: the page is then
   the page of an observer that started without `--alerts`. The set `alerts` names `ok`
   and holds seven rules, in the four states. A test gives the same rules to the real

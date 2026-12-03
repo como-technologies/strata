@@ -134,6 +134,8 @@ const (
 	// its path from the directory of a package of internal/.
 	RecordsTool   = "scripts/ci/observer-records.sh"
 	RecordsScript = "../../../" + RecordsTool
+	// CodePage is the page of the book with the rules of the code, from the directory of a package of internal/.
+	CodePage = "../../../docs/src/development/code.md"
 	// ImageMoved names an image that runs another digest: the badge of the page and the title of the alert.
 	ImageMoved = "Image moved"
 	// FaviconLight and FaviconDark are the icons of the page for the light and the dark scheme.

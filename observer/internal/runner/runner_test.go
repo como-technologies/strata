@@ -165,7 +165,7 @@ func TestTheProcessGetsTheVariablesOfTheListAndStrataReportAndNoOtherVariable(t 
 // The rule of code.md names the variables of the runner in code spans, and it names the ones that
 // the runner does not set. The test holds both lists against the code, so the book cannot drift.
 func TestCodeMdNamesEachVariableThatTheRunnerSets(t *testing.T) {
-	raw, err := os.ReadFile("../../../docs/src/development/code.md")
+	raw, err := os.ReadFile(testkit.CodePage)
 	if errors.Is(err, os.ErrNotExist) {
 		t.Skip("the book is not in this tree")
 	}
