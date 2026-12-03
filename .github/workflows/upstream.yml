@@ -50,18 +50,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # the inputs records and strata-version are required, but a call can give an empty value.
-      # Then the script gets no pattern, or the checkout takes the default branch of strata
-      - name: check the inputs records and strata-version
+      # Then the script gets no pattern, or the checkout takes the default branch of strata. The
+      # script stops on an empty label only after the install
+      - name: check the inputs records, label, and strata-version
         env:
           RECORDS: ${{ inputs.records }}
+          LABEL: ${{ inputs.label }}
           STRATA_VERSION: ${{ inputs.strata-version }}
         run: |
           if [ -z "${RECORDS//[[:space:]]/}" ]; then
             echo '::error::The input records has no value. Set it to the records that this job checks: files or patterns, such as "releases/**/*.json".'
             exit 2
           fi
+          if [ -z "${LABEL//[[:space:]]/}" ]; then
+            echo '::error::The input label has no value. Set it to the name of a label, such as "strata-behind".'
+            exit 2
+          fi
           if [ -z "${STRATA_VERSION//[[:space:]]/}" ]; then
             echo '::error::The input strata-version has no value. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
+            exit 2
+          fi
+          # no tag is latest, so a checkout of latest finds no ref
+          if [ "$STRATA_VERSION" = latest ]; then
+            echo '::error::The input strata-version takes a tag, not latest. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
             exit 2
           fi
       # the repository of the caller, where the records live

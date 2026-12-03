@@ -117,6 +117,12 @@ no report, and the comment of the last push stays as it is.
 | `--preflight FILE` | | Post the markdown report of `strata preflight` in `FILE`, in place of a comparison. Give no ref and none of the three options above. |
 | `--dry-run` | | Print, and change nothing. |
 
+An empty `--label`, or one of only spaces, names no label. So the script stops
+with exit `2` before it calls strata or the host, and the message names
+`--label`.
+An option with no value after it also stops the script with exit `2`, and the
+message names the option.
+
 The script is in this repository, at `scripts/ci/pr-comment.sh`. It needs `strata`
 (or `STRATA_BIN`), `jq`, and the tool of the host: a `gh` with a login, or
 `curl` and a `GITLAB_TOKEN`. See [GitLab CI](./gitlab.md). A ref that is not a file gets
@@ -165,9 +171,9 @@ jobs:
 | Input | Required | Function |
 | --- | --- | --- |
 | `a`, `b` | yes | The two refs, in the checkout of the caller. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `strata-version` | yes | The strata release, a tag of this repository. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `label` | no | The label. Default `repave`. |
-| `threshold` | no | The impact that earns the label. Default `repave`. |
+| `strata-version` | yes | The strata release, a tag of this repository. An empty value, or `latest`, stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
+| `label` | no | The label. Default `repave`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
+| `threshold` | no | The impact that earns the label. Default `repave`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `repave` | no | Ask Palette if the change repaves the cluster. Default `false`. |
 | `palette-api` | no | A self-hosted Palette address. |
 

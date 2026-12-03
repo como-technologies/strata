@@ -186,9 +186,10 @@ fn set_version_rewrites_the_chart_of_the_observer_and_its_helm_install_command()
     assert!(committed(d, "helm.md").contains("--version 0.9.10 -n strata-observer"));
 }
 
-/// Two messages for an empty version give an example tag: `verify.yml` for `strata-version`, and
-/// the GitLab drop-in for `STRATA_VERSION`. The line of each one, with the tag at `0.9.9`, goes in
-/// its file of the tree. The command rewrites each tag to `0.9.10`, and says nothing of the files.
+/// Three messages give an example tag. In `verify.yml`, two lines of the check of `strata-version`
+/// give one: the message for an empty value, and the message for `latest`. The GitLab drop-in
+/// gives one for an empty `STRATA_VERSION`. These lines, with the tag at `0.9.9`, go in their file
+/// of the tree. The command rewrites each tag to `0.9.10`, and says nothing of the files.
 #[test]
 fn set_version_rewrites_the_example_tag_of_each_message_for_an_empty_version() {
     let dir = release_tree("0.9.9");
@@ -197,34 +198,35 @@ fn set_version_rewrites_the_example_tag_of_each_message_for_an_empty_version() {
     let messages = [
         (
             workflow_path(VERIFY_WORKFLOW),
-            "The input strata-version has no value".to_string(),
+            "The input strata-version ".to_string(),
+            2,
         ),
         (
             GITLAB_DROP_IN.to_string(),
             format!("need {VERSION_VARIABLE} "),
+            1,
         ),
     ];
-    let mut lines = Vec::new();
-    for (file, message) in messages {
-        let line = repo_file(&file)
+    let mut files = Vec::new();
+    for (file, message, count) in messages {
+        let lines: Vec<String> = repo_file(&file)
             .lines()
-            .find(|line| line.contains(&message))
-            .unwrap_or_else(|| panic!("{file} checks no empty version"))
-            .to_string();
-        assert!(line.contains(&tag), "{line}");
+            .filter(|line| line.contains(&message))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(lines.len(), count, "{file}: {lines:?}");
+        let lines = lines.concat();
+        assert_eq!(lines.matches(&tag).count(), count, "{lines}");
         let at = d.join(&file);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::fs::write(at, format!("{}\n", line.replace(&tag, "v0.9.9"))).unwrap();
-        lines.push((file, line));
+        std::fs::write(at, lines.replace(&tag, "v0.9.9")).unwrap();
+        files.push((file, lines));
     }
     commit_all(d, "the messages");
     let (o, _) = set_version(d, "0.9.10", &[]);
     assert!(o.status.success(), "{}", text(&o.stderr));
-    for (file, line) in &lines {
-        assert_eq!(
-            committed(d, file),
-            format!("{}\n", line.replace(&tag, "v0.9.10"))
-        );
+    for (file, lines) in &files {
+        assert_eq!(committed(d, file), lines.replace(&tag, "v0.9.10"));
         assert!(
             text(&o.stdout).contains(&format!("set-version: {file}\n"))
                 && !text(&o.stderr).contains(file.as_str()),

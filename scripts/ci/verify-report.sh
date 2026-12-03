@@ -11,8 +11,9 @@
 #
 # An unverified record holds a pack with no upstream digest, which --allow-no-digest accepts. A
 # record that drifted, is unverified, or could not be checked has one open issue labeled NAME
-# (default strata-drift). The marker <!-- strata-verify: <path> --> on the first line of its body
-# finds it. The first run that finds the record opens the issue, and each later run updates it
+# (default strata-drift). An empty label, or one of only spaces, stops the script with exit 2
+# before any call. The marker <!-- strata-verify: <path> --> on the first line of its body finds
+# it. The first run that finds the record opens the issue, and each later run updates it
 # with the latest report. The first run where the record verifies again closes it with a comment.
 #
 # The script leaves the issue of each other record as it is. --dry-run prints each issue body and
@@ -181,13 +182,18 @@ host() { local what=$1; shift; "${host_kind}_$what" "$@"; }
 # ---- arguments -------------------------------------------------------------------------------
 patterns=()
 repo="${GITHUB_REPOSITORY:-}"
-label="strata-drift"
+default_label=strata-drift
+label=$default_label
 label_description="strata: a record that drifted or could not be checked"
 dry=""
 host_kind=""
 allow=()
 who=()
 while [ $# -gt 0 ]; do
+  # an option at the end of the line has no value, and set -u stops on $2 with no message of ours
+  case "$1" in
+    --repo|--host|--label) [ $# -ge 2 ] || die "$1 needs a value" ;;
+  esac
   case "$1" in
     --repo) repo=$2; shift 2 ;;
     --host) host_kind=$2; shift 2 ;;
@@ -201,6 +207,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#patterns[@]} -gt 0 ] || die "usage: verify-report.sh <record or pattern>... [--repo OWNER/REPO] [--host github|gitlab] [--label NAME] [--allow-no-digest] [--who] [--dry-run]"
+# a run finds its issues by the label, and the host makes no label with an empty name
+[ -n "${label//[[:space:]]/}" ] || die "the label is empty; give --label the name of a label, such as $default_label"
 
 # The CI variables name the host when nothing else does.
 if [ -z "$host_kind" ]; then

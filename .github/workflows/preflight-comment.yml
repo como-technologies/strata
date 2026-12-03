@@ -39,6 +39,11 @@ jobs:
             echo '::error::The input strata-version has no value. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
             exit 2
           fi
+          # no tag is latest, so a checkout of latest finds no ref
+          if [ "$STRATA_VERSION" = latest ]; then
+            echo '::error::The input strata-version takes a tag, not latest. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
+            exit 2
+          fi
       # this repository at the requested tag, for the script
       - uses: actions/checkout@v7
         with:

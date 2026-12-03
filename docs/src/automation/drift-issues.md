@@ -112,6 +112,12 @@ opens no issue for it. See
 | `--who` | | Add who changed a record that drifted, and when, to its issue, as `verify --who` does. |
 | `--dry-run` | | Print, and change nothing. |
 
+A run finds its issues by the label. So an empty `--label`, or one of only
+spaces, stops the script with exit `2` before any call. The message names
+`--label`.
+An option with no value after it also stops the script with exit `2`, and the
+message names the option.
+
 The script is in this repository, at `scripts/ci/verify-report.sh`. It needs
 `strata`, `jq`, the Palette API key, and the tool of the host: a `gh` with a
 login, or `curl` and a `GITLAB_TOKEN`. See [GitLab CI](./gitlab.md).
@@ -149,8 +155,8 @@ jobs:
 | Input | Required | Function |
 | --- | --- | --- |
 | `records` | yes | Files or patterns, separated by spaces or new lines. Strata expands the patterns. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `strata-version` | yes | The strata release, a tag of this repository. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `label` | no | The label of the issues. Default `strata-drift`. |
+| `strata-version` | yes | The strata release, a tag of this repository. An empty value, or `latest`, stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
+| `label` | no | The label of the issues. Default `strata-drift`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `allow-no-digest` | no | Accept a pack with no upstream digest, for a registry that lists none. Default `false`. |
 | `who` | no | Add who changed a record that drifted. Default `false`. |
 | `version-labels` | no | Also run `strata same-release --labels`, and fail the job on a label with two contents. Its markdown report goes to the summary of the job. Default `false`. |

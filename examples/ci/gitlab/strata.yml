@@ -6,7 +6,7 @@
 #   include:
 #     - local: .gitlab/strata.yml      # or a remote: URL, or a component
 #   variables:
-#     STRATA_VERSION: vX.Y.Z          # a release that carries the eight scripts
+#     STRATA_VERSION: vX.Y.Z          # a release that carries the eight scripts, or latest
 #     STRATA_A: releases/dev.json      # no default: the record the target branch has
 #     STRATA_B: candidate.yaml         # no default: what this merge request proposes
 #     # STRATA_REPAVE: "true"       # a cluster against a version: the answer of Palette decides the label
@@ -102,6 +102,7 @@ variables:
 # Installs the release binary and the scripts of one strata version, with the checksums checked.
 # The address of the installer holds STRATA_REPO and STRATA_VERSION. So an empty value stops the
 # job with exit 2 before the first download. A job runs .strata-need before these lines.
+# STRATA_VERSION latest installs the latest release, as the installer does.
 .strata-install:
   script:
     - |
@@ -111,8 +112,13 @@ variables:
     - apt-get install -y -qq --no-install-recommends ca-certificates curl jq git
     - |
       set -eu
-      curl -fsSL -o install-strata.sh \
-        "https://github.com/$STRATA_REPO/releases/download/$STRATA_VERSION/install-strata.sh"
+      # GitHub gives the files of the latest release at an address of their own: no tag is latest
+      if [ "$STRATA_VERSION" = latest ]; then
+        at="https://github.com/$STRATA_REPO/releases/latest/download"
+      else
+        at="https://github.com/$STRATA_REPO/releases/download/$STRATA_VERSION"
+      fi
+      curl -fsSL -o install-strata.sh "$at/install-strata.sh"
       bash install-strata.sh --version "$STRATA_VERSION" --dir "$CI_PROJECT_DIR/.strata"
     - export STRATA_BIN="$CI_PROJECT_DIR/.strata/strata"
 
@@ -130,13 +136,20 @@ variables:
         fi
       }
 
-# The template of the jobs that read STRATA_RECORDS: the merge gate and the two reports.
+# The check of STRATA_RECORDS. A job runs it after .strata-need.
+.strata-records-need:
+  script:
+    - |
+      need STRATA_RECORDS 'the records that this job checks: files or patterns, such as "releases/**/*.json"'
+
+# The template of the jobs that read STRATA_RECORDS: the merge gate and the two reports. Each of
+# these jobs also checks its label before the install, so it has lines of its own. A host makes no
+# label with an empty name.
 .strata-records:
   extends: .strata
   before_script:
     - !reference [.strata-need, script]
-    - |
-      need STRATA_RECORDS 'the records that this job checks: files or patterns, such as "releases/**/*.json"'
+    - !reference [.strata-records-need, script]
     - !reference [.strata-install, script]
 
 # One comment on the merge request that follows each push, and the impact as a label.
@@ -150,6 +163,8 @@ strata-comment:
     - |
       need STRATA_A 'the record that the target branch has, such as "releases/dev.json"'
       need STRATA_B 'what this merge request proposes, such as "candidate.yaml"'
+      need STRATA_LABEL 'the name of a label, such as "repave"'
+      need STRATA_THRESHOLD 'an impact level, such as "repave"'
     - !reference [.strata-install, script]
   script:
     # STRATA_REPAVE "true" asks Palette if the change repaves the cluster, and its answer decides the label
@@ -170,6 +185,12 @@ strata-preflight:
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  # an empty STRATA_PREFLIGHT_OUT gives the artifact the path /
+  before_script:
+    - !reference [.strata-need, script]
+    - |
+      need STRATA_PREFLIGHT_OUT 'the directory of the report, such as "preflight"'
+    - !reference [.strata-install, script]
   script:
     # the static tier reads nothing from Palette, so this job does not connect, also when the
     # other jobs have the key
@@ -192,6 +213,12 @@ strata-merge-gate:
     GIT_DEPTH: "0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - !reference [.strata-need, script]
+    - !reference [.strata-records-need, script]
+    - |
+      need STRATA_ROLLBACK_LABEL 'the label that allows a backwards pin, such as "rollback"'
+    - !reference [.strata-install, script]
   script:
     - git config user.email "strata@$CI_SERVER_HOST"
     - git config user.name "strata merge gate"
@@ -213,6 +240,12 @@ strata-verify:
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
+  before_script:
+    - !reference [.strata-need, script]
+    - !reference [.strata-records-need, script]
+    - |
+      need STRATA_DRIFT_LABEL 'the name of a label, such as "strata-drift"'
+    - !reference [.strata-install, script]
   script:
     - |
       allow_no_digest=""
@@ -246,6 +279,12 @@ strata-upstream:
     - if: $STRATA_SAVE
       when: never
     - if: $CI_PIPELINE_SOURCE == "schedule"
+  before_script:
+    - !reference [.strata-need, script]
+    - !reference [.strata-records-need, script]
+    - |
+      need STRATA_BEHIND_LABEL 'the name of a label, such as "strata-behind"'
+    - !reference [.strata-install, script]
   script:
     - |
       no_impact=""
@@ -306,24 +345,35 @@ strata-retire-gate:
       echo "$(curl -fsSL "$at/kubectl.sha256")  /usr/local/bin/kubectl" | sha256sum -c -
       chmod +x /usr/local/bin/kubectl
 
-# The template of the two jobs of the observer. The address of kubectl holds
-# STRATA_KUBECTL_VERSION, so an empty value stops the job with exit 2 before the install.
-.strata-observer:
-  extends: .strata
-  before_script:
-    - !reference [.strata-need, script]
+# The check of the variables of the two jobs of the observer. Each of these jobs runs it after
+# .strata-need, then checks its own variable, and then runs .strata-install. The address of kubectl
+# holds STRATA_KUBECTL_VERSION, so an empty value stops the job with exit 2 before the install. The
+# address takes no latest, so latest stops the job too.
+.strata-observer-need:
+  script:
     - |
-      need STRATA_KUBECTL_VERSION 'a version of kubectl, such as "1.35.0"'
-    - !reference [.strata-install, script]
+      kubectl_version='a version of kubectl, such as "1.35.0"'
+      need STRATA_KUBECTL_VERSION "$kubectl_version"
+      if [ "$STRATA_KUBECTL_VERSION" = latest ]; then
+        echo "STRATA_KUBECTL_VERSION is latest. Set it to $kubectl_version." >&2
+        exit 2
+      fi
+      need STRATA_OBSERVER_NAMESPACE 'the namespace of the observer, such as "strata-observer"'
 
 # A scheduled pipeline: read the first-seen records of the observer, and keep one merge request
 # open with them, so that a review approves them. GITLAB_TOKEN pushes the branch, because a job
 # token cannot push.
 strata-observer-propose:
-  extends: .strata-observer
+  extends: .strata
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" && $STRATA_OBSERVER_KUBECONFIG
+  before_script:
+    - !reference [.strata-need, script]
+    - !reference [.strata-observer-need, script]
+    - |
+      need STRATA_OBSERVER_DIR 'the folder of the records, such as "releases/observer"'
+    - !reference [.strata-install, script]
   script:
     - !reference [.kubectl, script]
     - export KUBECONFIG="$STRATA_OBSERVER_KUBECONFIG"
@@ -338,10 +388,16 @@ strata-observer-propose:
 # the revision of the push. The page of the observer then removes the notice of the first-seen
 # records. A replace removes each key that the records do not hold, also a key of the seed.
 strata-observer-publish:
-  extends: .strata-observer
+  extends: .strata
   stage: deploy
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $STRATA_OBSERVER_KUBECONFIG
+  before_script:
+    - !reference [.strata-need, script]
+    - !reference [.strata-observer-need, script]
+    - |
+      need STRATA_OBSERVER_RECORDS 'the approved records: files or patterns, such as "releases/observer/*.json"'
+    - !reference [.strata-install, script]
   script:
     - !reference [.kubectl, script]
     - export KUBECONFIG="$STRATA_OBSERVER_KUBECONFIG"

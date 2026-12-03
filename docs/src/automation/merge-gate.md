@@ -186,9 +186,9 @@ jobs:
 | Input | Required | Function |
 | --- | --- | --- |
 | `records` | yes | The records, or patterns, in the checkout of the caller. A pattern finds the records that strata finds for it: `releases/**/*.json` also finds `releases/dev.json`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `strata-version` | yes | The strata release, a tag of this repository. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
+| `strata-version` | yes | The strata release, a tag of this repository. An empty value, or `latest`, stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `verify` | no | `false` omits the verify check. Default `true`. |
-| `rollback-label` | no | The label that allows a backwards pin. Default `rollback`. |
+| `rollback-label` | no | The label that allows a backwards pin. Default `rollback`. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `allow-no-digest` | no | Accept a pack with no upstream digest, as `verify --allow-no-digest` does. Default `false`. |
 | `base` | no | The branch to merge in, when no event names it. A merge queue run needs it. |
 | `palette-api` | no | A self-hosted Palette address. |

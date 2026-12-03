@@ -1519,6 +1519,37 @@ field, a value, an input, or an option is in the sections above.
     named the variable.
   - The template `.strata` now runs the check of the variables, and then the lines of the new
     template `.strata-install`. A job of your own that runs the lines of `.strata` gets the check.
+- **An empty `--label` stops `pr-comment.sh`, `verify-report.sh`, and `upstream-report.sh`
+  before any call.** The script exits `2`, and the message names `--label`. A label of only
+  spaces is empty too. Before, the script went on with the empty label. `pr-comment.sh` posted the
+  comment and set no label. See [Pull request comments](../automation/pr-comments.md#options).
+  - An option with no value after it, such as `--label` at the end of the line, stops the three
+    scripts with exit `2` too. The message names the option. Before, bash stopped the script with
+    exit `1` and `unbound variable`. Exit `1` of a report script means a drift, or a pin behind.
+- **A source of only spaces stops `preflight.sh` with exit `2`.** The message names the variable
+  of the source, as for an empty value. Before, strata got a source of only spaces. See
+  [On another host](../automation/preflight.md#on-another-host).
+- **An empty label, path, or name stops a job of a drop-in before the install.** The job exits
+  `2`. The message names the input or the variable. A value of only spaces is empty too. Before,
+  the job installed strata and gave the empty value to a script. An empty rollback label allowed
+  no rollback, and an empty `out` gave the artifact the path `/`.
+  - On GitHub: the inputs `label`, `threshold`, `rollback-label`, `out`, `dir`, `namespace`, and
+    the `records` of `observer-publish.yml`. See
+    [The reusable workflows](../install.md#the-reusable-workflows).
+  - On GitLab: each variable of a label, `STRATA_THRESHOLD`, the directory of the preflight
+    report, and three variables of the observer. The table of
+    [The pipeline](../automation/gitlab.md#the-pipeline) names each one.
+  - The merge gate and the two reports of the GitLab drop-in now have lines of their own before
+    the script. The template `.strata-records` still checks `STRATA_RECORDS` alone, for a job of
+    your own.
+- **`STRATA_VERSION: latest` installs the latest release in the GitLab drop-in.** The job
+  downloads the installer from `releases/latest/download/`. Before, the job asked for a release
+  with the tag `latest`, and the download failed. See
+  [The pipeline](../automation/gitlab.md#the-pipeline).
+- **`latest` stops a job where the version takes no `latest`.** A reusable workflow stops on
+  `strata-version: latest` with exit `2`. It stops before its first checkout. Before, the checkout
+  found no tag `latest`. `STRATA_KUBECTL_VERSION: latest` stops a job of the observer with exit
+  `2` before the install. Before, the download of kubectl failed after the install of strata.
 
 ### For a user of the library of strata
 
