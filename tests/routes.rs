@@ -12,6 +12,8 @@ use crate::common::{
 use strata::api::{
     cloud_account_path, cloud_config_path, cluster_events_path, cluster_summary_path, subject_path,
 };
+use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 use strata::snapshot::SubjectKind;
 
 #[test]
@@ -26,11 +28,11 @@ fn the_routes_of_the_tests_are_the_routes_that_strata_builds() {
     assert_eq!(cluster_summary_route("u1"), cluster_summary_path("u1"));
     assert_eq!(cluster_events_route("u1"), cluster_events_path("u1"));
     assert_eq!(
-        cloud_config_route("aws", "u1"),
-        cloud_config_path("aws", "u1")
+        cloud_config_route(Cloud::Aws.as_str(), "u1"),
+        cloud_config_path(Cloud::Aws.as_str(), "u1")
     );
     assert_eq!(
-        cloud_account_route("aws", "u1"),
-        cloud_account_path("aws", "u1")
+        cloud_account_route(Cloud::Aws.as_str(), "u1"),
+        cloud_account_path(Cloud::Aws.as_str(), "u1")
     );
 }

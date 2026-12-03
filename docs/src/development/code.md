@@ -257,8 +257,8 @@ the value or the body to one place that both can name.
 The route helpers of the tests, `tests/common/palette.rs`, name each route of
 Palette again on purpose. A test reads no route from the code under test, so
 that it sees a change of the route. So a const of a route in that file is no
-copy of a const of the code that the tests cannot name, such as a private const
-of `src/api/`. A const of that file that holds no route stays a copy. So does a
+copy of a const of the code that the tests cannot name. An example is a private
+const of `src/api/`. A const of that file that holds no route stays a copy. So does a
 const of a route that the tests can name, and a const of another file of the
 tests.
 
@@ -467,6 +467,9 @@ ASD-STE100.
   file. `route_path` gives the path of a route with no query, for the server and for a const of the
   stand-in. The stand-in writes a route as text only when no helper gives it, such as
   `v1/clusterprofiles`, the path of each profile.
+- A list of documents of the tests of the contract holds the route of each document, from its
+  helper when one gives it. The tenant writes the file of the route with `file_route`, and the
+  memory client serves the route. No test changes a file back into a route.
 - A test that serves HTTP on this machine uses `serve` or `serve_each` of `tests/common/server.rs`.
   `serve_each` gives a list of answers, one for each request in turn. The stand-in of `xtask/`
   reads each request with `read_request` and writes each answer with `write_answer` of the same

@@ -98,12 +98,15 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
 fn the_registry_listings_read_the_metadata_and_the_summary_of_a_kind() {
     let p = Palette::new(
         MemoryApi::new()
-            .with(REGISTRY_METADATA, json!({"items": [1]}))
+            .with(routes::REGISTRY_LISTING, json!({"items": [1]}))
             .with(
                 routes::registry_summary_route(RegistryKind::Pack),
                 json!({"items": [2]}),
             )
-            .with(OCI_SUMMARY_TEMPLATE, json!({"items": [3]})),
+            .with(
+                routes::registry_summary_route(RegistryKind::Oci),
+                json!({"items": [3]}),
+            ),
     );
     assert_eq!(p.registry_metadata().unwrap()["items"], json!([1]));
     assert_eq!(
@@ -450,7 +453,7 @@ fn a_uid_with_a_slash_goes_into_each_route_escaped() {
 #[test]
 fn one_pager_walks_a_get_listing_and_a_post_search_by_continue() {
     let notifications = routes::cluster_notifications_route("c1");
-    let search = with_limit(EDGE_HOST_SEARCH);
+    let search = routes::EDGE_HOST_SEARCH;
     let api = MemoryApi::new()
         .with(
             &notifications,
@@ -491,10 +494,13 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
         |uid: &str| json!({"metadata": {"uid": uid}, "spec": {"clusterProfileTemplates": []}});
     let api = MemoryApi::new()
         .with(
-            CLUSTER_LISTING,
+            routes::CLUSTER_LISTING,
             json!([{"metadata": {"name": "lab", "uid": "c1"}}]),
         )
-        .with(CLUSTER_SEARCH_SCHEMA, json!({"schema": {"properties": []}}))
+        .with(
+            routes::CLUSTER_SEARCH_SCHEMA,
+            json!({"schema": {"properties": []}}),
+        )
         .with(routes::cluster_route("c1"), templates("c1"))
         .with(
             routes::cluster_manifests_route("c1"),
@@ -502,12 +508,12 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
         )
         .with(routes::cluster_variables_route("c1"), json!([]))
         .with(
-            CLUSTER_GROUP_LISTING,
+            routes::GROUP_LISTING,
             json!({"items": [{"name": "dev", "uid": "g1"}]}),
         )
         .with(routes::group_route("g1"), templates("g1"))
         .with(
-            format!("POST {}", with_limit(EDGE_HOST_SEARCH)),
+            routes::post(routes::EDGE_HOST_SEARCH),
             json!({"items": [{"metadata": {"name": "store", "uid": "e1"}}],
                     "listmeta": {"continue": ""}}),
         )
@@ -532,13 +538,13 @@ fn fetch_subject_reads_each_kind_by_uid_and_then_by_name_after_a_404() {
         assert_eq!(err.kind(), expected, "{err}");
     }
     // another error of the document by uid returns, and strata tries no name
-    let lookups = api.calls(CLUSTER_LISTING);
+    let lookups = api.calls(routes::CLUSTER_LISTING);
     let broken = api.clone().failing(routes::cluster_route("c9"), 500, "{}");
     let err = Palette::new(&broken)
         .fetch_subject(SubjectKind::Cluster, "c9", &quiet)
         .unwrap_err();
     assert!(matches!(err, Error::Api { status: 500, .. }), "{err}");
-    assert_eq!(broken.calls(CLUSTER_LISTING), lookups);
+    assert_eq!(broken.calls(routes::CLUSTER_LISTING), lookups);
 }
 
 #[test]
@@ -816,8 +822,8 @@ fn latest_of_a_profile_and_of_an_app_profile_names_the_pre_release_that_it_skips
     .map(listed)
     .collect();
     let api = MemoryApi::new()
-        .with(PROFILE_LISTING, json!({"items": items}))
-        .with(APP_PROFILE_LISTING, json!({"appProfiles": items}));
+        .with(routes::PROFILE_LISTING, json!({"items": items}))
+        .with(routes::APP_PROFILE_LISTING, json!({"appProfiles": items}));
     let p = Palette::new(api);
     let pick = |found: profiles::PickedUid| {
         let skipped = found.picked.skipped;
@@ -903,7 +909,7 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
             )
         );
     }
-    assert_eq!(api.calls(PROFILE_LISTING), 4);
+    assert_eq!(api.calls(routes::PROFILE_LISTING), 4);
     // a name that no profile has keeps the 404 of Palette
     let err = read(&uid("barney"), "barney").unwrap_err();
     assert!(matches!(err, Error::Api { status: 404, .. }), "{err}");
@@ -920,7 +926,7 @@ fn a_uid_that_palette_does_not_have_and_that_is_a_profile_name_gives_its_version
     };
     let err = read(&named, "aws-stack").unwrap_err();
     assert!(matches!(err, Error::Api { status: 404, .. }), "{err}");
-    assert_eq!(api.calls(PROFILE_LISTING), 5);
+    assert_eq!(api.calls(routes::PROFILE_LISTING), 5);
 }
 
 #[test]

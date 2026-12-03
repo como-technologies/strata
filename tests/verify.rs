@@ -32,15 +32,16 @@ use strata::term::progress::Progress;
 use common::CommandExt;
 use common::{
     APP_PROFILE_LISTING, CLUSTER_LISTING, CLUSTER_SEARCH, CLUSTER_SEARCH_SCHEMA, CLUSTER_UID,
-    EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, PROFILE_LISTING, PROFILE_SEARCH,
+    EACH_SCOPE, EDGE_HOST_SEARCH, GROUP_LISTING, IMPORT_ROUTE, PROFILE_LISTING, PROFILE_SEARCH,
     PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING, SECRET_VALUE,
     TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
-    app_profile_route, app_tiers_route, audits_route, behind_of, candidate_snapshot,
-    cloud_config_route, cluster_manifests_route, cluster_namespaces_route,
-    cluster_notifications_route, cluster_rbacs_route, cluster_ref, cluster_repave_route,
-    cluster_resolved_values_route, cluster_route, cluster_validate_packs_route,
-    cluster_validate_repave_route, cluster_variables_route, clusters_denied, edge_host_route,
-    error_body, fetch_examples, filters_denied, group_resolved_values_route, group_route,
+    app_deployment_route, app_profile_route, app_tier_manifest_route, app_tiers_route,
+    audits_route, behind_of, candidate_snapshot, cloud_config_route, cluster_manifests_route,
+    cluster_namespaces_route, cluster_notifications_route, cluster_rbacs_route, cluster_ref,
+    cluster_repave_route, cluster_resolved_values_route, cluster_route,
+    cluster_validate_packs_route, cluster_validate_repave_route, cluster_variables_route,
+    clusters_denied, edge_host_manifest_route, edge_host_route, error_body, fetch_examples,
+    filters_denied, group_members_route, group_resolved_values_route, group_route,
     layer_entity_answer, listing, manifest_route, manifests_route, merged, no_manifests,
     no_pack_results, no_repave, no_roles_message, no_template, no_variables,
     operation_forbidden_message, pack_entity_answer, pack_entity_route, pack_listing_route,
@@ -48,8 +49,9 @@ use common::{
     project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
     resolved_values_route, serve_cluster, serve_fixture, serve_pack_listing, serve_profile,
     serve_registry_pack, snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command,
-    system_rbacs, tag_row, template, template_validate_repave_route, update_validate_packs_route,
-    validate_name_route, variables_route, with_parent_tags, write_record, write_yaml,
+    system_rbacs, tag_filter_route, tag_row, template, template_validate_repave_route,
+    update_validate_packs_route, validate_name_route, variables_route, with_parent_tags,
+    write_record, write_yaml,
 };
 
 #[test]
@@ -3632,18 +3634,12 @@ fn the_second_reading_asks_the_cluster_search_and_finds_a_virtual_cluster() {
     }
 }
 
-/// The listing of the cluster groups of a project.
-const GROUP_LISTING: &str = "/v1/clustergroups/hostCluster/metadata";
-
-/// The search of the virtual clusters of the group `g1`.
-const GROUP_MEMBERS: &str = "/v1/dashboard/clustergroups/g1/virtualClusters?limit=50";
-
 /// The key under which the memory API keeps the POST of the virtual clusters of the group `g1`:
 /// the path and the body.
 static MEMBERS_POST: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     format!(
         "{} {}",
-        post(GROUP_MEMBERS),
+        post(&group_members_route("g1")),
         serde_json::json!({"filter": {}, "sort": []})
     )
 });
@@ -3682,7 +3678,7 @@ fn with_pinning_group(api: MemoryApi) -> MemoryApi {
             "spec": {"clusterProfileTemplates": [{"uid": UID_A, "name": "lab-profile"}]}}),
     )
     .with_post(
-        GROUP_MEMBERS,
+        &group_members_route("g1"),
         &serde_json::json!({"filter": {}, "sort": []}),
         serde_json::json!({"items": [{"metadata": {"uid": "vc-1", "name": "vc-1",
             "annotations": {"projectUid": "p1"}}}], "listmeta": {"continue": ""}}),
@@ -13411,7 +13407,7 @@ fn an_edge_host_record_holds_its_own_copy_of_each_manifest() {
                 }),
             )
             .with(
-                "/v1/edgehosts/e1/pack/manifests/host-rules-1",
+                edge_host_manifest_route("e1", "host-rules-1"),
                 own_copy("host-rules-1", copy),
             )
             .with(
@@ -13489,7 +13485,7 @@ fn a_cluster_group_record_holds_its_own_copy_of_each_manifest() {
                 }),
             )
             .with(
-                post(GROUP_MEMBERS),
+                post(&group_members_route("g1")),
                 serde_json::json!({"items": [], "listmeta": {"continue": ""}}),
             )
             .with(
@@ -13719,7 +13715,7 @@ fn serve_cluster_group(api: MemoryApi, raw_root: &Path) -> MemoryApi {
             serde_json::json!({"items": [{"uid": "g1", "name": "group-1", "scope": "project"}]}),
         )
         .with(
-            post(GROUP_MEMBERS),
+            post(&group_members_route("g1")),
             serde_json::json!({"items": [{"metadata": {"uid": CLUSTER_UID, "name": "lab-cluster",
                 "annotations": {"projectUid": "p1"}}}], "listmeta": {"continue": ""}}),
         )
@@ -13737,7 +13733,7 @@ fn a_member_of_a_cluster_group_takes_its_project_from_the_search_when_it_has_no_
     let dir = tempfile::tempdir().unwrap();
     common::make_fixtures(dir.path());
     let api = serve_cluster_group(MemoryApi::new(), dir.path()).with(
-        post(GROUP_MEMBERS),
+        post(&group_members_route("g1")),
         serde_json::json!({"items": [{"metadata": {"uid": CLUSTER_UID, "name": "lab-cluster"},
             "specSummary": {"projectMeta": {"uid": "p2", "name": "lab"}}}],
             "listmeta": {"continue": ""}}),
@@ -14402,7 +14398,7 @@ fn serve_app_profile(api: MemoryApi, replicas: &str) -> MemoryApi {
         ]}}),
     )
     .with(
-        "/v1/appProfiles/ap1/tiers/t2/manifests/m1",
+        app_tier_manifest_route("ap1", "t2", "m1"),
         serde_json::json!({"metadata": {"name": "db", "uid": "m1"},
             "spec": {"published": {"content": "kind: ConfigMap\n", "digest": "abc"}}}),
     )
@@ -14583,7 +14579,7 @@ fn two_app_profiles_whose_tiers_differ_in_install_order_alone_have_two_roots() {
 #[test]
 fn consumers_of_an_app_profile_are_its_app_deployments() {
     let api = serve_app_profile(MemoryApi::new(), "2").with(
-        "/v1/appDeployments/d1",
+        app_deployment_route("d1"),
         serde_json::json!({
             "metadata": {"name": "shop-dev", "uid": "d1", "annotations": {"projectUid": "p1"}},
             "spec": {"profile": {"metadata": {"name": "shop", "uid": "ap1", "version": "1.0.0"}}},
@@ -14611,7 +14607,7 @@ fn consumers_of_an_app_profile_are_its_app_deployments() {
             "state": "Deployed", "version": "1.0.0"})
     );
     assert_eq!(api.calls(&app_profile_route("ap1")), 1);
-    assert_eq!(api.calls("/v1/appDeployments/d1"), 1);
+    assert_eq!(api.calls(&app_deployment_route("d1")), 1);
     assert_eq!(
         api.calls(CLUSTER_LISTING),
         0,
@@ -14662,12 +14658,12 @@ fn consumers_of_an_app_profile_are_its_app_deployments() {
     let moved = api
         .clone()
         .with(
-            "/v1/appDeployments/d1",
+            app_deployment_route("d1"),
             serde_json::json!({"metadata": {"name": "shop-dev", "uid": "d1"},
                 "spec": {"profile": {"metadata": {"version": "0.9.0"}}},
                 "status": {"state": "Updating"}}),
         )
-        .failing("/v1/appDeployments/d2", 403, "no access");
+        .failing(app_deployment_route("d2"), 403, "no access");
     let mut doc: Value = moved.get_json(&app_profile_route("ap1")).unwrap();
     doc["status"]["inUseApps"].as_array_mut().unwrap().push(
         serde_json::json!({"kind": "appdeployment", "uid": "d2", "name": "shop-qa",
@@ -16983,7 +16979,7 @@ fn serve_fleet(api: MemoryApi, found: Vec<Value>, all: Vec<Value>) -> MemoryApi 
         serde_json::json!({"items": [{"metadata": {"name": "prod", "uid": "f1"}}]}),
     )
     .with(
-        "/v1/filters/tag/f1",
+        tag_filter_route("f1"),
         serde_json::json!({"metadata": {"name": "prod", "uid": "f1"},
             "spec": {"filterGroup": {"conjunction": "and",
                 "filters": [{"key": "env", "values": ["prod"], "negation": false},
@@ -17263,7 +17259,7 @@ fn a_saved_tag_filter_is_translated_into_a_search_and_a_tenant_without_a_search_
             serde_json::json!({"items": [{"metadata": {"name": "prod", "uid": "f1"}}]}),
         )
         .with(
-            "/v1/filters/tag/f1",
+            tag_filter_route("f1"),
             serde_json::json!({"spec": {"filterGroup": {"conjunction": "and",
                 "filters": [{"key": "env", "values": ["prod"]},
                             {"key": "legacy", "values": [], "negation": true}]}}}),
@@ -17829,11 +17825,11 @@ fn snapshot_reads_the_virtual_clusters_of_a_cluster_group_and_verify_sends_no_su
             .collect()
     };
     assert_eq!(members(&recorded), ["lab-cluster"]);
-    assert_eq!(api.calls(&post(GROUP_MEMBERS)), 1);
+    assert_eq!(api.calls(&post(&group_members_route("g1"))), 1);
     let v = ops::verify(&recorded, &Palette::new(&api), "t1", &Progress::silent()).unwrap();
     assert!(v.unchanged);
     assert!(members(&v.live).is_empty());
-    assert_eq!(api.calls(&post(GROUP_MEMBERS)), 1);
+    assert_eq!(api.calls(&post(&group_members_route("g1"))), 1);
 }
 
 #[test]

@@ -505,6 +505,9 @@ pub fn registry_summary_route(kind: strata::model::registry_kind::RegistryKind) 
     format!("/v1/registries/{}/summary", kind.as_str())
 }
 
+/// The audit log, `GET /v1/audits`. [`audits_route`] adds the query of one resource.
+pub const AUDIT_LOG: &str = "/v1/audits";
+
 /// The first page of the audit log of the resource `uid`, `GET /v1/audits`, as strata reads it.
 ///
 /// `kind` gives `resourceKind`, and strata sends none for a cluster. With `since`, the log starts
@@ -518,7 +521,7 @@ pub fn audits_route(
         format!("resourceKind={}&", kind.as_str())
     });
     let since = since.map_or(String::new(), |since| format!("&startTime={since}"));
-    format!("/v1/audits?{kind}resourceUid={uid}{since}&limit=100")
+    format!("{AUDIT_LOG}?{kind}resourceUid={uid}{since}&limit=100")
 }
 
 /// The audit log of the profile version `uid` from the time `since`, as `verify --who` reads it.
