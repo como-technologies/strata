@@ -9,8 +9,8 @@ use std::path::Path;
 #[path = "../../../../tests/common/toml.rs"]
 pub mod toml;
 
-// The reads of the headings and of a section of a page, so that the tests of the endpoint and of
-// strata read them in one way.
+// The reads of the headings and of a section of a page. So the tests of the endpoint and of strata
+// read them in one way.
 #[path = "../../../../tests/common/code_block.rs"]
 pub mod code_block;
 

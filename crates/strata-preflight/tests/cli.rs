@@ -31,8 +31,8 @@ fn bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_strata-preflight"))
 }
 
-/// The entry of the array `list` of the JSON document `doc` whose `id` is `id`, such as a rule of
-/// the listing or a check of a report. `None` when `list` is no array or holds no such entry.
+/// The entry with the id `id` in the array `list` of the JSON document `doc`. Such an entry is a
+/// rule of the listing or a check of a report. `None` when `list` is no array or holds no such entry.
 fn entry_with_id<'a>(
     doc: &'a serde_json::Value,
     list: &str,

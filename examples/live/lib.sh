@@ -125,9 +125,9 @@ var() {
     "${TFVARS:-$live/terraform/terraform.tfvars}" 2> /dev/null | head -n 1
 }
 
-# var_or_default NAME [MODULE]: the value of the variable NAME that a plan of the module MODULE
-# reads: the value of var, or else the default in MODULE/variables.tf. MODULE is terraform/ when
-# not given. So no script keeps a copy of a default, such as the name of cluster A.
+# var_or_default NAME [MODULE]: the value of the variable NAME for a plan of the module MODULE. It is
+# the value of var, or else the default in MODULE/variables.tf. MODULE is terraform/ when not given.
+# So no script keeps a copy of a default, such as the name of cluster A.
 var_or_default() {
   local value
   value=$(var "$1")

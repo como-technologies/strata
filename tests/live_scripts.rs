@@ -1752,8 +1752,8 @@ fn builds_a_registry_path(line: &str) -> bool {
     builds_a_path_under(line, &folders)
 }
 
-/// The folders of the routes of the notifications and of the events of a cluster: each route of
-/// the tests with no uid and no query.
+/// The folders of the routes of the notifications and of the events of a cluster. Each is a route
+/// of the tests with no uid and no query.
 fn cluster_route_folders() -> [String; 2] {
     let events = cluster_events_route("");
     let events = events.split('?').next().unwrap_or_default();
@@ -1806,8 +1806,8 @@ fn only_palette_curl_sh_builds_the_route_of_the_notifications_or_the_events_of_a
     );
 }
 
-/// The check of the routes of a cluster finds the route of the notifications and of the events
-/// with a `$` after the folder, also after a quote. A call of the helper builds no route.
+/// The check of the routes of a cluster finds a route of the notifications or of the events with a
+/// `$` after its folder. A quote can come before the `$`. A call of the helper builds no route.
 #[test]
 fn the_check_of_the_routes_of_a_cluster_finds_a_route_by_hand_and_no_call_of_the_helper() {
     let [notifications, events] = cluster_route_folders();
