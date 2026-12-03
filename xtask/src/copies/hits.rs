@@ -117,11 +117,14 @@ pub fn held<'a>(text: &str, values: &ByValue<'a>) -> BTreeSet<&'a str> {
 }
 
 /// The holders of each value that `file` reaches: in its test code when `test` is true, and in
-/// its other code when it is false.
+/// its other code when it is false. A path that a list names is out: it owns no value.
 fn reached<'a>(tree: &'a Tree, file: &Source, test: bool) -> ByValue<'a> {
     let mut out: ByValue<'a> = BTreeMap::new();
     for holder in &tree.holders {
-        if holder.lang == file.lang && counts(&holder.value) && holder.reach.holds(&file.path, test)
+        if holder.lang == file.lang
+            && holder.kind.owns()
+            && counts(&holder.value)
+            && holder.reach.holds(&file.path, test)
         {
             out.entry(holder.value.as_str()).or_default().push(holder);
         }

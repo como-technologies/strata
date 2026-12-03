@@ -1365,6 +1365,18 @@ field, a value, an input, or an option is in the sections above.
     same exit. Take the record again. The tiers are outside the root.
   - A directory that `--raw-dir` saves holds such a number as a string, in
     quotes. Before, it held the float.
+- **`same-release` compares each digit of a number of `pack.json`.** It reads
+  the file of a pack archive with the rule of
+  [Numbers](../internals/hashes.md#numbers). Before, it read a number that no
+  64-bit integer holds as its float. So two files that differ only after the
+  17th digit of such a number had one digest. See
+  [The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+  - A renumber whose two `pack.json` differ only in such a number now gives
+    `archive: other files`, and `archivesChanged[]` names `pack.json`. The pair
+    is `different`, and `same-release` exits `1`. Before, it gave
+    `archive: same files`.
+  - The digest of a `pack.json` with no such number does not change. No record
+    and no root change: a record holds no digest of an archive.
 - **A header line of `--full` is one line.** Each control character of a pack key or a
   manifest name is an escape, such as `\n`. This holds on the terminal, in the markdown, and in
   the field `unified` of `--json`. Before, a line break or a carriage return of such a name
@@ -1439,6 +1451,10 @@ field, a value, an input, or an option is in the sections above.
 - **`HttpApi`, `RawProfile::load_dir`, and `RawCluster::load_dir` keep the digits of a number.**
   See [Numbers](../internals/hashes.md#numbers). Their `Value` holds a number that its float does
   not hold as a string. Before, it held the float. No signature changes.
+- **`PackArchive` keeps the digits of a number of `pack.json`.** `PackArchive::files` gives
+  another digest for a `pack.json` with a number that its float does not hold. So
+  `PackArchive::changed_files` names the file when two such numbers differ after the 17th digit.
+  No signature changes.
 
 ## Release 0.39.0: changes that need action
 

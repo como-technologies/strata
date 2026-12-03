@@ -14,7 +14,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::Request;
+use super::{Request, route_path};
 use crate::common_palette::rbacs_answer;
 use crate::tenant::{KEY_USERS, is_rbacs_route};
 
@@ -22,11 +22,7 @@ use crate::tenant::{KEY_USERS, is_rbacs_route};
 /// of the role bindings of a cluster gets the answer to the user of its key. Each other route, and
 /// a file that holds no JSON, gets `body` as it is.
 pub(super) fn answered(root: &Path, request: &Request, body: Vec<u8>) -> io::Result<Vec<u8>> {
-    let path = request
-        .target
-        .split_once('?')
-        .map_or(request.target.as_str(), |(path, _)| path);
-    if !is_rbacs_route(path.trim_start_matches('/')) {
+    if !is_rbacs_route(route_path(&request.target)) {
         return Ok(body);
     }
     let Ok(stored) = serde_json::from_slice::<Value>(&body) else {
@@ -60,9 +56,9 @@ mod tests {
     use serde_json::Value;
     use strata::api::{API_KEY_HEADER, PROJECT_UID_HEADER};
 
-    use crate::common_palette::system_rbacs;
+    use crate::common_palette::{cluster_namespaces_route, cluster_rbacs_route, system_rbacs};
     use crate::palette::{Request, served};
-    use crate::tenant::{Tenant, rbacs_route};
+    use crate::tenant::{Tenant, file_route, rbacs_route};
 
     /// The bindings of each item of `answer`, as the role and the names of the subjects of each.
     fn bindings(answer: &Value) -> Vec<Vec<(String, Vec<String>)>> {
@@ -89,10 +85,13 @@ mod tests {
     fn the_role_bindings_of_the_system_hold_only_the_subject_that_is_the_user_of_the_key() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let file = dir.join(format!("p1/{}.json", rbacs_route("c1")));
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, system_rbacs().to_string()).unwrap();
-        Tenant::new(dir, dir).key_users(&[
+        let tenant = Tenant::new(dir, dir);
+        fs::write(
+            tenant.doc("p1", &rbacs_route("c1")),
+            system_rbacs().to_string(),
+        )
+        .unwrap();
+        tenant.key_users(&[
             ("k-fred", "fred@example.com"),
             ("k-wilma", "wilma@example.com"),
         ]);
@@ -103,7 +102,7 @@ mod tests {
             assert_eq!(status, 200, "{target}");
             serde_json::from_slice::<Value>(&body).unwrap()
         };
-        let route = format!("/{}", rbacs_route("c1"));
+        let route = cluster_rbacs_route("c1");
         let group = vec![("view".to_string(), vec!["platform".to_string()])];
         let one = |role: &str, user: &str| vec![(role.to_string(), vec![user.to_string()])];
 
@@ -126,11 +125,12 @@ mod tests {
         // the item of the system stays, with its other fields
         assert_eq!(fred["items"][0]["spec"]["isSystem"], true);
         // another route serves its file as it is
-        let other = dir.join("p1/v1/spectroclusters/c1/config/namespaces.json");
-        fs::write(&other, system_rbacs().to_string()).unwrap();
-        assert_eq!(
-            answer("/v1/spectroclusters/c1/config/namespaces", Some("k-fred")),
-            system_rbacs()
-        );
+        let other = cluster_namespaces_route("c1");
+        fs::write(
+            tenant.doc("p1", &file_route(&other)),
+            system_rbacs().to_string(),
+        )
+        .unwrap();
+        assert_eq!(answer(&other, Some("k-fred")), system_rbacs());
     }
 }

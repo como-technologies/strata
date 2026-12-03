@@ -45,6 +45,43 @@ const GO_FAILURES: [&str; 8] = [
 /// no test.
 const GO_NOT_TESTS: [&str; 3] = ["fmt", "errors", "log"];
 
+/// A call that starts a program: the type or the package before its name, its name, and the
+/// position of the program among its arguments.
+struct ProgramCall {
+    lang: Lang,
+    owner: &'static str,
+    name: &'static str,
+    arg: usize,
+}
+
+/// The calls that start a program, such as `Command::new("bash")` of Rust.
+const PROGRAM_CALLS: [ProgramCall; 4] = [
+    ProgramCall {
+        lang: Lang::Rust,
+        owner: "Command",
+        name: "new",
+        arg: 0,
+    },
+    ProgramCall {
+        lang: Lang::Go,
+        owner: "exec",
+        name: "Command",
+        arg: 0,
+    },
+    ProgramCall {
+        lang: Lang::Go,
+        owner: "exec",
+        name: "CommandContext",
+        arg: 1,
+    },
+    ProgramCall {
+        lang: Lang::Go,
+        owner: "exec",
+        name: "LookPath",
+        arg: 0,
+    },
+];
+
 /// The macros and methods of Rust whose arguments are each a label.
 const RUST_FAILURES: [&str; 5] = [
     "panic!",
@@ -100,8 +137,8 @@ fn after_keyword(word: &str) -> Option<Class> {
 
 /// The class of the place of a string literal.
 ///
-/// [`Class::is_finding`] is false for the input of a test, the name of a case, the label of a
-/// failure, and the tag of a field. A value of a closed set there is no copy.
+/// [`Class::is_finding`] is false for an input of a test, a case, a label, a tag, a word, and a
+/// program. A value of a closed set there is no copy.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     /// A JSON or a JS input of a test, or a key of a map literal of a test.
@@ -120,6 +157,9 @@ pub enum Class {
     /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`. A field or
     /// an element of a row named `phrase` is one too.
     Word,
+    /// The program that a call starts, such as `bash` of `Command::new("bash")`: see
+    /// [`PROGRAM_CALLS`].
+    Program,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
     /// A case of a `switch`, or a pattern of a `match`.
@@ -151,6 +191,7 @@ impl Class {
                 | Class::Label
                 | Class::Tag
                 | Class::Word
+                | Class::Program
         )
     }
 }
@@ -165,6 +206,7 @@ impl fmt::Display for Class {
             Class::Label => f.write_str("label"),
             Class::Tag => f.write_str("tag"),
             Class::Word => f.write_str("word"),
+            Class::Program => f.write_str("program"),
             Class::Compare => f.write_str("compare"),
             Class::Switch => f.write_str("switch"),
             Class::Value => f.write_str("value"),
@@ -369,12 +411,22 @@ fn call_of(frames: &[Frame], k: usize) -> Option<String> {
     (frames[k].delim == Some(Delim::Paren) || name.ends_with('!')).then_some(name)
 }
 
-/// The word before the `.` of a method call, such as `t` of `t.Errorf(`.
+/// The word before the `.` or the `::` of a call, such as `t` of `t.Errorf(` or `Command` of
+/// `Command::new(`.
 fn receiver(before: &[Token]) -> Option<&str> {
     match before {
-        [.., receiver, dot, _] if dot.is_mark(".") => receiver.word(),
+        [.., receiver, dot, _] if dot.is_mark(".") || dot.is_mark("::") => receiver.word(),
         _ => None,
     }
+}
+
+/// True when the argument at `arg` of the call `name` is the program that the call starts: see
+/// [`PROGRAM_CALLS`]. `before` ends with the name of the call.
+fn starts_program(lang: Lang, before: &[Token], name: &str, arg: usize) -> bool {
+    let owner = receiver(before);
+    PROGRAM_CALLS.iter().any(|call| {
+        call.lang == lang && call.name == name && call.arg == arg && owner == Some(call.owner)
+    })
 }
 
 /// The position of the argument at `at` among the arguments of `tokens`.
@@ -382,8 +434,8 @@ fn argument(tokens: &[Token], at: usize) -> usize {
     tokens[..at].iter().filter(|t| t.is_mark(",")).count()
 }
 
-/// The class that a call around the literal gives it: a label, a case, or a JSON input of a test.
-/// The calls are read from the inside out.
+/// The class that a call around the literal gives it: a label, a case, a program, or a JSON input
+/// of a test. The calls are read from the inside out.
 fn around(frames: &[Frame], at: usize, context: &Context, test: bool) -> Option<Class> {
     for k in (1..frames.len()).rev() {
         let inside = if k + 1 == frames.len() {
@@ -412,6 +464,9 @@ fn around(frames: &[Frame], at: usize, context: &Context, test: bool) -> Option<
         };
         if label {
             return Some(Class::Label);
+        }
+        if starts_program(context.lang, before, &name, arg) {
+            return Some(Class::Program);
         }
         if let Some(class) = context.roles.get(&name).and_then(|args| args.get(&arg)) {
             return Some(class.clone());

@@ -215,7 +215,7 @@ impl Tenant {
         let message = access_denied_message("audit.list", EACH_SCOPE);
         self.deny(
             project,
-            &audit_log_file(AuditKind::ClusterProfile.as_str(), uid),
+            &audit_log_file(AuditKind::ClusterProfile, uid),
             Denial::Route,
             &message,
         );

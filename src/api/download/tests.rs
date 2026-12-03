@@ -8,6 +8,7 @@ use super::written::{
 };
 use super::*;
 use crate::api::download_path;
+use crate::content::number::numbers::{INTEGERS_OF_27_DIGITS, NUMBERS_OF_42_DIGITS};
 
 const UID: &str = "64f0000000000000000007a1";
 
@@ -139,6 +140,51 @@ fn pack_json_with_another_field_is_a_changed_file() {
     let a = a.pack("csi-aws-ebs").unwrap().archive().unwrap();
     let b = b.pack("csi-aws-ebs").unwrap().archive().unwrap();
     assert_eq!(a.changed_files(b), ["pack.json"]);
+}
+
+/// The archive of the pack `kubernetes` 1.36.2, read from a download. Its one file is `pack.json`
+/// with the text `pack`.
+fn with_pack_json(pack: &str) -> PackArchive {
+    let top = archive_top(PackType::Spectro, "kubernetes", "1.36.2", "");
+    let archive = tgz(&[(format!("{top}/{PACK_FILE}"), pack.as_bytes().to_vec())]);
+    let download = read(&[DownloadPack {
+        archive: Some(archive),
+        ..built("kubernetes", "1.36.2", &top, &[])
+    }]);
+    download
+        .pack("kubernetes")
+        .unwrap()
+        .archive()
+        .cloned()
+        .unwrap()
+}
+
+#[test]
+fn two_pack_json_files_that_differ_after_the_17th_digit_of_a_number_give_two_digests() {
+    for numbers in [INTEGERS_OF_27_DIGITS, NUMBERS_OF_42_DIGITS] {
+        let [a, b] = numbers.map(|n| {
+            with_pack_json(&format!(
+                r#"{{"name": "kubernetes", "version": "1.36.2", "size": {n}}}"#
+            ))
+        });
+        assert_eq!(a.changed_files(&b), [PACK_FILE], "{numbers:?}");
+    }
+}
+
+/// The numbers of the `pack.json` have several forms, and the float of each number holds it. The
+/// test pins the digest of the canonical JSON of the file with no `version`.
+#[test]
+fn a_pack_json_whose_floats_hold_each_number_keeps_its_digest() {
+    let pack = r#"{"name": "kubernetes", "version": "1.36.2", "ratio": 1.50, "hundred": 1E+2,
+        "small": -1e-7, "most": 18446744073709551615, "list": [0.1, 2]}"#;
+    let archive = with_pack_json(pack);
+    assert_eq!(
+        archive.files().collect::<Vec<_>>(),
+        [(
+            PACK_FILE,
+            "sha256:19e8ecb70369aa131bd037724d615a4d3c1fb4dbab0a8deea48b14e20c2a5e04"
+        )]
+    );
 }
 
 /// The archive of the chart `nginx` of a Helm registry at `version`, read from a download. Its

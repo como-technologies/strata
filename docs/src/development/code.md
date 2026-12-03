@@ -281,13 +281,25 @@ A value that strata defines has one owner. A value of the world outside strata
 is no copy, also when a value of strata has the same text. Such a value is a
 part of a URL or of a host name, or the name of a program, such as `bash`. It
 can also be a word of a sentence, or a key of a document of Palette. The check
-knows two kinds of them, and they are no findings:
+knows four kinds of them, and they are no findings:
 
 - A dot between two characters of a word is a part of the word, as in a host
   name or a file name. So `k8s` is no value of `registry.k8s.io`. A dot at an
   end of a value is a part of the value, and it joins no word. So `.json` is a
   value of `record-0.json`, and `.spectro.macro.` of `{{.spectro.macro.region}}`.
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
+- The program that a call starts is in a place of the class `program`. So `bash`
+  of `Command::new("bash")` is no copy of `Implementation::Bash`.
+- A string of a `const` array that names a file or a folder of the repository
+  owns no value. The path is from the root of the repository. The repository
+  owns the path, and the list only names it. So the folder `src` of a scan of
+  the tracked files is no copy of `LEAVE_OUT_SCAN`. The file
+  `xtask/facts/limits.yaml` of `repo_yaml` is no copy of `SWEPT_DIRECTORIES`.
+
+A string const of a path owns the path, as `BOOK_FOLDER` owns `docs/src`. So a
+literal of that path is a copy of the const. A list names such a path with the
+const, as `LEAVE_OUT_SCAN` names `BOOK_FOLDER`. When the change adds a path to a
+list, the check compares the path only with such a const.
 
 A list of the words of a sentence, such as the words that a page must not use,
 holds no value of strata. The check cannot tell such a word from a value. So it
@@ -298,8 +310,10 @@ request. A list that is private to a module of its own reaches no literal of
 another module.
 
 The check cannot find the other values of the world outside strata, so it lists
-them. Name each one with its reason in the body of the pull request. The verify
-and the lead accept such a finding by this rule.
+them. An example is the name of a program that a test gives to a helper, such
+as `command` of the stage of `tests/live_scripts.rs`. Name each one with its
+reason in the body of the pull request. The verify and the lead accept such a
+finding by this rule.
 
 The class of a place tells what the literal does there, such as `compare`,
 `call:HoldsAll`, or `row:want`. The command lists the places of these classes
@@ -318,6 +332,9 @@ apart, and they are no findings:
 - `word`: a word of a sentence, such as an argument for a parameter `noun` or
   `nouns` of `count_of`. A field or an element of a row named `phrase` is one
   too.
+- `program`: the program that a call starts. It is the first argument of
+  `Command::new` of Rust, and of `exec.Command` or `exec.LookPath` of Go. It is
+  the second argument of `exec.CommandContext`, after the context.
 
 Each line of a finding names the file, the line, the class, the literal, and
 each declaration that holds the value. Replace the copy with that declaration.
@@ -430,10 +447,17 @@ ASD-STE100.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.
+- A route helper of `tests/common/palette.rs` for a part of an object builds on the route of the
+  object, as `variables_route` builds on `profile_route`. One function writes each end that two
+  objects share, as `resolved_values_of` writes `packs/resolvedValues`. `audits_route` writes the
+  query of the audit log, with the time as an option.
 - The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
-  that helper. `file_route` of `xtask/src/tenant/routes.rs` changes the route into the name of its
-  file, and a const of the stand-in takes its path with `file_path`. The stand-in writes a route as
-  text only when no helper gives it, such as `v1/clusterprofiles`, the path of each profile.
+  that helper. `file_name` of `xtask/src/palette.rs` changes a route into the name of its file. The
+  server reads the file of a request with it, and the tenant writes the file of a route with it,
+  through `file_route` of `xtask/src/tenant/routes.rs`. So a route with an escape or a time has one
+  file. `route_path` gives the path of a route with no query, for the server and for a const of the
+  stand-in. The stand-in writes a route as text only when no helper gives it, such as
+  `v1/clusterprofiles`, the path of each profile.
 - A test that serves HTTP on this machine uses `serve` or `serve_each` of `tests/common/server.rs`.
   `serve_each` gives a list of answers, one for each request in turn. The stand-in of `xtask/`
   reads each request with `read_request` and writes each answer with `write_answer` of the same

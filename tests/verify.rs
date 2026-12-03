@@ -15,12 +15,12 @@ use strata::api::codes::{
     PACK_MACRO_UNDEFINED_CODE, PROFILE_EXISTS_CODE, PROFILE_IMPORT_MATCH_CODES,
     UPGRADE_NOT_SUPPORTED_CODE, ValidateRoute,
 };
-use strata::api::{MemoryApi, Method, Palette, RawProfile};
+use strata::api::{AuditKind, MemoryApi, Method, Palette, RawProfile};
 use strata::closed_set::{ClosedSet, Open};
 use strata::diff::{ChangeFlag, Side, VerifyStatus, VersionMove};
 use strata::error::{Error, FailureClass};
 use strata::json::str_at;
-use strata::model::cloud::{CLOUD_ALL, CLOUD_CUSTOM};
+use strata::model::cloud::{CLOUD_ALL, CLOUD_CUSTOM, Cloud};
 use strata::model::layer::Layer;
 use strata::model::profile_type::ProfileType;
 use strata::model::registry_kind::RegistryKind;
@@ -35,16 +35,17 @@ use common::{
     EACH_SCOPE, EDGE_HOST_SEARCH, IMPORT_ROUTE, PROFILE_LISTING, PROFILE_SEARCH,
     PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING, SECRET_VALUE,
     TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
-    app_profile_route, app_tiers_route, behind_of, candidate_snapshot, cluster_manifests_route,
-    cluster_namespaces_route, cluster_notifications_route, cluster_rbacs_route, cluster_ref,
-    cluster_repave_route, cluster_resolved_values_route, cluster_route,
-    cluster_validate_packs_route, cluster_validate_repave_route, cluster_variables_route,
-    clusters_denied, edge_host_route, error_body, fetch_examples, filters_denied,
-    group_resolved_values_route, group_route, layer_entity_answer, listing, manifest_route,
-    manifests_route, merged, no_manifests, no_pack_results, no_repave, no_roles_message,
-    no_template, no_variables, operation_forbidden_message, pack_entity_answer, pack_entity_route,
-    pack_listing_route, pack_states_route, pin_bump, post, profile_audits_route, profile_document,
-    profile_route, project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
+    app_profile_route, app_tiers_route, audits_route, behind_of, candidate_snapshot,
+    cloud_config_route, cluster_manifests_route, cluster_namespaces_route,
+    cluster_notifications_route, cluster_rbacs_route, cluster_ref, cluster_repave_route,
+    cluster_resolved_values_route, cluster_route, cluster_validate_packs_route,
+    cluster_validate_repave_route, cluster_variables_route, clusters_denied, edge_host_route,
+    error_body, fetch_examples, filters_denied, group_resolved_values_route, group_route,
+    layer_entity_answer, listing, manifest_route, manifests_route, merged, no_manifests,
+    no_pack_results, no_repave, no_roles_message, no_template, no_variables,
+    operation_forbidden_message, pack_entity_answer, pack_entity_route, pack_listing_route,
+    pack_states_route, pin_bump, post, profile_audits_route, profile_document, profile_route,
+    project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
     resolved_values_route, serve_cluster, serve_fixture, serve_pack_listing, serve_profile,
     serve_registry_pack, snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command,
     system_rbacs, tag_row, template, template_validate_repave_route, update_validate_packs_route,
@@ -8397,7 +8398,7 @@ fn audits_page(items: Vec<Value>, next: &str) -> Value {
 
 /// The audit log of the cluster under `CLUSTER_UID` from the time `since`.
 fn cluster_audits(since: &str) -> String {
-    format!("/v1/audits?resourceUid={CLUSTER_UID}&startTime={since}&limit=100")
+    audits_route(None, CLUSTER_UID, Some(since))
 }
 
 #[test]
@@ -8778,9 +8779,9 @@ fn verify_who_reads_the_log_of_a_cluster_group_as_clustergroup_and_of_an_app_pro
     let group = common::snapshot_of(&group_api, "clustergroup:g1").unwrap();
     let mut doc = group_api.get_json(&group_route("g1")).unwrap();
     doc["spec"]["clusterProfileTemplates"][0]["packs"][0]["values"] = Value::from("edited: true\n");
-    let group_log = "/v1/audits?resourceKind=clustergroup&resourceUid=g1&startTime=t0&limit=100";
+    let group_log = audits_route(Some(AuditKind::ClusterGroup), "g1", Some("t0"));
     let edited = group_api.clone().with(group_route("g1"), doc).with(
-        group_log,
+        &group_log,
         audits_page(
             vec![audit_of(
                 "au7",
@@ -8800,9 +8801,9 @@ fn verify_who_reads_the_log_of_a_cluster_group_as_clustergroup_and_of_an_app_pro
     )
     .unwrap();
     assert!(!v.unchanged, "the edit is a drift");
-    assert_eq!(edited.calls(group_log), 1);
+    assert_eq!(edited.calls(&group_log), 1);
     assert_eq!(
-        edited.calls("/v1/audits?resourceUid=g1&startTime=t0&limit=100"),
+        edited.calls(&audits_route(None, "g1", Some("t0"))),
         0,
         "a group is not read as a cluster, by its uid alone"
     );
@@ -8821,9 +8822,9 @@ fn verify_who_reads_the_log_of_a_cluster_group_as_clustergroup_and_of_an_app_pro
         "appprofile:shop@1.0.0",
     )
     .unwrap();
-    let app_log = "/v1/audits?resourceKind=appprofile&resourceUid=ap1&startTime=t0&limit=100";
+    let app_log = audits_route(Some(AuditKind::AppProfile), "ap1", Some("t0"));
     let api = serve_app_profile(MemoryApi::new(), "3").with(
-        app_log,
+        &app_log,
         audits_page(
             vec![audit_of(
                 "au8",
@@ -8843,7 +8844,7 @@ fn verify_who_reads_the_log_of_a_cluster_group_as_clustergroup_and_of_an_app_pro
     )
     .unwrap();
     assert!(!v.unchanged, "the edit is a drift");
-    assert_eq!(api.calls(app_log), 1);
+    assert_eq!(api.calls(&app_log), 1);
     assert_eq!(
         api.calls(&profile_audits_route("ap1", "t0")),
         0,
@@ -12143,10 +12144,10 @@ fn a_cluster_record_carries_the_tiers_that_palette_gives_and_names_them() {
     assert_eq!(c.tier(Tier::Policy).unwrap().fields["timezone"], "Etc/UTC");
 
     // --shape: the machine pools and the cloud part, without the ids of the cluster
-    let palette = Palette::new(
-        api.clone()
-            .with("/v1/cloudconfigs/aws/cc1", cloud_config(2)),
-    );
+    let palette = Palette::new(api.clone().with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12177,7 +12178,10 @@ fn a_cluster_record_carries_the_tiers_that_palette_gives_and_names_them() {
             "amiType": "AL2023_x86_64_STANDARD", "awsLaunchTemplate": {"ami": {"id": "ami-1"}},
             "instanceConfig": {"cpuSet": 4, "memoryMiB": 16384}}]}});
     raw.cluster["spec"]["cloudConfigRef"]["kind"] = Value::from("eks");
-    let palette = Palette::new(api.clone().with("/v1/cloudconfigs/eks/cc1", eks));
+    let palette = Palette::new(
+        api.clone()
+            .with(cloud_config_route(Cloud::Eks.as_str(), "cc1"), eks),
+    );
     raw.cloud_config = Some(palette.cloud_config(&raw.cluster).unwrap());
     let shaped = Snapshot::from_cluster(&raw, None, "cluster", "t0").unwrap();
     let shape = &shaped
@@ -12236,7 +12240,10 @@ fn assert_keys_named(written: &Value, named: &Value, at: &str) {
 fn the_schema_of_the_tiers_names_each_key_of_the_fields_that_a_record_holds() {
     let dir = tempfile::tempdir().unwrap();
     let (api, _) = cluster_record_with_tiers(dir.path());
-    let palette = Palette::new(api.with("/v1/cloudconfigs/aws/cc1", cloud_config(2)));
+    let palette = Palette::new(api.with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12319,10 +12326,10 @@ fn compare_names_the_override_that_a_person_sets_on_a_pool_and_the_root_stays() 
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a");
-    let palette = Palette::new(
-        api.clone()
-            .with("/v1/cloudconfigs/aws/cc1", cloud_config(2)),
-    );
+    let palette = Palette::new(api.clone().with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12377,10 +12384,10 @@ fn compare_names_the_tier_and_the_field_that_differ_and_a_pack_behind_its_profil
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a");
-    let palette = Palette::new(
-        api.clone()
-            .with("/v1/cloudconfigs/aws/cc1", cloud_config(2)),
-    );
+    let palette = Palette::new(api.clone().with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        cloud_config(2),
+    ));
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
         .unwrap();
@@ -12665,7 +12672,7 @@ fn shape_on(kind: &str, cloud_config: Value) -> Value {
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a")
-        .with(format!("/v1/cloudconfigs/{kind}/cc1"), cloud_config);
+        .with(cloud_config_route(kind, "cc1"), cloud_config);
     let palette = Palette::new(api);
     let mut raw = palette
         .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
@@ -12898,7 +12905,7 @@ fn an_older_record_verifies(kind: &str, cc: Value) {
     doc["spec"]["cloudConfigRef"]["kind"] = Value::from(kind);
     fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a")
-        .with(format!("/v1/cloudconfigs/{kind}/cc1"), cc);
+        .with(cloud_config_route(kind, "cc1"), cc);
 
     // the record as an older strata wrote it: a shape tier without the cloud type
     let mut record = serde_json::to_value(snapshot_cluster(&api, None).unwrap()).unwrap();
@@ -12943,8 +12950,10 @@ fn a_record_of_aws_eks_or_gke_from_before_the_shape_by_cloud_type_loads_and_veri
     let dir = tempfile::tempdir().unwrap();
     common::make_fixtures(dir.path());
     with_cluster_status(dir.path());
-    let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a")
-        .with("/v1/cloudconfigs/aws/cc1", aws_cloud_config(3));
+    let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a").with(
+        cloud_config_route(Cloud::Aws.as_str(), "cc1"),
+        aws_cloud_config(3),
+    );
     let mut record = serde_json::to_value(snapshot_cluster(&api, None).unwrap()).unwrap();
     let fields = shape_before_the_cloud_type("aws");
     record["source"]["cluster"]["tiers"]["shape"] =

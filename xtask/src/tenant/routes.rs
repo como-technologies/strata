@@ -3,53 +3,41 @@
 use std::sync::LazyLock;
 
 use serde_json::{Value, json};
+use strata::api::AuditKind;
 use strata::model::registry_kind::RegistryKind;
 
 use crate::common_palette;
+use crate::palette::{file_name, route_path};
 
 // The routes of Palette, as the server names their files: the path, and the query after an `@`.
 // A route that two helpers write has one const or one fn here, and the server reads the same
 // one. A route that `tests/common/palette.rs` names comes from that file, through `file_route` or
-// `file_path`. So the tests and the stand-in write each such route one time.
+// `route_path`. So the tests and the stand-in write each such route one time.
 
-/// The route `route` of [`crate::common_palette`], as the stand-in names its file: with no first
-/// `/`, and with an `@` in place of the `?` of the query.
-pub(super) fn file_route(route: &str) -> String {
-    let route = route.trim_start_matches('/');
-    match route.split_once('?') {
-        Some((path, query)) => format!("{path}@{query}"),
-        None => route.to_string(),
-    }
-}
-
-/// The path of the route `route` of [`crate::common_palette`], as the server matches it: with no
-/// first `/` and no query. A const of the stand-in takes its path with it.
-const fn file_path(route: &'static str) -> &'static str {
-    let bytes = route.as_bytes();
-    let mut end = 0;
-    while end < bytes.len() && bytes[end] != b'?' {
-        end += 1;
-    }
-    let (path, _) = route.split_at(end);
-    match path.as_bytes() {
-        [b'/', ..] => path.split_at(1).1,
-        _ => panic!("a route of common_palette starts with a /"),
-    }
+/// The route `route` of [`crate::common_palette`], as the stand-in names its file: the name that
+/// [`file_name`] of the server gives. So the server reads that file for the route.
+///
+/// # Panics
+///
+/// When `route` names no file, such as a route with an empty part. A test or a chapter then has
+/// a fault.
+pub(crate) fn file_route(route: &str) -> String {
+    file_name(route).unwrap_or_else(|| panic!("the route {route} names no file of the stand-in"))
 }
 
 /// The projects that the key can see, `GET /v1/dashboard/projects/metadata`.
-pub const PROJECT_LISTING: &str = file_path(common_palette::PROJECT_LISTING);
+pub const PROJECT_LISTING: &str = route_path(common_palette::PROJECT_LISTING);
 /// The profile search, `POST /v1/dashboard/clusterprofiles`.
 ///
 /// The server keeps the items of the scope that the body names.
-pub const PROFILE_SEARCH_PATH: &str = file_path(common_palette::PROFILE_SEARCH);
+pub const PROFILE_SEARCH_PATH: &str = route_path(common_palette::PROFILE_SEARCH);
 /// The app deployment listing of a project, `POST /v1/dashboard/appDeployments`. The items of a
 /// page are in `appDeployments`.
-pub(super) const APP_DEPLOYMENT_LISTING: &str = file_path(common_palette::APP_DEPLOYMENT_LISTING);
+pub(super) const APP_DEPLOYMENT_LISTING: &str = route_path(common_palette::APP_DEPLOYMENT_LISTING);
 /// The cluster search, `POST /v1/dashboard/spectroclusters/search`.
 ///
 /// The server keeps the clusters that the body selects.
-pub const CLUSTER_SEARCH_PATH: &str = file_path(common_palette::CLUSTER_SEARCH);
+pub const CLUSTER_SEARCH_PATH: &str = route_path(common_palette::CLUSTER_SEARCH);
 /// The most entries in one page of the audit log, as Palette serves it. The stand-in models
 /// Palette, not the code that it tests. So it keeps its own copy of the value, and does not take it
 /// from strata. A test holds the literal.
@@ -67,9 +55,9 @@ pub(super) const GROUPS: &str = "v1/clustergroups";
 /// The edge host documents of a project, `v1/edgehosts/{uid}`.
 pub(super) const EDGE_HOSTS: &str = "v1/edgehosts";
 /// The pack registries of a scope, `GET /v1/registries/metadata`.
-pub(crate) const REGISTRY_LISTING: &str = file_path(common_palette::REGISTRY_LISTING);
+pub(crate) const REGISTRY_LISTING: &str = route_path(common_palette::REGISTRY_LISTING);
 /// The cluster listing, `GET /v1/dashboard/spectroclusters/meta`.
-pub(crate) const CLUSTER_LISTING: &str = file_path(common_palette::CLUSTER_LISTING);
+pub(crate) const CLUSTER_LISTING: &str = route_path(common_palette::CLUSTER_LISTING);
 
 /// The saved tag filters of the tenant, `GET /v1/filters/metadata?filterType=tag`, as a file.
 ///
@@ -228,13 +216,6 @@ pub(super) const EXPORT: &str = "export";
 /// `GET /v1/clusterprofiles/{uid}/spc/download`.
 const DOWNLOAD: &str = "spc/download";
 
-/// The download of the profile version `uid`, `GET /v1/clusterprofiles/{uid}/spc/download`. The
-/// tests ask the server for it. The server reads the route with [`downloaded_profile`].
-#[cfg(test)]
-pub(crate) fn download_route(uid: &str) -> String {
-    file_route(&common_palette::download_route(uid))
-}
-
 /// The profile route of the download route `path`, `v1/clusterprofiles/{uid}/spc/download`:
 /// `v1/clusterprofiles/{uid}`. `None` for any other path.
 pub fn downloaded_profile(path: &str) -> Option<&str> {
@@ -250,7 +231,7 @@ fn profile_under<'a>(path: &'a str, last: &str) -> Option<&'a str> {
 
 /// The file of the export of the profile version `uid` as JSON,
 /// `GET /v1/clusterprofiles/{uid}/export?format=json`.
-pub(super) fn export_file(uid: &str) -> String {
+pub(crate) fn export_file(uid: &str) -> String {
     format!("{}/{EXPORT}@format=json", profile_route(uid))
 }
 
@@ -280,9 +261,9 @@ pub(super) fn pack_states_file(name: &str, registry: &str) -> String {
 /// The audit log of the resource `uid` of the kind `kind`, as the server names the file of
 /// `GET /v1/audits?resourceKind={kind}&resourceUid={uid}&limit=100`.
 ///
-/// The server omits the time from the query.
-pub(super) fn audit_log_file(kind: &str, uid: &str) -> String {
-    format!("{AUDITS}@resourceKind={kind}&resourceUid={uid}&limit={AUDIT_PAGE}")
+/// The server omits the time from the query, so the file has none.
+pub(crate) fn audit_log_file(kind: AuditKind, uid: &str) -> String {
+    file_route(&common_palette::audits_route(Some(kind), uid, None))
 }
 
 /// The audit log of a resource with no entry. Palette answers it for such a resource, and not 404.
@@ -365,13 +346,16 @@ mod tests {
             empty_audit_log().to_string(),
             r#"{"items":[],"listmeta":{"continue":"","limit":100}}"#
         );
-        assert!(audit_log_file("clusterprofile", "u1").ends_with("&limit=100"));
+        assert!(audit_log_file(AuditKind::ClusterProfile, "u1").ends_with("&limit=100"));
     }
 
     #[test]
     fn the_download_route_names_the_profile_it_downloads() {
-        let download = download_route("u1");
-        assert_eq!(downloaded_profile(&download), Some("v1/clusterprofiles/u1"));
+        let download = file_route(&common_palette::download_route("u1"));
+        assert_eq!(
+            downloaded_profile(&download),
+            Some(profile_route("u1").as_str())
+        );
         for other in [
             "v1/clusterprofiles/spc/download",
             "v1/clusterprofiles//spc/download",
@@ -387,7 +371,10 @@ mod tests {
     #[test]
     fn the_export_route_names_the_profile_it_exports() {
         let export = format!("{}/export", profile_route("u1"));
-        assert_eq!(exported_profile(&export), Some("v1/clusterprofiles/u1"));
+        assert_eq!(
+            exported_profile(&export),
+            Some(profile_route("u1").as_str())
+        );
         // the file of the stand-in has the query after an `@`, and is not the route
         assert_eq!(exported_profile(&export_file("u1")), None);
         for other in [

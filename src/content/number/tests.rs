@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use super::numbers::INTEGERS_OF_27_DIGITS;
 use super::*;
 use crate::content::canon::{
     Canon, canon_yaml, canonical_json, hash_yaml, same_text_keys, yaml_documents,
@@ -27,10 +28,6 @@ const ABOVE_128_BITS: [&str; 2] = [
     "340282366920938463463374607431768211457",
 ];
 
-/// Two integers of 27 digits that differ in the last digit. 128 bits hold each one and 64 bits do
-/// not, and the two have one float.
-const IN_128_BITS: [&str; 2] = ["123456789012345678901234567", "123456789012345678901234568"];
-
 #[test]
 fn two_integers_above_128_bits_that_differ_in_the_last_digit_give_two_hashes() {
     let [a, b] = ABOVE_128_BITS.map(|n| hash(&format!("bigNumber: {n}\n")));
@@ -39,14 +36,14 @@ fn two_integers_above_128_bits_that_differ_in_the_last_digit_give_two_hashes() {
 
 #[test]
 fn two_integers_of_65_to_128_bits_that_differ_in_the_last_digit_give_two_hashes() {
-    let [a, b] = IN_128_BITS.map(|n| hash(&format!("bigNumber: {n}\n")));
+    let [a, b] = INTEGERS_OF_27_DIGITS.map(|n| hash(&format!("bigNumber: {n}\n")));
     assert_ne!(a, b);
 }
 
 #[test]
 fn an_integer_of_65_to_128_bits_that_its_float_does_not_hold_is_its_text() {
     for text in [
-        IN_128_BITS[0],
+        INTEGERS_OF_27_DIGITS[0],
         "18446744073709551616",
         "-9223372036854775809",
         "340282366920938463463374607431768211455",
@@ -59,7 +56,7 @@ fn an_integer_of_65_to_128_bits_that_its_float_does_not_hold_is_its_text() {
         assert_eq!(canon(&format!("x: {text}\n")), json!({"x": text}), "{text}");
     }
     // a sign stays in the text, and a tag does not
-    let big = IN_128_BITS[0];
+    let big = INTEGERS_OF_27_DIGITS[0];
     assert_eq!(
         canon(&format!("x: +{big}\n")),
         json!({"x": format!("+{big}")})
@@ -192,7 +189,7 @@ fn an_integer_that_64_bits_hold_is_a_number() {
 
 #[test]
 fn a_number_in_a_key_a_list_a_tag_an_alias_and_a_later_document_keeps_its_text() {
-    for big in [ABOVE_128_BITS[1], IN_128_BITS[0]] {
+    for big in [ABOVE_128_BITS[1], INTEGERS_OF_27_DIGITS[0]] {
         let text = format!(
             "a: 1\n---\n{big}: k\nlist: [1.5, &n {big}]\nagain: *n\ntagged: !custom {big}\n\
              deep: !custom {{n: [{big}]}}\n"
@@ -219,7 +216,7 @@ fn the_canonical_text_of_a_number_that_its_float_does_not_hold_reads_again_as_it
  {
     let text = format!(
         "x: {}\ny: 0.10000000000000000001\nz: {}\n",
-        ABOVE_128_BITS[1], IN_128_BITS[0]
+        ABOVE_128_BITS[1], INTEGERS_OF_27_DIGITS[0]
     );
     let written = canonical_json(&canon(&text));
     assert_eq!(hash(&written), hash(&text));
@@ -275,7 +272,7 @@ fn exact(text: &str) -> Value {
 
 #[test]
 fn a_number_of_json_that_its_float_does_not_hold_is_its_text() {
-    let (big, in_128) = (ABOVE_128_BITS[1], IN_128_BITS[0]);
+    let (big, in_128) = (ABOVE_128_BITS[1], INTEGERS_OF_27_DIGITS[0]);
     let text = format!(
         r#"{{"a": {in_128}, "b": [ -0.10000000000000000001 , {{"c": {big}}}], "d": 1e-400,
             "e": "1.5", "f": -{in_128}}}"#
@@ -311,15 +308,18 @@ fn a_number_of_json_that_its_float_holds_stays_the_number_of_serde_json() {
 
 #[test]
 fn a_key_that_a_json_object_holds_twice_keeps_its_last_value_as_in_serde_json() {
-    let [a, b] = IN_128_BITS;
+    let [a, b] = INTEGERS_OF_27_DIGITS;
     let text = format!(r#"{{"k": {a}, "k": {b}, "o": {{"k": 1.5, "k": [{a}]}}}}"#);
     assert_eq!(exact(&text), json!({"k": b, "o": {"k": [a]}}));
 }
 
 #[test]
 fn a_key_of_json_with_an_escape_keeps_the_text_of_its_number() {
-    let text = format!(r#"{{"a\"bé": {}}}"#, IN_128_BITS[0]);
-    assert_eq!(exact(&text), json!({"a\"b\u{e9}": IN_128_BITS[0]}));
+    let text = format!(r#"{{"a\"bé": {}}}"#, INTEGERS_OF_27_DIGITS[0]);
+    assert_eq!(
+        exact(&text),
+        json!({"a\"b\u{e9}": INTEGERS_OF_27_DIGITS[0]})
+    );
 }
 
 #[test]

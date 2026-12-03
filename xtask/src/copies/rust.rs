@@ -6,7 +6,8 @@
 //! - the table of `impl_closed_set!` or of `impl_texts!`;
 //! - a function whose body matches each variant to a text, such as `Error::kind`.
 //!
-//! A const gives its string, or each string of its array. A string of a const array is a const.
+//! A const gives its string, or each string of its array. A string of a const array is a const of
+//! a list: see [`Declared`].
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -44,9 +45,21 @@ pub struct RustValue {
     pub value: String,
     /// The line of the declaration: the literal of the value, or the variant of a serde name.
     pub line: usize,
-    /// True for a text of a closed set, false for a const or a string of a const array.
-    pub closed: bool,
+    /// What declares the value: a closed set, a const, or a const array.
+    pub declared: Declared,
     pub scope: Scope,
+}
+
+/// What declares a value of a Rust file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Declared {
+    /// A text of a closed set.
+    Set,
+    /// A string const.
+    Const,
+    /// A string of a const array, also in a tuple of a row: a list, such as the folders that a
+    /// scan reads.
+    List,
 }
 
 /// What a Rust file declares.
@@ -248,12 +261,19 @@ impl Reader<'_> {
     }
 
     /// Note a value with the scope `scope`.
-    fn value(&mut self, name: String, value: String, line: usize, closed: bool, scope: Scope) {
+    fn value(
+        &mut self,
+        name: String,
+        value: String,
+        line: usize,
+        declared: Declared,
+        scope: Scope,
+    ) {
         self.file.values.push(RustValue {
             name,
             value,
             line,
-            closed,
+            declared,
             scope,
         });
     }
@@ -296,7 +316,7 @@ impl Reader<'_> {
         let scope = self.scope(vis);
         let owner = self.self_type.as_deref();
         for (name, text, line) in match_table(block, owner, returns_str(&sig.output)) {
-            self.value(name, text, line, true, scope);
+            self.value(name, text, line, Declared::Set, scope);
         }
     }
 }
@@ -323,7 +343,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     fn visit_item_enum(&mut self, item: &'ast ItemEnum) {
         let scope = self.scope(&item.vis);
         for (name, text, line) in serde_names(item) {
-            self.value(name, text, line, true, scope);
+            self.value(name, text, line, Declared::Set, scope);
         }
     }
 
@@ -352,14 +372,15 @@ impl<'ast> Visit<'ast> for Reader<'_> {
                 true => self.type_scope(Some(set_of(&name))),
                 false => scope_of(&vis),
             };
-            self.value(name, value, line, true, scope);
+            self.value(name, value, line, Declared::Set, scope);
         }
     }
 
     fn visit_item_const(&mut self, item: &'ast ItemConst) {
         let scope = self.scope(&item.vis);
+        let declared = declared_by(&item.expr);
         for (text, line) in const_texts(&item.expr) {
-            self.value(item.ident.to_string(), text, line, false, scope);
+            self.value(item.ident.to_string(), text, line, declared, scope);
         }
         visit::visit_item_const(self, item);
     }
@@ -370,8 +391,9 @@ impl<'ast> Visit<'ast> for Reader<'_> {
             None => item.ident.to_string(),
         };
         let scope = self.scope(&item.vis);
+        let declared = declared_by(&item.expr);
         for (text, line) in const_texts(&item.expr) {
-            self.value(name.clone(), text, line, false, scope);
+            self.value(name.clone(), text, line, declared, scope);
         }
     }
 }
@@ -434,5 +456,15 @@ fn const_texts(expr: &Expr) -> Vec<(String, usize)> {
         }
         Expr::Reference(reference) => const_texts(&reference.expr),
         _ => Vec::new(),
+    }
+}
+
+/// What declares the strings of a const with the value `expr`: a list for an array or a slice,
+/// and a const for one string.
+fn declared_by(expr: &Expr) -> Declared {
+    match expr {
+        Expr::Array(_) => Declared::List,
+        Expr::Reference(reference) => declared_by(&reference.expr),
+        _ => Declared::Const,
     }
 }

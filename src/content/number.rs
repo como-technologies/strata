@@ -427,5 +427,11 @@ fn all_digits(text: &str) -> bool {
     text.bytes().all(|b| b.is_ascii_digit())
 }
 
+// The numbers that a float does not hold, in the file that the tests of strata use. The crate
+// loads the file here alone, and the other unit tests read it as `content::number::numbers`.
+#[cfg(test)]
+#[path = "../../tests/common/numbers.rs"]
+pub(crate) mod numbers;
+
 #[cfg(test)]
 mod tests;

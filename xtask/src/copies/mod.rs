@@ -80,22 +80,30 @@ pub struct Func {
 /// What a declaration that holds a value is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A string const that is in no closed set, or a string of a const array.
+    /// A string const that is in no closed set, or a string of a const array that names no path.
     Const,
     /// A Go const of a named type, by the name of the type: a value of the closed set of the type.
     Typed(String),
     /// A text of the closed set that it names, and no const. The serde name of a variant is such a
     /// text. So is the text of a variant in a table or a `match`, or of a row of a Go table.
     Text(String),
+    /// A string of a const array that names a file or a folder of the tree, such as `src`. The
+    /// repository owns the path, and the list only names it.
+    RepoPath,
 }
 
 impl Kind {
-    /// The closed set of the value, or `None` for a const.
+    /// The closed set of the value, or `None` for a const or a path of a list.
     fn set(&self) -> Option<&str> {
         match self {
-            Kind::Const => None,
+            Kind::Const | Kind::RepoPath => None,
             Kind::Typed(set) | Kind::Text(set) => Some(set),
         }
+    }
+
+    /// False for a path that a list names: no literal and no other declaration copies it.
+    fn owns(&self) -> bool {
+        *self != Kind::RepoPath
     }
 }
 
