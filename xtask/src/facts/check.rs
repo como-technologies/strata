@@ -11,10 +11,9 @@ use strata::api::ROUTE_PREFIX;
 use super::cloud;
 use super::model::{Fact, Kind, Piece, is_placeholder, pieces, unread};
 use super::sets;
-use super::sources::{
-    API_PAGE, FACT_PAGES, RULES_HEADING, Sources, method_pattern, query_names, shape,
-};
+use super::sources::{FACT_PAGES, RULES_HEADING, Sources, method_pattern, query_names, shape};
 use super::subjects;
+use crate::pages::PALETTE_API_PAGE;
 use crate::route::route_matches;
 
 /// The headings of `internals/palette/` that state nothing about Palette, each as `page#anchor`:
@@ -296,7 +295,7 @@ fn requests_listed(sources: &Sources) -> Vec<String> {
     for request in &sources.requests {
         if !known.contains_key(request) {
             bad.push(format!(
-                "{API_PAGE} lists `{request}`, and no fact has this request"
+                "{PALETTE_API_PAGE} lists `{request}`, and no fact has this request"
             ));
         }
     }
@@ -317,7 +316,7 @@ fn requests_listed(sources: &Sources) -> Vec<String> {
 /// The row names each rule that sends the request, and no other rule. A row of a request that no
 /// rule sends is a fault too. So a reader of the table sees each request of strata-preflight.
 fn rule_requests_tabled(sources: &Sources) -> Vec<String> {
-    let table = format!("the table of \"{RULES_HEADING}\" in {API_PAGE}");
+    let table = format!("the table of \"{RULES_HEADING}\" in {PALETTE_API_PAGE}");
     let mut bad = Vec::new();
     for (request, sent) in &sources.rule_requests {
         match sources.rule_rows.get(request) {

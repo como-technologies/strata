@@ -11,14 +11,15 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{
-    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, FACTS_PAGE, GITLAB_PAGE, INSTALL_PAGE,
-    INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE,
-    MOST_WORDS, NO_RESULT_YET, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE,
-    OBSERVER_PAGES, OUTPUT_FOLDER, REPORT_ENDPOINT_PAGE, block_sentences, book_file, cells,
-    code_of, code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line,
-    has_a_result, headings, marks_of, name_char, observer_book_pages, observer_style_pages,
-    one_line, recipe, repo_file, repo_yaml, rows_with_a_result, schema, script, section, sentences,
-    strings, table_rows, toml_entries, toml_table, toml_value, version_of, walk, without_code,
+    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, ERRORS_PAGE, FACTS_PAGE, GITLAB_PAGE,
+    INSTALL_PAGE, INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE,
+    LOOP_PAGE, MOST_WORDS, NO_RESULT_YET, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE,
+    OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER, PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE,
+    REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE, block_sentences, book_file, cells, code_of,
+    code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, has_a_result,
+    headings, marks_of, name_char, observer_book_pages, observer_style_pages, one_line, recipe,
+    repo_file, repo_yaml, rows_with_a_result, schema, script, section, sentences, strings,
+    table_rows, toml_entries, toml_table, toml_value, version_of, walk, without_code,
     without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
@@ -329,7 +330,7 @@ fn codes_after(text: &str, anchor: &str) -> Vec<String> {
 /// added to one place and not to the other is a wrong answer in the book.
 #[test]
 fn the_code_table_of_each_validate_route_in_the_book_holds_the_codes_of_the_route() {
-    let errors = read(&docs().join("reference/errors.md"));
+    let errors = read(&docs().join(ERRORS_PAGE));
     for route in ValidateRoute::ALL {
         let mut kept: Vec<String> = route.refusal_codes().map(str::to_string).collect();
         kept.sort();
@@ -350,7 +351,7 @@ fn the_code_table_of_each_validate_route_in_the_book_holds_the_codes_of_the_rout
 /// refusal of the update, as `codes.rs` holds it.
 #[test]
 fn the_book_lists_each_refusal_of_the_update_that_strata_names_first() {
-    let errors = read(&docs().join("reference/errors.md"));
+    let errors = read(&docs().join(ERRORS_PAGE));
     let book = codes_after(&errors, "## Refusals of the update that strata names first");
     let mut kept = [
         CLUSTER_UPDATE_FAILURE_CODE,
@@ -1190,9 +1191,9 @@ const WAVE_8_PAGES: [&str; 31] = [
     "reference/candidate-file.md",
     COMPATIBILITY_PAGE,
     DOCUMENTS_PAGE,
-    "reference/errors.md",
+    ERRORS_PAGE,
     "reference/formats.md",
-    "reference/palette-api.md",
+    PALETTE_API_PAGE,
     "reference/refs.md",
     PUBLISH_FAN_OUT_PAGE,
 ];
@@ -2010,9 +2011,6 @@ const OBSERVER_CLUSTERS_PAGE: &str = "automation/observer-clusters.md";
 
 /// The command page of `strata report`.
 const REPORT_PAGE: &str = "commands/report.md";
-
-/// The page of what strata can report.
-const REPORT_REFERENCE_PAGE: &str = "reference/report.md";
 
 /// The page of the rule format of `strata-preflight`.
 const PREFLIGHT_RULES_PAGE: &str = "reference/preflight-rules.md";
@@ -3198,7 +3196,7 @@ fn the_pages_of_palette_state_the_results_of_the_live_window_of_wave_17() {
             ],
         ),
         (
-            "reference/errors.md",
+            ERRORS_PAGE,
             &[
                 "A live run shows `ClusterProfilesNotSupported`, `RequiredParam`, and `K8SCidrOverlap`.",
                 "| `InvalidVariable` | A live run saw it with HTTP `500`, and the message named the variable.",
@@ -6784,7 +6782,7 @@ fn the_pages_of_the_log_list_each_fault_of_a_line_and_count_none() {
             assert!(!text.contains(old), "{page} still holds {old:?}");
         }
     }
-    let errors = one_line(&read(&docs().join("reference/errors.md")));
+    let errors = one_line(&read(&docs().join(ERRORS_PAGE)));
     assert!(
         errors.contains("a field outside the list, a missing field, or a field of the wrong type."),
         "errors.md lacks the missing field"
@@ -7499,7 +7497,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the error of a field inside the cluster of a record
         (
-            "reference/errors.md",
+            ERRORS_PAGE,
             "tiers-edited-verify",
             "source.cluster.profiles[0].version: invalid type: null, expected a string",
         ),
@@ -7836,17 +7834,17 @@ fn each_page_that_says_a_request_changes_nothing_says_what_validate_repave_can_s
     }
     for (page, anchor) in [
         (
-            "reference/palette-api.md",
+            PALETTE_API_PAGE,
             "Eight of the ten `POST` requests change nothing",
         ),
         // the sentence above the table of the checks of strata-preflight, and the row of the
         // three checks that send `validate/repave` (#756)
         (
-            "reference/palette-api.md",
+            PALETTE_API_PAGE,
             "Each request below changes nothing, except `validate/repave`",
         ),
         (
-            "reference/palette-api.md",
+            PALETTE_API_PAGE,
             "`engine-repave-rules`, `eks-repave-answers`, `gke-repave-answers`",
         ),
         (DOCUMENTS_PAGE, "Each line reads, and changes nothing"),
@@ -8942,9 +8940,6 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
         "{the_loop}"
     );
 }
-
-/// The page "Questions for a record" of candidate 4 of #968, from [`docs`].
-const RECORD_QUESTIONS_PAGE: &str = "reference/record-questions.md";
 
 /// The page of candidate 4 of #968 has seven questions. Each question has a heading, one output
 /// with one `jq` line, and one sentence about the answer. The sentence links the field that the

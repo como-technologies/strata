@@ -46,3 +46,6 @@ pub mod answer;
 
 #[path = "../../tests/common/palette.rs"]
 pub mod routes;
+
+#[path = "../../tests/common/pages.rs"]
+pub mod pages;

@@ -81,6 +81,13 @@
 #[cfg(test)]
 extern crate self as strata;
 
+// The pages of the book that the tests of strata read, in the file that they use. The unit tests
+// read a page as `crate::pages`. They read a few pages, so the other items are dead code.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../tests/common/pages.rs"]
+mod pages;
+
 pub mod api;
 pub mod candidate;
 pub mod closed_set;

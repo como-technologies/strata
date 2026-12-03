@@ -7,8 +7,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Attribute, File, ImplItemConst, ImplItemFn, Item, TraitItemFn, parse_file};
 
-/// The book, from the root of the repository.
-const BOOK: &str = "docs/src";
+use crate::pages::BOOK_FOLDER;
 
 /// The directory under the book that `just docs-examples` writes.
 const OUTPUT: &str = "output";
@@ -26,7 +25,7 @@ const GO_TEST: &str = "_test.go";
 
 /// The directory of the book, in the repository at `repo`.
 pub fn book(repo: &Path) -> PathBuf {
-    repo.join(BOOK)
+    repo.join(BOOK_FOLDER)
 }
 
 /// The directory of the outputs that the book includes, in the repository at `repo`.

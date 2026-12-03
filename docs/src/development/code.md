@@ -394,10 +394,11 @@ ASD-STE100.
   pins the text of a schema id on purpose can stay, with a comment that says so.
 - A const names a page of the book from `BOOK_FOLDER`, `docs/src/`, such as `CODE_PAGE`.
   A page that one test file reads has its const in that file. A page that two test files
-  read has its const in `tests/common/mod.rs`, such as `INSTALL_PAGE`. A page that a
-  check of `xtask` also reads has its const in `tests/common/pages.rs`, such as
-  `LIVE_RUNS_PAGE`. `xtask` includes that file.
-- `book_file` of `tests/common/mod.rs` gives the path of a page from the root of the
+  read has its const in `tests/common/mod.rs`, such as `INSTALL_PAGE`. A page that another
+  package also reads has its const in `tests/common/pages.rs`, such as `LIVE_RUNS_PAGE`.
+  Such a package is `xtask`, the unit tests of strata, `strata-fuzz`, or the tests of
+  `strata-report-endpoint`. Each one includes that file, and reads no page as text.
+- `book_file` of `tests/common/pages.rs` gives the path of a page from the root of the
   repository. `repo_file`, `page_section`, and a list of the files of the repository read
   that path. Do not write the page again in that form.
 - `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from

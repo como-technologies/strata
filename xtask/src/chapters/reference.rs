@@ -131,9 +131,7 @@ mod tests {
     use crate::book::{Mode, Runner, built_examples};
     use crate::code_block::{headings, section};
     use crate::files::{book, output_dir};
-
-    /// The page of the questions, in the book.
-    const PAGE: &str = "reference/record-questions.md";
+    use crate::pages::RECORD_QUESTIONS_PAGE;
 
     /// Each question of the page `page`: the text of its `##` heading, and the name of each output
     /// that its section includes.
@@ -173,10 +171,14 @@ mod tests {
     #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
     fn each_jq_line_of_the_questions_for_a_record_gives_the_output_that_the_page_includes() {
         let repo = crate::repository();
-        let path = book(&repo).join(PAGE);
-        let page = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{PAGE}: {e}"));
+        let path = book(&repo).join(RECORD_QUESTIONS_PAGE);
+        let page = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{RECORD_QUESTIONS_PAGE}: {e}"));
         let questions = questions(&page);
-        assert!(!questions.is_empty(), "{PAGE} has no question");
+        assert!(
+            !questions.is_empty(),
+            "{RECORD_QUESTIONS_PAGE} has no question"
+        );
         built_examples(&repo).unwrap_or_else(|e| panic!("{e}"));
         let strata = repo.join("target/release/strata");
         let xtask = repo.join("target/debug/xtask");

@@ -1070,16 +1070,7 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
 
 // ---- the pages of the book ---------------------------------------------------------------------
 
-/// The folder of the book, from the root of the repository. A const of a page, such as
-/// [`INSTALL_PAGE`], names the page from this folder.
-pub const BOOK_FOLDER: &str = "docs/src";
-
-/// The path from the root of the repository of `page`, a page that a const names from
-/// [`BOOK_FOLDER`]. [`repo_file`] and [`page_section`] read this form, and a list of the files of
-/// the repository holds it.
-pub fn book_file(page: &str) -> String {
-    format!("{BOOK_FOLDER}/{page}")
-}
+// `pages.rs` holds `BOOK_FOLDER`, `book_file`, and each page that another package also reads.
 
 /// The page of the install of strata.
 pub const INSTALL_PAGE: &str = "install.md";
@@ -1087,17 +1078,8 @@ pub const INSTALL_PAGE: &str = "install.md";
 /// The page of the everyday loop.
 pub const LOOP_PAGE: &str = "loop.md";
 
-/// The page of the build, of the tests, and of the place of each module.
-pub const BUILD_TEST_PAGE: &str = "development/build-test.md";
-
 /// The page of the steps of a change to `main`.
 pub const CHANGES_PAGE: &str = "development/changes.md";
-
-/// The page of the endpoint of the report.
-pub const REPORT_ENDPOINT_PAGE: &str = "development/report-endpoint.md";
-
-/// The page of the facts of Palette and of their checks.
-pub const FACTS_PAGE: &str = "development/facts.md";
 
 /// The page of the knurl adapter.
 pub const KNURL_PAGE: &str = "automation/knurl.md";

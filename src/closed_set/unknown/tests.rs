@@ -19,6 +19,7 @@ use crate::api::{CLUSTER_TEMPLATE, MemoryApi, OCI_SUMMARY_TEMPLATE, PROFILE_TEMP
 use crate::json::opt_set;
 use crate::model::oci_provider::OciProvider;
 use crate::model::pack_state::PackState;
+use crate::pages::{REPORT_REFERENCE_PAGE, book_file};
 use crate::snapshot::{PROVIDER_TYPE_ANNOTATION, Pack};
 use crate::term::progress::Progress;
 
@@ -765,11 +766,14 @@ fn at(hours: i64) -> DateTime<Utc> {
 fn the_hint_names_strata_report_and_what_the_user_can_send() {
     // the book quotes the words of the hint, so the page and the const must agree
     let page = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/reference/report.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(book_file(REPORT_REFERENCE_PAGE)),
     )
     .unwrap();
     let page = page.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(page.contains(TEXT), "reference/report.md lacks {TEXT:?}");
+    assert!(
+        page.contains(TEXT),
+        "{REPORT_REFERENCE_PAGE} lacks {TEXT:?}"
+    );
     assert!(TEXT.starts_with("`strata report` "), "{TEXT}");
 }
 

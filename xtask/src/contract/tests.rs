@@ -2558,6 +2558,8 @@ fn the_floor_changes_nothing_when_the_run_checked_each_fact_of_the_cluster() {
 #[test]
 fn the_help_of_with_cluster_makes_an_error_of_a_skipped_fact_of_the_floor_and_of_no_other() {
     use super::command::USAGE;
+    use crate::files::book;
+    use crate::pages::FACTS_PAGE;
     let usage = USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
     for needle in [
         "--with-cluster the tenant holds a cluster: a skipped fact of the floor is an error, and the exit code is 2.",
@@ -2570,7 +2572,7 @@ fn the_help_of_with_cluster_makes_an_error_of_a_skipped_fact_of_the_floor_and_of
         "the help makes an error of each skipped fact of a cluster"
     );
 
-    let page = std::fs::read_to_string(crate::repository().join("docs/src/development/facts.md"))
+    let page = std::fs::read_to_string(book(&crate::repository()).join(FACTS_PAGE))
         .expect("the page of the facts");
     assert!(
         page.contains("\n### The floor of a window with a cluster\n"),
