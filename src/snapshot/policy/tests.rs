@@ -187,6 +187,40 @@ fn values_with_no_canonical_form_and_no_password_keep_the_hash_of_the_trimmed_te
 }
 
 #[test]
+fn a_group_whose_values_the_parser_cannot_read_saves_no_file_and_the_error_names_the_file() {
+    for values in [
+        // two equal keys
+        "password: s3cr3t\npassword: hunter2\n",
+        // the same in JSON
+        r#"{"password": "s3cr3t", "password": "hunter2"}"#,
+        // a line that does not parse before a password line
+        "a: [unclosed\nadminPassword: s3cr3t\n",
+    ] {
+        let raw = raw_cluster(
+            json!({"spec": {"clustersConfig": {"values": values}}}),
+            json!({"items": []}),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let saved = dir.path().join("raw");
+        let err = raw.save_dir(&saved, "t0").unwrap_err();
+        assert!(matches!(err, crate::Error::Serialize(_)), "{values}: {err}");
+        let message = err.to_string();
+        let file = saved.join(RawCluster::MARKER).display().to_string();
+        assert!(message.contains(&file), "{message}");
+        assert!(
+            !message.contains("s3cr3t") && !message.contains("hunter2"),
+            "{message}"
+        );
+        assert!(!saved.exists(), "{values}: the save wrote a file");
+        // the record holds no values, and its hash covers the text
+        let fields = group_fields(&json!({"values": values})).unwrap();
+        assert_eq!(fields[VALUES], Value::Null, "{values}");
+        assert!(fields.get(VALUES_PARSE_ERROR).is_some(), "{values}");
+        assert_eq!(fields[VALUES_HASH], json!(sha256_hex(values.trim())));
+    }
+}
+
+#[test]
 fn values_with_a_password_that_strata_cannot_mask_give_no_hash_and_an_error() {
     // a block scalar has no line to change, and strata cannot write a key that is a map again
     let config = json!({"values": "adminPassword: |\n  s3cr3t\nhost: {{ .spectro.var.host }}\n"});

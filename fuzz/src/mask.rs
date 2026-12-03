@@ -79,6 +79,38 @@ pub(crate) fn mask_draft(values: &str, fields: &[String]) -> Option<String> {
     Some(in_profile.to_string())
 }
 
+/// The documents of `text`, each one with no tag, as the canonical form reads them. `None` when
+/// serde_yaml cannot read a document.
+fn documents(text: &str) -> Option<Vec<Yaml>> {
+    serde_yaml::Deserializer::from_str(text)
+        .map(|doc| Yaml::deserialize(doc).map(no_tag))
+        .collect::<Result<_, _>>()
+        .ok()
+}
+
+/// `doc` with no tag on a value or on a key. A map must keep each entry. So when two keys of a
+/// map differ only in a tag, each key of that map keeps its tag.
+fn no_tag(doc: Yaml) -> Yaml {
+    match doc {
+        Yaml::Tagged(tagged) => no_tag(tagged.value),
+        Yaml::Sequence(items) => Yaml::Sequence(items.into_iter().map(no_tag).collect()),
+        Yaml::Mapping(map) => {
+            let bare: Vec<Yaml> = map.keys().cloned().map(no_tag).collect();
+            let distinct = bare
+                .iter()
+                .enumerate()
+                .all(|(i, key)| !bare[..i].contains(key));
+            Yaml::Mapping(
+                map.into_iter()
+                    .zip(bare)
+                    .map(|((key, value), bare)| (if distinct { bare } else { key }, no_tag(value)))
+                    .collect(),
+            )
+        }
+        other => other,
+    }
+}
+
 /// The path of each value of `doc` that a dotted field can reach, with the value. A dotted field
 /// goes through mappings only, so a sequence is one value. A key that is not text gets a name that
 /// no text key has.
@@ -116,16 +148,24 @@ fn scalar_text(value: &Yaml) -> Option<String> {
 }
 
 /// Make sure that `masked` is `values` with the mask over each secret of `fields` and no other
-/// change. A secret is a scalar with text at a field. A scalar with a `{{` can be a variable of
-/// the profile, which Palette leaves in clear, so the check allows both.
+/// change, in each document. The mask reads the values as the canonical form reads them: each
+/// document, with no tag.
+///
+/// Strata reads an integer of 65 to 128 bits, and serde_yaml does not, so the check reads no
+/// values that hold one. Strata refuses each other text that it cannot read, because the schema
+/// has a secret field. So such a text gives no `masked`.
 #[track_caller]
 fn check_draft(values: &str, fields: &[String], masked: &str) {
-    let Ok(before) = serde_yaml::from_str::<Yaml>(values) else {
-        assert_eq!(masked, values, "values that are not YAML stay as they are");
+    let Some(before) = documents(values) else {
         return;
     };
-    let after: Yaml = serde_yaml::from_str(masked)
-        .unwrap_or_else(|e| panic!("the mask broke the YAML of {values:?}: {e}\n{masked}"));
+    let after = documents(masked)
+        .unwrap_or_else(|| panic!("the mask broke the YAML of {values:?}:\n{masked}"));
+    assert_eq!(
+        before.len(),
+        after.len(),
+        "the mask changes the documents of {values:?}:\n{masked}"
+    );
     // A schema field with no name is no field: Palette omits it from the list of secrets.
     let secret: BTreeSet<Vec<String>> = fields
         .iter()
@@ -138,14 +178,29 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
                 .collect()
         })
         .collect();
-    let (before, after) = (leaves(&before), leaves(&after));
+    for (before, after) in before.iter().zip(&after) {
+        check_document(&leaves(before), &leaves(after), &secret, (values, masked));
+    }
+}
+
+/// Make sure that `after`, the leaves of a masked document, are `before` with the mask over each
+/// secret and no other change. A secret is a scalar with text at a path of `secret`. A scalar with
+/// a `{{` can be a variable of the profile, which Palette leaves in clear, so the check allows
+/// both. `texts` gives the values and the masked values, for the messages.
+#[track_caller]
+fn check_document(
+    before: &BTreeMap<Vec<String>, Yaml>,
+    after: &BTreeMap<Vec<String>, Yaml>,
+    secret: &BTreeSet<Vec<String>>,
+    (values, masked): (&str, &str),
+) {
     assert_eq!(
         before.keys().collect::<Vec<_>>(),
         after.keys().collect::<Vec<_>>(),
         "the mask changes the shape of {values:?}:\n{masked}"
     );
     let mask = Yaml::String(MASKED.to_string());
-    for (path, was) in &before {
+    for (path, was) in before {
         let now = &after[path];
         let text = scalar_text(was).filter(|t| !t.is_empty());
         // a field is text, so it cannot name a value under a key that is not text
@@ -168,19 +223,24 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
 }
 
 /// The fields that `values` gives a schema. They are the path of about two values in three, each
-/// value whose key names a password, and the fields that no document holds.
+/// value whose key names a password, and the fields that no document holds. A path of any
+/// document of the values counts, once.
 pub(crate) fn fields_of(values: &str) -> Vec<String> {
     let mut fields: Vec<String> = ODD_FIELDS.iter().map(|f| f.to_string()).collect();
-    if let Ok(doc) = serde_yaml::from_str::<Yaml>(values) {
-        for path in leaves(&doc).keys() {
-            let field = path.join(".");
-            let named = path
-                .last()
-                .is_some_and(|key| key.to_ascii_lowercase().contains("password"));
-            // a fixed rule, so that a corpus file always chooses the same fields
-            if named || !fingerprint(field.as_bytes()).is_multiple_of(3) {
-                fields.push(field);
-            }
+    // a text that serde_yaml cannot read has no path, so it gets the odd fields alone
+    let paths: BTreeSet<Vec<String>> = documents(values)
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|doc| leaves(doc).into_keys())
+        .collect();
+    for path in paths {
+        let field = path.join(".");
+        let named = path
+            .last()
+            .is_some_and(|key| key.to_ascii_lowercase().contains("password"));
+        // a fixed rule, so that a corpus file always chooses the same fields
+        if named || !fingerprint(field.as_bytes()).is_multiple_of(3) {
+            fields.push(field);
         }
     }
     fields

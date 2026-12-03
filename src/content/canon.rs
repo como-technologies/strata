@@ -385,8 +385,8 @@ mod tests {
 
     #[test]
     fn a_map_with_two_keys_of_one_text_does_not_parse_and_its_hash_covers_the_text() {
-        // the parser refuses the last three pairs itself: the two keys are one value, or two
-        // integers with one float
+        // the reader of strata refuses the last three pairs in the words of the parser. The two
+        // keys are one value, or two integers with one float.
         for (first, second) in [
             ("1.5", r#""1.5""#),
             ("1", r#""1""#),

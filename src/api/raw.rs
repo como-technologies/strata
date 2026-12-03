@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::mask::console::{mask_console_cluster, mask_console_profile};
-use super::mask::{MASKED, mask_group_values};
+use super::mask::{MASKED, saved_group_values};
 use crate::content::number::exact_json;
 use crate::error::{Error, Result};
 use crate::json::{arr, flag, opt_text, str_at, take_items, value_or_null};
@@ -234,13 +234,14 @@ fn mask_field(object: &mut serde_json::Value, field: &str) {
 
 /// A copy of `cluster` with `********` over each password in the values of a cluster group, as
 /// the record masks them. Palette gives the values of a group with no mask. The document of a
-/// cluster has no such values, and stays as it is.
-fn masked_group(cluster: &Value) -> Result<Value> {
+/// cluster has no such values, and stays as it is. `file` is the saved file of `cluster`, which
+/// the error names: see [`saved_group_values`].
+fn masked_group(cluster: &Value, file: &Path) -> Result<Value> {
     let mut out = cluster.clone();
     if let Some(v) = out.pointer_mut("/spec/clustersConfig/values")
         && let Some(text) = v.as_str()
     {
-        *v = Value::String(mask_group_values(text)?);
+        *v = Value::String(saved_group_values(text, file)?);
     }
     Ok(out)
 }
@@ -475,10 +476,13 @@ impl RawCluster {
     /// # Errors
     ///
     /// [`Error::Io`] when strata cannot write a file. [`Error::Serialize`] when it cannot write a
-    /// document, the masked values of a cluster group, or the masked values of a pack.
+    /// document, the masked values of a cluster group, or the masked values of a pack. It also
+    /// gives [`Error::Serialize`] for values of a cluster group that the parser cannot read, and
+    /// the message names `cluster.json`. Strata masks each document before the first write, so an
+    /// error of a mask writes no file.
     pub fn save_dir(&self, dir: &Path, fetched_at: &str) -> Result<()> {
         let scope = scope_document(&self.project_uid, fetched_at, self.variables_unavailable);
-        let mut cluster = masked_group(&self.cluster)?;
+        let mut cluster = masked_group(&self.cluster, &dir.join(Self::MARKER))?;
         let mut manifests = self.manifests.clone();
         mask_console_cluster(&mut cluster, &mut manifests)?;
         let mut files: Vec<(&str, &Value)> = vec![

@@ -67,6 +67,8 @@ The hash covers the mask, so a new password does not change the tier. This holds
 for values with no canonical form too, such as a template with no quotes. The
 record then holds `values` as `null`, and `valuesHash` is the hash of the
 masked text. Such values with no password keep the hash that strata 0.27.0 gave.
+A new password changes the tier of values that the parser cannot read: see
+[Values that the parser cannot read](../../internals/hashes.md#values-that-the-parser-cannot-read).
 
 Here the values of a group hold a template with no quotes and a password:
 

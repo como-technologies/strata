@@ -384,6 +384,10 @@ pub(crate) fn errors(raw: &RawCluster) -> BTreeMap<String, String> {
 /// the text, so it covers the text with the mask. A new password changes no hash. The record of the
 /// saved directory has the hash of the record of the fetch.
 ///
+/// The parser cannot read some values, and strata cannot find a password in them. The hash covers
+/// their text as Palette gives it, and the tier holds no copy of them. A saved directory holds no
+/// such values: see [`crate::api::mask::saved_group_values`].
+///
 /// # Errors
 ///
 /// [`Error::Serialize`](crate::Error::Serialize) when the values have no canonical form and

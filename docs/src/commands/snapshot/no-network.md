@@ -69,6 +69,13 @@ and writes no file. A snapshot of the group gives the same error, because the
 `valuesParseError`, and `valuesHash` covers the masked text. So the `valuesHash`
 of the directory is the `valuesHash` of the fetch.
 
+The parser cannot read some values, for example values with two equal keys, or
+with a line that does not parse. Strata cannot find each password in such
+values, so `save_dir` saves no such values. It gives `serialize`, which names
+`cluster.json`, and writes no file. A snapshot of the group still works, and
+its record holds no values: see
+[Values that the parser cannot read](../../internals/hashes.md#values-that-the-parser-cannot-read).
+
 `rbacs.json` and `namespaces.json` keep the role bindings and the namespaces
 of a cluster. A directory that an older version of strata saved has neither.
 The `policy` tier of its record then holds `null` for them.

@@ -84,6 +84,14 @@ from the parsed YAML, with no comments. The layout does not change the digest
 of the values. A masked draft has the values digest of the same version that
 Palette masks after the publish.
 
+Strata reads the values of a draft as the canonical form reads them. So the
+mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
+and each document of the values. When a pack of the draft has a password field,
+and the parser cannot read its values, strata cannot find each secret in them.
+Then a read of the profile gives `serialize`, which names the pack. Strata
+writes no record, and `--raw-dir` saves no file. See
+[Values that the parser cannot read](../hashes.md#values-that-the-parser-cannot-read).
+
 When Palette no longer has a pack, `GET /v1/packs/{uid}` answers HTTP 404.
 Palette has no schema for the pack, so it masks nothing, and strata masks
 nothing. Each other failure of that
