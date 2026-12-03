@@ -899,7 +899,143 @@ fn forms_of_manifests() -> Vec<String> {
         format!(
             "kind: Secret\nstringData:\n  key.pem: |\n    {s}\n  nested:\n    token: {s}\n  pin: 1234\n"
         ),
+        // the kind of an item through a merge key with an alias
+        format!(
+            "apiVersion: v1\nkind: List\nitems:\n- &base\n  kind: Secret\n  metadata: {{name: a}}\n  \
+             stringData: {{token: '{{{{ .spectro.var.token }}}}'}}\n- <<: *base\n  \
+             metadata: {{name: b}}\n  stringData: {{token: {s}}}\n"
+        ),
+        // the values through a merge key with a map, and the kind through one
+        format!("kind: Secret\n<<: {{stringData: {{token: {s}}}}}\n"),
+        format!("<<: {{kind: Secret}}\ndata:\n  password: {b}\n"),
+        // an alias of a value, and an alias as the value of a field
+        format!(
+            "metadata:\n  annotations:\n    note: &token {s}\nkind: Secret\nstringData:\n  token: *token\n"
+        ),
+        format!("values: &values\n  password: {b}\nkind: Secret\ndata: *values\n"),
+        // the anchor of a value of a Secret, and its alias in a ConfigMap
+        format!(
+            "kind: List\nitems:\n- kind: Secret\n  stringData:\n    token: &token {s}\n\
+             - kind: ConfigMap\n  data:\n    copy: *token\n"
+        ),
+        // an alias as the value of the kind, and an alias of a whole Secret
+        format!(
+            "kind: List\nitems:\n- kind: &kind Secret\n  metadata: {{name: a}}\n\
+             - kind: *kind\n  stringData: {{token: {s}}}\n"
+        ),
+        format!(
+            "kind: List\nitems:\n- &secret {{kind: Secret, data: {{password: {b}}}}}\n- *secret\n"
+        ),
     ]
+}
+
+/// The content of a manifest whose Secret gets `field` through a merge key. The merge key holds
+/// `merge`: a map, an alias, or a list of a map and an alias. The Secret is an item of a `List`
+/// when `item` is true, and else the document. The map of the alias is before the Secret.
+fn merged_secret(field: &str, merge: &str, item: bool) -> String {
+    let (s, b) = (CLEAR, CLEAR_BASE64);
+    let values = format!("data: {{password: {b}}}\nstringData: {{token: {s}}}");
+    let (merged, own) = match field {
+        "kind" => ("{kind: Secret}".to_string(), values),
+        "data" => (
+            format!("{{data: {{password: {b}}}}}"),
+            "kind: Secret".to_string(),
+        ),
+        _ => (
+            format!("{{stringData: {{token: {s}}}}}"),
+            "kind: Secret".to_string(),
+        ),
+    };
+    let (anchor, value) = match merge {
+        "map" => (None, merged),
+        "alias" => (Some(format!("&base {merged}")), "*base".to_string()),
+        _ => (
+            Some(format!("&base {merged}")),
+            "[{note: a}, *base]".to_string(),
+        ),
+    };
+    let entries = format!("<<: {value}\n{own}");
+    match (item, anchor) {
+        (true, anchor) => format!(
+            "kind: List\nitems:\n{}- {}\n",
+            anchor.map(|a| format!("- {a}\n")).unwrap_or_default(),
+            entries.replace('\n', "\n  ")
+        ),
+        (false, anchor) => format!(
+            "{}{entries}\n",
+            anchor.map(|a| format!("base: {a}\n")).unwrap_or_default()
+        ),
+    }
+}
+
+#[test]
+fn each_value_that_a_secret_gets_through_a_merge_key_gets_the_mask() {
+    for field in ["kind", "data", "stringData"] {
+        for merge in ["map", "alias", "list"] {
+            for item in [false, true] {
+                let content = merged_secret(field, merge, item);
+                let masked = manifests::mask_manifest(&content, "a test").unwrap();
+                assert!(no_secret_in_clear(&masked), "{content}\n{masked}");
+                assert_ne!(masked, content);
+                assert_eq!(manifests::mask_manifest(&masked, "a test").unwrap(), masked);
+            }
+        }
+    }
+    // a merge key in the map of a merge key
+    let content = format!("<<:\n  <<: {{kind: Secret}}\n  stringData:\n    token: {CLEAR}\n");
+    let masked = manifests::mask_manifest(&content, "a test").unwrap();
+    assert!(no_secret_in_clear(&masked), "{masked}");
+}
+
+#[test]
+fn an_equal_value_at_another_place_gets_the_mask_only_in_content_that_can_hold_an_alias() {
+    let content = "kind: Secret\nmetadata:\n  name: db\nstringData:\n  host: db\n";
+    // with no alias, the name is no copy of the value, so it stays
+    assert_eq!(
+        manifests::mask_manifest(content, "a test").unwrap(),
+        content.replace("host: db", &format!("host: {}", quoted_mask()))
+    );
+    let content = format!("{content}  port: &port '5432'\n  copy: *port\n");
+    let masked = manifests::mask_manifest(&content, "a test").unwrap();
+    let doc = &documents(&masked)[0];
+    assert_eq!(doc["metadata"]["name"], Yaml::masked(), "{masked}");
+    assert_eq!(doc["stringData"]["copy"], Yaml::masked(), "{masked}");
+}
+
+#[test]
+fn a_key_that_holds_a_copy_of_a_value_of_a_secret_gives_serialize() {
+    let content = format!(
+        "kind: Secret\nstringData:\n  token: &token {CLEAR}\nmetadata:\n  labels:\n    *token : x\n"
+    );
+    let raw = manifest_profile(&content);
+    let err = record_of(&raw).unwrap_err();
+    let message = err.to_string();
+    assert!(matches!(err, Error::Serialize(_)), "{message}");
+    assert!(
+        message.contains("the manifest db of the pack secrets"),
+        "{message}"
+    );
+    assert!(!message.contains(CLEAR), "{message}");
+    assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+}
+
+#[test]
+fn strata_reads_a_star_at_the_start_of_a_node_as_an_alias() {
+    for (text, alias) in [
+        ("a: *b\n", true),
+        ("- *b\n", true),
+        ("[a, *b]\n", true),
+        ("{a: *b}\n", true),
+        ("a:\n  *b : c\n", true),
+        ("? *b\n", true),
+        ("a: x\u{85}*b\n", true),
+        ("a: b*c\n", false),
+        ("a: \"*\"\n", false),
+        ("schedule: '*/5 * * * *'\n", false),
+        ("a: '********'\n", false),
+    ] {
+        assert_eq!(manifests::can_hold_alias(text), alias, "{text:?}");
+    }
 }
 
 /// True when `text` holds no value of a Secret of [`forms_of_manifests`] in clear, and no digest of

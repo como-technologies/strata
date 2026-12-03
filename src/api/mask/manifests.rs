@@ -8,6 +8,9 @@
 //!
 //! The digest of a manifest is a digest of its content. So strata also writes `********` over the
 //! digest of each manifest whose content the mask changed.
+//!
+//! Kubernetes reads a manifest with go-yaml, which applies a merge key and an alias. So the mask
+//! reads both: see [`is_secret`] and [`mask_copies`].
 
 use std::collections::BTreeSet;
 
@@ -15,8 +18,8 @@ use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
 use super::{
-    Tree, is_secret_value, mask_field, masked_documents, masked_line, readable, split_key,
-    untagged_documents,
+    Tree, is_secret_value, mask_field, masked_documents, masked_line, readable, serialize_error,
+    split_key, untagged_documents,
 };
 use crate::error::Result;
 use crate::json::str_at;
@@ -28,11 +31,41 @@ const SECRET_KIND: &str = "Secret";
 /// The fields of a Secret that hold its values: `data`, in base64, and `stringData`, as text.
 const SECRET_FIELDS: [&str; 2] = ["data", "stringData"];
 
+/// The merge key of YAML. go-yaml puts each entry of the map under this key into the map that
+/// holds the key. When a list is under the key, each map of the list gives its entries.
+const MERGE_KEY: &str = "<<";
+
 /// True when `content` can hold a Secret. Its text then holds the kind `Secret`. A scalar in double
 /// quotes can also write a letter with an escape, such as `\x53`, so a backslash can hide the
 /// kind.
 fn can_hold_secret(content: &str) -> bool {
     content.contains(SECRET_KIND) || content.contains('\\')
+}
+
+/// True when `text` can hold an alias, `*name`, which is a copy of the node of the anchor `&name`.
+///
+/// An alias starts a node. So strata reads each `*` at the start of a line as an alias. It also
+/// reads each `*` after `-`, `?`, `:`, `[`, `{`, or `,` and spaces as an alias. A scalar can hold
+/// a `*` there too, so the result can be true for text with no alias.
+pub(super) fn can_hold_alias(text: &str) -> bool {
+    text.match_indices('*').any(|(at, _)| {
+        let before = text[..at].trim_end_matches([' ', '\t', '\u{feff}']);
+        before.chars().next_back().is_none_or(|c| {
+            matches!(
+                c,
+                '\n' | '\r'
+                    | '\u{85}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+                    | '-'
+                    | '?'
+                    | ':'
+                    | '['
+                    | '{'
+                    | ','
+            )
+        })
+    })
 }
 
 /// `content`, the content of a manifest that `what` names, with `********` over each value of
@@ -43,6 +76,9 @@ fn can_hold_secret(content: &str) -> bool {
 /// does a value that holds a variable or a user macro. The mask goes into a map or a list under the
 /// two fields. Strata changes only the line of each value when it can: see [`mask_data_lines`].
 ///
+/// A Secret also gets the entries of the maps of its merge key: see [`is_secret`]. When the content
+/// can hold an alias, the mask also goes over each copy of a masked value: see [`mask_copies`].
+///
 /// Strata finds a Secret only in content that the parser reads. When the parser cannot read
 /// content that can hold a Secret, strata cannot make sure that it holds no secret in clear. Then
 /// the result is an error, and strata writes no record and saves no file of it. Content that cannot
@@ -51,15 +87,26 @@ fn can_hold_secret(content: &str) -> bool {
 /// # Errors
 ///
 /// [`Error::Serialize`](crate::Error::Serialize), which names the manifest, when the parser cannot
-/// read content that can hold a Secret, or when strata cannot write the masked content.
+/// read content that can hold a Secret, when a key holds a copy of a masked value, or when strata
+/// cannot write the masked content.
 pub(super) fn mask_manifest(content: &str, what: &str) -> Result<String> {
     if can_hold_secret(content) {
         readable(content, what)?;
     }
+    let aliases = can_hold_alias(content);
     let masked = masked_documents(
         content,
         what,
-        |docs| docs.iter_mut().for_each(mask_secrets),
+        |docs| {
+            docs.iter_mut().try_for_each(|doc| {
+                let mut values = Vec::new();
+                mask_secrets(doc, &mut values);
+                if aliases {
+                    mask_copies(doc, &values, what)?;
+                }
+                Ok(())
+            })
+        },
         mask_data_lines,
     )?;
     Ok(masked.unwrap_or_else(|| content.to_string()))
@@ -149,34 +196,105 @@ fn mask_content(content: Option<&mut Value>, what: &str) -> Result<bool> {
 }
 
 /// True when `doc` is a map whose `kind` is `Secret`. A key with a tag is its text.
+///
+/// The map also gets the entries of the maps of its merge key, at each depth: see [`MERGE_KEY`].
+/// When the map and a merged map both have a `kind`, the readers of YAML do not all give the same
+/// one. So strata reads each `kind`, and the map is a Secret when one of them is `Secret`.
 fn is_secret(doc: &Yaml) -> bool {
     let Yaml::Mapping(map) = doc else {
         return false;
     };
-    map.iter()
-        .any(|(k, v)| k.as_str() == Some("kind") && v.as_str() == Some(SECRET_KIND))
+    map.iter().any(|(k, v)| match k.as_str() {
+        Some("kind") => v.as_str() == Some(SECRET_KIND),
+        Some(MERGE_KEY) => match v {
+            Yaml::Sequence(maps) => maps.iter().any(is_secret),
+            map => is_secret(map),
+        },
+        _ => false,
+    })
 }
 
 /// Write `********` over each value of `data` and `stringData` of each Secret in `doc`, at each
-/// depth.
-fn mask_secrets(doc: &mut Yaml) {
-    let secret = is_secret(doc);
-    doc.each_child(&mut |key, child| {
-        if secret && key.is_some_and(|k| SECRET_FIELDS.contains(&k)) {
-            mask_each_value(child);
-        } else {
-            mask_secrets(child);
-        }
+/// depth. `values` gets each value in clear that the mask covered.
+fn mask_secrets(doc: &mut Yaml, values: &mut Vec<Yaml>) {
+    if is_secret(doc) {
+        mask_secret(doc, values);
+    } else {
+        doc.each_child(&mut |_, child| mask_secrets(child, values));
+    }
+}
+
+/// Write `********` over each value of `data` and `stringData` of `secret`, the map of a Secret.
+/// Each map of its merge key gives the Secret its entries, so the mask goes into each one too, at
+/// each depth. `values` gets each value in clear that the mask covered.
+fn mask_secret(secret: &mut Yaml, values: &mut Vec<Yaml>) {
+    secret.each_child(&mut |key, child| match key {
+        Some(MERGE_KEY) => match child {
+            Yaml::Sequence(maps) => maps.iter_mut().for_each(|map| mask_secret(map, values)),
+            map => mask_secret(map, values),
+        },
+        Some(k) if SECRET_FIELDS.contains(&k) => mask_each_value(child, values),
+        _ => mask_secrets(child, values),
     });
 }
 
 /// Write `********` over `value` when it is a secret, and else over each secret in it, at each
-/// depth.
-fn mask_each_value(value: &mut Yaml) {
+/// depth. `values` gets each value in clear that the mask covered.
+fn mask_each_value(value: &mut Yaml, values: &mut Vec<Yaml>) {
     if is_secret_value(&*value) {
-        *value = Yaml::masked();
+        let clear = std::mem::replace(value, Yaml::masked());
+        if clear != *value {
+            values.push(clear);
+        }
     } else {
-        value.each_child(&mut |_, child| mask_each_value(child));
+        value.each_child(&mut |_, child| mask_each_value(child, values));
+    }
+}
+
+/// Write `********` over each scalar of `doc` that is one of `values`, the values in clear that
+/// the mask of a Secret covered in `doc`.
+///
+/// An anchor, `&name`, gives a node a name, and an alias, `*name`, is a copy of that node. The
+/// parser gives each copy as a node of its own. So a value that a Secret gets through an alias is
+/// also at its anchor, and the reverse. Strata cannot tell a copy from an equal value, so the mask
+/// goes over each one.
+///
+/// # Errors
+///
+/// [`Error::Serialize`](crate::Error::Serialize), which names the manifest, when a key holds one of
+/// `values`. Strata cannot write the mask over a key.
+fn mask_copies(doc: &mut Yaml, values: &[Yaml], what: &str) -> Result<()> {
+    if values.contains(doc) {
+        *doc = Yaml::masked();
+        return Ok(());
+    }
+    match doc {
+        Yaml::Mapping(map) => {
+            if map.keys().any(|k| holds_copy(k, values)) {
+                return Err(serialize_error(format!(
+                    "{what}: a key holds a copy of a value of a Secret, and strata cannot write \
+                     the mask over a key"
+                )));
+            }
+            map.values_mut()
+                .try_for_each(|v| mask_copies(v, values, what))
+        }
+        Yaml::Sequence(items) => items
+            .iter_mut()
+            .try_for_each(|v| mask_copies(v, values, what)),
+        _ => Ok(()),
+    }
+}
+
+/// True when `node` is one of `values`, or holds one at each depth. A tag is no part of a node.
+fn holds_copy(node: &Yaml, values: &[Yaml]) -> bool {
+    match node {
+        Yaml::Tagged(tagged) => holds_copy(&tagged.value, values),
+        Yaml::Mapping(map) => map
+            .iter()
+            .any(|(k, v)| holds_copy(k, values) || holds_copy(v, values)),
+        Yaml::Sequence(items) => items.iter().any(|v| holds_copy(v, values)),
+        scalar => values.contains(scalar),
     }
 }
 

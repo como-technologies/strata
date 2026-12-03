@@ -486,7 +486,10 @@ fn mask_documents(values: &str, what: &str) -> Result<Option<String>> {
     masked_documents(
         values,
         what,
-        |docs| docs.iter_mut().for_each(mask_password_keys),
+        |docs| {
+            docs.iter_mut().for_each(mask_password_keys);
+            Ok(())
+        },
         mask_lines,
     )
 }
@@ -497,18 +500,19 @@ fn mask_documents(values: &str, what: &str) -> Result<Option<String>> {
 /// Strata first takes the text that `edit` gives, which changes only the line of each secret. When
 /// that text does not read as the masked documents, it writes the documents again, with no
 /// comments. A parser cannot write a key that is a map: then the result is an error, and never a
-/// text with a secret in clear. `what` names the text in the error.
+/// text with a secret in clear. `what` names the text in the error. An error of `mask` is the
+/// result too.
 fn masked_documents(
     text: &str,
     what: &str,
-    mask: impl FnOnce(&mut [Yaml]),
+    mask: impl FnOnce(&mut [Yaml]) -> Result<()>,
     edit: impl FnOnce(&str) -> String,
 ) -> Result<Option<String>> {
     let Some(docs) = untagged_documents(text) else {
         return Ok(None);
     };
     let mut masked = docs.clone();
-    mask(&mut masked);
+    mask(&mut masked)?;
     if masked == docs {
         return Ok(None);
     }
