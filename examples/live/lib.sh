@@ -117,9 +117,13 @@ kubeadm_repave='palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.p
 
 # ---- the body of a create ----------------------------------------------------------------------------
 
-# var NAME: the value of NAME in terraform/terraform.tfvars, or in the file TFVARS; empty when the
-# file does not set it
-var() { sed -n "s/^$1 *= *\"\(.*\)\"/\1/p" "${TFVARS:-$live/terraform/terraform.tfvars}" | head -n 1; }
+# var NAME: the value of NAME in terraform/terraform.tfvars, or in the file TFVARS, with no quotes,
+# such as true for packs_from_oci = true. It is empty when the file does not set it, or there is
+# no file.
+var() {
+  sed -n -e "s/^$1 *= *\"\(.*\)\"/\1/p" -e t -e "s/^$1 *= *\([^\" #]*\).*/\1/p" \
+    "${TFVARS:-$live/terraform/terraform.tfvars}" 2> /dev/null | head -n 1
+}
 
 # create_body ENGINE PROFILE NAME FILE: write the body of the create of a cluster named NAME to FILE,
 # from preflight/ENGINE.json and the tenant: the profile with the uid PROFILE, the cloud account of

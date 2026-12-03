@@ -22,6 +22,7 @@
 #
 # pins reads the registry of each pack, and the mark `# behind`, from terraform.tfvars.example. It
 # pins the newest version in the order of strata, or the version before it for a pack with the mark.
+# With packs_from_oci, a pack of oci_pins takes the registry move_registry_name in place of its own.
 # images reads the output images from a plan, and asks crane for the digest of each image. It stops
 # before the apply with the name of each image that does not resolve, and it changes nothing.
 # up shows its plan and asks before the apply. down asks only before the destroy: its first step
@@ -36,7 +37,8 @@
 # With packs_from_oci = true in terraform/terraform.tfvars, the five packs of oci_pins in
 # terraform-platform/main.tf come from an OCI registry, and fluentbit and crossplane leave the platform
 # (#1053). images and steps.log name the packs that leave. Case 3 moves fluentbit, so it does not run.
-# pins writes a pin of fluentbit and crossplane too, so one file of pins serves both values.
+# pins takes each pin of oci_pins from that registry, as the plan does, and writes a pin of fluentbit
+# and crossplane too (#1077). After a change of the variable, write the pins again.
 #
 # Needs `just live-profiles` or `just live-up` first, for the release profile of the lab. Needs
 # tofu, jq, curl, crane, kubectl, go, the AWS CLI, and the key of Palette in PALETTE_API_KEY or
@@ -76,13 +78,29 @@ pick_jq='.registries[] | select(.registry == $r) | .versions as $v | ($v | map(.
   | (if $m == "behind" then [$v[($i + 1):][] | select(.state == null)][0] else $v[$i] end)
   | select(. != null) | "\(.version) \(.type)"'
 
-# Why pins reads each pack of the example, also with packs_from_oci (#1055). A window keeps the file
-# of the pins, and the platform needs each pin again after the window.
-pins_note='packs_from_oci: a pack that leaves the platform has a pin too. The plan uses no such pin, so the file serves both values of the variable.'
+# platform_var NAME: the value of the variable NAME that a plan of the platform reads: its value in
+# terraform/terraform.tfvars, or else its default in terraform-platform/variables.tf
+platform_var() {
+  local value
+  value=$(var "$1")
+  [ -n "$value" ] || value=$(sed -n -E '/^variable "'"$1"'" \{/,/^\}/ s/^ *default *= *"?([^"]*)"? *$/\1/p' "$platform/variables.tf")
+  echo "$value"
+}
+
+# What the pins are with each value of packs_from_oci (#1055, #1077). A file of the pins from the
+# other value can name a version that the plan does not find.
+pins_note='packs_from_oci: with the variable, a pin of oci_pins takes its version from move_registry_name, which the plan reads. A pack that leaves the platform has a pin too, and the plan does not use it. After a change of the variable, write the pins again.'
 # pins: write the file of the pins from the example and the tenant. It keeps a file that exists.
+# With packs_from_oci, the plan reads each pack of oci_pins in move_registry_name. So pins takes
+# its version from that registry, and the pin names it.
 pins() {
-  local line name registry mark listing version type
+  local line name registry mark listing version type oci_pins= oci_registry=
   [ ! -e "$pins_file" ] || die "$pins_file exists: remove it, and pins writes it again"
+  if [ "$(platform_var packs_from_oci)" = true ]; then
+    oci_registry=$(platform_var move_registry_name)
+    oci_pins=$(sed -n 's/^ *oci_pins *= *//p' "$platform/main.tf" | jq -r '.[]') && [ -n "$oci_pins" ] && [ -n "$oci_registry" ] \
+      || die "terraform-platform/ gives no oci_pins or no move_registry_name"
+  fi
   {
     echo "# The pins of wilma. examples/live/platform.sh pins wrote them from the tenant."
     echo "# $pins_note"
@@ -92,6 +110,7 @@ pins() {
     name=$(sed -n 's/^ *\([a-z0-9-]*\) *= *{ *registry *= *"[^"]*".*/\1/p' <<<"$line")
     [ -n "$name" ] || continue
     registry=$(sed -n 's/^ *[a-z0-9-]* *= *{ *registry *= *"\([^"]*\)".*/\1/p' <<<"$line")
+    if grep -qxF "$name" <<<"$oci_pins"; then registry=$oci_registry; fi
     case "$line" in *"# behind"*) mark=behind ;; *) mark= ;; esac
     version= type=
     listing=$("$strata" packs "$name" --cloud aws --json -q) || { rm -f "$pins_file.new"; die "strata packs $name failed"; }

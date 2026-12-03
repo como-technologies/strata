@@ -28,9 +28,13 @@ locals {
   # do not have that key. So the edit adds four lines under the line "pack:", and changes no other
   # line (#915).
   k8s_identity_lines = "  palette:\n    config:\n      dashboard:\n        identityProvider: ${var.k8s_identity_provider}\n"
-  k8s_values = var.k8s_identity_provider == "" ? data.spectrocloud_pack.k8s.values : replace(
-    data.spectrocloud_pack.k8s.values, "/(?m)^pack:\n/", "pack:\n${local.k8s_identity_lines}"
-  )
+  # The values of each Kubernetes pack with that edit: the pack of 1.0.0, and then the pack of the
+  # bump of 1.0.9, when it exists. So 1.0.9 names the identity provider too (#1077).
+  k8s_edited = [
+    for d in concat([data.spectrocloud_pack.k8s], data.spectrocloud_pack.k8s_bump) :
+    var.k8s_identity_provider == "" ? d.values : replace(d.values, "/(?m)^pack:\n/", "pack:\n${local.k8s_identity_lines}")
+  ]
+  k8s_values = local.k8s_edited[0]
   release_packs = [
     for p in [data.spectrocloud_pack.os, data.spectrocloud_pack.k8s, data.spectrocloud_pack.cni, data.spectrocloud_pack.csi] :
     { name = p.name, tag = p.version, uid = p.id, values = p.name == data.spectrocloud_pack.k8s.name ? local.k8s_values : p.values }
@@ -68,10 +72,11 @@ locals {
   # The Kubernetes version of the profile version 1.0.9 of eks.sh or gke.sh. It is empty with
   # another cloud.
   k8s_bump = lookup({ eks = var.eks_k8s_bump, gke = var.gke_k8s_bump }, var.cloud, "")
-  # The packs of version 1.0.9: the base packs, with the Kubernetes pack at the version of the bump
-  # alone. With packs_from_oci, each pack comes from move_registry_name, as in 1.0.0 (#1055).
+  # The packs of version 1.0.9: the packs of 1.0.0, with the Kubernetes pack of the bump alone. With
+  # packs_from_oci or move_os_registry, each pack comes from the registry of the pack of 1.0.0
+  # (#1055, #1077).
   bump_packs = flatten([for d in data.spectrocloud_pack.k8s_bump : [
-    for p in local.base_packs : p.name == d.name ? merge(p, { tag = d.version, uid = d.id, values = d.values }) : p
+    for p in local.release_version_packs : p.name == d.name ? merge(p, { tag = d.version, uid = d.id, values = local.k8s_edited[1] }) : p
   ]])
 
   # The add-on profile's one layer: a ConfigMap, so it installs anywhere and an edit to it changes
@@ -159,11 +164,13 @@ resource "spectrocloud_cluster_profile" "release" {
 
   lifecycle {
     create_before_destroy = true
-    # The edit of k8s_values needs the line "pack:" in the values of the pack, and no key palette
+    # The edit of k8s_edited needs the line "pack:" in the values of each pack, and no key palette
     # under it.
     precondition {
-      condition     = var.k8s_identity_provider == "" || try(yamldecode(local.k8s_values).pack.palette.config.dashboard.identityProvider, "") == var.k8s_identity_provider
-      error_message = "k8s_identity_provider sets no pack.palette.config.dashboard.identityProvider: the values of the Kubernetes pack have no line \"pack:\", or have a key palette under it."
+      condition = var.k8s_identity_provider == "" || alltrue([
+        for v in local.k8s_edited : try(yamldecode(v).pack.palette.config.dashboard.identityProvider, "") == var.k8s_identity_provider
+      ])
+      error_message = "k8s_identity_provider sets no pack.palette.config.dashboard.identityProvider: the values of the Kubernetes pack of 1.0.0 or of the bump have no line \"pack:\", or have a key palette under it."
     }
   }
 }

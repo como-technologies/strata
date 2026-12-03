@@ -123,7 +123,7 @@ variable "csi_version" {
 # The setting of the cluster of stage 10 of tiers.sh (#915). That cluster needs this setting of its
 # own, beside a setting of the tenant. Build it with k8s_identity_provider = "palette".
 variable "k8s_identity_provider" {
-  description = "The identity provider that the Kubernetes pack of 1.0.0 and 1.0.1 names, such as palette; empty keeps the values of the pack"
+  description = "The identity provider that the Kubernetes pack of each version of the release names, such as palette; empty keeps the values of the pack"
   type        = string
   default     = ""
   validation {

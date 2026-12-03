@@ -17643,26 +17643,32 @@ fn platform_teams() -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// The list of a line of `terraform-platform/main.tf` that starts with `start` and ends with
+/// `end`, such as the local `domain_teams`.
+fn platform_main_list(start: &str, end: &str) -> Vec<String> {
+    let main = std::fs::read_to_string(live_script("terraform-platform/main.tf")).unwrap();
+    let list = main
+        .lines()
+        .find_map(|l| l.trim().strip_prefix(start)?.strip_suffix(end))
+        .unwrap_or_else(|| panic!("main.tf has no line {start}<list>{end}"));
+    serde_json::from_str(list).unwrap()
+}
+
 /// The teams whose profiles declare the variable `domain`: the local `domain_teams` of `main.tf`.
 fn platform_domain_teams() -> Vec<String> {
-    let main = std::fs::read_to_string(live_script("terraform-platform/main.tf")).unwrap();
-    let line = main
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("domain_teams = "))
-        .expect("main.tf has the local domain_teams");
-    serde_json::from_str(line).unwrap()
+    platform_main_list("domain_teams = ", "")
 }
 
 /// The packs that leave the platform with `packs_from_oci`: the list of the local `left_out` of
 /// `main.tf` (#1053).
 fn platform_left_out() -> Vec<String> {
-    let main = std::fs::read_to_string(live_script("terraform-platform/main.tf")).unwrap();
-    let list = main
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("left_out = var.packs_from_oci ? "))
-        .and_then(|l| l.strip_suffix(" : []"))
-        .expect("main.tf has the local left_out");
-    serde_json::from_str(list).unwrap()
+    platform_main_list("left_out = var.packs_from_oci ? ", " : []")
+}
+
+/// The packs that come from `move_registry_name` with `packs_from_oci`: the local `oci_pins` of
+/// `main.tf` (#1053).
+fn platform_oci_pins() -> Vec<String> {
+    platform_main_list("oci_pins = ", "")
 }
 
 /// #970: the tests of `terraform-platform/` read each profile from the local `profiles` of
@@ -17992,6 +17998,49 @@ fn packs_answer(name: &str, registries: &[(&str, &[ListedVersion])]) -> String {
     serde_json::json!({"name": name, "registries": registries}).to_string()
 }
 
+/// A stage of `platform.sh pins`, with `lab` as the text of `terraform/terraform.tfvars`. Its
+/// folder `terraform-platform/` holds `main.tf`, `variables.tf`, and `terraform.tfvars.example` of
+/// the repository. The second value is that folder, where pins writes its file.
+fn platform_pins_stage(lab: &str) -> (Stage, PathBuf) {
+    let mut stage = Stage::new(serde_json::json!({}));
+    let live = stage.copy_live();
+    let dir = live.join("terraform-platform");
+    std::fs::create_dir_all(&dir).unwrap();
+    for file in ["main.tf", "variables.tf", "terraform.tfvars.example"] {
+        std::fs::copy(
+            live_script(&format!("terraform-platform/{file}")),
+            dir.join(file),
+        )
+        .unwrap();
+    }
+    std::fs::create_dir_all(live.join("terraform")).unwrap();
+    std::fs::write(live.join("terraform/terraform.tfvars"), lab).unwrap();
+    (stage, dir)
+}
+
+/// A line of `terraform-platform/terraform.tfvars.example` that pins a pack: the name of the pack,
+/// its registry, and whether the line has the mark `# behind`.
+type ExamplePin = (String, String, bool);
+
+/// Each line of `terraform-platform/terraform.tfvars.example` that pins a pack.
+fn platform_example_pins() -> Vec<ExamplePin> {
+    std::fs::read_to_string(live_script("terraform-platform/terraform.tfvars.example"))
+        .unwrap()
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let (name, rest) = line.split_once('=')?;
+            let (_, registry) = rest.split_once("registry = \"")?;
+            let registry = registry.split_once('"')?.0;
+            Some((
+                name.trim().to_string(),
+                registry.to_string(),
+                line.ends_with("# behind"),
+            ))
+        })
+        .collect()
+}
+
 /// #700: `platform.sh pins` writes a pin for each line of the example. It takes the version that
 /// strata marks latest, or the first version after it with no state for a line with `# behind`.
 /// A pre-release above the latest version and a deprecated version are no pin. A registry that
@@ -18001,10 +18050,7 @@ fn platform_sh_pins_takes_the_newest_version_or_the_version_before_it_in_the_ord
     let [behind, _] = PLATFORM_BEHIND;
     let [bitnami, _] = PLATFORM_BITNAMI;
     let width = behind.len();
-    let mut stage = Stage::new(serde_json::json!({}));
-    let live = stage.copy_live();
-    let dir = live.join("terraform-platform");
-    std::fs::create_dir_all(&dir).unwrap();
+    let (mut stage, dir) = platform_pins_stage("");
     std::fs::write(
         dir.join("terraform.tfvars.example"),
         format!(
@@ -18100,26 +18146,11 @@ fn platform_sh_pins_passes_on_the_example_with_the_registries_that_hold_each_pac
         ("envoy-gateway", "Bitnami", &["Bitnami"]),
         ("cloudnative-pg", "Bitnami", &["Bitnami"]),
     ];
-    let example =
-        std::fs::read_to_string(live_script("terraform-platform/terraform.tfvars.example"))
-            .unwrap();
-    let lines: Vec<(&str, &str)> = example
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .filter_map(|line| {
-            let (name, rest) = line.split_once('=')?;
-            let (_, registry) = rest.split_once("registry = \"")?;
-            Some((name.trim(), registry.split_once('"')?.0))
-        })
-        .collect();
-    let mut stage = Stage::new(serde_json::json!({}));
-    let live = stage.copy_live();
-    let dir = live.join("terraform-platform");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("terraform.tfvars.example"), &example).unwrap();
+    let lines = platform_example_pins();
+    let (mut stage, dir) = platform_pins_stage("");
     let versions: &[ListedVersion] = &[("2.1.0", true, None), ("2.0.0", false, None)];
-    for (name, registry) in &lines {
-        let line = [*registry];
+    for (name, registry, _) in &lines {
+        let line = [registry.as_str()];
         let held = moved
             .iter()
             .find(|(pack, ..)| pack == name)
@@ -18141,7 +18172,10 @@ fn platform_sh_pins_passes_on_the_example_with_the_registries_that_hold_each_pac
         "{pins}"
     );
     for (name, registry, _) in moved {
-        assert!(lines.contains(&(name, registry)), "{name}: {lines:?}");
+        assert!(
+            lines.iter().any(|(n, r, _)| n == name && r == registry),
+            "{name}: {lines:?}"
+        );
         assert!(
             pins.contains(&format!(
                 "  {name} = {{ registry = \"{registry}\", version = "
@@ -18509,20 +18543,12 @@ fn platform_sh_takes_a_plan_that_changes_outputs_alone_as_the_baseline() {
 
 /// #1055: `platform.sh pins` writes a pin of each pack that leaves the platform with
 /// `packs_from_oci`, also with the variable in `terraform/terraform.tfvars`. Its output and the file
-/// of the pins say why: the plan uses no such pin, so the file serves both values of the variable.
+/// of the pins say that the plan does not use such a pin. They also say to write the pins again
+/// after a change of the variable (#1077).
 #[test]
 fn platform_sh_pins_writes_a_pin_of_each_pack_that_leaves_with_packs_from_oci_and_says_why() {
     let left = platform_left_out();
-    let mut stage = Stage::new(serde_json::json!({}));
-    let live = stage.copy_live();
-    let dir = live.join("terraform-platform");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::create_dir_all(live.join("terraform")).unwrap();
-    std::fs::write(
-        live.join("terraform/terraform.tfvars"),
-        "packs_from_oci = true\n",
-    )
-    .unwrap();
+    let (mut stage, dir) = platform_pins_stage("packs_from_oci = true\n");
     let mut example = String::from("packs = {\n");
     for pack in &left {
         example.push_str(&format!(
@@ -18550,8 +18576,7 @@ fn platform_sh_pins_writes_a_pin_of_each_pack_that_leaves_with_packs_from_oci_an
     let out = text(&o.stdout);
     let why = out.lines().last().unwrap_or_default();
     assert!(
-        why.starts_with("packs_from_oci: ")
-            && why.ends_with(" serves both values of the variable."),
+        why.starts_with("packs_from_oci: ") && why.ends_with(" write the pins again."),
         "{out}"
     );
     assert_eq!(
@@ -18559,6 +18584,62 @@ fn platform_sh_pins_writes_a_pin_of_each_pack_that_leaves_with_packs_from_oci_an
         Some(format!("# {why}").as_str()),
         "{pins}"
     );
+}
+
+/// #1077: `platform.sh pins` takes each version from the registry that the plan reads. With
+/// `packs_from_oci` in `terraform/terraform.tfvars`, the plan reads each pack of `oci_pins` in
+/// `move_registry_name`: the value in that file, or the default of the variable. So the pin takes
+/// its version there, and names that registry. Each other pack, and each pack with no
+/// `packs_from_oci`, keeps the registry of its line. The registry of each line holds other versions.
+#[test]
+fn platform_sh_pins_takes_each_version_from_the_registry_that_the_plan_reads() {
+    let oci_pins = platform_oci_pins();
+    let example = platform_example_pins();
+    let default_registry = variable_default("terraform-platform", "move_registry_name").unwrap();
+    let lab_registry = "lab-oci-registry";
+    let in_example: &[ListedVersion] = &[("2.3.0", true, None), ("2.2.0", false, None)];
+    let in_oci: &[ListedVersion] = &[("1.5.0", true, None), ("1.4.0", false, None)];
+    for (lab, oci_registry) in [
+        ("packs_from_oci = false\n".to_string(), None),
+        (
+            "packs_from_oci = true\n".to_string(),
+            Some(default_registry.as_str()),
+        ),
+        (
+            format!("packs_from_oci = true # a window\nmove_registry_name = \"{lab_registry}\"\n"),
+            Some(lab_registry),
+        ),
+    ] {
+        let (mut stage, dir) = platform_pins_stage(&lab);
+        for (name, registry, _) in &example {
+            let mut held = vec![(registry.as_str(), in_example)];
+            if oci_pins.contains(name) {
+                held.extend([(default_registry.as_str(), in_oci), (lab_registry, in_oci)]);
+            }
+            stage.strata(&format!("packs {name} *"), 0, &packs_answer(name, &held));
+        }
+        let (o, _) = stage.run("platform.sh", &["pins"]);
+        assert_eq!(o.status.code(), Some(0), "{lab}{}", text(&o.stderr));
+        let pins = std::fs::read_to_string(dir.join("terraform.tfvars")).unwrap();
+        let out = text(&o.stdout);
+        for (name, registry, behind) in &example {
+            let (registry, versions) = match oci_registry {
+                Some(oci) if oci_pins.contains(name) => (oci, in_oci),
+                _ => (registry.as_str(), in_example),
+            };
+            let (version, ..) = versions[usize::from(*behind)];
+            assert!(
+                pins.contains(&format!(
+                    "  {name} = {{ registry = \"{registry}\", version = \"{version}\", "
+                )),
+                "{lab}{name}:\n{pins}"
+            );
+            assert!(
+                out.contains(&format!("{name}: {version} from {registry}")),
+                "{lab}{name}:\n{out}"
+            );
+        }
+    }
 }
 
 /// #700: case 4 gives the variable `domain` another value on wilma, through OpenTofu. The

@@ -9,8 +9,8 @@
 #
 # Three runs read the registry of each base pack. With the default, each comes from registry_name.
 # With packs_from_oci, each comes from move_registry_name. A move of one pack takes that pack alone
-# from move_registry_name. The last two runs read the profile version 1.0.9 of eks.sh and gke.sh,
-# with each value of packs_from_oci.
+# from move_registry_name. The last five runs read the profile version 1.0.9 of eks.sh and gke.sh:
+# with each value of packs_from_oci, with move_os_registry, and with k8s_identity_provider.
 
 # The run "values_with_no_line_pack_stop_the_plan" gives other values to the Kubernetes pack.
 mock_provider "spectrocloud" {
@@ -42,10 +42,11 @@ mock_provider "spectrocloud" {
     values = { id = "moved-pack-id" }
   }
   # The Kubernetes pack of the bump of eks.sh and gke.sh gets an id and values of its own. So a
-  # run can tell it from the Kubernetes pack of 1.0.0.
+  # run can tell it from the Kubernetes pack of 1.0.0. The values have the line "pack:", as the
+  # values of 1.0.0 do.
   override_data {
     target = data.spectrocloud_pack.k8s_bump
-    values = { id = "bump-pack-id", values = "# the values of the bump\n" }
+    values = { id = "bump-pack-id", values = "# the values of the bump\npack:\n  podCIDR: \"100.64.0.0/16\"\n" }
   }
 }
 # The policy of the registry user is a JSON object, which the provider of AWS reads at the plan.
@@ -350,4 +351,80 @@ run "packs_from_oci_takes_each_pack_of_the_bump_of_gke_from_the_oci_registry" {
     ])
     error_message = "a pack of 1.0.9 does not come from move_registry_name with the type oci, or 1.0.9 differs from 1.0.0 in more than the Kubernetes pack"
   }
+}
+
+# With move_os_registry, 1.0.0 takes the OS pack from move_registry_name. 1.0.9 of gke.sh takes it
+# from there too, and differs from 1.0.0 in the Kubernetes pack alone (#1077).
+run "the_bump_takes_the_os_pack_of_1_0_0_from_the_oci_registry_with_move_os_registry" {
+  command = plan
+
+  variables {
+    cloud            = "gke"
+    gke_k8s_bump     = "1.35"
+    move_os_registry = true
+  }
+
+  assert {
+    condition = [for p in spectrocloud_cluster_profile.gke_k8s_bump[0].pack : [p.uid, p.type, p.registry_uid] if p.name == data.spectrocloud_pack.os.name] == [
+    [data.spectrocloud_pack.moved[data.spectrocloud_pack.os.name].id, "oci", data.spectrocloud_registry.move[0].id]]
+    error_message = "1.0.9 does not take the OS pack from move_registry_name, as 1.0.0 does"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.gke_k8s_bump[0].pack : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values]]) == jsonencode([
+      for p in spectrocloud_cluster_profile.release.pack : p.name == data.spectrocloud_pack.k8s.name
+      ? [p.name, var.gke_k8s_bump, data.spectrocloud_pack.k8s_bump[0].id, p.type, p.registry_uid, data.spectrocloud_pack.k8s_bump[0].values]
+      : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values]
+    ])
+    error_message = "1.0.9 differs from 1.0.0 in more than the Kubernetes pack of the bump"
+  }
+}
+
+# With k8s_identity_provider, the Kubernetes pack of 1.0.9 of gke.sh names the identity provider, as
+# the pack of 1.0.0 does. The edit adds the four lines to the values of the bump. Each other pack of
+# 1.0.9 is the pack of 1.0.0 (#1077).
+run "the_bump_names_the_identity_provider_as_1_0_0_does" {
+  command = plan
+
+  variables {
+    cloud                 = "gke"
+    gke_k8s_bump          = "1.35"
+    k8s_identity_provider = "palette"
+  }
+
+  assert {
+    condition = [for p in spectrocloud_cluster_profile.gke_k8s_bump[0].pack : p.values if p.name == data.spectrocloud_pack.k8s.name] == [<<-EOT
+      # the values of the bump
+      pack:
+        palette:
+          config:
+            dashboard:
+              identityProvider: palette
+        podCIDR: "100.64.0.0/16"
+    EOT
+    ]
+    error_message = "the Kubernetes pack of 1.0.9 gets a change beside the four lines of the identity provider, or does not name it"
+  }
+  assert {
+    condition = jsonencode([for p in spectrocloud_cluster_profile.gke_k8s_bump[0].pack : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values] if p.name != data.spectrocloud_pack.k8s.name]) == jsonencode(
+    [for p in spectrocloud_cluster_profile.release.pack : [p.name, p.tag, p.uid, p.type, p.registry_uid, p.values] if p.name != data.spectrocloud_pack.k8s.name])
+    error_message = "1.0.9 differs from 1.0.0 in another pack than the Kubernetes pack"
+  }
+}
+
+# Values of the bump with no line "pack:" get no identity provider, so the plan stops, as for 1.0.0.
+run "values_of_the_bump_with_no_line_pack_stop_the_plan" {
+  command = plan
+
+  variables {
+    cloud                 = "gke"
+    gke_k8s_bump          = "1.35"
+    k8s_identity_provider = "palette"
+  }
+
+  override_data {
+    target = data.spectrocloud_pack.k8s_bump
+    values = { values = "kubeadmconfig:\n  postKubeadmCommands: []\n" }
+  }
+
+  expect_failures = [spectrocloud_cluster_profile.release]
 }
