@@ -1,0 +1,16 @@
+{
+  "_base": "overlay-clean.json",
+  "_note": "an IPv6 overlay CIDR, which Palette parses, and an IPv4 VIP outside it: Palette refuses the create with IPNotWithinCidrRange",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "overlayNetworkConfiguration": {
+            "enable": true,
+            "cidr": "fd00:64::/64"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "_base": "clean.json",
+  "_note": "the VIP is the IPv6 address fd00::154, which Palette takes",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "controlPlaneEndpoint": {
+            "host": "fd00::154",
+            "type": "VIP"
+          }
+        }
+      }
+    }
+  }
+}

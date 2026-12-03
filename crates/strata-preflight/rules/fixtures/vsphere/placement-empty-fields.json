@@ -1,0 +1,35 @@
+{
+  "_base": "clean.json",
+  "_note": "the placement of the worker pool has empty fields, and the create gives each one the field of the placement of the cluster",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "machinepoolconfig": [
+          {
+            "cloudConfig": {
+              "placements": [
+                {
+                  "uid": "pl-1",
+                  "datacenter": "",
+                  "cluster": "",
+                  "datastore": "",
+                  "resourcePool": "",
+                  "folder": "",
+                  "imageTemplateFolder": "",
+                  "network": {
+                    "networkName": "",
+                    "parentPoolUid": "pool-1",
+                    "staticIp": true
+                  }
+                }
+              ]
+            },
+            "poolConfig": {
+              "name": "worker-pool"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

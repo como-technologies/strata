@@ -1701,6 +1701,101 @@ fn gke_csi_builtin_is_a_rule_of_strata_that_follows_the_cloud_types_of_the_pack_
     assert_eq!(when_of(rule, offline, &jq), false);
 }
 
+/// `edge-vip-multi-node` takes the VIP hosts that Palette takes: an IPv4 address, an IPv6 address,
+/// or a host name. It fails the hosts that Palette refuses with `InvalidAddress` (#1117).
+#[test]
+fn edge_vip_multi_node_takes_an_ipv6_address_and_each_host_that_palette_takes() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("edge-vip-multi-node").unwrap();
+    let jq = Jq::new();
+    let takes = [
+        "10.10.154.252",
+        "192.168.0.1",
+        "1.0.0.0",
+        "2601:647:4301:6fb6::1c0",
+        "fd00::154",
+        "::1",
+        "::ffff:10.10.154.252",
+        "1:2:3:4:5:6:7:8",
+        "FD00::154",
+        "vip.example.com",
+        "edge.my-cluster.example.com",
+        "compute.vm-10-0-0-1.example.com",
+        "lb.edge-site-01-nlb-internal.example.com",
+        "vip.xn--p1ai",
+    ];
+    let refuses = [
+        "10.10.10.a",
+        "10.10.10",
+        "10.10.10.10.10",
+        "999.999.999.999",
+        "010.10.10.10",
+        "10.10.10.",
+        ".10.10.154.252",
+        "10.10.10.1/24",
+        "10.10.10.1:6443",
+        "https://10.10.154.252",
+        "fd00::zz",
+        "fd00::1::2",
+        "1:2:3:4:5:6:7:8:9",
+        "fe80::1%eth0",
+        "vip..example.com",
+        "-vip.example.com",
+        "vip-.example.com",
+        "vip_one.example.com",
+        "Vip.Example.com",
+        "vip",
+        "vip.example.c",
+        "vip.example.123",
+    ];
+    for (host, taken) in takes
+        .iter()
+        .map(|h| (h, true))
+        .chain(refuses.iter().map(|h| (h, false)))
+    {
+        let mut doc = fixture::load(&fixture_path("edge", "clean.json")).unwrap();
+        doc["entity"]["spec"]["cloudConfig"]["controlPlaneEndpoint"]["host"] =
+            serde_json::json!(host);
+        let out = outcome_of(rule, doc, &jq);
+        if taken {
+            assert_eq!(out.verdict, Verdict::Passed, "{host}: {:?}", out.messages);
+        } else {
+            assert_eq!(
+                out.messages,
+                [format!(
+                    "controlPlaneEndpoint.host {host} is not an IPv4 address, an IPv6 address, or a \
+                     host name: the validate route and the create refuse it with InvalidAddress"
+                )],
+                "{host}"
+            );
+        }
+    }
+}
+
+/// `edge-overlay-cidr` reads an IPv6 CIDR as a CIDR, as Palette does, and names the refusal of an
+/// IPv6 VIP with the overlay network (#1117).
+#[test]
+fn edge_overlay_cidr_reads_an_ipv6_cidr_and_names_the_refusal_of_an_ipv6_vip() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("edge-overlay-cidr").unwrap();
+    let jq = Jq::new();
+    let messages = |file: &str| {
+        let doc = fixture::load(&fixture_path("edge", file)).unwrap();
+        outcome_of(rule, doc, &jq).messages
+    };
+    assert_eq!(
+        messages("overlay-ipv6-cidr.json"),
+        ["controlPlaneEndpoint.host 100.64.128.1 is outside the overlay CIDR fd00:64::/64: \
+          Palette refuses the create with IPNotWithinCidrRange"]
+    );
+    assert_eq!(
+        messages("overlay-ipv6-vip.json"),
+        ["controlPlaneEndpoint.host fd00:64::1 is an IPv6 address: the validate route and the \
+          create refuse an IPv6 control plane endpoint with the overlay network \
+          (EdgeNativeConfigNotSupported)"]
+    );
+}
+
 /// The world gives `accountKind` and `routeCloud`, so no rule maps the engine to a cloud itself
 /// (#430). A path or a program that writes `edge-native`, or `then "aws"`, is a second copy of
 /// `account_kind` or `route_cloud`.
@@ -3154,6 +3249,41 @@ fn the_definition_of_count_of_in_a_reproduce_line_gives_the_answer_of_the_engine
         r#"count_of("key pair")"#,
         "jq 'def count_of($noun): ",
         counts,
+    );
+}
+
+/// The shared definitions in front of a program that names them give the answers of the engine in
+/// the `jq` tool (#1117). A definition that another one names comes first in the line.
+#[test]
+fn the_shared_definitions_in_a_reproduce_line_give_the_answer_of_the_engine() {
+    let texts = [
+        "10.10.154.252",
+        "010.1.1.1",
+        "256.1.1.1",
+        "fd00::154",
+        "::ffff:10.1.1.1",
+        "fd00::zz",
+        "1:2:3:4:5:6:7:8:9",
+        "lab",
+        "lab.example.com.",
+        "_srv.lab",
+        "lab example",
+        "",
+    ]
+    .map(|text| serde_json::json!(text));
+    assert_the_tool_gives_the_answer_of_the_engine(
+        "[is_ipv4, is_ipv6, is_dns_name]",
+        "jq 'def is_ipv4: ",
+        texts,
+    );
+    let world = serde_json::json!({
+        "profiles": [{"packs": [{"layer": "os", "packUid": "os-1"}]}],
+        "packFacts": {"os-1": {"annotations": {"os_version": "u-2204"}}},
+    });
+    assert_the_tool_gives_the_answer_of_the_engine(
+        r#"[layer_annotations("os"), layer_annotations("k8s")]"#,
+        "jq 'def layer_annotations($layer): ",
+        [world, serde_json::json!({})],
     );
 }
 
