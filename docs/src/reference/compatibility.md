@@ -1425,6 +1425,22 @@ field, a value, an input, or an option is in the sections above.
     `--world` does not hold it.
   - `rules[].when`, `rules[].check`, and `rules[].what` of `--rules --json` hold the new
     programs and texts.
+- **`ssh-key-format` of `strata preflight` skips the marker `autogenerate` on vSphere alone.**
+  Palette skips the marker, in lower case, on vSphere alone. Edge and MAAS refuse an SSH key that
+  holds it with `SshKeyValidationFailure`. See
+  [A marker that Palette skips](./preflight-rules.md#a-marker-that-palette-skips).
+  - Before, the rule skipped a key that held `AutoGenerate` on each engine. It failed a key that
+    held `autogenerate` and was no authorized key.
+  - Now such a key with `autogenerate` gives `PASS` on vSphere and `FAIL` on Edge and MAAS. Such a
+    key with `AutoGenerate` gives `FAIL` on each engine. The message names the marker.
+  - `rules[].check` and `rules[].what` of `--rules --json` hold the new program and text. The
+    `what` of `maas-tags` no longer says how MAAS reads an empty tag.
+- **`maas-os-image` of `strata preflight` reads the pack name `generic-byoi` in any case.** See
+  [A marker that Palette skips](./preflight-rules.md#a-marker-that-palette-skips).
+  - It gives `FAIL` for a pack such as `Generic-BYOI` with a missing value. Before, it read
+    `generic-byoi` in lower case alone, and skipped such a pack.
+  - It reads a value of only spaces as missing. Before, such a value gave `PASS`.
+  - `rules[].check` and `rules[].what` of `--rules --json` hold the new program and text.
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the

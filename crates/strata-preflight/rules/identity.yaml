@@ -1163,20 +1163,23 @@ rules:
     severity: fail
     status: source
     what: |
-      Palette parses each entry of `cloudConfig.sshKeys` as an authorized key. An entry
-      without the type word, or with a blob that is not base64, is refused with
-      `SshKeyValidationFailure`. The vSphere and Edge validate routes run the check; the MAAS create
-      runs it. The static check reads the same format: a type, a blob, and an optional comment. An
-      entry that holds the `AutoGenerate` marker is skipped, as Palette skips it. An empty entry is
-      no authorized key, and Palette refuses it too: the message names the position of the entry.
+      Palette parses each entry of `cloudConfig.sshKeys` as an authorized key, and refuses an
+      entry that does not parse with `SshKeyValidationFailure`. The vSphere and Edge validate routes
+      and the vSphere and MAAS creates run the check. The static check reads the same format: a
+      type, a base64 blob, and an optional comment. An empty entry is no authorized key, and the
+      message names its position. Only the vSphere routes skip an entry that holds the marker
+      `autogenerate`, in lower case, so the check skips it on vSphere alone. The code of Palette
+      shows it; no live run shows it yet.
     check:
       kind: static
       expr: |
         def ok: test("^(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\\.com|sk-ecdsa-sha2-nistp256@openssh\\.com) [A-Za-z0-9+/]+=*( .*)?$");
-        [ (.entity.spec.cloudConfig.sshKeys // []) | to_entries[] | .key as $i | .value // ""
-          | if . == "" then "sshKeys entry \($i + 1) is empty, and an empty entry is no authorized key: Palette refuses it with SshKeyValidationFailure"
-            elif test("AutoGenerate") or ok then empty
-            else "sshKeys entry \(.[:40]) is not an authorized key (type, base64 blob, comment): Palette refuses it with SshKeyValidationFailure" end ]
+        .cloud as $cloud
+        | [ (.entity.spec.cloudConfig.sshKeys // []) | to_entries[] | .key as $i | .value // ""
+            | if . == "" then "sshKeys entry \($i + 1) is empty, and an empty entry is no authorized key: Palette refuses it with SshKeyValidationFailure"
+              elif ok or ($cloud == "vsphere" and contains("autogenerate")) then empty
+              elif ascii_downcase | contains("autogenerate") then "sshKeys entry \(.[:40]) is not an authorized key: Palette skips the marker autogenerate, in lower case, on vSphere alone, and refuses this entry with SshKeyValidationFailure"
+              else "sshKeys entry \(.[:40]) is not an authorized key (type, base64 blob, comment): Palette refuses it with SshKeyValidationFailure" end ]
     fix:
       owner: none
       text: The check exists in Palette; strata-preflight runs it before the request.
@@ -1184,7 +1187,9 @@ rules:
       - kind: source
         note: Palette parses each key as an authorized key; a failure is SshKeyValidationFailure
       - kind: source
-        note: Palette checks the keys in the validate route and in the create
+        note: Palette checks the keys in the vSphere and Edge validate routes, and in the vSphere and MAAS creates
+      - kind: source
+        note: only the vSphere routes skip a key that holds the lower-case marker autogenerate; the Edge and MAAS routes refuse it
       - kind: source
         note: an empty entry is no authorized key, and Palette refuses it with SshKeyValidationFailure
     tests:
