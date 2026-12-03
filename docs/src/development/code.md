@@ -132,7 +132,7 @@ where each module goes. The Go code of the observer follows
     cannot ask strata. It keeps only a version of plain numbers and orders it by
     the numbers. The test `the_examples_fetch_orders_plain_versions_as_strata_does`
     fails when this order differs from `version::compare`.
-  - `versionCmp` in `observer/internal/web/assets/app.js`, the sort of a column of
+  - `versionCmp` in `observer/internal/web/assets/sort.js`, the sort of a column of
     versions on the page of the observer. A column holds the versions of many
     packs, and no answer of strata orders them. The file
     `observer/internal/web/testdata/versions.json` holds a case for each form.
@@ -608,15 +608,15 @@ the Rust code, and these rules are for the Go code.
   fails on a `max-width` on `.page`. Other tests of the package fail on a copy of the
   logo that differs from `assets/logo/`. They also fail on a `prefers-color-scheme`
   rule in `app.css`, and on a drift that is not white on `#c9252f`. See [The page](./observer-api.md#the-page).
-- The page has six scripts: `app.js`, `frame.js`, `screens.js`, `pack.js`, `clusters.js`,
-  and `routes.js`. Each one is a classic script, with no module and no build step. `index.html`
-  loads them in this order at the end of its body, and they share one scope. `app.js`
-  holds the template, so it loads first. `routes.js` starts the page, so it loads last. A
-  test of `internal/web` fails on a script of `assets/` that `index.html` does not load,
-  and on another first or last script.
+- The page has nine scripts: `app.js`, `sort.js`, `splash.js`, `ask.js`, `frame.js`,
+  `screens.js`, `pack.js`, `clusters.js`, and `routes.js`. Each one is a classic script,
+  with no module and no build step. `index.html` loads them in this order at the end of
+  its body, and they share one scope. `app.js` holds the template, so it loads first.
+  `routes.js` starts the page, so it loads last. A test of `internal/web` fails on a
+  script of `assets/` that `index.html` does not load, and on another first or last script.
 - `app.js` keeps its path and the largest part of the old script, so `git log --follow`
   keeps its history. The other parts are new files beside it.
-- A test that reads the scripts as text reads all six, in the order of `index.html`. So
+- A test that reads the scripts as text reads each one, in the order of `index.html`. So
   a count over the page, such as the one write of markup, stays a count over the page.
 - A value from the data reaches a copied command only through `shq()` in `app.js`.
   A test of `internal/web` gives the page names that a shell reads as code. It runs
