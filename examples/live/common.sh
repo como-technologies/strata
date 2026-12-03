@@ -1,8 +1,8 @@
-# The three functions that the scripts of examples/live/ and deploy/ share: `die`, `usage`, and
-# `pages`. Source it after you set `script` to the name of the script. It runs nothing and checks
-# nothing, so a script that does not run strata can source it alone. lib.sh adds a check for a stale
-# binary, which such a script does not need. The scripts of scripts/ci/ stand alone, so they do not
-# source it.
+# The four functions that the scripts of examples/live/ and deploy/ share: `die`, `usage`, `pages`,
+# and `aws_text`. Source it after you set `script` to the name of the script. It runs nothing and
+# checks nothing, so a script that does not run strata can source it alone. lib.sh adds a check for
+# a stale binary, which such a script does not need. The scripts of scripts/ci/ stand alone, so they
+# do not source it.
 
 # die MESSAGE: print the message with the name of the script, and stop with exit code 2
 die() { echo "$script: $*" >&2; exit 2; }
@@ -34,4 +34,14 @@ pages() {
   rm -f "$items"
   [ "$status" != 3 ] || echo "$script: page $max of $route names a next page" >&2
   return "$status"
+}
+
+# aws_text LABEL COMMAND...: the answer of the AWS CLI command COMMAND in the region $region, as
+# text. When AWS cannot answer, it prints the error with LABEL and returns 2. aws-inventory.sh and
+# aws-cleanup.sh make each call to AWS through it.
+aws_text() {
+  local label=$1 out
+  shift
+  out=$("$@" --region "$region" --output text 2>&1) || { echo "$script: $label: $out" >&2; return 2; }
+  printf '%s\n' "$out"
 }

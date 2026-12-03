@@ -2,20 +2,14 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/como-technologies/strata/observer/internal/model"
 	"github.com/como-technologies/strata/observer/internal/testkit"
 )
 
-// cyclePath gives the route of the click "Check now" on the cycle name.
-func cyclePath(name string) string {
-	return strings.Replace(PatternCycle, "{cycle}", name, 1)
-}
-
 // pathCycle is the click "Check now" on the content cycle.
-var pathCycle = cyclePath("content")
+var pathCycle = testkit.CyclePath(model.CycleContent)
 
 // cycles is a Source that answers the click "Check now" with start, and keeps each name that it got.
 type cycles struct {
@@ -26,7 +20,7 @@ type cycles struct {
 
 func (c cycles) StartCycle(name string) (model.Start, bool) {
 	*c.names = append(*c.names, name)
-	if name != "content" && name != "versions" {
+	if name != model.CycleContent && name != model.CycleVersions {
 		return model.Start{}, false
 	}
 	s := c.start
@@ -37,6 +31,17 @@ func (c cycles) StartCycle(name string) (model.Start, bool) {
 func cyclesWith(state string, retry int) (http.Handler, *[]string) {
 	names := &[]string{}
 	return handlerOf(cycles{start: model.Start{State: state, RetryAfter: retry}, names: names}), names
+}
+
+// testkit.CyclePath gives the route of the click "Check now" on each cycle. testkit cannot import this package, so the
+// test holds the route against PatternCycle: the server gives the name of the cycle to the source.
+func TestTheRouteOfTestkitForEachCycleGivesTheNameOfTheCycleToTheSource(t *testing.T) {
+	for _, name := range []string{model.CycleContent, model.CycleVersions} {
+		h, names := cyclesWith(model.StartStarted, 0)
+		if rec := click(h, testkit.CyclePath(name)); rec.Code != http.StatusAccepted || len(*names) != 1 || (*names)[0] != name {
+			t.Errorf("%s: status %d, the source got %v", name, rec.Code, *names)
+		}
+	}
 }
 
 // A cycle that starts, or that runs already, gets 202 with its state. A cycle that ended less than a
@@ -51,16 +56,16 @@ func TestTheClickCheckNowAnswers202ForACycleThatStartsOrRunsAnd429WithRetryAfter
 		{model.StartWait, "42", 42, http.StatusTooManyRequests},
 	} {
 		h, names := cyclesWith(tc.state, tc.retry)
-		rec := click(h, cyclePath("versions"))
+		rec := click(h, testkit.CyclePath(model.CycleVersions))
 		var got model.Start
 		decode(t, rec, &got)
-		if rec.Code != tc.code || got != (model.Start{Cycle: "versions", State: tc.state, RetryAfter: tc.retry}) {
+		if rec.Code != tc.code || got != (model.Start{Cycle: model.CycleVersions, State: tc.state, RetryAfter: tc.retry}) {
 			t.Errorf("%s: status %d, body %+v", tc.state, rec.Code, got)
 		}
 		if rec.Header().Get("Retry-After") != tc.retryAfter {
 			t.Errorf("%s: Retry-After %q", tc.state, rec.Header().Get("Retry-After"))
 		}
-		if len(*names) != 1 || (*names)[0] != "versions" {
+		if len(*names) != 1 || (*names)[0] != model.CycleVersions {
 			t.Errorf("%s: the source got %v", tc.state, *names)
 		}
 	}
@@ -70,7 +75,7 @@ func TestTheClickCheckNowAnswers202ForACycleThatStartsOrRunsAnd429WithRetryAfter
 // not loopback, starts nothing.
 func TestTheClickCheckNowRefusesAnotherNameAndAPostThatThePageDidNotSend(t *testing.T) {
 	h, names := cyclesWith(model.StartStarted, 0)
-	if rec := click(h, cyclePath("pods")); rec.Code != http.StatusNotFound {
+	if rec := click(h, testkit.CyclePath("pods")); rec.Code != http.StatusNotFound {
 		t.Errorf("another name gave %d", rec.Code)
 	}
 	*names = nil

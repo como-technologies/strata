@@ -1,11 +1,10 @@
 package web
 
 import (
-	"path"
 	"testing"
 
-	"github.com/como-technologies/strata/observer/internal/api"
 	"github.com/como-technologies/strata/observer/internal/baseline"
+	"github.com/como-technologies/strata/observer/internal/model"
 	"github.com/como-technologies/strata/observer/internal/testkit"
 	"github.com/como-technologies/strata/observer/internal/web/devdata"
 )
@@ -44,7 +43,7 @@ const (
 func openCycle(name string) string { return `S.open["cycle-` + name + `"] = true` }
 
 var (
-	openContent  = openCycle("content")
+	openContent  = openCycle(model.CycleContent)
 	checkContent = openContent + `; checkNow("content")`
 )
 
@@ -52,7 +51,7 @@ var (
 // screen until a person opens it.
 func TestThePillOfEachCycleIsAMenuThatDrawsNoPanelWhileClosed(t *testing.T) {
 	page := shown(t, devdata.StateOK, "#overview")[0]
-	for _, name := range []string{"content", "versions"} {
+	for _, name := range []string{model.CycleContent, model.CycleVersions} {
 		mustHold(t, name, page, cycleMenu+name+chipSummary)
 	}
 	mustHold(t, "the caret", page, `<span class="caret" aria-hidden="true"></span></summary></details>`)
@@ -69,14 +68,14 @@ func TestAnOpenMenuShowsTheTimerOfItsCycleAndTheButtonThatStartsIt(t *testing.T)
 		mustHold(t, "the panel of content", page, want)
 	}
 	mustNotHold(t, "one panel", page, nowButton+`versions"`)
-	versions := overviewWith(t, openCycle("versions"))
+	versions := overviewWith(t, openCycle(model.CycleVersions))
 	mustHold(t, panelOfVersions, versions, nowButton+`versions">Read the versions now</button>`)
 	mustHold(t, panelOfVersions, versions, "Reads the registries for newer versions of each pack.")
 }
 
 // While a cycle runs, the pill shows its progress and the button is off, with the reason.
 func TestTheButtonIsOffWhileItsCycleRuns(t *testing.T) {
-	page := overviewWith(t, runningJS("content", "", 3, 12)+" "+openContent)
+	page := overviewWith(t, runningJS(model.CycleContent, "", 3, 12)+" "+openContent)
 	mustHold(t, "the pill", page, `<summary class="chip run" title="Started`)
 	mustHold(t, "the pill", page, `Content <b>checking 3 of 12</b>`)
 	mustHold(t, "the panel", page, labelRow("Now", "checking 3 of 12"))
@@ -86,8 +85,8 @@ func TestTheButtonIsOffWhileItsCycleRuns(t *testing.T) {
 
 // A click asks once, also when the person clicks twice, and the pill shows the cycle at once.
 func TestAClickOnTheButtonSendsOnePostAndThePillShowsTheCycleAtOnce(t *testing.T) {
-	got := click(t, devdata.StateOK, "#overview", "0", `{"now":"versions"}`)
-	if len(got.Posts) != 1 || got.Posts[0].Path != path.Join(path.Dir(api.PatternCycle), "versions") {
+	got := click(t, devdata.StateOK, "#overview", "0", `{"now":"`+model.CycleVersions+`"}`)
+	if len(got.Posts) != 1 || got.Posts[0].Path != testkit.CyclePath(model.CycleVersions) {
 		t.Fatalf("posts %+v", got.Posts)
 	}
 	mustHold(t, "before", got.Before, `data-open="cycle-versions`+chipSummary+` title=`)

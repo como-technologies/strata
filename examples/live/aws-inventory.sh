@@ -22,6 +22,9 @@
 #   --zone NAME           each hosted zone of the name NAME
 #   --role-policy R:P     the inline policy P of the IAM role R
 set -uo pipefail
+live=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+script=aws-inventory
+. "$live/common.sh"
 name=${1:-fred}
 region=${2:-us-east-2}
 shift $(($# < 2 ? $# : 2))
@@ -30,9 +33,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --kubernetes-tags) k8s_tags=1; shift ;;
     --csi-volumes) csi_volumes=1; shift ;;
-    --zone) [ $# -ge 2 ] || { echo "aws-inventory: --zone needs a name" >&2; exit 2; }; zone=${2%.}; shift 2 ;;
-    --role-policy) [ $# -ge 2 ] || { echo "aws-inventory: --role-policy needs ROLE:POLICY" >&2; exit 2; }; role_policy=$2; shift 2 ;;
-    *) echo "aws-inventory: unknown argument $1" >&2; exit 2 ;;
+    --zone) [ $# -ge 2 ] || die "--zone needs a name"; zone=${2%.}; shift 2 ;;
+    --role-policy) [ $# -ge 2 ] || die "--role-policy needs ROLE:POLICY"; role_policy=$2; shift 2 ;;
+    *) die "unknown argument $1" ;;
   esac
 done
 tag="sigs.k8s.io/cluster-api-provider-aws/cluster/$name"
@@ -43,14 +46,6 @@ instance_ids='Reservations[].Instances[].InstanceId' volume_ids='Volumes[].Volum
 interface_ids='NetworkInterfaces[].NetworkInterfaceId'
 total=0
 
-# aws_text LABEL COMMAND...: the answer of the AWS CLI command COMMAND in the region, as text.
-# When AWS cannot answer, it prints the error with LABEL and fails with exit code 2.
-aws_text() {
-  local label=$1 out
-  shift
-  out=$("$@" --region "$region" --output text 2>&1) || { echo "aws-inventory: $label: $out" >&2; return 2; }
-  printf '%s\n' "$out"
-}
 count() { # label command...
   local label=$1 out n
   shift

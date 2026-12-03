@@ -1783,3 +1783,9 @@ pub fn error_text(message: &str) -> String {
         &strata::term::color::Paint::off(),
     )
 }
+
+/// The verdict line of one record of `verify` with no color: the word of `status`, a colon, and
+/// `detail`, such as `DRIFT: <detail>`. An empty `detail` gives the start of the line.
+pub fn record_line(status: strata::ops::RecordStatus, detail: &str) -> String {
+    format!("{}: {detail}", strata::render::record_word(status))
+}

@@ -8,28 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/como-technologies/strata/observer/internal/docs"
 	"github.com/como-technologies/strata/observer/internal/model"
 	"github.com/como-technologies/strata/observer/internal/testkit"
 )
 
 // cQueue is a second cluster of the project other.
 const cQueue = "c-1004"
-
-// projectError gives the error of a project in the summary of a set, and fails the test when no row names the project.
-func projectError(t *testing.T, sum model.SetSummary, uid string) *model.ErrorRef {
-	t.Helper()
-	i := slices.IndexFunc(sum.Projects, func(p model.Project) bool { return p.UID == uid })
-	if i < 0 {
-		t.Fatalf("the set has no project %s: %+v", uid, sum.Projects)
-	}
-	return sum.Projects[i].LastError
-}
-
-// refused says that an error is the refusal of a key of the fake: the kind api with HTTP 403.
-func refused(err *model.ErrorRef) bool {
-	return err != nil && err.Kind == docs.KindAPI && err.Status == 403
-}
 
 // The copy of search differs from its record, so search has a finding and an item of the alerts. queue has no finding.
 // After a restart, Palette refuses the key of other. The rows of the two clusters of other come from the state, with

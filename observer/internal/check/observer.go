@@ -229,10 +229,11 @@ func (o *Observer) RunVersions(ctx context.Context) error {
 		})
 }
 
-// The names of the two cycles, in the log, in the progress, and in the context of a cycle.
+// The names of the two cycles, in the log, in the progress, and in the context of a cycle. model holds them, so the
+// route of the click "Check now" and the tests read the same names.
 const (
-	cycleContent  = "content"
-	cycleVersions = "versions"
+	cycleContent  = model.CycleContent
+	cycleVersions = model.CycleVersions
 )
 
 type cycleKey struct{}

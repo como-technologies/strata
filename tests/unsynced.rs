@@ -9,14 +9,15 @@ use serde_json::{Value, json};
 use strata::api::{MemoryApi, Palette};
 use strata::closed_set::Open;
 use strata::error::Error;
+use strata::model::registry_kind::RegistryKind;
 use strata::ops::{self, PairStatus, Policy};
 use strata::snapshot::UpstreamSource;
 use strata::term::progress::Progress;
 
 use crate::common;
 use common::{
-    OCI_REGISTRY_SUMMARY, PackFixture, REGISTRY_LISTING, candidate_snapshot, no_variables,
-    pack_entity_answer, profile_document, serve_pack_listing, serve_registry_pack, snapshot_of,
+    PackFixture, REGISTRY_LISTING, candidate_snapshot, no_variables, pack_entity_answer,
+    profile_document, registry_summary_route, serve_pack_listing, serve_registry_pack, snapshot_of,
     template, write_yaml,
 };
 
@@ -38,7 +39,7 @@ fn tenant() -> MemoryApi {
             ]}),
         )
         .with(
-            OCI_REGISTRY_SUMMARY,
+            registry_summary_route(RegistryKind::Oci),
             json!({"items": [{"metadata": {"uid": ZARF, "name": "zarf"},
                 "spec": {"providerType": "zarf"},
                 "status": {"sync": {"isSyncSupported": false}}}]}),
@@ -103,7 +104,7 @@ fn a_layer_from_a_registry_that_syncs_is_still_pack_not_found() {
             json!({"items": [{"name": "zarf", "uid": ZARF, "kind": "oci"}]}),
         )
         .with(
-            OCI_REGISTRY_SUMMARY,
+            registry_summary_route(RegistryKind::Oci),
             json!({"items": [{"metadata": {"uid": ZARF}, "spec": {"providerType": "pack"},
                 "status": {"sync": {"isSyncSupported": false}}}]}),
         );
@@ -398,7 +399,7 @@ fn a_resolve_reads_the_registry_listing_and_the_oci_summary_one_time() {
         "one read of the registry listing"
     );
     assert_eq!(
-        api.calls(OCI_REGISTRY_SUMMARY),
+        api.calls(&registry_summary_route(RegistryKind::Oci)),
         1,
         "one read of the OCI summary"
     );
@@ -419,5 +420,9 @@ fn packs_reads_the_registry_listing_and_the_oci_summary_one_time_when_no_registr
     .unwrap_err();
     assert_eq!(err.to_json()["unsynced"], json!(["charts-auth", "zarf"]));
     assert_eq!(api.calls(REGISTRY_LISTING), 1, "{err}");
-    assert_eq!(api.calls(OCI_REGISTRY_SUMMARY), 1, "{err}");
+    assert_eq!(
+        api.calls(&registry_summary_route(RegistryKind::Oci)),
+        1,
+        "{err}"
+    );
 }

@@ -437,12 +437,8 @@ pub fn with_parent_tags(mut answer: Value, parents: &[(&str, &[&str])]) -> Value
 /// The registry listing, `GET /v1/registries/metadata`.
 pub const REGISTRY_LISTING: &str = "/v1/registries/metadata";
 
-/// The summary of the OCI registries, `GET /v1/registries/oci/summary`.
-pub const OCI_REGISTRY_SUMMARY: &str = "/v1/registries/oci/summary";
-
 /// The summary listing of the registries of the kind `kind`, `GET /v1/registries/{kind}/summary`.
-/// It gives the sync of each registry. [`OCI_REGISTRY_SUMMARY`] is the same route for the kind
-/// `oci`, as the log of the unknown values names it.
+/// It gives the sync of each registry, and the provider type of each OCI registry.
 pub fn registry_summary_route(kind: strata::model::registry_kind::RegistryKind) -> String {
     use strata::closed_set::ClosedSet;
     format!("/v1/registries/{}/summary", kind.as_str())
