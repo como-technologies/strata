@@ -1471,6 +1471,84 @@ fn kms_fails_a_disabled_key_that_the_list_of_keys_holds() {
     }
 }
 
+/// `ssh-key-format` skips an SSH key that holds the marker `autogenerate`, in lower case, on
+/// vSphere alone. The vSphere routes skip the marker, and the Edge and MAAS routes refuse it with
+/// `SshKeyValidationFailure` (#1116). The rule fails the marker in another case on each engine.
+#[test]
+fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("ssh-key-format").unwrap();
+    let jq = Jq::new();
+    const LOWER: &str = "ops:autogenerate:rsa:4096:";
+    const MIXED: &str = "ops:AutoGenerate:rsa:4096:";
+    for (engine, key, skipped) in [
+        ("vsphere", LOWER, true),
+        ("vsphere", MIXED, false),
+        ("maas", LOWER, false),
+        ("maas", MIXED, false),
+        ("edge", LOWER, false),
+        ("edge", MIXED, false),
+    ] {
+        let mut doc = fixture::load(&fixture_path(engine, "clean.json")).unwrap();
+        set_at(
+            &mut doc,
+            &["entity", "spec", "cloudConfig", "sshKeys"],
+            serde_json::json!([key]),
+        );
+        let out = outcome_of(rule, doc, &jq);
+        if skipped {
+            assert_eq!(
+                out.verdict,
+                Verdict::Passed,
+                "{engine} {key}: {:?}",
+                out.messages
+            );
+        } else {
+            assert_eq!(out.verdict, Verdict::Failed, "{engine} {key}");
+            assert_eq!(
+                out.messages,
+                [format!(
+                    "sshKeys entry {key} is not an authorized key: Palette skips the marker \
+                     autogenerate, in lower case, on vSphere alone, and refuses this entry with \
+                     SshKeyValidationFailure"
+                )],
+                "{engine} {key}"
+            );
+        }
+    }
+}
+
+/// `maas-os-image` reads the name `generic-byoi` in any case, and a value of only spaces as no
+/// value, as Palette does (#1116).
+#[test]
+fn maas_os_image_reads_generic_byoi_in_any_case_and_a_value_of_spaces_as_none() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("maas-os-image").unwrap();
+    let jq = Jq::new();
+    let mut upper = fixture::load(&fixture_path("maas", "byoi-no-override.json")).unwrap();
+    *upper.pointer_mut("/profiles/0/packs/0/name").unwrap() = serde_json::json!("Generic-BYOI");
+    let mut spaces = fixture::load(&fixture_path("maas", "byoi-clean.json")).unwrap();
+    *spaces
+        .pointer_mut("/profiles/0/packs/0/valuesCanon/pack/osName")
+        .unwrap() = serde_json::json!("  ");
+    for (doc, message) in [
+        (
+            upper,
+            "OS pack Generic-BYOI of profile maas-stack lacks pack.osImageOverride: Palette refuses \
+             it with \"generic-byoi pack requires osImageOverride, osName, osVersion\"",
+        ),
+        (
+            spaces,
+            "OS pack generic-byoi of profile maas-stack lacks pack.osName: Palette refuses it with \
+             \"generic-byoi pack requires osImageOverride, osName, osVersion\"",
+        ),
+    ] {
+        let out = outcome_of(rule, doc, &jq);
+        assert_eq!(out.verdict, Verdict::Failed, "{message}");
+        assert_eq!(out.messages, [message]);
+    }
+}
+
 /// The world gives `accountKind` and `routeCloud`, so no rule maps the engine to a cloud itself
 /// (#430). A path or a program that writes `edge-native`, or `then "aws"`, is a second copy of
 /// `account_kind` or `route_cloud`.
@@ -2462,8 +2540,9 @@ fn did(rule: &Rule, world: &serde_json::Value, fixture: &FixtureBackend, jq: &Jq
 /// The test puts an empty text in front of each item of each list of texts of each fixture. Then
 /// it runs the check of each rule. Each check makes the same commands and the same requests as on
 /// the fixture (#1067). It also gives the same verdict and the same messages, so no message names
-/// the empty item (#1088). A check fails instead when Palette refuses the empty item, and each
-/// message that the item adds names it as empty.
+/// the empty item (#1088). A check fails instead when Palette or the cloud refuses the empty item,
+/// and each message that the item adds names it as empty. Only `ssh-key-format` and
+/// `eks-irsa-roles` do so (#1116).
 #[test]
 fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_message_of_a_check() {
     let catalog = catalog::builtin().unwrap();
@@ -2498,9 +2577,10 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_mes
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(
-        refused.len() >= 2,
-        "a check refuses an empty item: {refused:?}"
+    assert_eq!(
+        refused,
+        BTreeSet::from(["eks-irsa-roles", "ssh-key-format"]),
+        "the checks that fail an empty item"
     );
     assert!(read.len() >= 20, "a check reads a list of texts: {read:?}");
 }

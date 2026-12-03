@@ -136,10 +136,29 @@ The tests of the catalog read each fixture of each rule:
   the check must not give `ERROR` from the world.
 - A test puts an empty text in front of each item of each list. Each check then
   makes the same commands and the same requests, and gives the same verdict and
-  the same messages. A check that fails an empty item names it as empty.
+  the same messages. A check that fails an empty item names it as empty. The
+  test names each such check: `ssh-key-format` and `eks-irsa-roles`.
 - A test puts a copy of each object of each list in front of the object, with an
   empty `id`. Each check gives the same answer, and no body of a request holds a
   new empty item.
+
+### A marker that Palette skips
+
+A check skips a value that holds a marker only where Palette skips it. It tests
+the text that Palette tests, in the same case, on the same engines. On each other
+engine, the check reads the value as any other value.
+
+`ssh-key-format` skips an SSH key that holds the text `autogenerate`, in lower
+case, on vSphere alone. The create and the validate route of vSphere skip such a
+key. The validate route of Edge and the create of MAAS refuse it with
+`SshKeyValidationFailure`. Each route refuses a key that holds `AutoGenerate` and
+is no authorized key. The code of Palette shows it; no live run shows it yet.
+
+A fixed text that Palette reads follows the same rule. `maas-os-image` reads
+the pack name `generic-byoi` in any case, as Palette does. Palette refuses such
+a pack with "generic-byoi pack requires osImageOverride, osName, osVersion"
+when a value is empty or holds only spaces. The code of Palette shows it; no
+live run shows it yet.
 
 ## The reproduce lines
 

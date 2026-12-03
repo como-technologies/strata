@@ -497,8 +497,10 @@ rules:
       image, `ubuntu/bionic` for 18.04 through `ubuntu/noble` for 24.04, and refuses another
       version with "unsupported image". The base image must be `Synced` in MAAS, or the upload
       fails with "base image missing or not synced". The `generic-byoi` pack needs
-      `pack.osImageOverride`, `pack.osName`, and `pack.osVersion`. The upload needs egress from the
-      PCG to the image host; the reproduce lines read the boot resources of MAAS.
+      `pack.osImageOverride`, `pack.osName`, and `pack.osVersion`. Palette reads the name of that
+      pack in any case, and a value of only spaces as no value. The code of Palette shows it; no
+      live run shows it yet. The upload needs egress from the PCG to the image host; the reproduce
+      lines read the boot resources of MAAS.
     check:
       kind: static
       expr: |
@@ -508,9 +510,9 @@ rules:
               (.version // .tag // "") as $text
               | ($text | semver_numbers // (split(".") | map(tonumber? // 0)) | .[:2]) as $v
               | if (series | any(.[]; . == $v)) then empty else "OS pack \(.name)@\(.version) of profile \($prof): Palette maps Ubuntu 18.04, 20.04, 22.04, and 24.04 to a MAAS base image, and refuses \($text) with \"unsupported image\"" end
-            elif .name == "generic-byoi" then
-              ((.valuesCanon.pack // {}) as $s | [ ("osImageOverride", "osName", "osVersion") | select(($s[.] // "") == "") ]) as $missing
-              | if ($missing | length) > 0 then "OS pack generic-byoi of profile \($prof) lacks pack.\($missing | join(", pack.")): Palette refuses it with \"generic-byoi pack requires osImageOverride, osName, osVersion\"" else empty end
+            elif (.name | ascii_downcase) == "generic-byoi" then
+              ((.valuesCanon.pack // {}) as $s | [ ("osImageOverride", "osName", "osVersion") | select(($s[.] // "") | strings | test("^\\s*$")) ]) as $missing
+              | if ($missing | length) > 0 then "OS pack \(.name) of profile \($prof) lacks pack.\($missing | join(", pack.")): Palette refuses it with \"generic-byoi pack requires osImageOverride, osName, osVersion\"" else empty end
             else empty end ]
     reproduce:
       - "maas $PROFILE boot-resources read | jq -r '.[] | select(.name | startswith(\"ubuntu/\")) | [.name, .type, .architecture] | @tsv'   # the base image of the pack version must be Synced, such as ubuntu/jammy for 22.04"
@@ -521,6 +523,8 @@ rules:
     evidence:
       - kind: source
         note: The packs u-1804, u-2004, u-2204, and u-2404 give bionic, focal, jammy, and noble. The base image must have the type Synced. The BYOS values are pack.osImageOverride, pack.osName, and pack.osVersion
+      - kind: source
+        note: Palette reads the name generic-byoi in any case, and trims the spaces of the three BYOS values
       - kind: doc
         ref: https://docs.spectrocloud.com/integrations/generic-byoi/
         note: osImageOverride, osName, and osVersion for MAAS; with no match and no URL, the provisioning fails
