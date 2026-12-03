@@ -1487,7 +1487,7 @@ fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
     let catalog = catalog::builtin().unwrap();
     let rule = catalog.rule(SSH_KEY_FORMAT).unwrap();
     let jq = Jq::new();
-    for (engine, key, skipped) in [
+    for (engine, entry, skipped) in [
         ("vsphere", LOWER, true),
         ("vsphere", MIXED, false),
         ("maas", LOWER, false),
@@ -1499,26 +1499,26 @@ fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
         set_at(
             &mut doc,
             &["entity", "spec", "cloudConfig", "sshKeys"],
-            serde_json::json!([key]),
+            serde_json::json!([entry]),
         );
         let out = outcome_of(rule, doc, &jq);
         if skipped {
             assert_eq!(
                 out.verdict,
                 Verdict::Passed,
-                "{engine} {key}: {:?}",
+                "{engine} {entry}: {:?}",
                 out.messages
             );
         } else {
-            assert_eq!(out.verdict, Verdict::Failed, "{engine} {key}");
+            assert_eq!(out.verdict, Verdict::Failed, "{engine} {entry}");
             assert_eq!(
                 out.messages,
                 [format!(
-                    "sshKeys entry {key} is not an authorized key: Palette skips the marker \
+                    "sshKeys entry {entry} is not an authorized key: Palette skips the marker \
                      autogenerate, in lower case, on vSphere alone, and refuses this entry with \
                      SshKeyValidationFailure"
                 )],
-                "{engine} {key}"
+                "{engine} {entry}"
             );
         }
     }
