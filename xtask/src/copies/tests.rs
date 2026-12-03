@@ -150,9 +150,9 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
     }
 }
 
-/// The criteria of #929 and #974: a JSON input of a test, a rule file, a case name, and the label
-/// of a failure are no findings. A script of a test, the tag of a field, and a word of a sentence
-/// are none either.
+/// The criteria of #929 and #974: a JSON input of a test, a rule file, a case name, and a label
+/// are no findings. A script of a test, the tag of a field, and a word of a sentence are none
+/// either.
 #[test]
 fn only_the_input_of_a_test_a_case_a_label_a_tag_and_a_word_are_no_findings() {
     let not_findings = [
@@ -1186,7 +1186,7 @@ fn a_binary_an_example_and_a_benchmark_reach_only_the_pub_items_of_the_library()
         "src/lib.rs",
         "pub(crate) const INNER: &str = \"inner-value-x\";\n\npub const OUTER: &str = \"outer-value-x\";\n",
     );
-    repo.write("src/main.rs", "mod cli;\n\nfn main() {}\n");
+    repo.write(reach::MAIN_FILE, "mod cli;\n\nfn main() {}\n");
     repo.write(
         "src/cli/mod.rs",
         "pub(crate) const BINARY: &str = \"binary-value-x\";\n",
@@ -1269,8 +1269,8 @@ fn the_noun_of_a_count_is_a_word_of_a_sentence_and_no_copy() {
 }
 
 /// The criterion of #974. A list of the words of a sentence, such as the words that a page must not
-/// hold, reaches each file that can name it. When the list is private to a child module, a match
-/// arm of the parent module that names a command with the same word is no copy.
+/// hold, reaches each file that can name it. A list private to a child module reaches no match arm
+/// of the parent module, so a command with the same word is no copy.
 #[test]
 fn a_private_list_of_words_in_a_child_module_reaches_no_match_arm_of_its_parent() {
     let words = "const REFUSED: [&str; 2] = [\"verify\", \"go back\"];\n";
@@ -1292,8 +1292,8 @@ fn a_private_list_of_words_in_a_child_module_reaches_no_match_arm_of_its_parent(
     }
 }
 
-/// The criterion of #974. A private const of strata that starts and ends with a dot, as
-/// `MACRO_PREFIX` of `src/snapshot/mod.rs` does, has a copy in a placeholder of its module.
+/// The criterion of #974. `MACRO_PREFIX` of `src/snapshot/mod.rs` starts and ends with a dot. A
+/// placeholder of its module that holds it is a copy.
 #[test]
 fn the_check_lists_a_placeholder_that_holds_a_const_with_a_dot_at_each_end() {
     let repo = Repo::new();

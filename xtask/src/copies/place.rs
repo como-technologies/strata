@@ -13,7 +13,7 @@ const CASE_NAMES: [&str; 4] = ["name", "case", "desc", "title"];
 
 /// The names of a parameter or of a field that holds the label of a failure, such as `where` of
 /// `testkit.HoldsAll`.
-const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
+pub const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
 
 /// The names of a parameter that holds a word of a sentence, such as `noun` of `count_of`.
 const NOUN_NAMES: [&str; 2] = ["noun", "nouns"];
@@ -22,8 +22,8 @@ const NOUN_NAMES: [&str; 2] = ["noun", "nouns"];
 /// [`role_of`] gives a class.
 pub type Roles = BTreeMap<String, BTreeMap<usize, Class>>;
 
-/// The class of an argument for the parameter `param`: a label for a name of [`LABEL_NAMES`],
-/// a word for a name of [`NOUN_NAMES`], and `None` for another name.
+/// The class of an argument for the parameter `param`. A name of [`LABEL_NAMES`] gives a label,
+/// and a name of [`NOUN_NAMES`] gives a word. Another name gives `None`.
 pub fn role_of(param: &str) -> Option<Class> {
     if LABEL_NAMES.contains(&param) {
         Some(Class::Label)

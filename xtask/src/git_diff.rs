@@ -93,8 +93,8 @@ fn added_lines(
 ///
 /// git writes a name that holds a space with a tab at its end, also after the end quote. It writes
 /// a name that holds a control character, a `"`, a `\`, or a character that is not ASCII in quotes,
-/// with the escapes of C. A name in quotes that does not decode to UTF-8 is an error when `reads`
-/// is true for it, and gives no path when it is false.
+/// with the escapes of C. A name in quotes that does not decode to UTF-8 is an error for a file
+/// of `reads`. Another such name gives no path.
 fn new_path(name: &str, reads: &dyn Fn(&str) -> bool) -> Result<Option<String>, String> {
     let name = name.strip_suffix('\t').unwrap_or(name);
     let path = if name.starts_with('"') {

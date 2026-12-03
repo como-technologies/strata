@@ -263,9 +263,8 @@ fn go_packages(
     packages
 }
 
-/// The class of the argument at each position of each function of a tree that holds a label or a
-/// word, by the name of the function. A Go variable that names a function takes the classes of
-/// that function.
+/// The class of each argument of a function of a tree that holds a label or a word, by the name
+/// of the function. A Go variable that names a function takes the classes of that function.
 fn roles_of(funcs: &[&Func], aliases: &[(String, String)]) -> Roles {
     let mut out = Roles::new();
     for func in funcs {
@@ -294,7 +293,7 @@ fn rust_tests(path: &str, file: &RustFile) -> TestLines {
 }
 
 /// Build the tree from the parsed files: the holders of each file, then the literals of each
-/// file with the roles of the parameters of its tree.
+/// file with the roles of its tree.
 fn build(
     parsed: Vec<(String, String, Parsed)>,
     roots: &BTreeMap<Lang, Vec<String>>,

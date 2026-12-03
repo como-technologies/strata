@@ -298,8 +298,8 @@ mod tests {
         assert!(check(repo.path(), "no-such-ref").is_err());
     }
 
-    /// The criterion of #974. The check reads the diff of the work tree, so it counts a sentence
-    /// of a change to a tracked file that git does not stage.
+    /// The criterion of #974. The check reads the diff of the work tree. So it counts a sentence of
+    /// a tracked file that git does not stage.
     #[test]
     fn the_check_reads_an_unstaged_change_of_a_tracked_file() {
         let repo = Repo::new();

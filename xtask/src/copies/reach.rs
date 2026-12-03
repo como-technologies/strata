@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use super::Scope;
 use super::source::dir_of;
-use crate::files::{Lang, RUST_TESTS};
+use crate::files::{EXAMPLES, Lang, RUST_TESTS};
 
 /// The directories of a Rust package that hold crates of their own, apart from the library, by
 /// the layout of Cargo. The check reads each directory as one crate, as it reads [`RUST_TESTS`].
-const OTHER_CRATES: [&str; 4] = [RUST_TESTS, "examples", "benches", "src/bin"];
+const OTHER_CRATES: [&str; 4] = [RUST_TESTS, EXAMPLES, "benches", "src/bin"];
 
 /// The root file of the binary of a Rust package, by the layout of Cargo. The binary is a crate
 /// of its own: the file and the modules that it declares.
@@ -108,8 +108,8 @@ impl RustPackage {
         }
     }
 
-    /// The crate of the file `path`: the files and the directories of a crate apart from the
-    /// library, or `None` for a file of the library.
+    /// The files and the directories of the crate of the file `path`. A file of the library gives
+    /// `None`.
     fn crate_of(&self, path: &str) -> Option<&[String]> {
         self.crates
             .iter()

@@ -14,7 +14,7 @@ use regex::Regex;
 
 use crate::checks::OutputState;
 use crate::contract::StandIn;
-use crate::files::{files_with_ext, output_dir};
+use crate::files::{EXAMPLES, files_with_ext, output_dir};
 use crate::git::isolate_git;
 use crate::palette::REPORT_ENDPOINT;
 use crate::process::CommandExt;
@@ -231,7 +231,7 @@ impl Runner {
         self.mutated = 1;
         self.dir = self.work.join("chapters").join(name);
         std::fs::create_dir_all(&self.dir).expect("a chapter directory");
-        let _ = symlink(&self.repo.join("examples"), &self.dir.join("examples"));
+        let _ = symlink(&self.repo.join(EXAMPLES), &self.dir.join(EXAMPLES));
         let _ = symlink(&self.repo.join("scripts"), &self.dir.join("scripts"));
         self.env = env
             .iter()
