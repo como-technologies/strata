@@ -6,8 +6,8 @@
 //!
 //! So when a text can hold an alias, strata writes `********` over each scalar of a document that is
 //! the same as a masked value. Strata does not know if an equal value is a copy, so the mask goes
-//! over each one. Each mask of strata that reads YAML text does this: the values of a pack and of a
-//! cluster group, the fields of a schema, and the content of a manifest.
+//! over each one. Each mask of strata that reads YAML text does this. They are the masks of the
+//! values of a pack and of a cluster group, of the fields of a schema, and of a manifest.
 
 use super::{Tree, serialize_error};
 use crate::error::Result;
