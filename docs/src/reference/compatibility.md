@@ -1222,9 +1222,8 @@ field, a value, an input, or an option is in the sections above.
   example is `!custom "password"` beside `password`. Strata keeps the two keys
   apart, and writes `********` over the value of each. See
   [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
-  - Releases 0.26.0 to 0.39.0 read such keys as one key in values with no
-    canonical form. Values with a key that is a list are such values. So a saved
-    directory of such a group could keep the value of one key in clear.
+  - Releases 0.20.0 to 0.39.0 read such keys as one key. So a saved directory
+    of such a group could keep the value of one key in clear.
   - Only a program that calls `RawCluster::save_dir` saves the directory of a
     cluster group.
   - The `hash` of the tier `policy` of such a group changes, because
