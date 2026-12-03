@@ -1323,6 +1323,9 @@ field, a value, an input, or an option is in the sections above.
     `root` of a record with such a value change, because the content holds the
     mask now. `verify` of an older such record shows a change. A new value of a
     Secret changes none of these hashes now.
+  - `notifications.json` of a cluster directory holds `********` in place of
+    each `manifestDigest` and `appTierManifestDigest` of an event. An event
+    gives no content, so strata masks each such digest. No record changes.
   - Content that the parser cannot read gives `serialize` when its text holds
     `Secret` or a backslash. The message names the manifest. Strata writes no
     record, and `--raw-dir` and `save_dir` save no file. Each release before

@@ -235,9 +235,10 @@ the run shows a fact beside the rule, and not the rule itself.
   `compare --repave` asks Palette for its answer for a cluster.
 - **The values in a notification event.** An event of the values of a pack
   holds the full values in `packValues`. It holds the names of the password
-  fields in `passwordFields`. Palette serves the event with no mask, and masks the values
-  only in its own log. So `--raw-dir` masks the values before it saves the
-  notifications: see
+  fields in `passwordFields`. An event of a manifest holds the digest of its
+  content in `manifestDigest`. Palette serves the event with no mask, and masks
+  the values only in its own log. So `--raw-dir` masks the values and the
+  digests before it saves the notifications: see
   [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
 - **The zones that do not offer an instance type.** A type that the list does
   not mark can still fail in the cloud. See

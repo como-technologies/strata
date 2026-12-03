@@ -181,10 +181,15 @@ fn read_json_file<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<T> {
 /// serves them with no mask, also the fields that `passwordFields` names.
 const EVENT_VALUE_FIELDS: [&str; 3] = ["packValues", "appTierValues", "appTierProperties"];
 
-/// A copy of `notifications` with each value field of each event masked, so a raw directory holds
-/// no secret of a pack. The mask covers all of the values, not only the fields that
-/// `passwordFields` names: a value can hold a secret that the pack does not mark. Strata reads
-/// none of these fields.
+/// The fields of a notification event that hold the digest of the content of a manifest, of a
+/// pack or of an app tier. The digest is a digest of the content, and the content can hold a
+/// Secret. The event gives no content, so strata masks each such digest.
+const EVENT_DIGEST_FIELDS: [&str; 2] = ["manifestDigest", "appTierManifestDigest"];
+
+/// A copy of `notifications` with each value field and each digest field of each event masked, so
+/// a raw directory holds no secret of a pack. The mask covers all of the values, not only the
+/// fields that `passwordFields` names: a value can hold a secret that the pack does not mark.
+/// Strata reads none of these fields.
 fn masked_notifications(notifications: &Value) -> Value {
     let mut out = notifications.clone();
     let events = out
@@ -195,7 +200,7 @@ fn masked_notifications(notifications: &Value) -> Value {
         .filter_map(Value::as_object_mut)
         .flat_map(|m| m.values_mut());
     for event in events {
-        for field in EVENT_VALUE_FIELDS {
+        for field in EVENT_VALUE_FIELDS.iter().chain(&EVENT_DIGEST_FIELDS) {
             mask_field(event, field);
         }
     }
