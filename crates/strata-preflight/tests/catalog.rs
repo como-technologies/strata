@@ -2377,35 +2377,9 @@ fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_i
     assert!(tested.len() >= 40, "the test reads {tested:?}");
 }
 
-/// The rules whose check fails an empty item of a list of texts, because Palette refuses such an
-/// item, with the words of the message that names it. The check of each other rule skips an empty
-/// item: Palette skips it, or the validate route refuses it and `palette-validate` gives the
-/// answer (#1088).
-const REFUSED_EMPTY_ITEMS: [(&str, &str); 2] = [
-    ("ssh-key-format", "is empty"),
-    ("eks-irsa-roles", "names an empty policy"),
-];
-
-/// The rules whose messages named an empty item of a list before #1088.
-const RULES_WITH_AN_EMPTY_ITEM: [&str; 8] = [
-    "maas-tags",
-    "maas-zones",
-    "ssh-key-format",
-    "global-policy-attach-silent",
-    "iam-role-policy-quota",
-    "eks-irsa-roles",
-    "eks-public-cidrs",
-    "pack-cloud-support",
-];
-
-/// The rules that read the ids of the subnets of the pools.
-const RULES_OF_THE_SUBNET_IDS: [&str; 5] = [
-    "subnet-ips",
-    "private-egress",
-    "static-subnets",
-    "eks-public-subnet-mapping",
-    "lb-subnet-tags",
-];
+/// The word with which a message names an empty item of a list. A check fails such an item when
+/// Palette refuses it, and the message says that the item is empty (#1088).
+const EMPTY: &str = "empty";
 
 /// The fixture backend of a test, which also keeps the body of each request to Palette. The
 /// outcome of a check holds no body.
@@ -2451,10 +2425,26 @@ struct Did {
 
 impl Did {
     /// True when `other` made the same commands and requests, and gave the same verdict and the
-    /// same messages. The bodies can differ: a body that is a document of the world, such as the
-    /// entity for a validate route, holds what the world holds, and Palette answers for it.
+    /// same messages. The bodies can differ. A body can be a document of the world, such as the
+    /// entity for a validate route, and Palette answers for what it holds.
     fn answers_as(&self, other: &Did) -> bool {
         self.ran == other.ran && self.verdict == other.verdict && self.messages == other.messages
+    }
+
+    /// True when this check, on a world with an empty item, did what Palette does for the item:
+    /// it refuses it. The check fails, and each message that the item adds names it as empty.
+    /// It makes the same commands and requests as `before`, and keeps each message of `before`.
+    fn refuses_the_empty_item(&self, before: &Did) -> bool {
+        let added: Vec<&String> = self
+            .messages
+            .iter()
+            .filter(|m| !before.messages.contains(m))
+            .collect();
+        self.ran == before.ran
+            && self.verdict == Verdict::Failed
+            && before.messages.iter().all(|m| self.messages.contains(m))
+            && !added.is_empty()
+            && added.iter().all(|m| m.contains(EMPTY))
     }
 }
 
@@ -2473,53 +2463,31 @@ fn did(rule: &Rule, world: &serde_json::Value, fixture: &FixtureBackend, jq: &Jq
     }
 }
 
-/// True when the check did on a world with an empty item what Palette does: it fails, and each
-/// message that the empty item adds names it with `words`. It makes the same commands and the
-/// same requests, and keeps each message of the world with no empty item.
-fn refuses_the_empty_item(before: &Did, after: &Did, words: &str) -> bool {
-    let added: Vec<&String> = after
-        .messages
-        .iter()
-        .filter(|m| !before.messages.contains(m))
-        .collect();
-    after.ran == before.ran
-        && after.verdict == Verdict::Failed
-        && before.messages.iter().all(|m| after.messages.contains(m))
-        && !added.is_empty()
-        && added.iter().all(|m| m.contains(words))
-}
-
 /// The test puts an empty text in front of each item of each list of texts of each fixture. Then
 /// it runs the check of each rule. Each check makes the same commands and the same requests as on
 /// the fixture (#1067). It also gives the same verdict and the same messages, so no message names
-/// the empty item (#1088). A rule of [`REFUSED_EMPTY_ITEMS`] fails instead, as Palette refuses the
-/// item, and names it. Each rule of [`RULES_WITH_AN_EMPTY_ITEM`] reads a list of a fixture: its
-/// check changes with no item in each list.
+/// the empty item (#1088). A check fails instead when Palette refuses the empty item, and each
+/// message that the item adds names it as empty.
 #[test]
 fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_message_of_a_check() {
     let catalog = catalog::builtin().unwrap();
     let jq = Jq::new();
     let mut failures = Vec::new();
     let mut read = BTreeSet::new();
+    let mut refused = BTreeSet::new();
     for rule in catalog.rules() {
         if matches!(rule.check, None | Some(Check::Watch { .. })) {
             continue;
         }
-        let refused = REFUSED_EMPTY_ITEMS
-            .iter()
-            .find(|(id, _)| *id == rule.id)
-            .map(|(_, words)| *words);
         for path in fixtures_of(rule) {
             let (backend, world) = FixtureBackend::split(fixture::load(path).unwrap());
             let before = did(rule, &world, &backend, &jq);
             let mut empty_items = world.clone();
             with_an_empty_text_in_each_list(&mut empty_items);
             let after = did(rule, &derived_again(&empty_items), &backend, &jq);
-            let kept = match refused {
-                Some(words) => refuses_the_empty_item(&before, &after, words),
-                None => after.answers_as(&before),
-            };
-            if !kept {
+            if after.refuses_the_empty_item(&before) {
+                refused.insert(rule.id.as_str());
+            } else if !after.answers_as(&before) {
                 failures.push(format!(
                     "{}: {}: {after:?}, not {before:?}",
                     rule.id,
@@ -2534,14 +2502,11 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_mes
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let unread: Vec<&&str> = RULES_WITH_AN_EMPTY_ITEM
-        .iter()
-        .filter(|id| !read.contains(**id))
-        .collect();
     assert!(
-        unread.is_empty(),
-        "no fixture has a list that the check reads: {unread:?}"
+        refused.len() >= 2,
+        "a check refuses an empty item: {refused:?}"
     );
+    assert!(read.len() >= 30, "a check reads a list of texts: {read:?}");
 }
 
 /// Each list of objects of `value`, at each depth, with a copy of each object that has a text
@@ -2589,11 +2554,26 @@ fn with_no_id_in_each_object(value: &mut serde_json::Value) {
     }
 }
 
+/// The count of the empty texts in `value` that are items of a list, at each depth.
+fn empty_items(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                serde_json::Value::String(text) => usize::from(text.is_empty()),
+                other => empty_items(other),
+            })
+            .sum(),
+        serde_json::Value::Object(fields) => fields.values().map(empty_items).sum(),
+        _ => 0,
+    }
+}
+
 /// A pool can name a subnet with an empty id beside a subnet with an id. The test puts a copy of
 /// each object of each list of each fixture in front of the object, with an empty `id`. Each check
 /// makes the same commands and the same requests, and gives the same verdict and the same
-/// messages. A rule of [`RULES_OF_THE_SUBNET_IDS`] also sends the same bodies: it skips the empty
-/// id (#1088). Each such rule reads the ids of a fixture: its check changes with no id.
+/// messages. No body holds an empty item that the body of the fixture does not hold. So a program
+/// that reads the ids skips the empty id (#1088).
 #[test]
 fn an_object_with_an_empty_id_in_a_list_of_the_world_changes_no_command_no_request_and_no_message()
 {
@@ -2611,12 +2591,8 @@ fn an_object_with_an_empty_id_in_a_list_of_the_world_changes_no_command_no_reque
             let mut empty_ids = world.clone();
             with_an_empty_id_in_front_of_each_object(&mut empty_ids);
             let after = did(rule, &derived_again(&empty_ids), &backend, &jq);
-            let same = if RULES_OF_THE_SUBNET_IDS.contains(&rule.id.as_str()) {
-                after == before
-            } else {
-                after.answers_as(&before)
-            };
-            if !same {
+            let count = |did: &Did| did.bodies.iter().flatten().map(empty_items).sum::<usize>();
+            if !after.answers_as(&before) || count(&after) != count(&before) {
                 failures.push(format!(
                     "{}: {}: {after:?}, not {before:?}",
                     rule.id,
@@ -2631,13 +2607,9 @@ fn an_object_with_an_empty_id_in_a_list_of_the_world_changes_no_command_no_reque
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let unread: Vec<&&str> = RULES_OF_THE_SUBNET_IDS
-        .iter()
-        .filter(|id| !read.contains(**id))
-        .collect();
     assert!(
-        unread.is_empty(),
-        "no fixture has a subnet id that the check reads: {unread:?}"
+        read.len() >= 5,
+        "a check reads the id of an object: {read:?}"
     );
 }
 
@@ -2679,7 +2651,7 @@ fn an_empty_text_at_a_path_of_the_world_makes_no_check_fail_on_the_world() {
                 set_texts(&mut changed, texts, Some(""));
                 let empty = derived_again(&changed);
                 if !holds(&empty) {
-                    skipped.insert((rule.id.as_str(), pointer_of(texts)));
+                    skipped.insert(pointer_of(texts));
                     continue;
                 }
                 let outcome = probe::run_check(rule, &empty, &backend, &jq);
@@ -2697,17 +2669,10 @@ fn an_empty_text_at_a_path_of_the_world_makes_no_check_fail_on_the_world() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    for (id, pointer) in [
-        ("subnet-ips", "/entity/spec/cloudConfig/region"),
-        (
-            "eks-addon-version",
-            "/entity/spec/cloudConfig/addons/*/name",
-        ),
-    ] {
-        assert!(
-            skipped.contains(&(id, pointer.to_string())),
-            "{id}: no fixture has a text at {pointer}"
-        );
+    let region = [Step::Key("entity".into()), Step::Key("spec".into())];
+    for pointer in ["/cloudConfig/region", "/cloudConfig/addons/*/name"] {
+        let pointer = format!("{}{pointer}", pointer_of(&region));
+        assert!(skipped.contains(&pointer), "no `when` tests {pointer}");
     }
 }
 

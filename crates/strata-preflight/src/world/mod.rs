@@ -457,7 +457,7 @@ pub(crate) fn add_derived_fields(world: &mut Value) -> Result<()> {
 /// each host of the cluster read this one list.
 ///
 /// A rule asks Palette for each host by its `hostUid`. So a host with an empty `hostUid`, or with
-/// none, is not in the list, and no check of a host runs with an empty uid.
+/// none, is not in the list. No check of a host runs with an empty uid.
 fn edge_hosts(entity: &Value) -> Value {
     arr(entity, "/spec/machinepoolconfig")
         .iter()
