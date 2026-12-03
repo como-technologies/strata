@@ -40,6 +40,23 @@ pub const APP_PROFILE_LISTING: &str = "/v1/dashboard/appProfiles/metadata";
 /// The listing of the saved tag filters of the tenant, `GET /v1/filters/metadata?filterType=tag`.
 pub const TAG_FILTER_LISTING: &str = "/v1/filters/metadata?filterType=tag";
 
+/// The saved tag filters of the tenant, `/v1/filters/tag`. A `POST` saves a tag filter.
+pub const TAG_FILTERS: &str = "/v1/filters/tag";
+
+/// One saved tag filter, `GET /v1/filters/tag/{uid}`.
+pub fn tag_filter_route(uid: &str) -> String {
+    format!("{TAG_FILTERS}/{uid}")
+}
+
+/// The listing of the cluster groups of the type host cluster,
+/// `GET /v1/clustergroups/hostCluster/metadata`.
+pub const GROUP_LISTING: &str = "/v1/clustergroups/hostCluster/metadata";
+
+/// The first page of the virtual clusters of the cluster group `uid`, as strata reads it.
+pub fn group_members_route(uid: &str) -> String {
+    format!("/v1/dashboard/clustergroups/{uid}/virtualClusters?limit=50")
+}
+
 /// The body of an error that Palette answers: its `code` and its `message`, as JSON text.
 pub fn error_body(code: &str, message: &str) -> String {
     json!({"code": code, "message": message}).to_string()
@@ -128,6 +145,13 @@ pub fn post(route: &str) -> String {
 /// The document of the profile version `uid`, `GET /v1/clusterprofiles/{uid}`.
 pub fn profile_route(uid: &str) -> String {
     format!("/v1/clusterprofiles/{uid}")
+}
+
+/// The publish of the draft of the profile version `uid`,
+/// `PATCH /v1/clusterprofiles/{uid}/publish`.
+/// `api.sh` of the live example sends it.
+pub fn publish_route(uid: &str) -> String {
+    format!("{}/publish", profile_route(uid))
 }
 
 /// The route of the check of the name `name` and the version `version` of a new profile.
@@ -245,9 +269,31 @@ pub fn app_tiers_route(uid: &str) -> String {
     format!("{}/tiers", app_profile_route(uid))
 }
 
+/// The tier `tier` of the app profile `uid`, `GET /v1/appProfiles/{uid}/tiers/{tier}`.
+pub fn app_tier_route(uid: &str, tier: &str) -> String {
+    format!("{}/{tier}", app_tiers_route(uid))
+}
+
+/// The manifest `manifest` of the tier `tier` of the app profile `uid`,
+/// `GET /v1/appProfiles/{uid}/tiers/{tier}/manifests/{manifest}`.
+pub fn app_tier_manifest_route(uid: &str, tier: &str, manifest: &str) -> String {
+    format!("{}/manifests/{manifest}", app_tier_route(uid, tier))
+}
+
+/// The app deployment `uid`, `GET /v1/appDeployments/{uid}`.
+pub fn app_deployment_route(uid: &str) -> String {
+    format!("/v1/appDeployments/{uid}")
+}
+
 /// The document of the edge host `uid`, `GET /v1/edgehosts/{uid}`.
 pub fn edge_host_route(uid: &str) -> String {
     format!("/v1/edgehosts/{uid}")
+}
+
+/// The manifest `manifest` of the pack of the edge host `uid`,
+/// `GET /v1/edgehosts/{uid}/pack/manifests/{manifest}`.
+pub fn edge_host_manifest_route(uid: &str, manifest: &str) -> String {
+    format!("{}/pack/manifests/{manifest}", edge_host_route(uid))
 }
 
 /// The profiles of the cluster `uid`, which a `PUT` or a `PATCH` changes.

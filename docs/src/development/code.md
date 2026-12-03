@@ -254,6 +254,14 @@ A const or a function of the kinds 3 and 4 is a copy also when neither of the
 two can name the other. Two private items of two modules are such a copy. Move
 the value or the body to one place that both can name.
 
+The route helpers of the tests, `tests/common/palette.rs`, name each route of
+Palette again on purpose. A test reads no route from the code under test, so
+that it sees a change of the route. So a const of a route in that file is no
+copy of a const of the code that the tests cannot name, such as a private const
+of `src/api/`. A const of that file that holds no route stays a copy. So does a
+const of a route that the tests can name, and a const of another file of the
+tests.
+
 A route is a copy only of the same route, in each kind. So `/v1/packs/{uid}` is
 no copy of `/v1/packs`, and a route of the observer is no copy of a route of
 Palette with the same start.

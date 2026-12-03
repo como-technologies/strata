@@ -14,6 +14,7 @@ use strata::api::codes::{
 };
 use strata::api::{FILE_TYPE, JSON_TYPE, MASKED, Method, PROJECT_UID_HEADER};
 use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
 use strata::model::profile_type::ProfileType;
@@ -514,17 +515,22 @@ const HELM_REGISTRY: (&str, &str) = (
     "v1_registries_helm_r-helm",
     r#"{"spec":{"endpoint":"https://charts.example.com/repo","auth":{"type":"noAuth"}}}"#,
 );
-const OCI_SUMMARY: (&str, &str) = (
-    "v1_registries_oci_summary",
-    r#"{"items":[
+/// The summary of the OCI registries: a registry of packs, `r-oci`, and a registry of charts,
+/// `r-charts`.
+const OCI_SUMMARY: &str = r#"{"items":[
         {"metadata":{"uid":"r-oci","name":"packs"},
          "spec":{"endpoint":"https://registry.example.com/","registryType":"basic","providerType":"pack"}},
         {"metadata":{"uid":"r-charts","name":"charts"},
-         "spec":{"endpoint":"registry.example.com","registryType":"basic","providerType":"helm"}}]}"#,
-);
+         "spec":{"endpoint":"registry.example.com","registryType":"basic","providerType":"helm"}}]}"#;
+
+/// The name of the route file of the summary of the OCI registries.
+fn oci_summary_key() -> String {
+    Stage::route_key(&registry_summary_route(RegistryKind::Oci))
+}
 
 #[test]
 fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_registry() {
+    let summary = oci_summary_key();
     let d = tenant_digest(
         &["helm", "r-helm", "nginx", "25.1.5"],
         &[HELM_REGISTRY],
@@ -553,7 +559,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
     let d = tenant_digest(
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
-            OCI_SUMMARY,
+            (summary.as_str(), OCI_SUMMARY),
             (
                 "v1_registries_oci_r-oci_basic",
                 r#"{"spec":{"baseContentPath":"/team/"}}"#,
@@ -575,7 +581,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
     let d = tenant_digest(
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
-            OCI_SUMMARY,
+            (summary.as_str(), OCI_SUMMARY),
             ("v1_registries_oci_r-oci_basic", r#"{"spec":{}}"#),
         ],
         &[],
@@ -590,6 +596,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
 
 #[test]
 fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
+    let summary = oci_summary_key();
     let expect_2 = |d: &Digest, needle: &str| {
         assert_eq!(d.out.status.code(), Some(2), "{}", text(&d.out.stdout));
         assert!(
@@ -631,7 +638,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
 
     let d = tenant_digest(
         &["oci", "r-charts", "podinfo", "6.0.0"],
-        &[OCI_SUMMARY],
+        &[(summary.as_str(), OCI_SUMMARY)],
         &[],
     );
     expect_2(&d, "holds helm, not packs");
@@ -639,7 +646,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
 
     let d = tenant_digest(
         &["oci", "r-missing", "argocd", "1.0.0"],
-        &[OCI_SUMMARY],
+        &[(summary.as_str(), OCI_SUMMARY)],
         &[],
     );
     expect_2(&d, "no OCI registry r-missing");
@@ -647,7 +654,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     let d = tenant_digest(
         &["oci", "r-zot", "argocd", "1.0.0"],
         &[(
-            "v1_registries_oci_summary",
+            summary.as_str(),
             r#"{"items":[{"metadata":{"uid":"r-zot"},
                 "spec":{"endpoint":"zot.example.com","registryType":"zot","providerType":"pack"}}]}"#,
         )],
@@ -662,7 +669,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     let d = tenant_digest(
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
-            OCI_SUMMARY,
+            (summary.as_str(), OCI_SUMMARY),
             ("v1_registries_oci_r-oci_basic", r#"{"spec":{}}"#),
         ],
         &[("FAKE_CRANE_FAIL", "1")],
@@ -768,19 +775,23 @@ fn api_sh_sync_waits_while_a_sync_of_the_registry_runs_and_asks_again() {
 fn addon_profile_routes(routes: &Path) {
     std::fs::create_dir_all(routes).unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1"),
+        routes.join(Stage::route_key(&profile_route("prof-1"))),
         r#"{"metadata":{"name":"addon","uid":"prof-1"},"spec":{"version":"1.0.0","published":{
             "type":"add-on","cloudType":"all","packs":[{"name":"config","tag":"1.0.0",
             "type":"manifest","layer":"addon","packUid":"pk-1","values":""}]}}}"#,
     )
     .unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1_packs_manifests"),
+        routes.join(Stage::route_key(&manifests_route("prof-1"))),
         r#"{"metadata":{},"spec":{"packs":[{"metadata":{},"spec":{"name":"config","manifests":[
             {"name":"config","uid":"m-1","digest":"d","content":"edited: \"no\"\n"}]}}]}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-1_publish"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-1"))),
+        "{}",
+    )
+    .unwrap();
 }
 
 #[test]
@@ -844,7 +855,7 @@ fn api_sh_delete_named_deletes_every_version_of_exactly_that_name() {
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_dashboard_clusterprofiles_metadata"),
+        routes.join(Stage::route_key(PROFILE_LISTING)),
         r#"{"items":[
             {"metadata":{"name":"strata-live-addon","uid":"u1"},"spec":{"version":"1.0.0"}},
             {"metadata":{"name":"strata-live-addon","uid":"u2"},"spec":{"version":"1.0.1"}},
@@ -854,7 +865,7 @@ fn api_sh_delete_named_deletes_every_version_of_exactly_that_name() {
     )
     .unwrap();
     for uid in ["u1", "u2", "u3", "u4"] {
-        std::fs::write(routes.join(format!("v1_clusterprofiles_{uid}")), "{}").unwrap();
+        std::fs::write(routes.join(Stage::route_key(&profile_route(uid))), "{}").unwrap();
     }
     let o = run_live(
         "api.sh",
@@ -1010,8 +1021,16 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
         serde_json::json!({}),
     );
     std::fs::write(routes.join("v1_clusterprofiles"), r#"{"uid":"prof-9"}"#).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9_publish"), "{}").unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&profile_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
     let values = root.path().join("values.yaml");
     std::fs::write(&values, "a: 1\n").unwrap();
     let sent = || read_json(&routes.join("sent/POST_v1_clusterprofiles"));
@@ -1603,14 +1622,20 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     for (route, body) in [
-        ("v1_clusterprofiles_p-1", r#"{"metadata":{"uid":"p-1"}}"#),
+        (
+            Stage::route_key(&profile_route("p-1")).as_str(),
+            r#"{"metadata":{"uid":"p-1"}}"#,
+        ),
         (
             Stage::route_key(&cluster_kubeconfig_route("c-1")).as_str(),
             "apiVersion: v1\n",
         ),
-        ("v1_dashboard_spectroclusters_meta", r#"{"items":[]}"#),
         (
-            "v1_clusterprofiles_prof-2",
+            Stage::route_key(CLUSTER_LISTING).as_str(),
+            r#"{"items":[]}"#,
+        ),
+        (
+            Stage::route_key(&profile_route("prof-2")).as_str(),
             r#"{"metadata":{"uid":"prof-2"},"spec":{"published":{"packs":[
                 {"name":"kubernetes","tag":"1.36.2","type":"spectro","layer":"k8s","values":"a: 1\n"}]}}}"#,
         ),
@@ -1625,9 +1650,10 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
     ] {
         std::fs::write(routes.join(route), body).unwrap();
     }
+    let profile = profile_route("p-1");
     let calls: [(&str, &[&str]); 6] = [
-        ("api.sh", &["get", "/v1/clusterprofiles/p-1"]),
-        ("api.sh", &["get-status", "/v1/clusterprofiles/p-1"]),
+        ("api.sh", &["get", profile.as_str()]),
+        ("api.sh", &["get-status", profile.as_str()]),
         ("api.sh", &["get-kubeconfig", "c-1"]),
         ("api.sh", &["delete", "p-1"]),
         ("tenant.sh", &["listing"]),
@@ -1686,10 +1712,11 @@ fn palette_curl_escapes_the_key_for_the_config_and_refuses_a_line_break() {
     let root = tempfile::tempdir().unwrap();
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_p-1"), "{}").unwrap();
+    let profile = profile_route("p-1");
+    std::fs::write(routes.join(Stage::route_key(&profile)), "{}").unwrap();
     let o = run_live(
         "api.sh",
-        &["get", "/v1/clusterprofiles/p-1"],
+        &["get", profile.as_str()],
         root.path(),
         &[("PALETTE_API_KEY", "a\"b\\c")],
     );
@@ -1706,7 +1733,7 @@ fn palette_curl_escapes_the_key_for_the_config_and_refuses_a_line_break() {
     std::fs::create_dir_all(again.path().join("routes")).unwrap();
     let o = run_live(
         "api.sh",
-        &["get", "/v1/clusterprofiles/p-1"],
+        &["get", profile.as_str()],
         again.path(),
         &[("PALETTE_API_KEY", "ab\nheader = \"X: y\"")],
     );
@@ -2535,7 +2562,7 @@ fn run_baseline(extra: &[(&str, &str)]) -> Output {
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_spectroclusters_c-a"),
+        routes.join(Stage::route_key(&cluster_route("c-a"))),
         r#"{"metadata":{"name":"fred"},"status":{"state":"Running"}}"#,
     )
     .unwrap();
@@ -2765,7 +2792,7 @@ fn api_sh_retag_renames_one_pack_tag_in_place_and_keeps_everything_else() {
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1"),
+        routes.join(Stage::route_key(&profile_route("prof-1"))),
         r#"{"metadata":{"name":"release","uid":"prof-1"},"spec":{"version":"1.0.2","published":{
             "type":"cluster","cloudType":"aws","packs":[
             {"name":"ubuntu-aws","tag":"LTS__24.04","type":"spectro","layer":"os","packUid":"pk-os","registryUid":"reg-1","values":"os: values\n"},
@@ -2773,11 +2800,15 @@ fn api_sh_retag_renames_one_pack_tag_in_place_and_keeps_everything_else() {
     )
     .unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1_packs_manifests"),
+        routes.join(Stage::route_key(&manifests_route("prof-1"))),
         r#"{"spec":{"packs":[{"spec":{"name":"ubuntu-aws","manifests":[]}},{"spec":{"name":"kubernetes","manifests":[]}}]}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-1_publish"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-1"))),
+        "{}",
+    )
+    .unwrap();
     let run = |args: &[&str]| run_live("api.sh", args, root.path(), &[]);
     let o = run(&["retag", "prof-1", "ubuntu-aws", "LTS__24.04", "24.04"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
@@ -2815,7 +2846,7 @@ fn api_sh_app_profile_order_puts_the_first_tier_with_the_order_and_reads_the_ord
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_appProfiles_ap-1_tiers"),
+        routes.join(Stage::route_key(&app_tiers_route("ap-1"))),
         r#"{"spec":{"appTiers":[
             {"metadata":{"name":"web","uid":"t-1"},"spec":{"type":"container","version":"1.0.0",
               "values":"replicas: 2\n","containerRegistryUid":"cr-1","installOrder":2,
@@ -2823,7 +2854,11 @@ fn api_sh_app_profile_order_puts_the_first_tier_with_the_order_and_reads_the_ord
             {"metadata":{"name":"config","uid":"t-2"},"spec":{"type":"manifest","version":"1.0.0"}}]}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_appProfiles_ap-1_tiers_t-1"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&app_tier_route("ap-1", "t-1"))),
+        "{}",
+    )
+    .unwrap();
     let run = |args: &[&str]| run_live("api.sh", args, root.path(), &[]);
     let o = run(&["app-profile-order", "ap-1", "2"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
@@ -2856,7 +2891,7 @@ fn tenant_sh_repave_asks_palette_whether_a_move_to_another_profile_version_repav
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-2"),
+        routes.join(Stage::route_key(&profile_route("prof-2"))),
         r#"{"metadata":{"uid":"prof-2"},"spec":{"version":"1.0.2","published":{"packs":[
             {"name":"ubuntu-aws","tag":"LTS__24.04","type":"spectro","layer":"os","values":"os: values\n"},
             {"name":"kubernetes","tag":"1.36.2","type":"spectro","layer":"k8s","values":"postKubeadmCommands:\n  - chmod\n"}]}}}"#,
@@ -3008,7 +3043,7 @@ fn tenant_sh_takes_an_empty_answer_of_palette_as_no_answer_with_each_jq() {
         let commands: &[(&str, &str)] = if old_jq { &[("jq", JQ_1_6)] } else { &[] };
         fake_bin(root.path(), commands);
         std::fs::write(
-            routes.join("v1_clusterprofiles_prof-2"),
+            routes.join(Stage::route_key(&profile_route("prof-2"))),
             r#"{"metadata":{"uid":"prof-2"},"spec":{"published":{"packs":[]}}}"#,
         )
         .unwrap();
@@ -4140,7 +4175,7 @@ fi
             ),
         );
         self.route(&manifests_route(uid), manifests);
-        self.route(&format!("/v1/clusterprofiles/{uid}/publish"), "{}");
+        self.route(&publish_route(uid), "{}");
     }
 
     /// `body` is the stand-in for the command `name`, in place of the one that the stage has.
@@ -5231,7 +5266,10 @@ fn pool_stage(takes: bool) -> Stage {
         r#"cat "$FAKE_ROUTES/base""#
     };
     executable(
-        &routes.join("v1_cloudconfigs_aws_cc-1.sh"),
+        &routes.join(format!(
+            "{}.sh",
+            Stage::route_key(&cloud_config_route(Cloud::Aws.as_str(), "cc-1"))
+        )),
         &format!(
             r#"#!/usr/bin/env bash
 sent="$FAKE_ROUTES/sent/PUT_v1_cloudconfigs_aws_cc-1_machinePools_worker-pool"
@@ -5391,7 +5429,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
             {"metadata":{"name":"tier1","uid":"t-1"},"spec":{"type":"manifest","version":"1.0.0","installOrder":2}},
             {"metadata":{"name":"tier2","uid":"t-2"},"spec":{"type":"manifest","version":"1.0.0","installOrder":5}}]}}"#,
     );
-    stage.route("/v1/appProfiles/ap-1/tiers/t-1", "{}");
+    stage.route(&app_tier_route("ap-1", "t-1"), "{}");
     stage.route(&app_profile_route("ap-1"), "{}");
     stage.route(&app_profile_route("ap-2"), "{}");
     stage.strata(
@@ -5731,7 +5769,7 @@ fn registry_sh_step_4b_pins_a_profile_with_values_of_its_own_under_the_floating_
  {
     let mut stage = registry_stage(serde_json::json!({}));
     stage.route("/v1/clusterprofiles", r#"{"uid":"fm-1"}"#);
-    stage.route("/v1/clusterprofiles/fm-1/publish", "{}");
+    stage.route(&publish_route("fm-1"), "{}");
     let pack = PackFixture::new(
         "strata-live-pack",
         "addon",
@@ -6129,7 +6167,7 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
     );
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
     stage.route("/v1/clusterprofiles", r#"{"uid":"lp-1"}"#);
-    stage.route("/v1/clusterprofiles/lp-1/publish", "{}");
+    stage.route(&publish_route("lp-1"), "{}");
     stage.route(
         &profile_route("lp-1"),
         r#"{"spec":{"published":{"packs":[{"name":"cert-manager","layer":"addon"}]}}}"#,
@@ -6435,7 +6473,7 @@ fn vmo_stage(cluster: &str) -> Stage {
     stage.env("VMO_WAIT", "0");
     stage.route(&cluster_route("v-1"), cluster);
     stage.route(
-        "/v1/dashboard/spectroclusters/v-1",
+        &cluster_summary_route("v-1"),
         r#"{"status":{"addOnServices":[{"name":"vm-dashboard","endpoint":"https://console.example/v1/tenantApps/f-1"}]}}"#,
     );
     stage.route(
@@ -6982,7 +7020,7 @@ fn order_append_stage(order: StoredOrder) -> Stage {
     }
     stage.route(&cluster_manifests_route("c-a"), "{}");
     stage.route("/v1/clusterprofiles", r#"{"uid":"x-1"}"#);
-    stage.route("/v1/clusterprofiles/x-1/publish", "{}");
+    stage.route(&publish_route("x-1"), "{}");
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
     stage
 }
@@ -8076,7 +8114,7 @@ fn registry_move_nodes_sh_moves_the_os_pack_of_the_release_and_cluster_a_takes_i
             "cloudConfigRef":{"uid":"cc-1"},"clusterProfileTemplates":[{"uid":"r-1"}]}}"#,
     );
     stage.route(
-        "/v1/cloudconfigs/aws/cc-1",
+        &cloud_config_route(Cloud::Aws.as_str(), "cc-1"),
         r#"{"spec":{"machinePoolConfig":[]}}"#,
     );
     stage.route(&cluster_manifests_route("c-a"), "{}");
@@ -8085,7 +8123,7 @@ fn registry_move_nodes_sh_moves_the_os_pack_of_the_release_and_cluster_a_takes_i
         &profile_route("r-1"),
         r#"{"metadata":{"uid":"r-1"},"spec":{"published":{"packs":[{"name":"ubuntu-aws","tag":"24.04","type":"oci"}]}}}"#,
     );
-    stage.route("/v1/clusterprofiles/r-1/packs/manifests", "{}");
+    stage.route(&manifests_route("r-1"), "{}");
     std::fs::create_dir_all(stage.path("out")).unwrap();
     std::fs::write(
         stage.path("out/release-0.json"),
@@ -8227,7 +8265,7 @@ fn unpublished_stage(un_published: bool) -> Stage {
         ),
     );
     stage.route(
-        "/v1/clusterprofiles/ad-1/packs/manifests",
+        &manifests_route("ad-1"),
         &draft_manifests("strata-live-addon", "config"),
     );
     stage.route("/v1/clusterprofiles", r#"{"uid":"un-1"}"#);
@@ -8268,7 +8306,7 @@ fn draft_sh_creates_a_version_with_no_publish_lists_it_as_a_draft_and_deletes_it
     );
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        !calls.contains("/v1/clusterprofiles/un-1/publish"),
+        !calls.contains(&publish_route("un-1")),
         "nobody publishes the copy: {calls}"
     );
     assert!(
@@ -8308,7 +8346,7 @@ fn draft_sh_reads_the_two_names_of_packs_manifests_while_the_draft_waits() {
     // a pack summary with a name that is not the name of its pin
     let stage = unpublished_stage(false);
     stage.route(
-        "/v1/clusterprofiles/ad-1/packs/manifests",
+        &manifests_route("ad-1"),
         &draft_manifests("strata-live-addon", "config-pack"),
     );
     let (o, steps) = stage.run("draft.sh", &[]);
@@ -8319,7 +8357,7 @@ fn draft_sh_reads_the_two_names_of_packs_manifests_while_the_draft_waits() {
     // an answer with the name of another profile
     let stage = unpublished_stage(false);
     stage.route(
-        "/v1/clusterprofiles/ad-1/packs/manifests",
+        &manifests_route("ad-1"),
         &draft_manifests("strata-live-profile", "config"),
     );
     let (o, steps) = stage.run("draft.sh", &[]);
@@ -8341,11 +8379,11 @@ fn scope_stage(tenant_scope: &str) -> Stage {
             "versions":[{"uid":"r-1","version":"1.0.0"},{"uid":"n-1","version":"1.0.1"}]}}"#,
     );
     stage.route(
-        "/v1/clusterprofiles/r-1/packs/manifests",
+        &manifests_route("r-1"),
         r#"{"metadata":{},"spec":{"packs":[]}}"#,
     );
     stage.route("/v1/clusterprofiles", r#"{"uid":"t-1"}"#);
-    stage.route("/v1/clusterprofiles/t-1/publish", "{}");
+    stage.route(&publish_route("t-1"), "{}");
     stage.route(
         &profile_route("t-1"),
         &format!(
@@ -8360,7 +8398,7 @@ fn scope_stage(tenant_scope: &str) -> Stage {
             {"metadata":{"name":"strata-live-profile","uid":"t-1"},"spec":{"version":"1.0.0","cloudType":"aws"}}]}"#,
     );
     stage.route(
-        "/v1/dashboard/clusterprofiles",
+        PROFILE_SEARCH,
         r#"{"items":[{"metadata":{"name":"strata-live-profile","annotations":{"scope":"tenant"}},
             "specSummary":{"versions":[{"version":"1.0.0","uid":"t-1"}]}}],
             "listmeta":{"continue":"","count":1,"limit":50,"offset":0}}"#,
@@ -8463,7 +8501,7 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
     );
     assert_eq!(posts[0]["spec"]["version"], "1.0.0");
     // the search asks for the tenant versions, in the project
-    let searches = stage.sent("POST", "/v1/dashboard/clusterprofiles");
+    let searches = stage.sent("POST", PROFILE_SEARCH);
     assert_eq!(searches.len(), 1, "{searches:?}");
     assert_eq!(searches[0]["filter"]["scope"], "tenant");
     let request = std::fs::read_to_string(
@@ -8555,12 +8593,12 @@ fn projects_stage(chain: [&str; 2]) -> Stage {
              "registryUid":"reg-1","values":""}]}}}"#,
     );
     stage.route(
-        "/v1/clusterprofiles/r-1/packs/manifests",
+        &manifests_route("r-1"),
         r#"{"metadata":{},"spec":{"packs":[]}}"#,
     );
     stage.route("/v1/clusterprofiles", r#"{"uid":"c-1"}"#);
-    stage.route("/v1/clusterprofiles/c-1/publish", "{}");
-    stage.route("/v1/clusterprofiles/c-1", "{}");
+    stage.route(&publish_route("c-1"), "{}");
+    stage.route(&profile_route("c-1"), "{}");
     stage.strata(
         "list projects --json",
         0,
@@ -9547,22 +9585,13 @@ fn move_stage(
         &compared.to_string(),
     );
     stage.route(&cluster_route(FRED_UID), &fred_document().to_string());
-    stage.route(
-        &format!("/v1/spectroclusters/{FRED_UID}/profiles/packs/manifests"),
-        r#"{"profiles":[]}"#,
-    );
+    stage.route(&cluster_manifests_route(FRED_UID), r#"{"profiles":[]}"#);
     for uid in ["p-infra", "p-addon", m.uid] {
         let published = serde_json::json!({"metadata": {"uid": uid}, "spec": {"published": {
             "packs": [{"name": format!("pack-{uid}"), "tag": "1.0.0", "type": "spectro",
                        "values": "a: 1"}]}}});
-        stage.route(
-            &format!("/v1/clusterprofiles/{uid}"),
-            &published.to_string(),
-        );
-        stage.route(
-            &format!("/v1/clusterprofiles/{uid}/packs/manifests"),
-            r#"{"spec":{"packs":[]}}"#,
-        );
+        stage.route(&profile_route(uid), &published.to_string());
+        stage.route(&manifests_route(uid), r#"{"spec":{"packs":[]}}"#);
     }
     let update = cluster_profiles_route(FRED_UID);
     stage.route(&update, answer);
@@ -10391,8 +10420,8 @@ fn route_bodies_stage(packs: &str, takes: &[&str]) -> Stage {
     stage.route(&manifests_route("r-1"), r#"{"spec":{"packs":[]}}"#);
     let profiles = AWS_CASES.iter().map(|case| case.profile);
     for name in profiles.chain([CIDR_VARIABLE_PROFILE]) {
-        stage.route(&format!("/v1/clusterprofiles/uid-{name}/publish"), "{}");
-        stage.route(&format!("/v1/clusterprofiles/uid-{name}"), "{}");
+        stage.route(&publish_route(&format!("uid-{name}")), "{}");
+        stage.route(&profile_route(&format!("uid-{name}")), "{}");
     }
     stage.wrap_strata(FAKE_STRATA_ROUTE);
     answer_aws_cases(&mut stage, takes);
@@ -11979,7 +12008,7 @@ fn image_digest_stage(list_images: &str) -> Stage {
         {"name":"strata-live-config","uid":"m-1","content":"edited: \"no\"\n"}]}}]}}"#;
     stage.published("ad-1", ADDON_PACK, manifests);
     // after a PUT, Palette gives the manifests of that PUT
-    let key = Stage::route_key("/v1/clusterprofiles/ad-1/packs/manifests");
+    let key = Stage::route_key(&manifests_route("ad-1"));
     let routes = stage.path("routes");
     std::fs::write(routes.join(format!("{key}.first")), manifests).unwrap();
     executable(
@@ -12075,7 +12104,7 @@ fn image_digest_sh_puts_the_digest_in_the_list_and_then_in_the_manifest_and_read
     );
 
     // the first PUT gives the pack the list, and no PUT changes the tag, the uid, or the manifest uid
-    let puts = stage.sent("PUT", "/v1/clusterprofiles/ad-1");
+    let puts = stage.sent("PUT", &profile_route("ad-1"));
     assert_eq!(
         puts.len(),
         5,
@@ -12590,8 +12619,16 @@ fn api_sh_manifest_profile_sends_the_uid_that_palette_asks_of_a_manifest_pack() 
     let routes = root.path().join("routes");
     std::fs::create_dir_all(routes.join("sent")).unwrap();
     std::fs::write(routes.join("v1_clusterprofiles"), r#"{"uid":"prof-9"}"#).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9_publish"), "{}").unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&profile_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
     let file = root.path().join("observer.yaml");
     std::fs::write(&file, "kind: Namespace\n").unwrap();
     let o = run_live(
@@ -17211,7 +17248,10 @@ fn no_audit_stage() -> Stage {
     let routes = stage.path("routes");
     addon_profile_routes(&routes);
     executable(
-        &routes.join("v1_clusterprofiles_prof-1_packs_manifests.sh"),
+        &routes.join(format!(
+            "{}.sh",
+            Stage::route_key(&manifests_route("prof-1"))
+        )),
         r#"#!/usr/bin/env bash
 content='edited: "no"'
 sent="$FAKE_ROUTES/sent/PUT_v1_clusterprofiles_prof-1"
@@ -17262,7 +17302,7 @@ fn who_sh_stage_3_makes_sure_that_a_key_with_no_audit_permission_keeps_the_verdi
     );
     // the edit and its undo each sent one PUT
     let texts: Vec<_> = stage
-        .sent("PUT", "/v1/clusterprofiles/prof-1")
+        .sent("PUT", &profile_route("prof-1"))
         .iter()
         .map(|b| b["spec"]["template"]["packs"][0]["manifests"][0]["content"].clone())
         .collect();
@@ -19743,10 +19783,10 @@ fn observer_clusters_stage() -> Stage {
         r#"{"source":{"cluster":{"uid":"c-a","labels":{"purpose":"strata-live-example"}}}}"#,
     );
     stage.route("/v1/spectroclusters/c-a/metadata", "{}");
-    stage.route("/v1/filters/tag", r#"{"uid":"f-1"}"#);
-    stage.route(TAG_FILTER_ROUTE, r#"{"items":[]}"#);
+    stage.route(TAG_FILTERS, r#"{"uid":"f-1"}"#);
+    stage.route(TAG_FILTER_LISTING, r#"{"items":[]}"#);
     stage.route_as(
-        TAG_FILTER_ROUTE,
+        TAG_FILTER_LISTING,
         SET_ROLE_KEY,
         403,
         &error_body(
@@ -19754,9 +19794,9 @@ fn observer_clusters_stage() -> Stage {
             &access_denied_message("filter.list", "tenant"),
         ),
     );
-    stage.route("/v1/filters/tag/f-1", "{}");
+    stage.route(&tag_filter_route("f-1"), "{}");
     stage.route_as(
-        "/v1/filters/tag/f-1",
+        &tag_filter_route("f-1"),
         SET_ROLE_KEY,
         500,
         &error_body(
@@ -19796,9 +19836,6 @@ fn observer_clusters_stage() -> Stage {
     stage.env("OBSERVER_ROLE_KEY", SET_ROLE_KEY);
     stage
 }
-
-/// The listing of the saved tag filters, with no query: the stand-in answers by the path.
-const TAG_FILTER_ROUTE: &str = "/v1/filters/metadata";
 
 /// #702: each check of `observer-clusters.sh` passes against a stand-in with the answers that the code
 /// of Palette gives the key of the role. The search of the role at tenant scope has no project, and the

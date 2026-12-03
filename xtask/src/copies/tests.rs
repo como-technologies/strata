@@ -1584,3 +1584,44 @@ fn the_paths_of_a_tree_are_each_file_and_each_folder_that_holds_one() {
         assert!(!tracked.holds(path), "{path}");
     }
 }
+
+/// The criterion of #1105: the route helpers of the tests, `tests/common/palette.rs`, name each
+/// route of Palette again on purpose. So a const of a route there is no copy of a const of the
+/// library that the tests cannot name. A const there that holds no route, a const of a route that
+/// the tests can name, and a const of another file of the tests stay copies.
+#[test]
+fn a_route_const_of_the_route_helpers_is_no_copy_of_a_const_of_the_library_that_the_tests_cannot_name()
+ {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "const LISTING: &str = \"/v1/things/metadata\";\n\
+         const WORD: &str = \"thing-x\";\n\
+         pub const OPEN: &str = \"/v1/open\";\n\
+         const OTHER: &str = \"/v1/others/metadata\";\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "tests/common/palette.rs",
+        "pub const LISTING: &str = \"/v1/things/metadata\";\n\
+         pub const WORD: &str = \"thing-x\";\n\
+         pub const OPEN: &str = \"/v1/open\";\n",
+    );
+    repo.write(
+        "tests/common/mod.rs",
+        "pub const OTHER: &str = \"/v1/others/metadata\";\n",
+    );
+    repo.commit("change");
+
+    let (findings, _) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "tests/common/mod.rs:1 [const] OTHER = \"/v1/others/metadata\": the value of OTHER (src/lib.rs:4)",
+            "tests/common/palette.rs:2 [const] WORD = \"thing-x\": the value of WORD (src/lib.rs:2)",
+            "tests/common/palette.rs:3 [const] OPEN = \"/v1/open\": the value of OPEN (src/lib.rs:3)",
+        ]
+    );
+}
