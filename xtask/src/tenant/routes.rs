@@ -224,11 +224,6 @@ pub(super) fn macros_route(project: &str) -> String {
 /// The last segment of the export route of a profile version.
 pub(super) const EXPORT: &str = "export";
 
-/// The value of each macro of the object at `route`, `GET {route}/packs/resolvedValues`.
-pub(super) fn resolved_values_file(route: &str) -> String {
-    format!("{route}/packs/resolvedValues")
-}
-
 /// The segments of the download route of a profile version after its uid,
 /// `GET /v1/clusterprofiles/{uid}/spc/download`.
 const DOWNLOAD: &str = "spc/download";

@@ -10,10 +10,11 @@ use strata::model::scope::ProfileScope;
 
 use super::routes::{
     CLUSTER_LISTING, CLUSTER_SEARCH_PATH, CLUSTERS, GROUPS, PROFILE_SEARCH_PATH, PROFILES,
-    PROJECT_LISTING, cluster_route, paged, profile_route, virtual_clusters_file,
+    PROJECT_LISTING, cluster_route, file_route, paged, profile_route, virtual_clusters_file,
 };
 use super::times::minutes_after;
 use super::{TENANT, Tenant};
+use crate::common_palette::PROFILE_LISTING;
 use crate::files::files_with_ext;
 
 /// The time of the first create of a profile document in a scope. Each later create takes the
@@ -260,7 +261,7 @@ impl Tenant {
         let items: Vec<Value> = profiles.iter().map(profile_row).collect();
         self.write(
             scope,
-            "v1/dashboard/clusterprofiles/metadata",
+            &file_route(PROFILE_LISTING),
             &json!({"items": items}),
         );
         self.write(

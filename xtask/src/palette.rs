@@ -428,7 +428,9 @@ mod tests {
     use strata::model::cloud::Cloud;
 
     use super::*;
-    use crate::common_palette::{aws_validate_route, create_validate_route};
+    use crate::common_palette::{
+        PROFILE_LISTING, PROFILE_SEARCH, aws_validate_route, create_validate_route,
+    };
     use crate::tenant::{PROJECT_LISTING, pack_listing, tag_filter_listing};
 
     /// The body of a search with one condition on `clusterProfiles`.
@@ -558,18 +560,12 @@ mod tests {
     /// The profile listing is under the path of the profile search, and is not the search.
     #[test]
     fn a_search_is_its_path_with_a_query() {
-        assert!(with_query(
-            "/v1/dashboard/clusterprofiles?limit=50",
-            PROFILE_SEARCH_PATH
-        ));
+        assert!(with_query(PROFILE_SEARCH, PROFILE_SEARCH_PATH));
         assert!(!with_query(
-            "/v1/dashboard/clusterprofiles",
+            &format!("/{PROFILE_SEARCH_PATH}"),
             PROFILE_SEARCH_PATH
         ));
-        assert!(!with_query(
-            "/v1/dashboard/clusterprofiles/metadata",
-            PROFILE_SEARCH_PATH
-        ));
+        assert!(!with_query(PROFILE_LISTING, PROFILE_SEARCH_PATH));
     }
 
     /// A query string is part of the file name, so one path with two queries is two files.

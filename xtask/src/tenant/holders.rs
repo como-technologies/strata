@@ -14,7 +14,7 @@ use super::routes::{
     paged, profile_route, virtual_clusters_file,
 };
 use super::{TENANT, Tenant};
-use crate::common_palette::edge_host_route;
+use crate::common_palette::{APP_PROFILE_LISTING, EDGE_HOST_SEARCH, edge_host_route};
 
 /// The host cluster of each cluster group. The book lists no host cluster.
 const GROUP_HOST: &str = "64f5000000000000000000b1";
@@ -62,7 +62,7 @@ impl Tenant {
             .collect();
         let search = json!({"items": items, "listmeta": {"continue": ""}});
         for scope in [project, TENANT] {
-            self.write(scope, &paged("v1/dashboard/edgehosts/search"), &search);
+            self.write(scope, &file_route(EDGE_HOST_SEARCH), &search);
         }
     }
 
@@ -169,7 +169,7 @@ impl Tenant {
         }
         self.write(
             project,
-            "v1/dashboard/appProfiles/metadata",
+            &file_route(APP_PROFILE_LISTING),
             &json!({"appProfiles": [{"metadata": {"name": "shop", "uid": uid},
                 "spec": {"version": version}}]}),
         );
