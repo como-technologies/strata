@@ -1254,6 +1254,9 @@ field, a value, an input, or an option is in the sections above.
   message says that the version is empty. A version of only spaces is empty too. Before, it asked
   GitHub for the release with an empty tag, and the message named `STRATA_TOKEN`. See
   [One command](../install.md#one-command).
+  - An option with no value after it, such as `--dir` at the end of the line, stops the installer
+    with exit `2` too. The message names the option. Before, bash stopped it with exit `1` and
+    `unbound variable`.
 
 ### For a user of the library of strata
 

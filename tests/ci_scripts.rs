@@ -2920,6 +2920,21 @@ fn install_strata_stops_on_an_empty_version_before_any_request_and_names_the_ver
     }
 }
 
+/// The installer runs with each option that takes a value at the end of the line. It stops with
+/// exit 2 before any request, and its message names the option.
+#[test]
+fn install_strata_stops_on_an_option_with_no_value_and_names_the_option() {
+    for option in ["--version", "--dir", "--repo", "--target"] {
+        let r = release();
+        let d = r.path();
+        let o = install(d, &["--bin-only", option]);
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(2), "{option}: {err}");
+        assert_eq!(err, format!("install-strata: {option} needs a value\n"));
+        assert!(!d.join("curl.log").exists(), "no request went out");
+    }
+}
+
 #[test]
 fn install_strata_requires_cosign_before_any_download_when_asked_to() {
     let r = release();
