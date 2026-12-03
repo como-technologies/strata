@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use super::keyword::Keyword;
 use super::place::{Class, Context, Literal, Roles, literals};
+use super::rust::Declared;
 use super::rust_sets::rename;
 use super::token::Token;
 use super::*;
@@ -89,6 +90,11 @@ fn sample(class: &Class) -> (Lang, bool, &'static str) {
             false,
             "fn f() -> String {\n    count(2, \"mark\")\n}\n",
         ),
+        Class::Program => (
+            Lang::Rust,
+            true,
+            "fn t() {\n    let o = Command::new(\"mark\").output();\n}\n",
+        ),
         Class::Compare => (
             Lang::Go,
             false,
@@ -135,6 +141,7 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
         Class::Label,
         Class::Tag,
         Class::Word,
+        Class::Program,
         Class::Compare,
         Class::Switch,
         Class::Value,
@@ -150,11 +157,11 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
     }
 }
 
-/// The criteria of #929 and #974: a JSON input of a test, a rule file, a case name, and a label
-/// are no findings. A script of a test, the tag of a field, and a word of a sentence are none
-/// either.
+/// The criteria of #929, #974, and #1104: a JSON input of a test, a rule file, a case name, and a
+/// label are no findings. A script of a test, the tag of a field, a word of a sentence, and the
+/// program of a call are none either.
 #[test]
-fn only_the_input_of_a_test_a_case_a_label_a_tag_and_a_word_are_no_findings() {
+fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_and_a_program_are_no_findings() {
     let not_findings = [
         Class::Json,
         Class::Rules,
@@ -163,6 +170,7 @@ fn only_the_input_of_a_test_a_case_a_label_a_tag_and_a_word_are_no_findings() {
         Class::Label,
         Class::Tag,
         Class::Word,
+        Class::Program,
     ];
     let findings = [
         Class::Compare,
@@ -631,6 +639,7 @@ impl Fault {
 const SCHEMA: &str = \"strata-x/1\";
 pub const NAMES: [&str; 2] = [\"a-1\", \"b-2\"];
 pub const LANGS: [(Lang, &str); 1] = [(Lang::Go, \"golang\")];
+const FOLDERS: &[&str] = &[\"src\"];
 
 impl fmt::Display for Tier {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -648,32 +657,34 @@ mod tests {
 }
 ";
     let file = rust::read(code).unwrap();
-    let values: Vec<(&str, &str, bool, Scope, bool)> = file
+    let values: Vec<(&str, &str, Declared, Scope, bool)> = file
         .values
         .iter()
         .map(|v| {
             let test = file.tests.holds(v.line);
-            (v.name.as_str(), v.value.as_str(), v.closed, v.scope, test)
+            (v.name.as_str(), v.value.as_str(), v.declared, v.scope, test)
         })
         .collect();
+    let (set, one, list) = (Declared::Set, Declared::Const, Declared::List);
     assert_eq!(
         values,
         [
-            ("Tier::InPlace", "in-place", true, Scope::Package, false),
-            ("Tier::NewNode", "new-node", true, Scope::Package, false),
-            ("Tier::NewNode", "node", true, Scope::Package, false),
-            ("Format::Json", "json-lines", true, Scope::Parent, false),
-            ("Format::Text", "text", true, Scope::Parent, false),
-            ("Fault::Missing", "not-found", true, Scope::Crate, false),
-            ("Fault::Bad", "bad-input", true, Scope::Crate, false),
-            ("Fault::Worse", "bad-input", true, Scope::Crate, false),
-            ("SCHEMA", "strata-x/1", false, Scope::Module, false),
-            ("NAMES", "a-1", false, Scope::Package, false),
-            ("NAMES", "b-2", false, Scope::Package, false),
-            ("LANGS", "golang", false, Scope::Package, false),
-            ("Tier::InPlace", "in place", true, Scope::Package, false),
-            ("Tier::NewNode", "new node", true, Scope::Package, false),
-            ("IN_TEST", "in-test", false, Scope::Module, true),
+            ("Tier::InPlace", "in-place", set, Scope::Package, false),
+            ("Tier::NewNode", "new-node", set, Scope::Package, false),
+            ("Tier::NewNode", "node", set, Scope::Package, false),
+            ("Format::Json", "json-lines", set, Scope::Parent, false),
+            ("Format::Text", "text", set, Scope::Parent, false),
+            ("Fault::Missing", "not-found", set, Scope::Crate, false),
+            ("Fault::Bad", "bad-input", set, Scope::Crate, false),
+            ("Fault::Worse", "bad-input", set, Scope::Crate, false),
+            ("SCHEMA", "strata-x/1", one, Scope::Module, false),
+            ("NAMES", "a-1", list, Scope::Package, false),
+            ("NAMES", "b-2", list, Scope::Package, false),
+            ("LANGS", "golang", list, Scope::Package, false),
+            ("FOLDERS", "src", list, Scope::Module, false),
+            ("Tier::InPlace", "in place", set, Scope::Package, false),
+            ("Tier::NewNode", "new node", set, Scope::Package, false),
+            ("IN_TEST", "in-test", one, Scope::Module, true),
         ]
     );
     let texts: Vec<String> = rust::tokens(code)
@@ -1426,5 +1437,150 @@ fn the_statement_of_a_go_block_gives_the_class_of_each_literal_after_the_first()
         ("package p\nvar a, b = \"x\", \"mark\"\n", Class::Value),
     ] {
         assert_eq!(class_of_mark(Lang::Go, code, false), class, "{code}");
+    }
+}
+
+/// The criterion of #1104: the scan gives the class `program` to the program of a call that starts
+/// one, in Rust and in Go. Another argument, and a call of another type or package, keep their
+/// class.
+#[test]
+fn the_program_of_command_new_and_of_exec_is_a_program_and_another_argument_is_not() {
+    let call = |name: &str| Class::Call(name.to_string());
+    for (lang, code, class) in [
+        (
+            Lang::Rust,
+            "fn t() {\n    std::process::Command::new(\"mark\");\n}\n",
+            Class::Program,
+        ),
+        (
+            Lang::Rust,
+            "fn t() {\n    Command::new(bin.join(\"mark\"));\n}\n",
+            Class::Program,
+        ),
+        (
+            Lang::Rust,
+            "fn t() {\n    Pack::new(\"mark\");\n}\n",
+            call("new"),
+        ),
+        (
+            Lang::Go,
+            "package p\nfunc f() {\n\texec.Command(\"mark\", \"-c\")\n}\n",
+            Class::Program,
+        ),
+        (
+            Lang::Go,
+            "package p\nfunc f() {\n\texec.Command(\"bash\", \"mark\")\n}\n",
+            call("Command"),
+        ),
+        (
+            Lang::Go,
+            "package p\nfunc f() {\n\texec.CommandContext(ctx, \"mark\")\n}\n",
+            Class::Program,
+        ),
+        (
+            Lang::Go,
+            "package p\nfunc f() {\n\texec.LookPath(\"mark\")\n}\n",
+            Class::Program,
+        ),
+        (
+            Lang::Go,
+            "package p\nfunc f() {\n\trun.Command(\"mark\")\n}\n",
+            call("Command"),
+        ),
+    ] {
+        assert_eq!(class_of_mark(lang, code, false), class, "{code}");
+    }
+}
+
+/// The criterion of #1104: the program of `Command::new` is a value of the world outside strata.
+/// The check lists it as no copy of a variant with the same text. The same text in another call is
+/// a copy.
+#[test]
+fn the_program_of_command_new_is_no_copy_of_a_variant_with_its_text() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "/// A closed set.\n#[derive(Serialize)]\n#[serde(rename_all = \"lowercase\")]\n\
+         pub enum Implementation {\n    Bash,\n}\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "tests/t.rs",
+        "#[test]\nfn t() {\n    let o = Command::new(\"bash\").arg(\"-c\").output();\n\
+         \x20   shell(\"bash\");\n}\n",
+    );
+    repo.commit("change");
+
+    let (findings, skipped) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "tests/t.rs:4 [call:shell] \"bash\": bash is the value of Implementation::Bash (src/lib.rs:5)"
+        ]
+    );
+    assert_eq!(
+        skipped,
+        [
+            "tests/t.rs:3 [program] \"bash\": bash is the value of Implementation::Bash (src/lib.rs:5)"
+        ]
+    );
+}
+
+/// The criterion of #1104: a list of the paths of the repository owns no path. So a literal that
+/// names such a path is no copy of the list, and a new list copies no literal of its paths. A
+/// string const of a path owns the path, and a string of a list that names no path is a value.
+#[test]
+fn a_path_of_the_repository_is_no_copy_of_a_list_that_names_it() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "pub const BOOK: &str = \"docs/book\";\n\
+         pub const SCAN: [&str; 2] = [\"src\", \"data/facts\"];\n\
+         pub const WORDS: [&str; 1] = [\"drift-x\"];\n",
+    );
+    repo.write("data/facts/limits.yaml", "limits: []\n");
+    repo.write("docs/book/a.md", "# A\n");
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "tests/t.rs",
+        "#[test]\nfn t() {\n    grep(&[\"src\"]);\n    repo_yaml(\"data/facts/limits.yaml\");\n\
+         \x20   repo_file(\"docs/book/a.md\");\n    shell(\"drift-x\");\n}\n",
+    );
+    repo.write(
+        "src/more.rs",
+        "pub const MORE: [&str; 2] = [\"data/facts\", \"docs/book\"];\n",
+    );
+    repo.commit("change");
+
+    let (findings, skipped) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "src/more.rs:1 [const] MORE = \"docs/book\": the value of BOOK (src/lib.rs:1)",
+            "tests/t.rs:5 [call:repo_file] \"docs/book/a.md\": docs/book is the value of BOOK (src/lib.rs:1)",
+            "tests/t.rs:6 [call:shell] \"drift-x\": drift-x is the value of WORDS (src/lib.rs:3)",
+        ]
+    );
+    assert!(skipped.is_empty(), "{skipped:?}");
+}
+
+#[test]
+fn the_paths_of_a_tree_are_each_file_and_each_folder_that_holds_one() {
+    let tracked = source::Tracked::of(&["src/copies/mod.rs", "README.md"]);
+    for path in [
+        "src",
+        "src/",
+        "src/copies",
+        "src/copies/mod.rs",
+        "README.md",
+    ] {
+        assert!(tracked.holds(path), "{path}");
+    }
+    for path in ["", "/", "sr", "copies", "mod.rs", "src/copies/mod", "src//"] {
+        assert!(!tracked.holds(path), "{path}");
     }
 }
