@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::mask::mask_secret;
 use super::{Method, PaletteApi};
 use crate::config::Config;
+use crate::content::number::exact_json;
 use crate::error::{Error, Result};
 use crate::text::LINE_ENDS;
 
@@ -160,6 +161,8 @@ impl HttpApi {
 
     /// The JSON of a response, or the error it stands for: the errors of [`HttpApi::body`], or a
     /// body that is not JSON.
+    ///
+    /// A number that its float does not hold is its text: see [`exact_json`].
     fn read(
         &self,
         method: Method,
@@ -173,7 +176,7 @@ impl HttpApi {
         if status == 204 {
             return Ok(Value::Null);
         }
-        serde_json::from_slice(&body).map_err(|source| Error::NotJson {
+        exact_json(&body).map_err(|source| Error::NotJson {
             method,
             path: path.to_string(),
             source,
@@ -345,6 +348,17 @@ mod tests {
             )
             .unwrap();
         assert_eq!(v, Value::Null);
+    }
+
+    #[test]
+    fn a_number_of_an_answer_that_its_float_does_not_hold_is_its_text() {
+        let big = "98765432109876543210987654321";
+        let url = serve_once(200, &format!(r#"{{"size": {big}, "ratio": 1.50}}"#));
+        let api = HttpApi::new(Config::new(url, "k"));
+        assert_eq!(
+            api.get_json(routes::PROJECT_LISTING).unwrap(),
+            serde_json::json!({"size": big, "ratio": 1.5})
+        );
     }
 
     #[test]

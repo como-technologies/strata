@@ -21,6 +21,11 @@ Palette answered:
 `scope.json` keeps the project. A directory with no `scope.json` builds a
 snapshot at tenant scope.
 
+Strata reads a saved file with the rule of
+[Numbers](../../internals/hashes.md#numbers), as it reads an answer of Palette.
+A number that its float does not hold is its text, and the saved file holds that
+text in quotes. So `--from-raw` builds the record of the fetch.
+
 `registries.json` keeps the registry listing of Palette, when the record read
 it for the name of the registry of each pack. So `--from-raw` gives each pack
 the same `registryName`. A directory with no `registries.json` builds a record

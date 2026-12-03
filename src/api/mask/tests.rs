@@ -95,6 +95,20 @@ fn a_template_with_no_quotes_does_not_keep_a_password_in_clear() {
 }
 
 #[test]
+fn values_with_an_integer_of_65_to_128_bits_do_not_keep_a_password_in_clear() {
+    let big = "11111111111111111111111";
+    for values in [
+        format!("password: s3cr3t\nsize: {big}\n"),
+        // the template is a map in a key, so the values have no canonical form
+        format!("password: s3cr3t\nsize: {big}\nhost: {{{{ .spectro.var.host }}}}\n"),
+    ] {
+        let masked = mask_group_values(&values).unwrap();
+        assert!(!masked.contains("s3cr3t"), "{masked}");
+        assert!(masked.contains(big), "{masked}");
+    }
+}
+
+#[test]
 fn a_password_that_strata_cannot_mask_in_values_with_no_canonical_form_is_an_error() {
     // a block scalar has no line to change, and a parser cannot write a key that is a map
     let values = "adminPassword: |\n  s3cr3t\nhost: {{ .spectro.var.host }}\n";

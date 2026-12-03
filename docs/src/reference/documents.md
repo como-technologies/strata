@@ -133,6 +133,8 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
       The `fields` of `shape` are `cloudType`, `cloud`, and `pools[]`, by
       [The shape on each cloud](../commands/snapshot/cluster.md#the-shape-on-each-cloud).
       A record that an older version of strata wrote has no `cloudType`.
+      A number of `fields` that its float does not hold is its text: see
+      [Numbers](../internals/hashes.md#numbers).
       - `pools[]` of `shape`: each pool holds `overrideClusterAPIConfig` and
         `overrideHealthCheckConfiguration` when it sets them. A record of
         strata 0.26.0 and before holds neither.

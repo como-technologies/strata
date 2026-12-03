@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::mask::console::{mask_console_cluster, mask_console_profile};
 use super::mask::{MASKED, mask_group_values};
+use crate::content::number::exact_json;
 use crate::error::{Error, Result};
 use crate::json::{arr, flag, opt_text, str_at, take_items, value_or_null};
 use crate::snapshot::Template;
@@ -162,13 +163,18 @@ fn read_optional<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<Option<T
 }
 
 /// Read one JSON file from `dir`; an empty file is an error of its own.
+///
+/// A number that its float does not hold is its text, as in an answer of Palette: see
+/// [`exact_json`]. So the record of a saved directory is the record of the fetch.
 fn read_json_file<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<T> {
     let path = dir.join(name);
     let text = crate::file::read_file(&path)?;
     if text.trim().is_empty() {
         return Err(Error::EmptyFile(path));
     }
-    serde_json::from_str(&text).map_err(|source| Error::FileNotJson { path, source })
+    exact_json(text.as_bytes())
+        .and_then(serde_json::from_value)
+        .map_err(|source| Error::FileNotJson { path, source })
 }
 
 /// The fields of a notification event that hold the full values of a pack or an app tier. Palette

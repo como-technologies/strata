@@ -726,6 +726,12 @@ changes. These are `valuesHash`, `contentHash`, `hash.authored` and `hash.node`
 of a pack, `contentDigest`, and the `hash` of the tier `policy`. So the `root`
 changes. A record with no such number keeps each hash.
 
+One more root changes after 0.39.0 with no new id. Values and manifests with an
+integer that 128 bits hold and 64 bits do not now parse: see
+[Numbers](../internals/hashes.md#numbers). Before, the hash covered their text.
+So each hash in the list above changes for such a version, and the `root` too.
+A record with no such integer keeps each hash.
+
 Roots are comparable only within one snapshot schema id. Strata refuses a
 snapshot of another id with `unsupported-schema`, which names both ids. A file
 whose id names another document, or no document, is not a snapshot. The report
@@ -1216,7 +1222,7 @@ section lists each change that can break a script, a program that reads a
 document, a CI pipeline, or code that uses a library. A change that only adds a
 field, a value, an input, or an option is in the sections above.
 
-### First: the mask now covers each key of a map whose keys differ only in a tag
+### First: the mask of a cluster group now covers two more forms of values
 
 - **The mask of a cluster group now covers keys that differ only in a tag.** An
   example is `!custom "password"` beside `password`. Strata keeps the two keys
@@ -1228,6 +1234,15 @@ field, a value, an input, or an option is in the sections above.
     cluster group.
   - The `hash` of the tier `policy` of such a group changes, because
     `valuesHash` covers the masked text.
+- **The mask of a cluster group now covers values with an integer of 65 to 128
+  bits.** An example is `size: 123456789012345678901234567` beside a password.
+  Such values now parse, so strata finds each password in them. See
+  [Numbers](../internals/hashes.md#numbers).
+  - Releases 0.20.0 to 0.39.0 did not parse such values. So a saved directory
+    of such a group kept each password in clear.
+  - The `valuesHash` of such a group covered the text with each password in
+    clear. Now it covers the canonical form with the mask, so the `hash` of the
+    tier `policy` changes. A new password changes no hash now.
 - **Save each such directory again with 0.40.0.** Then search each repository
   that holds one. Look for a value in clear under a key that names a
   password. A repository keeps an older directory in its history. Change each
@@ -1253,6 +1268,35 @@ field, a value, an input, or an option is in the sections above.
   - `same-release` of the two gives `NOT THE SAME RELEASE` and exit `1`.
   - Take each such record again with 0.40.0. A record with no such map keeps
     its root.
+- **Values with an integer of 65 to 128 bits parse.** 128 bits hold such an
+  integer, and 64 bits do not. It has about 20 to 39 digits, such as
+  `123456789012345678901234567`. The canonical form holds it as it holds a
+  larger integer: as its text in quotes, or as its float when the float holds
+  it. Before, the values or the manifest got `valuesParseError` or
+  `contentParseError`, and the hash covered the trimmed text. See
+  [Numbers](../internals/hashes.md#numbers).
+  - `valuesHash`, `contentHash`, `hash.authored`, `hash.node`, `contentDigest`,
+    and the `root` of a version that holds such an integer change. The `hash` of
+    the tier `policy` of a cluster group with such values changes too.
+  - `valuesCanon` holds the values. Before, it was `null`. A pack with such
+    values can have `presetOptions` now.
+  - `verify` of an older record that holds such an integer shows a change.
+  - `compare` of an older record and a new record of one release shows
+    `AUTHORED` and "the version was edited in place". It exits `1`.
+  - `same-release` of the two gives `NOT THE SAME RELEASE` and exit `1`.
+  - Take each such record again with 0.40.0. A record with no such integer
+    keeps its root.
+- **A number of an answer of Palette keeps its digits.** Strata reads each JSON
+  answer with the rule of [Numbers](../internals/hashes.md#numbers). It reads
+  each file of a saved directory with the same rule. Before, it read a number
+  that no 64-bit integer holds as its float. So two numbers that differ after
+  the 17th digit had one value.
+  - The `fields` of a tier hold such a number as a string, and its `hash`
+    covers each digit. So the `hash` of a tier that holds one changes. `verify`
+    and `compare` of an older record then name a change of that tier, with the
+    same exit. Take the record again. The tiers are outside the root.
+  - A directory that `--raw-dir` saves holds such a number as a string, in
+    quotes. Before, it held the float.
 - **A header line of `--full` is one line.** Each control character of a pack key or a
   manifest name is an escape, such as `\n`. This holds on the terminal, in the markdown, and in
   the field `unified` of `--json`. Before, a line break or a carriage return of such a name
@@ -1315,6 +1359,9 @@ field, a value, an input, or an option is in the sections above.
   the values of a cluster group with a password. Strata changes the line of each password, or
   writes the values again from the parsed YAML. Before, it wrote the values again from the
   canonical form, with one of the two keys. No signature changes.
+- **`HttpApi`, `RawProfile::load_dir`, and `RawCluster::load_dir` keep the digits of a number.**
+  See [Numbers](../internals/hashes.md#numbers). Their `Value` holds a number that its float does
+  not hold as a string. Before, it held the float. No signature changes.
 
 ## Release 0.39.0: changes that need action
 
@@ -1346,9 +1393,10 @@ field, a value, an input, or an option is in the sections above.
     changes too.
   - `valuesCanon` holds the text of such a number as a string. Before, it held
     the float, such as `3.3333333333333332e+41`.
-  - `snapshot --raw-dir` writes the values of a cluster group with a password
-    again from the canonical form. So such a number is a string in quotes there
-    too. Before, it was the float.
+  - `RawCluster::save_dir` writes the values of a cluster group with a password
+    again from the canonical form. So such a number is a string in quotes in
+    the saved directory of the group too. Before, it was the float.
+    `--raw-dir` takes no cluster group.
   - `verify` of an older record that holds such a number shows a change.
   - `compare` of an older record and a new record of one release shows
     `AUTHORED` and "the version was edited in place". It exits `1`.
