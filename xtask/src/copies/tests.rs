@@ -93,7 +93,7 @@ fn sample(class: &Class) -> (Lang, bool, &'static str) {
         Class::Program => (
             Lang::Rust,
             true,
-            "fn t() {\n    let o = Command::new(\"mark\").output();\n}\n",
+            "fn t() {\n    let c = Command::new(\"mark\");\n}\n",
         ),
         Class::Compare => (
             Lang::Go,
@@ -1508,7 +1508,7 @@ fn the_program_of_command_new_is_no_copy_of_a_variant_with_its_text() {
     repo.branch("change");
     repo.write(
         "tests/t.rs",
-        "#[test]\nfn t() {\n    let o = Command::new(\"bash\").arg(\"-c\").output();\n\
+        "#[test]\nfn t() {\n    let c = Command::new(\"bash\").arg(\"-c\");\n\
          \x20   shell(\"bash\");\n}\n",
     );
     repo.commit("change");
