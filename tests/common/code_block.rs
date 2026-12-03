@@ -3,9 +3,9 @@
 //! output outside its blocks. They also read the section under a heading with it, so a line in a
 //! block is no heading.
 //!
-//! The unit tests of `src/text.rs` and the report tests of `strata-preflight` include this file
-//! with `#[path]`. So each test reads a fence in one way, and a change of the rule changes this
-//! file only.
+//! The unit tests of `src/text.rs`, the report tests of `strata-preflight`, and the tests of
+//! `strata-report-endpoint` include this file with `#[path]`. So each test reads a fence and a
+//! section in one way, and a change of the rule changes this file only.
 
 /// A line of a markdown text, and its place in or out of the fenced blocks.
 enum Line<'a> {
@@ -91,22 +91,38 @@ fn heading_level(line: &str) -> Option<usize> {
 /// The section ends before the next heading of the same level or of a higher level, or at the end
 /// of the text. So a `###` section ends at the next `##` heading too. A line in a block is no
 /// heading, such as a comment `# ...` of a block of `bash`.
-pub fn heading_section(markdown: &str, heading: &str) -> Option<String> {
+pub fn heading_section<'a>(markdown: &'a str, heading: &str) -> Option<&'a str> {
     let level = heading_level(heading)?;
-    let mut rest = markdown
-        .lines()
-        .zip(lines(markdown))
-        .skip_while(|(raw, line)| !(matches!(line, Line::Text(_)) && *raw == heading));
-    let (first, _) = rest.next()?;
-    let body = rest.take_while(|(_, line)| {
-        !matches!(line, Line::Text(text) if heading_level(text).is_some_and(|l| l <= level))
-    });
-    Some(
-        std::iter::once(first)
-            .chain(body.map(|(raw, _)| raw))
-            .collect::<Vec<_>>()
-            .join("\n"),
-    )
+    let mut start = None;
+    let mut at = 0;
+    for (raw, line) in markdown.split_inclusive('\n').zip(lines(markdown)) {
+        if let Line::Text(text) = line {
+            match start {
+                None if text == heading => start = Some(at),
+                Some(from) if heading_level(text).is_some_and(|l| l <= level) => {
+                    return Some(without_line_end(&markdown[from..at]));
+                }
+                _ => {}
+            }
+        }
+        at += raw.len();
+    }
+    start.map(|from| without_line_end(&markdown[from..]))
+}
+
+/// The section of `markdown` from the line `heading`, as [`heading_section`] cuts it.
+///
+/// # Panics
+///
+/// When no line of `markdown` outside a block is `heading`.
+pub fn section<'a>(markdown: &'a str, heading: &str) -> &'a str {
+    heading_section(markdown, heading)
+        .unwrap_or_else(|| panic!("the text has no section {heading:?}"))
+}
+
+/// `text` without the line end of its last line.
+fn without_line_end(text: &str) -> &str {
+    text.strip_suffix('\n').unwrap_or(text)
 }
 
 /// The lines of `markdown` outside its fenced code blocks.
