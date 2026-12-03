@@ -143,7 +143,7 @@ pub(crate) fn mask_cluster(cluster: &mut Value, manifests: &mut Value) -> Result
         .pointer_mut("/spec/clusterProfileTemplates")
         .and_then(Value::as_array_mut);
     for template in templates.into_iter().flatten() {
-        mask_packs(template.get_mut("packs"), PackForm::Template)?;
+        mask_packs(template.pointer_mut("/packs"), PackForm::Template)?;
     }
     let profiles = manifests
         .pointer_mut("/profiles")

@@ -1,5 +1,5 @@
-//! The targets of the mask: the values of a draft pack, the group values and the documents of a
-//! raw directory of a cluster, and the values of a pack of a raw directory of a profile.
+//! The targets of the mask: the values of a draft pack, and the documents of a raw directory of a
+//! cluster and of a profile.
 //!
 //! The mask is not public. The draft target reaches it as a program does: through the read of a
 //! profile that has a draft. The raw directory targets reach it through the save of a cluster and
@@ -394,9 +394,9 @@ fn a_saved_cluster_keeps_no_password_of_its_group_values_in_clear() {
     });
 }
 
-/// The values of the pack that a saved directory of the profile of [`raw_profile`] keeps, when the
-/// pack has `values`: in the profile, and in the answer of `packs/manifests`. `None` when the save
-/// refused the values with a kind.
+/// The values of the pack in a saved directory of the profile of [`raw_profile`] with `values`.
+/// The directory keeps them in the profile and in the answer of `packs/manifests`. `None` when the
+/// save refused the values with a kind.
 fn save_profile(values: &str) -> Option<Vec<String>> {
     let out = scratch().join("raw");
     answer(raw_profile(values, "").save_dir(&out, AT))?;

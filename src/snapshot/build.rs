@@ -72,8 +72,8 @@ impl Snapshot {
     ///
     /// # Errors
     ///
-    /// [`Error::Serialize`] when strata cannot write the masked values of a pack, or when the
-    /// parser cannot read the values of a pack that can hold a secret. The build reads only `raw`,
+    /// [`Error::Serialize`] when strata cannot write the masked values of a pack. It also gives it
+    /// when the parser cannot read pack values that can hold a secret. The build reads only `raw`,
     /// and a field that is not there is empty.
     pub fn from_raw(raw: &RawProfile, reference: &str, fetched_at: &str) -> Result<Snapshot> {
         Self::from_raw_at(raw, reference, fetched_at, PROFILE_TEMPLATE)

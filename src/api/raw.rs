@@ -316,8 +316,8 @@ impl RawProfile {
     ///
     /// [`Error::Io`] when strata cannot write a file, and [`Error::Serialize`] when it cannot write
     /// a document or the masked values of a pack. It also gives [`Error::Serialize`] for the values
-    /// of a pack that the parser cannot read and that can hold a secret, and the message names the
-    /// pack. Then strata writes no file.
+    /// of a pack that the parser cannot read and that can hold a secret. The message names the
+    /// pack, and strata writes no file.
     pub fn save_dir(&self, dir: &Path, fetched_at: &str) -> Result<()> {
         let scope = scope_document(&self.project_uid, fetched_at, self.variables_unavailable);
         let masked = mask_profile(self)?;
@@ -473,8 +473,8 @@ impl RawCluster {
     /// Write the three files, each other document that strata read, and `scope.json` under
     /// `dir`, and make `dir` if it is not there. Strata masks the values of each pack in the saved
     /// notifications and in the saved repave. It also masks each password in the values of a
-    /// cluster group and of each pack, and the console address of each pack of virtual machines.
-    /// `fetched_at` is the time of the read, in RFC 3339.
+    /// cluster group and of each pack. It masks the console address of each pack of virtual
+    /// machines too. `fetched_at` is the time of the read, in RFC 3339.
     ///
     /// # Errors
     ///

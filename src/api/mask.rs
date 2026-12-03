@@ -4,9 +4,11 @@
 //! serves the published packs of a profile. It serves the draft packs with no mask. Strata writes
 //! the same mask over the draft, so that a record and a saved answer hold no clear secret. Strata
 //! also writes the mask over each password in the values of a cluster group that a record or a
-//! saved answer keeps. It writes the same mask over each password in the values of each pack, and
-//! over the console address of a pack of virtual machines: see [`packs`] and [`console`]. The body
-//! of an error of an answer holds no copy of the API key: see [`mask_secret`].
+//! saved answer keeps. It writes the same mask over each password in the values of each pack: see
+//! [`packs`]. It also writes it over the console address of a pack of virtual machines: see
+//! [`console`].
+//!
+//! The body of an error of an answer holds no copy of the API key: see [`mask_secret`].
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -29,7 +31,7 @@ pub const MASKED: &str = "********";
 
 /// The end of a key that names a password, in small letters, as in `adminPassword`. It is also the
 /// name of the schema format of a secret, `${password}`.
-const PASSWORD: &str = "password";
+pub(crate) const PASSWORD: &str = "password";
 
 /// The length of a long secret, in characters. A shorter secret can be a part of a word.
 const LONG_SECRET: usize = 16;
