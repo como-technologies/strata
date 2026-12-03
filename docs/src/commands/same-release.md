@@ -188,6 +188,11 @@ digest. The digest alone cannot show that only `pack.json` changed. So strata
 reads the archive of each such pack from Palette, and compares the files of
 the two archives. It does not compare `version` in `pack.json`.
 
+Strata compares `pack.json` as JSON, so the white space and the order of the
+keys do not count. A number of the file keeps each digit, by the rule of
+[Numbers](../internals/hashes.md#numbers). So `pack.json` differs when two
+numbers differ after the 17th significant digit.
+
 A chart of a Helm registry has no `pack.json`, and its `Chart.yaml` names the
 version. So strata does not compare the line `version` of `Chart.yaml`. It
 compares each other line of the file, also `appVersion`, the version of the

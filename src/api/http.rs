@@ -242,6 +242,7 @@ mod tests {
     use crate::api::download_path;
     use crate::closed_set::ClosedSet;
     use crate::config::KEY_VARS;
+    use crate::content::number::numbers::INTEGERS_OF_27_DIGITS;
     use crate::model::cloud::Cloud;
 
     /// The address of a server on this machine that gives one answer with `status` and the JSON
@@ -352,7 +353,7 @@ mod tests {
 
     #[test]
     fn a_number_of_an_answer_that_its_float_does_not_hold_is_its_text() {
-        let big = "98765432109876543210987654321";
+        let big = INTEGERS_OF_27_DIGITS[0];
         let url = serve_once(200, &format!(r#"{{"size": {big}, "ratio": 1.50}}"#));
         let api = HttpApi::new(Config::new(url, "k"));
         assert_eq!(
