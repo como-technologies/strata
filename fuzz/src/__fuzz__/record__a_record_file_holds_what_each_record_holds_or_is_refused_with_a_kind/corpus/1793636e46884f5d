@@ -1,0 +1,66 @@
+{
+  "schema": "strata-snapshot/1",
+  "tool": {
+    "name": "strata",
+    "version": "0.32.2",
+    "impl": "rust"
+  },
+  "source": {
+    "ref": "seed",
+    "uid": "64f0000000000000000000a1",
+    "projectUid": "",
+    "name": "demo",
+    "version": "1.0.0",
+    "cloudType": "aws",
+    "type": "add-on",
+    "template": "published",
+    "tags": {},
+    "consumers": {
+      "clusters": [],
+      "count": 0
+    },
+    "fetchedAt": "2026-09-17T09:30:00Z"
+  },
+  "variables": [],
+  "variablesHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "packs": [
+    {
+      "key": "addon/pack",
+      "layer": "addon",
+      "name": "pack",
+      "type": "spectro",
+      "tag": "1.0.0",
+      "version": "1.0.0",
+      "packUid": "p1",
+      "registryUid": "r1",
+      "refDigest": "sha256:0123",
+      "registryDigest": "sha256:0123",
+      "params": {},
+      "values": "adminPassword: '********'\nreplicas: 3\n",
+      "valuesCanon": {
+        "adminPassword": "********",
+        "replicas": 3
+      },
+      "valuesHash": "5f7874cac380194c21f3a526f6f54d1430b15a5e2b5871d88a657c7dad1a47ff",
+      "manifests": [
+        {
+          "name": "m",
+          "uid": "m1",
+          "digest": "d",
+          "content": "adminPassword: s3cr3t\nreplicas: 3\n",
+          "contentHash": "c43e316b36820cbee1e7740cc170f7122a75b7ec454cd31b73779b4e9c6ec41d"
+        }
+      ],
+      "hash": {
+        "identity": "ab0cf3586b4e6144ea1c699aa5ed7b81893815a5d6651ce76882ee3b38696ee3",
+        "upstream": "e88869a38f28b0cae0822c86d31346990e58b58e2f118b87c002b3ab4f842a71",
+        "upstreamRaw": "sha256:0123",
+        "upstreamSource": "packRef.digest",
+        "authored": "852925c1de44936aab3368a06de284cfe5c0086c446fe0e2a36024d7d813edeb",
+        "node": "c6eb557bf1fe352d5b69f2425bab4ee244f6f189150de2a38a555fa7472da77e"
+      }
+    }
+  ],
+  "root": "50901a0b930c3e98cd91285b76f1f75214a5bdf570ab457565200f41a7017162",
+  "contentDigest": "247cf1237b63e1c44957f708d9269b90211cee676a488289405ff6f40c7e39ad"
+}

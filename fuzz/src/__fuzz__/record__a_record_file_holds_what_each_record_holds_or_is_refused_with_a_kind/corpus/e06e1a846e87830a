@@ -1,0 +1,65 @@
+{
+  "schema": "strata-snapshot/1",
+  "tool": {
+    "name": "strata",
+    "version": "0.32.2",
+    "impl": "rust"
+  },
+  "source": {
+    "ref": "seed",
+    "uid": "64f0000000000000000000a1",
+    "projectUid": "",
+    "name": "demo",
+    "version": "1.0.0",
+    "cloudType": "aws",
+    "type": "add-on",
+    "template": "published",
+    "tags": {},
+    "consumers": {
+      "clusters": [],
+      "count": 0
+    },
+    "fetchedAt": "2026-09-17T09:30:00Z"
+  },
+  "variables": [],
+  "variablesHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "packs": [
+    {
+      "key": "addon/pack",
+      "layer": "addon",
+      "name": "pack",
+      "type": "spectro",
+      "tag": "1.0.0",
+      "version": "1.0.0",
+      "packUid": "p1",
+      "registryUid": "r1",
+      "refDigest": "sha256:0123",
+      "registryDigest": "sha256:0123",
+      "params": {},
+      "values": "password: '********'\n",
+      "valuesCanon": {
+        "password": "********"
+      },
+      "valuesHash": "85ebcc8e36ffdd442ef538c9580c693942f6fe229a3306b8b68f30773a878eb2",
+      "manifests": [
+        {
+          "name": "m",
+          "uid": "m1",
+          "digest": "d",
+          "content": "password: >-\n  folded\n  text\n",
+          "contentHash": "6f99c8b60be28cd206cda93dd920e8303cd21521ef5f19b9cc422e3609147687"
+        }
+      ],
+      "hash": {
+        "identity": "ab0cf3586b4e6144ea1c699aa5ed7b81893815a5d6651ce76882ee3b38696ee3",
+        "upstream": "e88869a38f28b0cae0822c86d31346990e58b58e2f118b87c002b3ab4f842a71",
+        "upstreamRaw": "sha256:0123",
+        "upstreamSource": "packRef.digest",
+        "authored": "d272346a64c81555ceaaedb70422bb642b614bca90c6c52485e2a314d8276984",
+        "node": "4e12272c49f8a23d82249b850cbbe3d674778beedaffd560be98529634c9b1a2"
+      }
+    }
+  ],
+  "root": "5d7016625b197b9ea2a2f5afb5697982cf85f54f551e59851767c6ce9045ad5b",
+  "contentDigest": "d35a9c600e6e67cdfafcf838d76484e81ee57b642d0164a5a7764702bcd9f926"
+}
