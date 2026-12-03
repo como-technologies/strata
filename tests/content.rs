@@ -2,6 +2,7 @@
 //! These are what a caller needs to pin a profile version by digest. They need no network.
 
 use crate::common;
+use crate::common::{INTEGERS_OF_27_DIGITS, NUMBERS_OF_42_DIGITS};
 
 use std::path::Path;
 
@@ -53,18 +54,6 @@ fn an_edit_of_the_values_changes_both_digests() {
     assert_ne!(a3.root, a4.root);
     assert_ne!(a3.content_digest(), a4.content_digest());
 }
-
-/// Two numbers of 42 digits that differ only in the last digit. An `f64` holds about 17
-/// significant digits, so the two have one float.
-const NUMBERS_OF_42_DIGITS: [&str; 2] = [
-    "333333333333333333333333333333333333333333",
-    "333333333333333333333333333333333333333334",
-];
-
-/// Two integers of 27 digits that differ only in the last digit. 128 bits hold each one and 64
-/// bits do not, and the two have one float.
-const INTEGERS_OF_27_DIGITS: [&str; 2] =
-    ["765432109876543210987654321", "765432109876543210987654322"];
 
 /// The record of the fixture a, with `line` added. The line goes at the end of the values of the
 /// first pack, `ubuntu-aws`, and of the content of the one manifest.

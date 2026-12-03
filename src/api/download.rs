@@ -22,6 +22,7 @@ use serde_json::Value;
 
 use super::Method;
 use crate::content::canon::{canonical_json, sha256_digest};
+use crate::content::number::exact_json;
 use crate::error::{Error, Result};
 use crate::json::{arr, object_at, opt_str, str_at};
 use crate::text::{cut, plural};
@@ -374,8 +375,11 @@ fn pack_archive(gz: &[u8], budget: &mut Budget) -> std::result::Result<PackArchi
 
 /// The digest of the bytes of `pack.json`: of its canonical JSON with no `version` when the file is
 /// a JSON object, else of the bytes.
+///
+/// [`exact_json`] reads the file, so a number that its float does not hold is its text. Two files
+/// that differ after the 17th significant digit of a number get two digests.
 fn pack_file_digest(bytes: &[u8]) -> String {
-    match serde_json::from_slice::<Value>(bytes) {
+    match exact_json(bytes) {
         Ok(Value::Object(mut fields)) => {
             fields.remove(VERSION_FIELD);
             sha256_digest(&canonical_json(&Value::Object(fields)))
