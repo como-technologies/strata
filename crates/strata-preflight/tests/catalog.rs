@@ -2320,6 +2320,7 @@ fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_i
     let catalog = catalog::builtin().unwrap();
     let jq = Jq::new();
     let mut tested = BTreeSet::new();
+    let mut lists = BTreeSet::new();
     let mut failures = Vec::new();
     for rule in catalog.rules() {
         let Some(when) = &rule.when else {
@@ -2348,6 +2349,9 @@ fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_i
                     continue;
                 }
                 tested.insert(rule.id.as_str());
+                if texts.last() == Some(&Step::Each) {
+                    lists.insert(rule.id.as_str());
+                }
                 let empty = with(Some(""));
                 if holds(&empty) {
                     let outcome = probe::run_check(rule, &empty, &backend, &jq);
@@ -2364,9 +2368,10 @@ fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_i
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    for id in ["eks-fargate-private", "subnet-ips", "crane-empty-password"] {
-        assert!(tested.contains(id), "no fixture of {id} has a text that its `when` tests");
-    }
+    assert!(
+        lists.len() >= 3,
+        "the test reads a list of texts of {lists:?}"
+    );
     assert!(tested.len() >= 40, "the test reads {tested:?}");
 }
 
