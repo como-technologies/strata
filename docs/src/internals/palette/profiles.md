@@ -86,17 +86,56 @@ Palette masks after the publish.
 
 Strata reads the values of a draft as the canonical form reads them. So the
 mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
-and each document of the values. When a pack of the draft has a password field,
-and the parser cannot read its values, strata cannot find each secret in them.
-Then a read of the profile gives `serialize`, which names the pack. Strata
-writes no record, and `--raw-dir` saves no file. See
+and each document of the values. A key with a tag is its text. So when two keys
+of a map differ only in a tag, such as `!custom token` and `token`, the mask
+covers the value of each key.
+
+When a pack of the draft has a password field, and the parser cannot read its
+values, strata cannot find each secret in them. Then a read of the profile gives
+`serialize`, which names the pack. Strata writes no record, and `--raw-dir`
+saves no file. See
 [Values that the parser cannot read](../hashes.md#values-that-the-parser-cannot-read).
 
 When Palette no longer has a pack, `GET /v1/packs/{uid}` answers HTTP 404.
-Palette has no schema for the pack, so it masks nothing, and strata masks
-nothing. Each other failure of that
-read stops the record, so that strata never writes a secret that it could not
-check.
+Palette has no schema for the pack, so it masks nothing, and strata masks no
+field of a schema. It still masks each key that names a password: see
+[A key that names a password](#a-key-that-names-a-password). Each other failure
+of that read stops the record, so that strata never writes a secret that it
+could not check.
+
+### A key that names a password
+
+Palette masks a value only when the schema of its pack gives the value the
+format `password`. The values of a pack can also hold a password under a key
+that no schema marks. So strata writes `********` over each value whose key
+names a password, with the rule of a cluster group. A key names a password when
+it ends with `password`, in capitals or not, such as `adminPassword`. See
+[The config that a cluster group gives](../../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+
+Strata writes this mask over the values of each pack of a published version, of
+a draft, and of a cluster. Each record and each answer that `--raw-dir` saves
+hold the mask. Strata reads the values as the canonical form reads them, at each
+depth and in each document. It does not mask an empty value, a map, a list, or a
+value that holds a variable. It changes only the line of each password, and
+writes the values again only when it cannot change one line.
+
+The root covers the mask and not the password, as for a mask of Palette. So the
+root of a version whose values hold such a key in clear changes in release
+0.40.0: see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
+A masked draft still has the values digest of the same version after the
+publish.
+
+When the parser cannot read the values of a pack, strata cannot find each
+password in them. Values whose text holds `password`, in capitals or not, can
+hold one. So can values with a backslash, because a backslash can write a
+letter of a key in double quotes. Then a record gives `serialize`, which names
+the pack, and `--raw-dir` saves no file. Other such values stay as they are,
+with `valuesParseError`.
+
+A mask is no value of the cluster. So a question to Palette sends the values of
+the cluster in place of the mask, when it can: see
+[A password of a pack](../../commands/compare/repave.md#a-password-of-a-pack).
 
 ### The console address of a pack of virtual machines
 
@@ -116,7 +155,9 @@ the rules of a password. It writes no mask over an empty value, or over a value
 that holds a variable. It changes only the line of the value.
 
 Each record of a profile, of a draft, of a cluster, and of a candidate holds the
-mask. So does each answer that `--raw-dir` saves.
+mask. So does each answer that `--raw-dir` saves. When the parser cannot read
+the values of such a pack, a record gives `serialize`, which names the pack, and
+`--raw-dir` saves no file.
 
 The root covers the mask, so a change of the address alone does not move the
 root. `same-release`, `compare`, and `verify` name the path as a masked value.

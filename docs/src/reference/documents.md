@@ -244,6 +244,9 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
   - `values`: the raw values YAML. Palette writes `********` over each value
     whose schema format is `password`. Strata does the same for the packs of a
     draft: see [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
+    Strata also writes it over each value whose key names a password, in each
+    pack: see
+    [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
     `valuesCanon`: the values as JSON with
     sorted keys, or `null` when the values do not parse (see
     [Numbers](../internals/hashes.md#numbers) for a number that is text).
@@ -271,7 +274,8 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     when it reads a record. Strata finds the paths in `valuesCanon`: each value
     that is the text `********`, sorted, in the form of the value paths of
     `strata-diff/1`. Palette writes that text over a value whose schema format
-    is `password`, so the root covers the mask and not the secret. See
+    is `password`, and strata over a value whose key names a password. So the
+    root covers the mask and not the secret. See
     [A secret changes in a pack value](../use-cases/masked-value.md).
   - `hash`: `identity`, `upstream`, `upstreamRaw`, `upstreamSource`,
     `authored`, and `node`. `upstreamSource` is the field that gave `UPSTREAM`:
@@ -364,7 +368,8 @@ A comparison of two sides, `a` and `b`.
   - `upstreamUnknown`, only when true: a pack from a registry with no upstream
     digest on either side.
   - `masked`, only when it is not empty: the path of each value that Palette
-    masks on either side, sorted. An equal root does not show an equal secret.
+    or strata masks on either side, sorted. An equal root does not show an
+    equal secret.
 - `upstreamUnknown`, only when it is not empty: the key of each such pack. An
   equal root does not show an equal archive for it.
 - `macros`, only when it is not empty: each user macro that either side uses.

@@ -32,6 +32,14 @@ the same `registryName`. A directory with no `registries.json` builds a record
 with no `registryName`, and the same root. See
 [The registry of each pack](profile-version.md#the-registry-of-each-pack).
 
+`profile.json`, `cluster.json`, and `manifests.json` keep the values of each
+pack. Before the save, strata writes `********` over each value whose key names
+a password, and over the console address of a pack of virtual machines. The
+record of the directory is the record of the fetch. When the parser cannot read
+the values of a pack, and they can hold a password, the save gives `serialize`.
+The message names the pack, and strata writes no file. See
+[A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).
+
 `notifications.json` keeps the notifications of a cluster. Palette serves the
 full values of a pack in each event, and these values can hold a password.
 Before the save, strata writes `********` in place of each `packValues`,
