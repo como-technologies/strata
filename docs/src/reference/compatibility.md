@@ -982,6 +982,12 @@ that read each edge host have `each: .edgeHosts`, which `--rules --json`
 shows. The `reproduce` lines of the rules that call the validate route read
 `.validateBody`. A rule or a custom probe can read both fields.
 
+After 0.39.0, each entry of `packFacts` in the world has the field `annotations`: the
+annotations of the pack. `world.json` of `--world` holds it too. The engine of
+`strata-preflight` loads five shared definitions in jq. A rule or a custom probe can read the
+field and name the definitions. See
+[The shared definitions](./preflight-rules.md#the-shared-definitions).
+
 After 0.25.0, `pack-dependency` and `ecr-oci-images` send the body of
 `palette-validate`. They sent the entity with its own name. For `cluster:UID`,
 the route refuses the name of a cluster that Palette holds, and these two rules
@@ -1441,6 +1447,39 @@ field, a value, an input, or an option is in the sections above.
     `generic-byoi` in lower case alone, and skipped such a pack.
   - It reads a value of only spaces as missing. Before, such a value gave `PASS`.
   - `rules[].check` and `rules[].what` of `--rules --json` hold the new program and text.
+- **Ten rules of `strata preflight` read a value in the place and the form that Palette reads.**
+  See [A value that Palette reads](./preflight-rules.md#a-value-that-palette-reads).
+  - `skip-k8s-upgrade` has the title "No worker pool skips the Kubernetes upgrade". It applies to
+    AWS, GCP, Azure, MAAS, vSphere, and Edge, and not to EKS, AKS, and GKE. It notes a worker pool
+    with the value `enabled` alone. Before, it also noted a control plane pool and the value
+    `true`.
+  - `aws-quotas` does not count an AWS pool with a `hostResourceGroupArn`. So such a pool gives
+    `PASS` where the on-demand quota is short of its vCPUs. Before, it gave `FAIL`.
+  - `edge-two-node` finds the k3s engine by the annotation of a pack, so this part needs the
+    key. A pack with `k3s` in its name and no such annotation gives `FAIL` now. With the two-node
+    mode off, a priority on a worker host gives `FAIL` too.
+  - `maas-os-image` reads the image annotations of the OS and Kubernetes packs. So an OS pack
+    that is not `generic-byoi` needs the key, and the rule is `SKIP` with no pack document. The
+    name and the version of the pack play no part. The message for `generic-byoi` names each
+    missing value alone.
+  - `gke-csi-builtin` is a rule of strata: its status is `proposed`, and the owner of its fix is
+    `operator`. It warns for a CSI pack that the catalog takes for GKE alone, so it needs the key.
+    With no pack document, it is `SKIP`. A pack that the catalog does not take for GKE gives
+    `FAIL` in `pack-cloud-support`.
+  - `edge-vip-multi-node` gives `PASS` for an IPv6 VIP. It gives `FAIL` for a host that Palette
+    refuses with `InvalidAddress`, such as `999.10.100.20` or a name with a capital letter. With
+    an endpoint object, it gives `FAIL` for an empty host on one host too.
+  - `edge-overlay-cidr` reads an IPv6 CIDR as a CIDR, and names the refusal of an IPv6 VIP,
+    `EdgeNativeConfigNotSupported`.
+  - `ntp-servers` takes a DNS name of one label, a name with `_` or with a `.` at its end, and an
+    IPv4 address in an IPv6 address.
+  - `vsphere-controlplane-endpoint` checks `ddnsSearchDomain` for each type of endpoint, and takes
+    a DNS name of one label. With `staticIp` and an endpoint of no type, it checks nothing.
+  - `vsphere-compute-resources`, `vsphere-datacenter`, and `vsphere-placement-fields` read an
+    empty field of the placement of a pool as the field of the placement of the cluster. Before,
+    `vsphere-placement-fields` gave `FAIL` for such a field.
+  - `rules[].title`, `rules[].check`, and `rules[].what` of `--rules --json` hold the new texts
+    and programs.
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the

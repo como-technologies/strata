@@ -1573,8 +1573,8 @@ fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that
     }
 }
 
-/// `maas-os-image` reads the image annotations of the OS and Kubernetes packs, as Palette does,
-/// and not the name or the version of the OS pack (#1117). With no document of the OS pack, the
+/// `maas-os-image` reads the image annotations of the OS and Kubernetes packs, as Palette does.
+/// It does not read the name or the version of the OS pack (#1117). With no document of the OS pack, the
 /// rule is `SKIP`. The message of `generic-byoi` names each missing value, as Palette does.
 #[test]
 fn maas_os_image_reads_the_image_annotations_and_not_the_name_or_the_version_of_the_os_pack() {

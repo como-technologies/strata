@@ -177,6 +177,11 @@ fault vsphere-static-ip-pool-dhcp vsphere 'static' \
 # vsphere-controlplane-endpoint and edge-vip-multi-node: the empty host
 fault vsphere-controlplane-endpoint-no-host vsphere 'Host endpoint' '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: ""}'
 fault edge-vip-multi-node-no-host edge 'host|endpoint' '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: ""}'
+# vsphere-controlplane-endpoint: a search domain that is not a DNS name. edge-vip-multi-node: a VIP
+# host that is not an IP address or a host name
+fault vsphere-controlplane-endpoint-bad-domain vsphere 'InvalidDNS|dns name' \
+  '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: "10.0.0.5", ddnsSearchDomain: "lab example.com"}'
+fault edge-vip-multi-node-bad-host edge 'InvalidAddress|address' '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: "999.10.100.20"}'
 # azure-subnets-in-vnet: a vnet with no CIDR
 fault azure-subnets-in-vnet-no-cidr azure 'VNet CIDR Block' \
   '.spec.cloudConfig |= (.vnetName = (.vnetName // "strata-vnet") | .vnetCidrBlock = "")'

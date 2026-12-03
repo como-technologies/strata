@@ -14,6 +14,7 @@ use strata::model::pack_state::PackState;
 /// (`routeCloud`). That is the rule of Palette for the create of a profile. It is `null` when the
 /// world has no engine. `state` is the `system_state` of the pack, or empty text for a pack that
 /// has none. `retired` is true for a state that a profile cannot pin: `disabled` and `deleted`.
+///
 /// `annotations` is the object of the annotations of the pack, or an empty object. Palette reads
 /// the engine of a Kubernetes pack and the image of an OS pack there.
 pub(super) fn pack_facts(world: &Value) -> Value {

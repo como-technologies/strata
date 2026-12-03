@@ -9932,7 +9932,7 @@ fn answer_aws_cases(stage: &mut Stage, takes: &[&str]) {
 
 /// The cases of validate-route.sh that the route refuses on the clean body of their engine, and
 /// what the route says of each. `OWN_BODY_CASE` has a body of its own.
-const ROUTE_REFUSALS: [(&str, &str); 12] = [
+const ROUTE_REFUSALS: [(&str, &str); 13] = [
     (
         "vsphere-instance-floor-cpu",
         "InvalidParam: numCPUs should be equal or greater than 1",
@@ -9972,6 +9972,10 @@ const ROUTE_REFUSALS: [(&str, &str); 12] = [
     (
         "vsphere-controlplane-endpoint-no-host",
         "InvalidParam: Host endpoint should not be empty",
+    ),
+    (
+        "vsphere-controlplane-endpoint-bad-domain",
+        "InvalidDNS: Invalid dns name 'lab example.com'",
     ),
     (
         "ntp-servers-vsphere",
@@ -10125,6 +10129,12 @@ fn validate_route_sh_sends_each_fault_to_the_route_and_expects_a_refusal_that_na
         made("vsphere-controlplane-endpoint-no-host")
             .pointer("/spec/cloudConfig/controlPlaneEndpoint"),
         Some(&serde_json::json!({"type": "VIP", "host": ""}))
+    );
+    assert_eq!(
+        made("vsphere-controlplane-endpoint-bad-domain")
+            .pointer("/spec/cloudConfig/controlPlaneEndpoint"),
+        Some(&serde_json::json!({"type": "VIP", "host": "10.0.0.5",
+            "ddnsSearchDomain": "lab example.com"}))
     );
     assert_eq!(
         made("ntp-servers-vsphere")["spec"]["cloudConfig"]["ntpServers"],
@@ -11146,6 +11156,168 @@ fn route_bodies_sh_prints_its_usage_and_needs_a_directory() {
     );
     let o = stage.run("route-bodies.sh", &[]).0;
     assert_eq!(o.status.code(), Some(2), "no directory is usage, exit 2");
+}
+
+// ---- api-server-reach.sh ---------------------------------------------------------------------------
+
+/// The cases of api-server-reach.sh: the id, the engine, and the uid of the cluster that the
+/// stand-in of Palette gives the create of the case.
+const REACH_CASES: [(&str, &str, &str); 3] = [
+    ("aws-internal-lb", "aws", "c-aws"),
+    ("eks-internal-lb", "eks", "c-eks"),
+    ("aks-internal-lb", "aks", "c-aks"),
+];
+
+/// The checks of a case of api-server-reach.sh, after the id of the case. The AKS case has no
+/// inventory.
+const REACH_CHECKS: [&str; 5] = ["rule", "create", "running", "deleted", "inventory"];
+
+/// A stage for api-server-reach.sh with the clean bodies of `engines` in `bodies/`. Palette takes
+/// each create, and gives the cluster the state `state`. After the delete of the cluster, it gives
+/// `Deleted` when `deletes` is true, and `state` when it is false.
+fn reach_stage(engines: &[&str], state: &str, deletes: bool) -> Stage {
+    let mut stage = Stage::new(serde_json::json!({}));
+    std::fs::create_dir_all(stage.path("bodies")).unwrap();
+    stage.command("aws", FAKE_AWS);
+    let after = if deletes { "Deleted" } else { state };
+    for (id, engine, uid) in REACH_CASES {
+        if !engines.contains(&engine) {
+            continue;
+        }
+        let clean = serde_json::json!({"metadata": {"name": "clean"},
+            "spec": {"cloudConfig": {"region": "us-east-2"}}});
+        std::fs::write(
+            stage.path(&format!("bodies/{engine}-clean.json")),
+            clean.to_string(),
+        )
+        .unwrap();
+        stage.route(
+            &format!("/v1/spectroclusters/{engine}"),
+            &serde_json::json!({ "uid": uid }).to_string(),
+        );
+        let route = Stage::route_key(&format!("/v1/spectroclusters/{uid}"));
+        executable(
+            &stage.path("routes").join(format!("{route}.sh")),
+            &format!(
+                r#"#!/usr/bin/env bash
+state={state}
+grep -qx 'DELETE /v1/spectroclusters/{uid}' "$FAKE_LOG" && state={after}
+printf '{{"metadata": {{"uid": "{uid}"}}, "status": {{"state": "%s"}}}}' "$state"
+"#
+            ),
+        );
+        stage.strata(&format!("preflight {id}.json *"), 1, r#"{"checks": []}"#);
+        stage.strata(&format!("preflight cluster:{uid} *"), 0, "");
+    }
+    stage
+}
+
+/// The verdict and the exit code of the check `id` in `steps`, a `steps.log`.
+fn verdict_and_exit<'a>(steps: &'a str, id: &str) -> Option<(&'a str, &'a str)> {
+    steps.lines().find_map(|line| {
+        let (verdict, found) = verdict_and_id(line)?;
+        (found == id).then(|| (verdict, line.split_whitespace().last().unwrap_or_default()))
+    })
+}
+
+#[test]
+fn api_server_reach_sh_builds_one_cluster_for_each_case_records_what_it_sees_and_deletes_it() {
+    let stage = reach_stage(&["aws", "eks"], "Running", true);
+    let bodies = stage.path("bodies");
+    let (o, steps) = stage.run("api-server-reach.sh", &[bodies.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
+    let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
+    for (id, engine, uid) in &REACH_CASES[..2] {
+        // the checks of the build judge nothing: the rules follow their result after the run
+        for check in ["rule", "create", "running"] {
+            seen(&steps, &[&format!("{id}-{check}")]);
+        }
+        assert_eq!(
+            verdict_and_exit(&steps, &format!("{id}-running")),
+            Some(("SEEN", "0")),
+            "Running gives 0:\n{steps}"
+        );
+        passed(
+            &steps,
+            &[&format!("{id}-deleted"), &format!("{id}-inventory")],
+        );
+        // the body is the clean body of the engine with the fault, and a name of its own
+        let sent = stage.sent("POST", &format!("/v1/spectroclusters/{engine}"));
+        assert_eq!(sent.len(), 1, "one create for {id}");
+        assert_eq!(
+            sent[0],
+            serde_json::json!({"metadata": {"name": format!("strata-reach-{engine}")},
+                "spec": {"cloudConfig": {"region": "us-east-2",
+                    "controlPlaneLoadBalancer": "internal"}}})
+        );
+        assert!(
+            calls.contains(&format!("DELETE /v1/spectroclusters/{uid}\n")),
+            "{calls}"
+        );
+    }
+    // the lab has no body of AKS: the case is named, and makes no request
+    assert!(steps.contains("skipped aks-internal-lb: no "), "{steps}");
+    not_run(&steps, &["aks-internal-lb-rule", "aks-internal-lb-create"]);
+    assert!(!calls.contains("/v1/spectroclusters/aks"), "{calls}");
+}
+
+/// The fault of the AKS case is an internal load balancer of the API server, the fault that
+/// `azure-private-api-server` fails. A build that stays in another state gives 1, and a delete
+/// that does not end fails the run.
+#[test]
+fn api_server_reach_sh_records_a_build_that_is_not_running_and_fails_on_a_delete_that_does_not_end()
+{
+    let stage = reach_stage(&["aks"], "Provisioning", false);
+    let bodies = stage.path("bodies");
+    let (o, steps) = stage.run("api-server-reach.sh", &[bodies.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(1), "{steps}{}", text(&o.stderr));
+    assert_eq!(
+        verdict_and_exit(&steps, "aks-internal-lb-running"),
+        Some(("SEEN", "1"))
+    );
+    failed(&steps, &["aks-internal-lb-deleted"]);
+    not_run(&steps, &["aks-internal-lb-inventory"]);
+    assert!(
+        steps.contains("no inventory of aks-internal-lb: the lab has no inventory of aks"),
+        "{steps}"
+    );
+    let sent = stage.sent("POST", "/v1/spectroclusters/aks");
+    assert_eq!(
+        sent[0]["spec"]["cloudConfig"]["infraLBConfig"],
+        serde_json::json!({"apiServerLB": {"type": "Internal"}})
+    );
+    assert!(
+        std::fs::read_to_string(stage.path("out/aks-internal-lb-rule.err"))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The section of api-server-reach.sh in `live-runs.md` names each check of each case, and the
+/// script makes each check of [`REACH_CHECKS`] for a case.
+#[test]
+fn the_section_of_api_server_reach_sh_names_each_check_of_each_case() {
+    let mut on_page = page_check_ids("api-server-reach.sh");
+    on_page.sort();
+    let mut want: Vec<String> = REACH_CASES
+        .iter()
+        .flat_map(|(id, engine, _)| {
+            REACH_CHECKS
+                .iter()
+                .filter(move |check| !(*engine == "aks" && **check == "inventory"))
+                .map(move |check| format!("{id}-{check}"))
+        })
+        .collect();
+    want.sort();
+    assert_eq!(on_page, want);
+    let mut in_script: Vec<String> = script_check_ids("api-server-reach.sh")
+        .iter()
+        .map(|id| id.trim_matches('"').trim_start_matches("$id-").to_string())
+        .collect();
+    in_script.sort();
+    let mut checks = REACH_CHECKS.map(String::from).to_vec();
+    checks.sort();
+    assert_eq!(in_script, checks);
 }
 
 // ---- loop.sh ---------------------------------------------------------------------------------------
