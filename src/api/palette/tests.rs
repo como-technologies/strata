@@ -74,7 +74,10 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
                 routes::pack_entity_answer(&[]),
             )
             .with(
-                "/v1/packs?filters=spec.name=a%2Fb%3Fc&limit=100&offset=100",
+                format!(
+                    "{}?filters=spec.name=a%2Fb%3Fc&limit=100&offset=100",
+                    routes::PACKS
+                ),
                 json!({"items": [1]}),
             ),
     );
@@ -464,11 +467,11 @@ fn one_pager_walks_a_get_listing_and_a_post_search_by_continue() {
             json!({"items": [3], "listmeta": {"continue": ""}}),
         )
         .with(
-            format!("POST {search}"),
+            routes::post(search),
             json!({"items": [4], "listmeta": {"continue": "t 2"}}),
         )
         .with(
-            format!("POST {search}&continue=t%202"),
+            format!("{}&continue=t%202", routes::post(search)),
             json!({"items": null, "listmeta": {"continue": "t3"}}),
         );
     let p = Palette::new(&api);
@@ -727,7 +730,7 @@ fn the_copy_of_a_manifest_goes_into_a_pack_whose_spec_is_not_an_object() {
 #[test]
 fn the_update_that_waits_goes_into_a_cluster_whose_spec_is_not_an_object() {
     let api = MemoryApi::new().with(
-        "/v1/spectroclusters/c1/profileUpdates",
+        format!("{}/profileUpdates", routes::cluster_route("c1")),
         json!({"profiles": []}),
     );
     let raw = RawCluster {
