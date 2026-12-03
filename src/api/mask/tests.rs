@@ -907,7 +907,7 @@ fn forms_of_manifests() -> Vec<String> {
         ),
         // the values through a merge key with a map, and the kind through one
         format!("kind: Secret\n<<: {{stringData: {{token: {s}}}}}\n"),
-        format!("<<: {{kind: Secret}}\ndata:\n  password: {b}\n"),
+        format!("<<: {{kind: Secret}}\nstringData:\n  token: {s}\n"),
         // an alias of a value, and an alias as the value of a field
         format!(
             "metadata:\n  annotations:\n    note: &token {s}\nkind: Secret\nstringData:\n  token: *token\n"
