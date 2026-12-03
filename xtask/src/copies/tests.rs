@@ -166,9 +166,9 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
     }
 }
 
-/// The criteria of #929, #974, #1104, and #1105: a JSON input of a test, a rule file, a case name,
-/// and a label are no findings. A script of a test, the tag of a field, a word of a sentence, the
-/// program of a call, and the language of a fenced block are none either.
+/// The criteria of #929, #974, #1104, and #1105. A JSON input of a test, a rule file, a case name,
+/// and a label are no findings. A script of a test and the tag of a field are none. A word of a
+/// sentence, the program of a call, and the language of a fenced block are none too.
 #[test]
 fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_a_program_and_a_language_are_no_findings() {
     let not_findings = [
@@ -1597,8 +1597,8 @@ fn the_paths_of_a_tree_are_each_file_and_each_folder_that_holds_one() {
 
 /// The criterion of #1105: the route helpers of the tests, `tests/common/palette.rs`, name each
 /// route of Palette again on purpose. So a const of a route there is no copy of a const of the
-/// library that the tests cannot name. A const there that holds no route, a const of a route that
-/// the tests can name, and a const of another file of the tests stay copies.
+/// library that the tests cannot name. A const there that holds no route stays a copy. So does a
+/// const of a route that the tests can name, and a const of another file of the tests.
 #[test]
 fn a_route_const_of_the_route_helpers_is_no_copy_of_a_const_of_the_library_that_the_tests_cannot_name()
  {

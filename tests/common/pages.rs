@@ -1,7 +1,7 @@
-//! The pages of the book that two packages read: the tests of strata, the checks of `xtask`, the
-//! unit tests of strata, and the tests of `strata-fuzz` and of `strata-report-endpoint`. A const
-//! names a page from [`BOOK_FOLDER`]. Each package includes this file with `#[path]`, so the
-//! packages read one path of each page.
+//! The pages of the book that two packages read. Such a package is the tests or the unit tests of
+//! strata, `xtask`, `strata-fuzz`, or `strata-report-endpoint`. A const names a page from
+//! [`BOOK_FOLDER`]. Each package includes this file with `#[path]`, so the packages read one path
+//! of each page.
 
 /// The folder of the book, from the root of the repository. A const of a page, such as
 /// [`LIVE_RUNS_PAGE`], names the page from this folder.

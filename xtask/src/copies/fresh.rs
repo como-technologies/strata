@@ -20,8 +20,8 @@ const SMALLEST_BODY: usize = 6;
 /// The file of the route helpers that the tests share, in [`SHARED_TESTS`].
 pub(super) const ROUTE_HELPERS: &str = "palette.rs";
 
-/// True when `holder` of `file` is a const of a route in the file [`ROUTE_HELPERS`], and `other` of
-/// `other_file` is a const of the code with that route that `file` cannot name.
+/// True when `holder` of `file`, a const of a route in [`ROUTE_HELPERS`], names the route of `other`
+/// of `other_file` again. `other` is a const of the code that `file` cannot name.
 ///
 /// A test reads no route from the code under test, so that it sees a change of the route. So the
 /// route helpers name each route of Palette again on purpose, and such a const is no copy.
