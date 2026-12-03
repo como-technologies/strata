@@ -6712,7 +6712,7 @@ fn fake_strata_pending() -> String {
     let profiles = profile_route("");
     format!(
         r#"#!/usr/bin/env bash
-if [ "$*" = "snapshot cluster:c-a -o settle.json" ]; then
+if [ "$*" = "snapshot {CLUSTER_PREFIX}c-a -o settle.json" ]; then
   puts=$(grep -c '^PUT {profiles}' "$FAKE_LOG" 2> /dev/null)
   waiting=false; [ $(( ${{puts:-0}} % 2 )) = 1 ] && waiting=true
   echo "{{\"source\":{{\"cluster\":{{\"updatesPending\":$waiting}}}}}}" > settle.json
@@ -10389,7 +10389,7 @@ fn route_packs(without_aws: bool) -> String {
 /// the answers of the stage.
 fn fake_strata_route() -> String {
     // bash gives `$uid` the uid of each profile of the body
-    let profile = profile_route("$uid");
+    let (get, profile) = (Method::Get, profile_route("$uid"));
     format!(
         r#"#!/usr/bin/env bash
 if [ "$1" = preflight ]; then
@@ -10398,7 +10398,7 @@ if [ "$1" = preflight ]; then
   echo "VALIDATE $(basename "$2")" >> "$FAKE_LOG"
   for uid in $(jq -r '.spec.profiles[].uid' "$2"); do
     if grep -qx "DELETE {profile}" "$FAKE_LOG"; then
-      echo "GET {profile} failed with HTTP 404: ResourceNotFound" >&2
+      echo "{get} {profile} failed with HTTP 404: ResourceNotFound" >&2
       exit 2
     fi
   done
@@ -12342,7 +12342,7 @@ echo "$*" >> "$obs/api.log"
 case "$1" in
   get-kubeconfig) echo "apiVersion: v1 # fake-kubeconfig" ;;
   delete-named) echo "$2: no versions" ;;
-  manifest-profile) cp "$4" "$obs/manifest.yaml"; touch "$obs/profile.exists"; echo hp-1 ;;
+  manifest-profile) cp "$4" "$obs/manifest.yaml"; touch "$obs/profile.exists"; echo {HAND_PROFILE} ;;
   attach)
     touch "$obs/attached"
     sed -n 's/^  replicas: //p' "$obs/manifest.yaml" > "$obs/replicas"
@@ -12358,7 +12358,7 @@ case "$1" in
     case "$2" in
       {cluster})
         echo '{{"status":{{"packs":[
-          {{"name":"barney-config","profileUid":"hp-1","condition":{{"type":"Ready","status":"True"}}}},
+          {{"name":"{HAND_PROFILE_NAME}","profileUid":"{HAND_PROFILE}","condition":{{"type":"Ready","status":"True"}}}},
           {{"name":"strata-live-config","profileUid":"ad-1","condition":{{"type":"Ready","status":"True"}}}}]}}}}' ;;
       *) echo "api.sh: no route $2" >&2; exit 2 ;;
     esac ;;
@@ -19141,7 +19141,7 @@ fn platform_sh_case_4_gives_the_variable_domain_a_value_in_each_profile_that_dec
 /// A `count-requests` for the folder of a run. It writes two requests to its log, and runs the
 /// command after `--`.
 fn fake_count_requests() -> String {
-    let profile = profile_route("6a0000000000000000000001");
+    let (get, profile) = (Method::Get, profile_route("6a0000000000000000000001"));
     format!(
         r#"#!/usr/bin/env bash
 while [ "$1" != -- ]; do
@@ -19149,7 +19149,7 @@ while [ "$1" != -- ]; do
   shift
 done
 shift
-printf 'GET {PACKS}\nGET {profile}\n' > "$log"
+printf '{get} {PACKS}\n{get} {profile}\n' > "$log"
 exec "$@"
 "#
     )
@@ -19883,6 +19883,10 @@ fn fake_set_search() -> String {
         Stage::route_key(CLUSTER_SEARCH),
         Stage::sent_key(Method::Post.as_str(), CLUSTER_SEARCH),
     );
+    let denied = error_body(
+        Denial::Route.as_str(),
+        "project.list operation is not permitted",
+    );
     format!(
         r#"#!/usr/bin/env bash
 key={key}
@@ -19893,7 +19897,7 @@ if [ -n "$project" ]; then
   echo 200 > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}.status"; echo "$items" > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}"
 else
   echo 403 > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}.status"
-  echo '{{"code":"AccessDenied","message":"project.list operation is not permitted"}}' > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}"
+  echo '{denied}' > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}"
 fi
 echo "$items"
 "#
