@@ -1,4 +1,4 @@
-//! Every rule of the catalog that names a test runs it: the check fails on the fault fixture and
+//! Every rule of the catalog that naadded.iter().all(|m| m.contains("empty"))es a test runs it: the check fails on the fault fixture and
 //! passes on the clean one. A rule whose `when` does not hold on its fixture fails the test too,
 //! so a guard cannot hide a check that never runs. Each fixture file under rules/fixtures/ belongs
 //! to a rule, and each fixture a rule names exists.
@@ -2376,10 +2376,6 @@ fn a_when_is_false_for_an_empty_text_and_for_a_list_of_empty_texts_so_the_rule_i
     );
     assert!(tested.len() >= 40, "the test reads {tested:?}");
 }
-
-/// The word with which a message names an empty item of a list. A check fails such an item when
-/// Palette refuses it, and the message says that the item is empty (#1088).
-const EMPTY: &str = "empty";
 
 /// The fixture backend of a test, which also keeps the body of each request to Palette. The
 /// outcome of a check holds no body.
