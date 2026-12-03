@@ -186,10 +186,10 @@ const EVENT_VALUE_FIELDS: [&str; 3] = ["packValues", "appTierValues", "appTierPr
 /// Secret. The event gives no content, so strata masks each such digest.
 const EVENT_DIGEST_FIELDS: [&str; 2] = ["manifestDigest", "appTierManifestDigest"];
 
-/// A copy of `notifications` with each value field and each digest field of each event masked, so
-/// a raw directory holds no secret of a pack. The mask covers all of the values, not only the
-/// fields that `passwordFields` names: a value can hold a secret that the pack does not mark.
-/// Strata reads none of these fields.
+/// A copy of `notifications` with the mask over each value field and each digest field of each
+/// event. So a raw directory holds no secret of a pack. The mask covers all of the values, not
+/// only the fields that `passwordFields` names. A value can hold a secret that the pack does not
+/// mark. Strata reads none of these fields.
 fn masked_notifications(notifications: &Value) -> Value {
     let mut out = notifications.clone();
     let events = out

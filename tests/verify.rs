@@ -9490,7 +9490,7 @@ fn a_raw_cluster_directory_masks_the_values_of_each_pack_in_the_notifications() 
         .unwrap()
         .save_dir(&saved, "t0")
         .unwrap();
-    let text = fs::read_to_string(saved.join("notifications.json")).unwrap();
+    let text = fs::read_to_string(saved.join(strata::api::RawCluster::NOTIFICATIONS)).unwrap();
     assert!(!text.contains("barney-clear-secret"), "{text}");
     assert!(!text.contains("replicas"), "{text}");
     let saved: Value = serde_json::from_str(&text).unwrap();
@@ -9525,7 +9525,7 @@ fn a_raw_cluster_directory_masks_the_digest_of_each_manifest_in_the_notification
         .unwrap()
         .save_dir(&saved, "t0")
         .unwrap();
-    let text = fs::read_to_string(saved.join("notifications.json")).unwrap();
+    let text = fs::read_to_string(saved.join(strata::api::RawCluster::NOTIFICATIONS)).unwrap();
     assert!(!text.contains("digest-of-a"), "{text}");
     let saved: Value = serde_json::from_str(&text).unwrap();
     let events = &saved[0]["action"]["events"];
