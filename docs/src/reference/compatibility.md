@@ -1289,6 +1289,19 @@ field, a value, an input, or an option is in the sections above.
   - `compare --repave` sends the value of the cluster in place of each such
     mask. See
     [A password of a pack](../commands/compare/repave.md#a-password-of-a-pack).
+- **The params of a pack get the same mask.** An example is the property
+  `dbPassword` of a tier of an app profile.
+  - Each release before 0.40.0 kept such a param in clear in a record.
+  - The `hash.authored`, `hash.node`, `contentDigest`, and `root` of such a
+    record change. `verify` of an older such record shows a change.
+- **The masks of a cluster group and of a pack keep a user macro.** An example
+  is `adminPassword: '{{.spectro.macro.db_admin}}'`. The name of a macro is no
+  secret, so `snapshot --macros` keeps the digest of its value. See
+  [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
+  - Releases 0.20.0 to 0.39.0 wrote `********` over such a value of a cluster
+    group. So a record of such a group held no digest of the macro.
+  - The `valuesHash` of such a group covers the macro now, so the `hash` of the
+    tier `policy` changes.
 - **A pack whose values the parser cannot read gives `serialize` when they can
   hold a password.** Their text holds `password` or a backslash. `Password` and
   `PASSWORD` count too. The values of a pack of virtual machines can hold the

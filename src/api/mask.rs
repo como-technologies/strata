@@ -22,6 +22,7 @@ use crate::content::canon::{Canon, canon_yaml, yaml_documents};
 use crate::error::{Error, Result};
 use crate::json::{arr, opt_text, str_at};
 use crate::model::pack_type::PackType;
+use crate::snapshot::macro_names;
 
 pub(crate) mod console;
 pub(crate) mod packs;
@@ -336,9 +337,17 @@ fn holds_secret(v: &impl ScalarText) -> bool {
 
 /// True when the mask of a cluster group covers `value` under `key`. The key names a secret when
 /// it ends with `password`, in capitals or not: `password` or `adminPassword`. The value is a
-/// scalar that [`holds_secret`] covers.
+/// scalar that [`holds_secret`] covers, and that holds no user macro.
+///
+/// A user macro, `{{.spectro.macro.NAME}}`, names a value that Palette gives when it applies the
+/// profile. The name is no secret. So it keeps its text, and `snapshot --macros` keeps the digest
+/// of its value: see [`macro_names`].
 fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
-    key.to_ascii_lowercase().ends_with(PASSWORD) && holds_secret(value)
+    key.to_ascii_lowercase().ends_with(PASSWORD)
+        && holds_secret(value)
+        && value
+            .scalar_text()
+            .is_some_and(|text| macro_names(&text).is_empty())
 }
 
 /// A document that the mask of a cluster group walks. The two types are `serde_json::Value` for
@@ -422,7 +431,7 @@ pub(crate) fn mask_group_values(values: &str) -> Result<String> {
         Canon::Parsed(parsed) => masked_copy(&parsed)
             .map(|m| to_yaml(&m, "the masked values of a cluster group"))
             .transpose()?,
-        Canon::Unparseable(_) => mask_password_documents(
+        Canon::Unparseable(_) => mask_documents(
             values,
             "the masked values of a cluster group, which have a key that is not text",
         )?,
@@ -455,7 +464,7 @@ pub(crate) fn saved_group_values(values: &str, file: &Path) -> Result<String> {
 /// example for a block scalar, it writes the documents again, with no comments. A parser cannot
 /// write a key that is a map: then the result is an error, and never values with a password in
 /// clear. `what` names the values in the error.
-fn mask_password_documents(values: &str, what: &str) -> Result<Option<String>> {
+fn mask_documents(values: &str, what: &str) -> Result<Option<String>> {
     let Some(docs) = untagged_documents(values) else {
         return Ok(None);
     };
@@ -463,7 +472,7 @@ fn mask_password_documents(values: &str, what: &str) -> Result<Option<String>> {
     let Some(Yaml::Sequence(masked)) = masked_copy(&Yaml::Sequence(docs)) else {
         return Ok(None);
     };
-    let edited = mask_password_lines(values);
+    let edited = mask_lines(values);
     if untagged_documents(&edited).is_some_and(|read| read == masked) {
         return Ok(Some(edited));
     }
@@ -601,15 +610,15 @@ fn split_key(body: &str) -> Option<(&str, &str)> {
 /// to a line whose key names a password and whose value is a scalar that the mask covers. A line
 /// can be an item of a list, `- key: value`. The text can hold a line that is no key, such as a
 /// line of a block scalar. The caller reads the result again to check it.
-fn mask_password_lines(text: &str) -> String {
+fn mask_lines(text: &str) -> String {
     text.split('\n')
-        .map(|line| masked_password_line(line).unwrap_or_else(|| line.to_string()))
+        .map(|line| masked_line(line).unwrap_or_else(|| line.to_string()))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 /// `line` with the mask over its value, or `None` when the line is no secret.
-fn masked_password_line(line: &str) -> Option<String> {
+fn masked_line(line: &str) -> Option<String> {
     let mut body = line.trim_start_matches(' ');
     while let Some(item) = body.strip_prefix("- ") {
         body = item.trim_start_matches(' ');

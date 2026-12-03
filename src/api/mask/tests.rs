@@ -563,7 +563,7 @@ fn forms_of_values() -> Vec<String> {
 /// True when `text` holds no value under a key that names a password, apart from the mask. The
 /// mask of a group finds no more of them.
 fn no_password_in_clear(text: &str) -> bool {
-    matches!(mask_password_documents(text, "a test"), Ok(None))
+    matches!(mask_documents(text, "a test"), Ok(None))
 }
 
 #[test]
@@ -801,4 +801,48 @@ fn the_value_of_the_cluster_in_a_question_keeps_its_type_and_its_place_in_a_list
         documents(&held.replace("replicas: 1", "replicas: 2")),
         "{sent}"
     );
+}
+
+#[test]
+fn a_user_macro_under_a_key_that_names_a_password_keeps_its_text_and_the_digest_of_its_value() {
+    let values = format!(
+        "charts:\n  db:\n    adminPassword: '{{{{ .spectro.macro.db_admin }}}}'\n    \
+         rootPassword: {CLEAR}\n"
+    );
+    let mut raw = published_profile("grafana", &values);
+    raw.resolved_values = Some(json!({"resolved": {"{{.spectro.macro.db_admin}}": "a value"}}));
+    let snap = record_of(&raw).unwrap();
+    let pack = &snap.packs[0];
+    assert!(
+        pack.values.contains(".spectro.macro.db_admin"),
+        "{}",
+        pack.values
+    );
+    assert!(!pack.values.contains(CLEAR), "{}", pack.values);
+    assert_eq!(snap.macros(), ["db_admin"]);
+    let digests = snap.source.macro_values().unwrap();
+    assert!(digests.contains_key("db_admin"), "{digests:?}");
+    // the mask of a group keeps the text of the macro too
+    let group = mask_group_values(&values).unwrap();
+    assert!(group.contains(".spectro.macro.db_admin"), "{group}");
+    assert!(!group.contains(CLEAR), "{group}");
+}
+
+#[test]
+fn a_param_of_a_pack_whose_name_names_a_password_gets_the_mask_in_a_record_and_a_saved_directory() {
+    // the properties of a tier of an app profile are the params of its pack
+    let mut raw = published_profile("app-tier", "replicas: 1\n");
+    raw.profile["spec"]["published"]["packs"][0]["params"] =
+        json!({"dbPassword": CLEAR, "dbUser": "fred", "installOrder": 1});
+    let snap = record_of(&raw).unwrap();
+    assert_eq!(
+        snap.packs[0].params,
+        json!({"dbPassword": MASKED, "dbUser": "fred", "installOrder": 1})
+    );
+    assert!(!snap.to_json(false).unwrap().contains(CLEAR));
+    let (texts, saved) = save_and_load(&raw).unwrap();
+    for text in texts {
+        assert!(!text.contains(CLEAR), "{text}");
+    }
+    assert_eq!(record_of(&saved).unwrap().root, snap.root);
 }

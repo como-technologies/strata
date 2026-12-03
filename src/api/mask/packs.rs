@@ -4,8 +4,9 @@
 //! Palette writes `********` only over a value whose schema format is `password`. So the values of
 //! a pack can hold a password in clear under a key that no schema marks. Strata writes the mask
 //! over each value whose key names a password, by the rule of the mask of a cluster group: see
-//! [`mask_password_keys`](super::mask_password_keys). It also writes the mask over the console
-//! address of a pack of virtual machines: see [`console`](super::console). So a record and a saved
+//! [`mask_password_keys`](super::mask_password_keys). The params of a pack get the same mask, such
+//! as the properties of a tier of an app profile. It also writes the mask over the console address
+//! of a pack of virtual machines: see [`console`](super::console). So a record and a saved
 //! directory hold no such value in clear, whatever the schema of the pack says.
 
 use std::borrow::Cow;
@@ -15,8 +16,8 @@ use serde_yaml::Value as Yaml;
 
 use super::console::{ConsolePack, console_address};
 use super::{
-    MASKED, PASSWORD, documents_yaml, edit_line, mask_password_documents, readable, scalar_yaml,
-    untagged_documents,
+    MASKED, PASSWORD, documents_yaml, edit_line, mask_documents, masked_copy, readable,
+    scalar_yaml, untagged_documents,
 };
 use crate::api::raw::RawProfile;
 use crate::error::Result;
@@ -49,6 +50,14 @@ impl PackForm {
             PackForm::Manifests => "/spec/values",
         }
     }
+
+    /// The pointer of the params of a pack in this form, or `None` when the form has no params.
+    fn params_at(self) -> Option<&'static str> {
+        match self {
+            PackForm::Template => Some("/params"),
+            PackForm::Manifests => None,
+        }
+    }
 }
 
 /// True when the text `values` can hold a key that the mask of a pack covers. Each pack of virtual
@@ -77,7 +86,7 @@ pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) 
     if can_hold_secret(values, console) {
         readable(values, &what)?;
     }
-    let masked = mask_password_documents(values, &what)?;
+    let masked = mask_documents(values, &what)?;
     let masked = masked.as_deref().unwrap_or(values);
     match console {
         Some(pack) => pack.mask(masked),
@@ -86,7 +95,9 @@ pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) 
 }
 
 /// Write the mask of [`mask_pack`] over the values of each pack of `packs`, a list of packs in the
-/// form `form`. True when the mask changed a value.
+/// form `form`. Write the mask of [`mask_password_keys`](super::mask_password_keys) over the params
+/// of each pack too, such as the properties of a tier of an app profile. True when the mask
+/// changed a value.
 fn mask_packs(packs: Option<&mut Value>, form: PackForm) -> Result<bool> {
     let mut changed = false;
     let packs = packs.and_then(Value::as_array_mut);
@@ -102,6 +113,12 @@ fn mask_packs(packs: Option<&mut Value>, form: PackForm) -> Result<bool> {
                 *v = Value::String(masked);
                 changed = true;
             }
+        }
+        if let Some(params) = form.params_at().and_then(|at| pk.pointer_mut(at))
+            && let Some(masked) = masked_copy(&*params)
+        {
+            *params = masked;
+            changed = true;
         }
     }
     Ok(changed)

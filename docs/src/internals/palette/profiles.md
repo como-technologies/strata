@@ -115,9 +115,15 @@ it ends with `password`, in capitals or not, such as `adminPassword`. See
 Strata writes this mask over the values of each pack of a published version, of
 a draft, and of a cluster. Each record and each answer that `--raw-dir` saves
 hold the mask. Strata reads the values as the canonical form reads them, at each
-depth and in each document. It does not mask an empty value, a map, a list, or a
-value that holds a variable. It changes only the line of each password, and
-writes the values again only when it cannot change one line.
+depth and in each document. It changes only the line of each password, and
+writes the values again only when it cannot change one line. The params of a
+pack get the same mask, such as the properties of a tier of an app profile.
+
+Strata does not mask an empty value, a map, a list, or a value that holds a
+variable. It does not mask a value that holds a user macro,
+`{{.spectro.macro.NAME}}`, either. The name of a macro is no secret, and
+`snapshot --macros` keeps the digest of its value: see
+[A macro value changes](../../use-cases/macros.md).
 
 The root covers the mask and not the password, as for a mask of Palette. So the
 root of a version whose values hold such a key in clear changes in release
