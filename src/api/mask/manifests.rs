@@ -3,7 +3,7 @@
 //!
 //! Palette serves the content of a manifest as the profile holds it, with no mask. A Kubernetes
 //! Secret holds its values in `data` and `stringData`. So strata writes `********` over each such
-//! value of each Secret, in each document of the content, as it masks the values of a pack: see
+//! value, in each document of the content. It masks the values of a pack in the same way: see
 //! [`packs`](super::packs). A record and a saved directory then hold no such value in clear.
 //!
 //! The digest of a manifest is a digest of its content. So strata also writes `********` over the
@@ -39,9 +39,9 @@ fn can_hold_secret(content: &str) -> bool {
 /// `data` and `stringData` of each Secret.
 ///
 /// A Secret is a map whose `kind` is `Secret`, at each depth of each document, such as an item of
-/// a `List`. A value is a secret by the rule of the mask of a pack: an empty value and a value that
-/// holds a variable or a user macro stay. The mask goes into a map or a list under the two fields.
-/// Strata changes only the line of each value when it can: see [`mask_data_lines`].
+/// a `List`. A value is a secret by the rule of the mask of a pack. So an empty value stays, and so
+/// does a value that holds a variable or a user macro. The mask goes into a map or a list under the
+/// two fields. Strata changes only the line of each value when it can: see [`mask_data_lines`].
 ///
 /// Strata finds a Secret only in content that the parser reads. When the parser cannot read
 /// content that can hold a Secret, strata cannot make sure that it holds no secret in clear. Then
@@ -66,12 +66,12 @@ pub(super) fn mask_manifest(content: &str, what: &str) -> Result<String> {
 }
 
 /// Write the mask of [`mask_manifest`] over the content of each manifest of `manifests`, the
-/// manifests of the pack `pack`, and `********` over the digest of each manifest whose content the
-/// mask changed. The digest is a digest of the content, so it stays only with the content.
+/// manifests of the pack `pack`. Write `********` over the digest of each manifest whose content
+/// the mask changed, because the digest is a digest of the content.
 ///
-/// `masked` gets the uid of each such manifest. A manifest with no content, such as an entry of
-/// the pack of a template, gets the mask over its digest when `masked` holds its uid. So a caller
-/// masks the manifests with content first. True when the mask changed a content.
+/// `masked` gets the uid of each such manifest. A manifest of the pack of a template has no
+/// content. It gets the mask over its digest when `masked` holds its uid. So a caller masks the
+/// manifests with content first. True when the mask changed a content.
 pub(super) fn mask_manifests(
     manifests: Option<&mut Value>,
     pack: &str,
@@ -93,7 +93,9 @@ pub(super) fn mask_manifests(
         );
         if mask_content(m.get_mut("content"), &what)? {
             mask_field(m, "digest");
-            masked.insert(uid);
+            if !uid.is_empty() {
+                masked.insert(uid);
+            }
             changed = true;
         }
     }
@@ -101,8 +103,9 @@ pub(super) fn mask_manifests(
 }
 
 /// Write the mask of [`mask_manifests`] over the draft content and the published content of each
-/// manifest of `entities`, the answers of the route of each manifest by its uid. `masked` gets the
-/// uid of each manifest whose content the mask changed. True when the mask changed a content.
+/// manifest of `entities`. They are the answers of the route of each manifest, by its uid.
+/// `masked` gets the uid of each manifest whose content the mask changed. True when the mask
+/// changed a content.
 pub(super) fn mask_entities(
     entities: Option<&mut Value>,
     masked: &mut BTreeSet<String>,
@@ -178,9 +181,9 @@ fn mask_each_value(value: &mut Yaml) {
 }
 
 /// `text` with `'********'` in place of each value on a line `key: value` of `data` or
-/// `stringData` of a Secret. The change applies to a document whose `kind` is `Secret` on a line of
-/// its top level, and to the lines of the first indent under such a field. The caller reads the
-/// result again to check it.
+/// `stringData` of a Secret. A line of the top level of the document gives its `kind`. The change
+/// applies to the lines of the first indent under such a field. The caller reads the result again
+/// to check it.
 fn mask_data_lines(text: &str) -> String {
     let mut out = Vec::new();
     let mut document = Vec::new();

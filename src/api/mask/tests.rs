@@ -1,5 +1,5 @@
-//! The tests of the masks of a secret: the values of a pack, of a cluster group, and of an answer,
-//! and the content of a manifest.
+//! The tests of the masks: the values of a pack and of a cluster group, an answer, and the
+//! content of a manifest.
 
 use super::console::ConsolePack;
 use super::packs::{self, mask_cluster, question_values};
@@ -8,6 +8,7 @@ use crate::api::raw::RawProfile;
 use crate::api::routes as palette;
 use crate::api::{RawCluster, ReadErrors};
 use crate::content::canon::hash_yaml;
+use crate::reference::CLUSTER_PREFIX;
 use crate::snapshot::Snapshot;
 use serde_json::json;
 
@@ -871,8 +872,8 @@ const PLAIN_MANIFEST: &str = "kind: ConfigMap\ndata:\n  password: plain\n";
 /// The digest of [`PLAIN_MANIFEST`] in the documents of a test.
 const PLAIN_DIGEST: &str = "digest-of-a-config";
 
-/// The content of a manifest with the values [`CLEAR`] and [`CLEAR_BASE64`] in a Secret, in each
-/// form of YAML that the tests of the mask of a pack use. The parser reads each one.
+/// The content of a manifest with the values [`CLEAR`] and [`CLEAR_BASE64`] in a Secret. Each
+/// item is one form of YAML of the tests of the mask of a pack, and the parser reads each one.
 fn forms_of_manifests() -> Vec<String> {
     let (s, b) = (CLEAR, CLEAR_BASE64);
     vec![
@@ -1054,8 +1055,9 @@ fn a_record_and_a_saved_directory_of_a_draft_keep_no_value_of_a_secret_of_a_mani
 fn a_record_and_a_saved_directory_of_a_cluster_keep_no_value_of_a_secret_of_a_manifest_in_clear() {
     for content in forms_of_manifests() {
         let raw = manifest_cluster(&content);
+        let reference = format!("{CLUSTER_PREFIX}c1");
         let record =
-            |raw: &RawCluster| Snapshot::from_cluster(raw, None, "cluster:c1", "t0").unwrap();
+            |raw: &RawCluster| Snapshot::from_cluster(raw, None, &reference, "t0").unwrap();
         let snap = record(&raw);
         let text = snap.to_json(false).unwrap();
         assert!(no_secret_in_clear(&text), "{content}\n{text}");

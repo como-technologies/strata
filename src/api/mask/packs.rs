@@ -175,9 +175,9 @@ pub(crate) fn mask_profile(raw: &RawProfile) -> Result<Cow<'_, RawProfile>> {
 }
 
 /// Write the mask of [`mask_pack`] over the values of each pack in the documents of a cluster, as a
-/// saved directory keeps them, and the mask of [`mask_manifests`] over the content of each
-/// manifest. `cluster` is the answer of `GET /v1/spectroclusters/{uid}`, and `manifests` the
-/// answer of its `profiles/packs/manifests`.
+/// saved directory keeps them. Write the mask of [`mask_manifests`] over each manifest too.
+/// `cluster` is the answer of `GET /v1/spectroclusters/{uid}`, and `manifests` the answer of its
+/// `profiles/packs/manifests`.
 ///
 /// # Errors
 ///

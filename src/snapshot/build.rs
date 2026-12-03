@@ -74,8 +74,8 @@ impl Snapshot {
     ///
     /// [`Error::Serialize`] when strata cannot write the masked values of a pack or the masked
     /// content of a manifest. It also gives it when the parser cannot read pack values that can
-    /// hold a secret, or the content of a manifest that can hold a Secret. The build reads only
-    /// `raw`, and a field that is not there is empty.
+    /// hold a secret. The same holds for the content of a manifest that can hold a Secret. The
+    /// build reads only `raw`, and a field that is not there is empty.
     pub fn from_raw(raw: &RawProfile, reference: &str, fetched_at: &str) -> Result<Snapshot> {
         Self::from_raw_at(raw, reference, fetched_at, PROFILE_TEMPLATE)
     }
@@ -134,8 +134,8 @@ impl Snapshot {
     /// Build a snapshot of one template of a profile: [`Template::Published`] or
     /// [`Template::Draft`]. The record holds `********` over each password in the values of each
     /// pack, and over the console address of each pack of virtual machines. It also holds it over
-    /// each value of a Secret in the content of a manifest, and over the digest of such a
-    /// manifest: see [`mask_profile`].
+    /// each value of a Secret in a manifest, and over the digest of such a manifest: see
+    /// [`mask_profile`].
     fn from_raw_template(
         raw: &RawProfile,
         reference: &str,

@@ -304,8 +304,8 @@ impl RawProfile {
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] when strata cannot write a file, and [`Error::Serialize`] when it cannot write
-    /// a document, the masked values of a pack, or the masked content of a manifest. It also gives
+    /// [`Error::Io`] when strata cannot write a file. [`Error::Serialize`] when it cannot write a
+    /// document, the masked values of a pack, or the masked content of a manifest. It also gives
     /// [`Error::Serialize`] for the values of a pack that the parser cannot read and that can hold a
     /// secret. The message names the pack, and strata writes no file. The content of a manifest
     /// that the parser cannot read and that can hold a Secret gives it too, and the message names
@@ -472,8 +472,8 @@ impl RawCluster {
     /// # Errors
     ///
     /// [`Error::Io`] when strata cannot write a file. [`Error::Serialize`] when it cannot write a
-    /// document, the masked values of a cluster group, the masked values of a pack, or the masked
-    /// content of a manifest. It also gives [`Error::Serialize`] for values of a cluster group that
+    /// document or a masked text, such as the content of a manifest. It also gives
+    /// [`Error::Serialize`] for values of a cluster group that
     /// the parser cannot read, and the message names `cluster.json`. The values of a pack that the
     /// parser cannot read and that can hold a secret give it too, and the message names the pack.
     /// So does the content of a manifest that the parser cannot read and that can hold a Secret,
