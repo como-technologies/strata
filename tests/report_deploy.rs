@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::common::{Run, code_lines, fake_bin, one_line, path_with, recipe, repo_file};
+use crate::common::{Run, calls_in, code_lines, fake_bin, one_line, path_with, recipe, repo_file};
 
 /// A `gcloud` that logs each call to `$FAKE_GCLOUD/calls`, and answers as the file `$FAKE_GCLOUD/*`
 /// says. `no-secret` makes `secrets describe` fail, `no-registry` makes the registry missing, and
@@ -45,12 +45,9 @@ fn deploy_with_project(dir: &Path, args: &[&str], project: Option<&str>) -> Run 
     Run::of(&mut command)
 }
 
+/// The calls of the stand-in `gcloud` in `dir`, one line for each call.
 fn calls(dir: &Path) -> Vec<String> {
-    std::fs::read_to_string(dir.join("calls"))
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_string)
-        .collect()
+    calls_in(&dir.join("calls"))
 }
 
 /// The commands that `stderr` shows with the prefix `+ gcloud `, without the prefix.

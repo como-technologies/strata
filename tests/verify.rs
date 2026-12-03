@@ -6228,10 +6228,10 @@ fn candidate_errors_name_what_is_wrong() {
         .map(|p| serde_json::json!({"name": p["name"], "version": p["version"]}))
         .collect();
     let k8s = |extra: Value| {
-        let mut l = serde_json::json!({"name": "kubernetes", "version": "1.30.2"});
-        for (k, v) in extra.as_object().unwrap() {
-            l[k] = v.clone();
-        }
+        let l = common::merged(
+            serde_json::json!({"name": "kubernetes", "version": "1.30.2"}),
+            extra,
+        );
         let layers: Vec<Value> = std::iter::once(l).chain(core.iter().cloned()).collect();
         serde_json::json!({"name": "p", "version": "1", "registryUid": "reg-public", "layers": layers})
     };

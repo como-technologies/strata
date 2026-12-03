@@ -1517,6 +1517,14 @@ pub fn lines_of(path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// `value` with each field of `more` in its place. `more` is an object.
+pub fn merged(mut value: Value, more: Value) -> Value {
+    for (k, v) in more.as_object().unwrap() {
+        value[k] = v.clone();
+    }
+    value
+}
+
 /// The lines of the log `log` of a stand-in, one for each call. A run that calls no stand-in
 /// writes no log, and gives no line.
 pub fn calls_in(log: &Path) -> Vec<String> {

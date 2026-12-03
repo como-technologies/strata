@@ -20,7 +20,7 @@ use strata::model::profile_type::ProfileType;
 use strata::model::registry_kind::RegistryKind;
 use strata::model::update::MinorSkip;
 use strata::model::validation::{PaletteRefusal, answer_lines};
-use strata::reference::{CLUSTER_PREFIX, PROJECT_PREFIX, TAG_PREFIX};
+use strata::reference::{CLUSTER_PREFIX, TAG_PREFIX};
 use strata::render::palette_line;
 
 // ---- examples/live helpers -------------------------------------------------------------------
@@ -8333,7 +8333,7 @@ fn projects_stage(chain: [&str; 2]) -> Stage {
         0,
         r#"{"a":{"uid":"r-1","projectUid":"p-1"},"b":{"uid":"c-1","projectUid":"p-2"},"sameContent":true}"#,
     );
-    let refs = format!("{PROJECT_PREFIX}lab/{version} {PROJECT_PREFIX}prod/{version}");
+    let refs = [in_project("lab", version), in_project("prod", version)].join(" ");
     stage.strata(
         &format!("same-release {refs} --json"),
         0,
@@ -8344,19 +8344,22 @@ fn projects_stage(chain: [&str; 2]) -> Stage {
         0,
         r#"{"a":{"uid":"r-1","projectUid":"p-1"},"b":{"uid":"c-1","projectUid":"p-2"},"sameContent":true}"#,
     );
-    let by_uid = format!("{PROJECT_PREFIX}p-2/{version}");
+    let by_uid = in_project("p-2", version);
     stage.strata(
         &format!("snapshot {by_uid} -o ref-b.json"),
         0,
         &format!(r#"{{"source":{{"uid":"c-1","projectUid":"p-2","ref":"{by_uid}"}}}}"#),
     );
     stage.strata(
-        &format!("consumers {PROJECT_PREFIX}prod/{version} --list-only"),
+        &format!("consumers {} --list-only", in_project("prod", version)),
         0,
         "",
     );
     stage.strata_err(
-        &format!("snapshot {PROJECT_PREFIX}strata-live-no-project/{version} --json"),
+        &format!(
+            "snapshot {} --json",
+            in_project("strata-live-no-project", version)
+        ),
         2,
         r#"{"error":{"kind":"project-not-found","available":["lab","prod"]}}"#,
     );
@@ -12666,14 +12669,6 @@ fn masked_stage(runs: &str, variables: &serde_json::Value, compared: &serde_json
     stage.env("FAKE_MASKED", masked.to_str().unwrap());
     stage.env("PROPAGATION_MINUTES", "1");
     stage
-}
-
-/// `value` with each field of `more` in its place.
-fn merged(mut value: serde_json::Value, more: serde_json::Value) -> serde_json::Value {
-    for (k, v) in more.as_object().unwrap() {
-        value[k] = v.clone();
-    }
-    value
 }
 
 /// The variables route of the new version as Palette serves it: the mask in place of the default.
@@ -20042,9 +20037,9 @@ fn platform_boundary_sh_case_1_asks_each_command_with_the_key_of_the_lab_and_wit
     seen(&steps, &["consumers-role-key"]);
     assert!(!steps.contains("== stage 2"), "case 1 runs alone:\n{steps}");
     let calls = boundary_strata_calls(&stage);
-    let refs = format!(
-        "{PROJECT_PREFIX}{LAB_PROJECT_NAME}/wilma-data@1.0.0 {PROJECT_PREFIX}{SECOND_PROJECT}/wilma-data@1.0.0"
-    );
+    let refs = [LAB_PROJECT_NAME, SECOND_PROJECT]
+        .map(|project| in_project(project, "wilma-data@1.0.0"))
+        .join(" ");
     assert!(
         calls.contains(&format!("same-release {refs} --json")),
         "{calls}"
