@@ -129,24 +129,24 @@ mod tests {
 
     use super::run;
     use crate::book::{Mode, Runner, built_examples};
+    use crate::code_block::{headings, section};
     use crate::files::{book, output_dir};
 
     /// The page of the questions, in the book.
     const PAGE: &str = "reference/record-questions.md";
 
-    /// Each question of the page `page`: its heading, and the name of each output that its section
-    /// includes.
+    /// Each question of the page `page`: the text of its `##` heading, and the name of each output
+    /// that its section includes.
     fn questions(page: &str) -> Vec<(String, Vec<String>)> {
         let include = Regex::new(r"\{\{#include \.\./output/([^}]+)\.txt\}\}").unwrap();
-        page.split("\n## ")
-            .skip(1)
-            .map(|part| {
-                let (heading, body) = part.split_once('\n').unwrap_or((part, ""));
+        headings(page, 2)
+            .into_iter()
+            .map(|heading| {
                 let names = include
-                    .captures_iter(body)
+                    .captures_iter(section(page, heading))
                     .map(|c| c[1].to_string())
                     .collect();
-                (heading.to_string(), names)
+                (heading.trim_start_matches("## ").to_string(), names)
             })
             .collect()
     }

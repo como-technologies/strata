@@ -80,12 +80,7 @@ pick_jq='.registries[] | select(.registry == $r) | .versions as $v | ($v | map(.
 
 # platform_var NAME: the value of the variable NAME that a plan of the platform reads: its value in
 # terraform/terraform.tfvars, or else its default in terraform-platform/variables.tf
-platform_var() {
-  local value
-  value=$(var "$1")
-  [ -n "$value" ] || value=$(sed -n -E '/^variable "'"$1"'" \{/,/^\}/ s/^ *default *= *"?([^"]*)"? *$/\1/p' "$platform/variables.tf")
-  echo "$value"
-}
+platform_var() { var_or_default "$1" "$platform"; }
 
 # What the pins are with each value of packs_from_oci (#1055, #1077). A file of the pins from the
 # other value can name a version that the plan does not find.

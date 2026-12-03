@@ -4,7 +4,9 @@
 
 use std::path::Path;
 
-use crate::common::{OUTPUT_FOLDER, outside_code_blocks, repo_file, walk, without_code};
+use crate::common::{
+    BOOK_FOLDER, OUTPUT_FOLDER, outside_code_blocks, repo_file, walk, without_code,
+};
 
 /// The words that only an example holds, in lower case, with their plurals.
 const EXAMPLE_WORDS: [&str; 4] = ["hub", "hubs", "spoke", "spokes"];
@@ -36,7 +38,7 @@ fn example_words(text: &str) -> Vec<(usize, String)> {
 fn places() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut out = Vec::new();
-    for path in walk(&root.join("docs/src")) {
+    for path in walk(&root.join(BOOK_FOLDER)) {
         let rel = path
             .strip_prefix(root)
             .unwrap()

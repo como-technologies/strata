@@ -15,6 +15,7 @@ use super::cloud::{CloudSources, read_code, read_rules};
 use super::model::{DIRECTORY, Fact, load, split_request};
 use super::sets::{Set, SetRead, closed_sets, reads};
 use crate::checks::anchors;
+use crate::code_block::{heading_section, headings};
 use crate::code_span::code_spans;
 use crate::files::{book, files_with_ext, pages};
 use crate::pages::{LIVE_EXAMPLE_PAGE, LIVE_RUNS_PAGE};
@@ -190,15 +191,13 @@ fn requests_in(cell: &str) -> Vec<String> {
         .collect()
 }
 
-/// The table rows of the section `heading` of `page`, up to the next `##` heading.
-fn section_lines<'a>(page: &'a str, heading: &'a str) -> impl Iterator<Item = &'a str> {
-    let mut inside = false;
-    page.lines().filter(move |line| {
-        if line.starts_with("## ") {
-            inside = line.trim_end() == heading;
-        }
-        inside && line.starts_with('|')
-    })
+/// The table rows of the section `heading` of `page`, as [`heading_section`] cuts it. A page with
+/// no such section gives no row.
+fn section_lines<'a>(page: &'a str, heading: &str) -> impl Iterator<Item = &'a str> {
+    heading_section(page, heading)
+        .into_iter()
+        .flat_map(str::lines)
+        .filter(|line| line.starts_with('|'))
 }
 
 /// The shape of each request in the first column of the tables of `page`: a code span that
@@ -231,11 +230,10 @@ pub(super) fn rule_rows(page: &str) -> BTreeMap<String, BTreeSet<String>> {
     rows
 }
 
-/// The anchor of each `##` heading of `page`.
+/// The anchor of each `##` heading of `page`, outside the fenced blocks.
 pub(super) fn section_headings(page: &str) -> BTreeSet<String> {
-    let level_two: String = page
-        .lines()
-        .filter(|line| line.starts_with("## "))
+    let level_two: String = headings(page, 2)
+        .into_iter()
         .map(|line| format!("{line}\n"))
         .collect();
     anchors(&level_two)

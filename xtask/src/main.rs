@@ -23,6 +23,16 @@
 mod book;
 mod chapters;
 mod checks;
+// The read of the headings and of a section of a page of the book. The check of the facts and a test
+// of a chapter read a section with it, and so do the tests. So the checks and the tests cut a section
+// in one way, and a line in a code block is no heading. The checks use no other helper of it.
+#[path = "../../tests/common/code_block.rs"]
+#[allow(dead_code)]
+mod code_block;
+// The character of a name of code. The check of the copies reads a name of Go and a word of a value
+// with it, and so do the tests. So the check and the tests read a name in one way.
+#[path = "../../tests/common/code_name.rs"]
+mod code_name;
 mod comment_words;
 // The read of the code spans of a text of the book. The check of the facts reads the code spans of
 // a cell with it, and so do the tests. So the check and the tests read a code span in one way. The

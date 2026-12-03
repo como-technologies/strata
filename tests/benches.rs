@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::common::repo_file;
+use crate::common::{BUILD_TEST_PAGE, book_file, repo_file};
 
 /// The names of the benchmark targets: the files `benches/*.rs`, without the extension, sorted.
 fn targets() -> Vec<String> {
@@ -59,7 +59,7 @@ fn the_root_package_leaves_the_benches_directory_to_its_package() {
 /// a benchmark that nobody knows how to read.
 #[test]
 fn the_book_names_each_bench_target() {
-    let page = repo_file("docs/src/development/build-test.md");
+    let page = repo_file(&book_file(BUILD_TEST_PAGE));
     assert!(page.contains("\n## The benchmarks\n"));
     for name in targets() {
         assert!(

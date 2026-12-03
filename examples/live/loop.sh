@@ -174,8 +174,7 @@ if stage 3 "the publish"; then
 fi
 
 if stage 4 "before a build"; then
-  engine=$(var cloud)
-  engine=${engine:-aws}
+  engine=$(var_or_default cloud)
   case "$engine" in aws|eks|gcp|gke) ;; *) die "no body of a create for the cloud '$engine'" ;; esac
   create_body "$engine" "$REL" strata-loop-build build.json
   check build-body 0 "#385: the body of the create names the release profile and the cloud account $account_name" -- \

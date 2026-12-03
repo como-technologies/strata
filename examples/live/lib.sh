@@ -125,6 +125,17 @@ var() {
     "${TFVARS:-$live/terraform/terraform.tfvars}" 2> /dev/null | head -n 1
 }
 
+# var_or_default NAME [MODULE]: the value of the variable NAME for a plan of the module MODULE. It is
+# the value of var, or else the default in MODULE/variables.tf. MODULE is terraform/ when not given.
+# So no script keeps a copy of a default, such as the name of cluster A.
+var_or_default() {
+  local value
+  value=$(var "$1")
+  [ -n "$value" ] \
+    || value=$(sed -n -E '/^variable "'"$1"'" \{/,/^\}/ s/^ *default *= *"?([^"]*)"? *$/\1/p' "${2:-$live/terraform}/variables.tf")
+  echo "$value"
+}
+
 # create_body ENGINE PROFILE NAME FILE: write the body of the create of a cluster named NAME to FILE,
 # from preflight/ENGINE.json and the tenant: the profile with the uid PROFILE, the cloud account of
 # terraform.tfvars, and its region and zone. ENGINE is aws, eks, gcp, or gke. It stops the script
@@ -141,12 +152,11 @@ create_body() {
       ;;
     gcp|gke)
       account_name=$(var gcp_cloud_account_name); account_kind=gcp
-      region=$(var gcp_region); region=${region:-us-east1}; az=$(var gcp_zone); az=${az:-${region}-b}
+      region=$(var_or_default gcp_region); az=$(var gcp_zone); az=${az:-${region}-b}
       ssh_key=""; project=$(var gcp_project)
       ;;
   esac
-  # the name_prefix of the example defaults to strata-live
-  [ "$engine" = eks ] && account_name="$( { var name_prefix; } | grep . || echo strata-live)-eks"
+  [ "$engine" = eks ] && account_name="$(var_or_default name_prefix)-eks"
   "$live/api.sh" get "/v1/cloudaccounts/summary" > accounts.json 2> accounts.err || die "cannot list the cloud accounts; see $PWD/accounts.err"
   A=$(jq -r --arg n "$account_name" --arg k "$account_kind" '.items[] | select(.metadata.name == $n and .kind == $k) | .metadata.uid' accounts.json | head -n 1)
   [ -n "$A" ] || die "no cloud account named $account_name of kind $account_kind in the project; the summary lists: $(jq -r '.items[] | "\(.metadata.name) (\(.kind))"' accounts.json | paste -sd ', ' -)"

@@ -9,15 +9,15 @@ use serde_yaml::Value;
 use strata::config::KEY_VARS;
 
 use crate::common::{
-    CommandExt, block_with, fake_bin, go_line, kubectl_args, kubectl_input, on_path, page_section,
-    path_with, recipe, repo_file, run_with_kubectl, script, steps, strings, text, toml_value, walk,
+    CommandExt, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_USE_CASE_PAGE, block_with, book_file,
+    fake_bin, go_line, kubectl_args, kubectl_input, on_path, page_section, path_with, recipe,
+    repo_file, repo_yaml, run_with_kubectl, script, steps, strings, text, toml_value, walk,
     workflow, workflow_text,
 };
 
 /// A file of `deploy/observer/`, parsed as one YAML document.
 fn deploy_doc(file: &str) -> Value {
-    serde_yaml::from_str(&repo_file(&format!("deploy/observer/{file}")))
-        .unwrap_or_else(|e| panic!("{file}: not YAML: {e}"))
+    repo_yaml(&format!("deploy/observer/{file}"))
 }
 
 /// The flag of the observer that names a set of clusters. Its component in `deploy/observer/` and its
@@ -599,8 +599,7 @@ const KUBE_VOLUME: &str = "kube-credentials";
 
 /// A file of a component, `deploy/observer/<folder>/`, parsed as one YAML document.
 fn component_doc(folder: &str, file: &str) -> Value {
-    serde_yaml::from_str(&repo_file(&format!("deploy/observer/{folder}/{file}")))
-        .unwrap_or_else(|e| panic!("{folder}/{file}: not YAML: {e}"))
+    repo_yaml(&format!("deploy/observer/{folder}/{file}"))
 }
 
 /// A file of `deploy/observer/pods/`, parsed as one YAML document.
@@ -917,8 +916,7 @@ fn the_component_lists_its_files_and_each_holds_one_object() {
         );
         assert_eq!(pods_doc(file)["kind"], kind, "{file}");
     }
-    let example: Value =
-        serde_yaml::from_str(&repo_file("examples/observer-pods/kustomization.yaml")).unwrap();
+    let example = repo_yaml("examples/observer-pods/kustomization.yaml");
     assert_eq!(strings(&example["resources"]), ["../../deploy/observer"]);
     assert_eq!(
         strings(&example["components"]),
@@ -1085,8 +1083,7 @@ fn the_alerts_component_adds_the_flag_and_two_read_only_volumes_and_no_object() 
 /// address at the mount of the Secret, from the key with the name of the channel.
 #[test]
 fn the_example_of_the_alerts_makes_the_config_map_of_the_file_that_the_flag_reads() {
-    let example: Value =
-        serde_yaml::from_str(&repo_file("examples/observer-alerts/kustomization.yaml")).unwrap();
+    let example = repo_yaml("examples/observer-alerts/kustomization.yaml");
     assert_eq!(strings(&example["resources"]), ["../../deploy/observer"]);
     assert_eq!(
         strings(&example["components"]),
@@ -1156,7 +1153,7 @@ fn book_alerts_kustomization() -> Value {
     let mut file: Value =
         serde_yaml::from_str(&block_with(&install_steps(), "yaml", "kind: Kustomization")).unwrap();
     let added: Value = serde_yaml::from_str(&block_with(
-        &page_section("docs/src/automation/observer.md", "### Add the alerts"),
+        &page_section(&book_file(OBSERVER_PAGE), "### Add the alerts"),
         "yaml",
         "configMapGenerator",
     ))
@@ -1224,13 +1221,13 @@ fn the_kustomization_that_the_book_gives_for_the_alerts_names_the_namespace_of_t
     assert_eq!(&book["namespace"], namespace, "step 5 of the install");
 
     let use_case: Value = serde_yaml::from_str(&block_with(
-        &repo_file("docs/src/use-cases/observer.md"),
+        &repo_file(&book_file(OBSERVER_USE_CASE_PAGE)),
         "yaml",
         "configMapGenerator",
     ))
     .unwrap();
     let development: Value = serde_yaml::from_str(&block_with(
-        &repo_file("docs/src/development/observer-deploy.md"),
+        &repo_file(&book_file(OBSERVER_DEPLOY_PAGE)),
         "yaml",
         "configMapGenerator",
     ))
@@ -1276,7 +1273,7 @@ fn kubectl_kustomize_renders_the_book_kustomization_with_the_config_map_in_the_n
 
 /// The section "Install with kubectl" of the page of the service, up to the next section.
 fn install_steps() -> String {
-    page_section("docs/src/automation/observer.md", "## Install with kubectl")
+    page_section(&book_file(OBSERVER_PAGE), "## Install with kubectl")
 }
 
 /// The word of `block` after the word `before`.
@@ -1340,7 +1337,7 @@ fn step_5_of_the_install_names_the_folder_and_the_image_and_no_step_names_a_pull
     assert!(kustomization.get("patches").is_none(), "{yaml}");
 
     assert!(pod().get("imagePullSecrets").is_none());
-    let helm = page_section("docs/src/automation/observer.md", "## Install with Helm");
+    let helm = page_section(&book_file(OBSERVER_PAGE), "## Install with Helm");
     for text in [&steps, &helm] {
         for pull in [
             "imagePullSecrets",

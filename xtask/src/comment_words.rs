@@ -317,14 +317,17 @@ mod tests {
         );
     }
 
-    /// The criterion of #974. A file name that is not UTF-8 stops the check only when the check
-    /// reads the file, as it stops `just copies`. So such a name of an image is out.
+    /// The criteria of #974 and #1087. A file name that is not UTF-8 stops the check only when the
+    /// check reads the file, as it stops `just copies`. So such a name of an image is out. Such a
+    /// name in a folder that a tool writes is out too, because [`GENERATED`] reads the path that the
+    /// tree gives.
     #[test]
     fn a_file_name_that_is_not_utf_8_stops_the_check_only_for_a_file_that_it_reads() {
         use std::os::unix::ffi::OsStrExt;
 
         for (name, error) in [
             (&b"caf\xe9.png"[..], None),
+            (&b"docs/gruvbox/caf\xe9.css"[..], None),
             (
                 &b"caf\xe9.rs"[..],
                 Some("git diff: the file name \"b/caf\\351.rs\" is not UTF-8"),
@@ -333,6 +336,7 @@ mod tests {
             let repo = Repo::new();
             repo.commit("base");
             let file = repo.path().join(std::ffi::OsStr::from_bytes(name));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, "// A short one.\n").unwrap();
             repo.stage();
             let found = check(repo.path(), "main");

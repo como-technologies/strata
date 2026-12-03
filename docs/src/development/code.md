@@ -375,18 +375,26 @@ ASD-STE100.
 - Put a helper that two test files use in `tests/common/mod.rs`. Compare
   against the `const` of the crate, not against a copy of its text. A test that
   pins the text of a schema id on purpose can stay, with a comment that says so.
-- A const of `tests/docs.rs` names a page of the book from `docs/src/`, such as
-  `CODE_PAGE`. A list of the files of the repository names the page from the root
-  of the repository, with `book_file`. Do not write the page again in that form.
-  A page that a check of `xtask` also reads has its const in `tests/common/pages.rs`,
-  such as `LIVE_RUNS_PAGE`. `xtask` includes that file.
+- A const names a page of the book from `BOOK_FOLDER`, `docs/src/`, such as `CODE_PAGE`.
+  A page that one test file reads has its const in that file. A page that two test files
+  read has its const in `tests/common/mod.rs`, such as `INSTALL_PAGE`. A page that a
+  check of `xtask` also reads has its const in `tests/common/pages.rs`, such as
+  `LIVE_RUNS_PAGE`. `xtask` includes that file.
+- `book_file` of `tests/common/mod.rs` gives the path of a page from the root of the
+  repository. `repo_file`, `page_section`, and a list of the files of the repository read
+  that path. Do not write the page again in that form.
 - `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
   the root of the repository. A test reads the folder from it, and does not write it again.
 - A test of another package uses a helper of `tests/common/` with `#[path]`. It does not copy the
   helper. Put such a helper in a file of its own, not in `mod.rs`, which only the root package
-  uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_span.rs`,
+  uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_name.rs`, `code_span.rs`,
   `download.rs`, `git.rs`, `pages.rs`, `palette.rs`, `process.rs`, `route.rs`, `sentences.rs`,
   `server.rs`, `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
+- `name_char` of `tests/common/code_name.rs` tells a character of a name of code: a letter, a
+  digit, or `_`. The tests and the check of the copies in `xtask` read a name with it, and
+  `word_char` of the check adds `-`. Two rules differ on purpose. GitHub reads a mention after a
+  letter or a digit of ASCII only, so `answer_tags.rs` tests ASCII. A key of a Kubernetes Secret
+  can also hold `.` and `-`, so `is_secret_key` of `tests/ci_scripts.rs` keeps its own rule.
 - A file of `tests/common/` that `xtask` includes cannot name an item of `xtask`, because the
   tests of strata include it too. So `marks_of` of `sentences.rs` keeps its own text of the
   extensions `rs` and `go`. A test of `xtask` compares each one with `Lang`.
@@ -409,11 +417,16 @@ ASD-STE100.
 - A test that reads a section of a page uses `page_section` of `tests/common/mod.rs`. For a
   text, it uses `section` of `tests/common/code_block.rs`, or `heading_section` when the text can
   have no such section. A section ends at the next heading of its level or of a higher level,
-  outside a code block. The tests of `strata-report-endpoint` include the file with `#[path]`.
-  Do not cut a section by hand.
+  outside a code block. `headings` of the same file gives the headings of one level, outside a
+  code block. The tests of `strata-report-endpoint` and the checks of `xtask` include the file
+  with `#[path]`. Do not cut a section or read a heading by hand.
 - A test that reads a part with no heading does not cut the text by hand.
   `blocks_of` of `tests/docs.rs` gives each paragraph and each list item of a page, and
-  `code_blocks` gives a fenced block. A test parses a YAML file with `serde_yaml`.
+  `code_blocks` gives a fenced block. A test parses a YAML file of the repository with `repo_yaml`
+  of `tests/common/mod.rs`, and another YAML text with `serde_yaml`.
+- `item_with_id` finds the item of a list by its `id`. `tests/docs.rs` has one for a YAML
+  document of the repository. `crates/strata-preflight/tests/cli.rs` has one for a JSON output of
+  the binary. The two read two types of value in two packages, so each package keeps its own.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.

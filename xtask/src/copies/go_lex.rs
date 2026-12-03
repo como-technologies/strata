@@ -2,6 +2,7 @@
 
 use super::keyword::Keyword;
 use super::token::{Delim, Token};
+use crate::code_name::name_char;
 use crate::quoted;
 
 /// The keywords of Go after which the end of a line gives no `;`. `break`, `continue`,
@@ -247,10 +248,7 @@ impl Lexer {
 
     fn word(&mut self) {
         let start = self.at;
-        while self
-            .peek(0)
-            .is_some_and(|c| c.is_alphanumeric() || c == '_')
-        {
+        while self.peek(0).is_some_and(name_char) {
             self.at += 1;
         }
         let text = self.chars[start..self.at].iter().collect();

@@ -16,8 +16,7 @@ script=preflight
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 [ -x "$strata" ] || die "no strata binary at $strata; run just build"
 
-cloud=$(var cloud)
-cloud=${cloud:-aws}
+cloud=$(var_or_default cloud)
 while [ $# -gt 0 ]; do
   case "$1" in
     --cloud) cloud=$2; shift 2 ;;
@@ -29,8 +28,8 @@ case "$cloud" in aws|eks|gcp|gke) ;; *) die "no lab for the cloud '$cloud'" ;; e
 region=$(var region); region=${region:-us-east-2}
 aws_profile=$(var aws_profile)
 gcp_project=$(var gcp_project)
-cluster_a=$(var cluster_name); cluster_a=${cluster_a:-fred}
-cluster_b=$(var second_cluster_name); cluster_b=${cluster_b:-barney}
+cluster_a=$(var_or_default cluster_name)
+cluster_b=$(var_or_default second_cluster_name)
 
 run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/preflight}
 mkdir -p "$run" && cd "$run" || exit 2

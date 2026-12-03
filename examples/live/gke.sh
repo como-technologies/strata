@@ -37,8 +37,7 @@ wait_running "$C"
 R=$(out release_profile_uid)
 NAME=$(out profile_name)
 gcp_project=$(var gcp_project)
-gcp_region=$(var gcp_region)
-gcp_region=${gcp_region:-us-east1}
+gcp_region=$(var_or_default gcp_region)
 
 summary() {
   write_summary "managed engine test: GKE" ", cluster $(md span "$C"), release $(md span "$R")."

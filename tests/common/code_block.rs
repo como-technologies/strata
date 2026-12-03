@@ -1,11 +1,12 @@
 //! The read of the fenced code blocks of a markdown text, as the markdown of GitHub reads them.
 //! The tests of the root package read a block of the book with it, and the text of a markdown
-//! output outside its blocks. They also read the section under a heading with it, so a line in a
-//! block is no heading.
+//! output outside its blocks. They also read the headings and the section under a heading with it,
+//! so a line in a block is no heading.
 //!
-//! The unit tests of `src/text.rs`, the report tests of `strata-preflight`, and the tests of
-//! `strata-report-endpoint` include this file with `#[path]`. So each test reads a fence and a
-//! section in one way, and a change of the rule changes this file only.
+//! The unit tests of `src/text.rs`, the report tests of `strata-preflight`, the tests of
+//! `strata-report-endpoint`, and the checks of `xtask` include this file with `#[path]`. So each
+//! test and check reads a fence and a section in one way, and a change of the rule changes this
+//! file only.
 
 /// A line of a markdown text, and its place in or out of the fenced blocks.
 enum Line<'a> {
@@ -83,6 +84,18 @@ fn heading_level(line: &str) -> Option<usize> {
         && (1..=6).contains(&marks)
         && (after.is_empty() || after.starts_with([' ', '\t'])))
     .then_some(marks)
+}
+
+/// The headings of `markdown` with `level` marks `#`, such as each `## ...` line for the level 2,
+/// in order. A line in a fenced block is no heading.
+pub fn headings(markdown: &str, level: usize) -> Vec<&str> {
+    lines(markdown)
+        .into_iter()
+        .filter_map(|line| match line {
+            Line::Text(text) if heading_level(text) == Some(level) => Some(text),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The section of `markdown` from the line `heading`, such as `### Install`, outside the fenced

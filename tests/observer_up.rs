@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use crate::common::{
-    CommandExt, FAKE_PORT_FORWARD, LIVE_EXAMPLE_PAGE, copy_scripts, executable, fake_bin,
-    just_dry_run, observer_style_pages, on_path, path_with, repo_file, text, walk,
+    CommandExt, FAKE_PORT_FORWARD, LIVE_EXAMPLE_PAGE, OBSERVER_PAGE, book_file, copy_scripts,
+    executable, fake_bin, headings, just_dry_run, observer_style_pages, on_path, one_line,
+    path_with, repo_file, section, text, walk,
 };
 
 /// The key of Palette in a run. A run must not show it in an argument of `kubectl` or in a file.
@@ -868,7 +869,7 @@ fn the_recipes_pass_the_cluster_and_the_tag_and_the_flags_to_the_script() {
 
 #[test]
 fn the_live_example_names_the_script_and_the_three_recipes_with_what_each_needs() {
-    let page = repo_file("docs/src/development/live-example.md");
+    let page = repo_file(&book_file(LIVE_EXAMPLE_PAGE));
     let one = page.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         page.contains("| `observer-up.sh` |"),
@@ -881,10 +882,7 @@ fn the_live_example_names_the_script_and_the_three_recipes_with_what_each_needs(
     ] {
         assert!(one.contains(needle), "the page lacks {needle}");
     }
-    let section = one
-        .split("## A test cluster")
-        .nth(1)
-        .expect("the page has the section A test cluster");
+    let section = one_line(section(&page, "## A test cluster"));
     for needle in [
         "`kubectl`",
         "`gh`",
@@ -958,8 +956,8 @@ fn the_build_of_the_observer_in_its_folder_leaves_a_binary_that_git_ignores() {
 
 #[test]
 fn the_page_of_the_observer_has_the_five_steps_from_the_baseline_to_the_check() {
-    let page = repo_file("docs/src/automation/observer.md");
-    let headings: Vec<&str> = page.lines().filter(|l| l.starts_with("## ")).collect();
+    let page = repo_file(&book_file(OBSERVER_PAGE));
+    let headings = headings(&page, 2);
     let at = |h: &str| {
         headings
             .iter()
@@ -980,11 +978,7 @@ fn the_page_of_the_observer_has_the_five_steps_from_the_baseline_to_the_check() 
         at("## The baseline and the check") + 1
     );
 
-    let section = page
-        .split("## The baseline and the check\n")
-        .nth(1)
-        .and_then(|s| s.split("\n## ").next())
-        .unwrap();
+    let section = section(&page, "## The baseline and the check");
     let steps: Vec<&str> = section
         .lines()
         .filter(|l| l.chars().next().is_some_and(|c| c.is_ascii_digit()))
