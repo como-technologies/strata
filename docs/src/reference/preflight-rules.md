@@ -99,7 +99,7 @@ template does. Then the rule is `SKIP`, and a check runs only with a value:
 - Test an object, such as `.before` or `.account`, with `!= null`. An object has
   no empty form.
 
-The `when` tests each text that a template of the check fills in, such as the
+The `when` tests each text that a template of the check reads, such as the
 region of `--region {{ .entity.spec.cloudConfig.region }}`. Or the template
 names a value in place of an empty text, as `eks-role-no-eks-policy` names
 `worker-pool` for a pool with no name. An empty location of a GKE cluster is no
@@ -116,12 +116,17 @@ a body, and in a message. It removes the empty items in the same way as a `when`
 - An edge host with an empty `hostUid`: `edgeHosts` of the world does not hold
   it. See [The world document](#the-world-document).
 
-When Palette refuses an empty item, the check fails, and its message says that
-the item is empty. `ssh-key-format` and `eks-irsa-roles` do so. When the
-validate route refuses the item, `palette-validate` gives that answer, and
-another check skips the item. So `eks-public-cidrs` skips an empty CIDR. A body
-that is a document of the world, such as the entity for the validate route,
-keeps each empty item, and Palette answers for it.
+When Palette or the cloud refuses an empty item, the check fails, and its message
+says that the item is empty. Palette refuses an empty SSH key, so `ssh-key-format`
+fails it. IAM refuses an empty policy ARN, so `eks-irsa-roles` fails it. The code
+of Palette shows the refusal of the SSH key; no live run shows it yet.
+
+When the validate route refuses the item, `palette-validate` gives that answer,
+and another check skips the item. So `eks-public-cidrs` skips an empty CIDR,
+which the validate route of EKS refuses with `InvalidCidr`. The code of Palette
+shows it; no live run shows it yet. A body that is a document of the world, such
+as the entity for the validate route, keeps each empty item, and Palette answers
+for it.
 
 The tests of the catalog read each fixture of each rule:
 
@@ -133,8 +138,8 @@ The tests of the catalog read each fixture of each rule:
   makes the same commands and the same requests, and gives the same verdict and
   the same messages. A check that fails an empty item names it as empty.
 - A test puts a copy of each object of each list in front of the object, with an
-  empty `id`. Each check gives the same answer, and a check of the subnet ids
-  sends the same body.
+  empty `id`. Each check gives the same answer, and no body of a request holds a
+  new empty item.
 
 ## The reproduce lines
 

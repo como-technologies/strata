@@ -1356,14 +1356,15 @@ field, a value, an input, or an option is in the sections above.
   - `eks-public-cidrs` and `pack-cloud-support` name no empty item in a message.
     `eks-public-cidrs` gives `PASS` for a list of only empty CIDRs, and `palette-validate` gives
     the refusal of Palette.
-  - `ssh-key-format` and `eks-irsa-roles` still give `FAIL` for an empty item, because Palette
-    refuses it. The message says that the item is empty, such as "sshKeys entry 1 is empty".
+  - `ssh-key-format` and `eks-irsa-roles` still give `FAIL` for an empty item. Palette refuses an
+    empty SSH key, and IAM refuses an empty policy ARN. The message says that the item is empty,
+    such as "sshKeys entry 1 is empty".
   - `subnet-ips` and `lb-subnet-tags` put no empty id in the filter of their command, and
     `eks-public-subnet-mapping` puts none in its body. Before, the filter held `Values=,subnet-1`.
-  - A rule is `SKIP` when its check fills in an empty text. Before, it gave `ERROR` and exit `2`.
-    The texts are the region, the location, the project, the subscription, the resource group,
-    the role ARN of the account, and the cluster name. They are also the uid of a profile, the
-    datacenter, the version of the Kubernetes pack, and the name of an addon.
+  - A rule is `SKIP` when a template of its check reads an empty text. Before, it gave `ERROR`
+    and exit `2`. The texts are the region, the location, the project, the subscription, the
+    resource group, the role ARN of the account, and the cluster name. They are also the uid of a
+    profile, the datacenter, the version of the Kubernetes pack, and the name of an addon.
   - `eks-addon-version` is `SKIP` for a first addon with no name, on an account that is not Pod
     Identity. Before, it asked EKS for the addon `?`.
   - `gke-version-not-offered` and `gke-pool-roll` read the region in place of an empty

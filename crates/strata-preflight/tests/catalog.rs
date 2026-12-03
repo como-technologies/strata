@@ -2620,8 +2620,8 @@ fn fails_on_the_world(outcome: &Outcome) -> bool {
 /// The test takes each path to a text in each fixture of each rule, and puts an empty text there.
 /// A path through a list puts an empty text in place of each item. When the `when` of the rule
 /// still holds, the check runs, and it does not fail on the world. So the `when` tests each text
-/// that the check fills in. An empty region and an empty name of the first addon make their rules
-/// `SKIP`, and not `ERROR` (#1088).
+/// that a template of the check reads. An empty region and an empty name of the first addon make
+/// their rules `SKIP`, and not `ERROR` (#1088).
 #[test]
 fn an_empty_text_at_a_path_of_the_world_makes_no_check_fail_on_the_world() {
     let catalog = catalog::builtin().unwrap();
