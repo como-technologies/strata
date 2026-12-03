@@ -8501,7 +8501,7 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
     );
     assert_eq!(posts[0]["spec"]["version"], "1.0.0");
     // the search asks for the tenant versions, in the project
-    let searches = stage.sent("POST", PROFILE_SEARCH);
+    let searches = stage.sent(Method::Post.as_str(), PROFILE_SEARCH);
     assert_eq!(searches.len(), 1, "{searches:?}");
     assert_eq!(searches[0]["filter"]["scope"], "tenant");
     let request = std::fs::read_to_string(

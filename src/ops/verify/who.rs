@@ -133,7 +133,7 @@ mod tests {
     use super::*;
     use crate::api::Method;
     use crate::api::codes::Denial;
-    use crate::api::routes::{EACH_SCOPE, access_denied_message, error_body};
+    use crate::api::routes::{AUDIT_LOG, EACH_SCOPE, access_denied_message, error_body};
     use crate::error::Error;
 
     #[test]
@@ -142,7 +142,7 @@ mod tests {
         // Palette ends a body with a newline
         let refused = Error::Api {
             method: Method::Get,
-            path: "/v1/audits".into(),
+            path: AUDIT_LOG.into(),
             status: 403,
             body: format!("{}\n", error_body(Denial::Route.as_str(), &message)),
             retry_after: None,
@@ -160,7 +160,7 @@ mod tests {
         // a request that did not complete gives its message
         let dropped = Error::Transport {
             method: Method::Get,
-            path: "/v1/audits".into(),
+            path: AUDIT_LOG.into(),
             message: "connection reset".into(),
         };
         assert_eq!(

@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
+use super::fresh::ROUTE_HELPERS;
 use super::keyword::Keyword;
 use super::place::{Class, Context, Literal, Roles, literals};
 use super::rust::Declared;
 use super::rust_sets::rename;
+use super::source::SHARED_TESTS;
 use super::token::Token;
 use super::*;
 use crate::files::TestLines;
@@ -1603,25 +1605,26 @@ fn a_route_const_of_the_route_helpers_is_no_copy_of_a_const_of_the_library_that_
     );
     repo.commit("base");
     repo.branch("change");
+    let helpers = format!("{SHARED_TESTS}/{ROUTE_HELPERS}");
+    let other = format!("{SHARED_TESTS}/mod.rs");
     repo.write(
-        "tests/common/palette.rs",
+        &helpers,
         "pub const LISTING: &str = \"/v1/things/metadata\";\n\
          pub const WORD: &str = \"thing-x\";\n\
          pub const OPEN: &str = \"/v1/open\";\n",
     );
-    repo.write(
-        "tests/common/mod.rs",
-        "pub const OTHER: &str = \"/v1/others/metadata\";\n",
-    );
+    repo.write(&other, "pub const OTHER: &str = \"/v1/others/metadata\";\n");
     repo.commit("change");
 
     let (findings, _) = copies(&repo);
     assert_eq!(
         findings,
         [
-            "tests/common/mod.rs:1 [const] OTHER = \"/v1/others/metadata\": the value of OTHER (src/lib.rs:4)",
-            "tests/common/palette.rs:2 [const] WORD = \"thing-x\": the value of WORD (src/lib.rs:2)",
-            "tests/common/palette.rs:3 [const] OPEN = \"/v1/open\": the value of OPEN (src/lib.rs:3)",
+            format!(
+                "{other}:1 [const] OTHER = \"/v1/others/metadata\": the value of OTHER (src/lib.rs:4)"
+            ),
+            format!("{helpers}:2 [const] WORD = \"thing-x\": the value of WORD (src/lib.rs:2)"),
+            format!("{helpers}:3 [const] OPEN = \"/v1/open\": the value of OPEN (src/lib.rs:3)"),
         ]
     );
 }

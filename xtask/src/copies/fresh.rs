@@ -18,7 +18,7 @@ use crate::files::Lang;
 const SMALLEST_BODY: usize = 6;
 
 /// The file of the route helpers that the tests share, in [`SHARED_TESTS`].
-const ROUTE_HELPERS: &str = "palette.rs";
+pub(super) const ROUTE_HELPERS: &str = "palette.rs";
 
 /// True when `holder` of `file` is a const of a route in the file [`ROUTE_HELPERS`], and `other` of
 /// `other_file` is a const of the code with that route that `file` cannot name.
