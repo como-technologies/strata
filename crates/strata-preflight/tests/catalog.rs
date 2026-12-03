@@ -1,4 +1,4 @@
-//! Every rule of the catalog that naadded.iter().all(|m| m.contains("empty"))es a test runs it: the check fails on the fault fixture and
+//! Every rule of the catalog that names a test runs it: the check fails on the fault fixture and
 //! passes on the clean one. A rule whose `when` does not hold on its fixture fails the test too,
 //! so a guard cannot hide a check that never runs. Each fixture file under rules/fixtures/ belongs
 //! to a rule, and each fixture a rule names exists.
@@ -2440,7 +2440,7 @@ impl Did {
             && self.verdict == Verdict::Failed
             && before.messages.iter().all(|m| self.messages.contains(m))
             && !added.is_empty()
-            && added.iter().all(|m| m.contains(EMPTY))
+            && added.iter().all(|m| m.contains("empty"))
     }
 }
 
