@@ -1349,12 +1349,26 @@ field, a value, an input, or an option is in the sections above.
     pack or the manifest. So do such values of a cluster group with a key that
     is a map. Strata writes no record, and `--raw-dir` and `save_dir` save no
     file.
+  - The read of a draft also writes the masks of a record over the values of a
+    pack with a password field. So the mask finds each copy in the values as
+    Palette gives them, also when the mask of a field writes the values again.
+- **Each mask that reads keys refuses a text that can hold the tag of binary
+  data.** Kubernetes and Helm read a scalar with the tag `!!binary` as the text
+  of its base64, and the parser of strata does not. So such a key can name a
+  password, and such a `kind` can be `Secret`. Such values of a pack or of a
+  cluster group, and such content of a manifest, give `serialize`. The message
+  names the pack, the manifest, or the values of the cluster group. Strata
+  writes no record, and `--raw-dir` and `save_dir` save no file. See
+  [The tag of binary data](../internals/palette/profiles.md#the-tag-of-binary-data).
+  - Each release before 0.40.0 recorded such a text. A key or a `kind` with the
+    tag could keep a secret in clear in a record and in a saved directory.
 - **Save each such directory again with 0.40.0, and take each such record
   again.** Then search each repository that holds one. Look for a value in
   clear under a key that names a password, and in `data` or `stringData` of a
-  Secret in a manifest. Look at each anchor and alias of such a value too. A
-  repository keeps an older directory and an older record in its history.
-  Change each password and each value of a Secret that you find in clear.
+  Secret in a manifest. Look at each anchor and alias of such a value too, and
+  at each text with the tag of binary data. A repository keeps an older
+  directory and an older record in its history. Change each password and each
+  value of a Secret that you find in clear.
 
 ### For a user of the command line or of a document
 

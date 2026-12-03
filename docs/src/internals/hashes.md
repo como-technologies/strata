@@ -187,6 +187,9 @@ each document of the values. When two keys differ only in a tag, it covers the
 value of each key. In a document that can hold an alias, the mask also covers
 each scalar that is the same as a masked value: see
 [An alias of a masked value](palette/profiles.md#an-alias-of-a-masked-value).
+The masks refuse a text that can hold the tag of binary data, also when the
+parser reads it: see
+[The tag of binary data](palette/profiles.md#the-tag-of-binary-data).
 
 ## What the root does not cover
 

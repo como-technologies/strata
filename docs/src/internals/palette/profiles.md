@@ -76,7 +76,8 @@ schema of each pack of the draft with `GET /v1/packs/{uid}`. That answer gives
 `password`, with the rules of Palette, in the draft and in `packs/manifests`.
 It does this before it makes the record, and before `--raw-dir` saves the
 answers. The record of a profile with a draft only holds `********`, and not
-the secret.
+the secret. The read also writes the masks of a record over the values of such
+a pack: see [An alias of a masked value](#an-alias-of-a-masked-value).
 
 Strata changes only the line of each secret, so the rest of the values text
 stays. When a value takes more than one line, strata writes the values again
@@ -136,9 +137,10 @@ publish.
 When the parser cannot read the values of a pack, strata cannot find each
 password in them. Values whose text holds `password`, in capitals or not, can
 hold one. So can values with a backslash, because a backslash can write a
-letter of a key in double quotes. Then a record gives `serialize`, which names
-the pack, and `--raw-dir` saves no file. Other such values stay as they are,
-with `valuesParseError`.
+letter of a key in double quotes. So can values that can hold the tag of binary
+data: see [The tag of binary data](#the-tag-of-binary-data). Then a record
+gives `serialize`, which names the pack, and `--raw-dir` saves no file. Other
+such values stay as they are, with `valuesParseError`.
 
 A mask is no value of the cluster. So a question to Palette sends the values of
 the cluster in place of the mask, when it can: see
@@ -190,6 +192,8 @@ see
 
 When the parser cannot read the content of a manifest, strata cannot find each
 Secret in it. Content whose text holds `Secret` or a backslash can hold one.
+So can content that can hold the tag of binary data: see
+[The tag of binary data](#the-tag-of-binary-data).
 Then a record gives `serialize`, which names the manifest, and `--raw-dir` saves
 no file. Other such content stays as it is, with `contentParseError`.
 
@@ -241,6 +245,13 @@ its text has a `*` at the start of a node. This holds for each mask of this
 page, and for the mask of a cluster group. Strata does not know if an equal
 value is a copy, so it masks each one.
 
+A mask can write the values again from the parsed YAML, which holds no alias.
+So when a second mask reads that text, strata finds the copies of its values in
+the text as Palette gives it. The read of a draft masks each field of the
+schema, and a record masks the values again. So the read also writes the masks
+of a record over the values of such a pack. They are the mask of each key that
+names a password, and the mask of the console address.
+
 Strata cannot write the mask over a key. So a key that is the same as a masked
 value gives `serialize`, which names the pack or the manifest. Strata then
 writes no record, and `--raw-dir` saves no file. Strata also writes the values
@@ -249,6 +260,26 @@ map. So such values give `serialize` too.
 
 The root covers the mask, so the root of a version whose values hold such a
 copy changes in release 0.40.0: see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
+
+### The tag of binary data
+
+The tag `!!binary` marks a scalar of YAML as binary data in base64. go-yaml
+reads such a scalar as the text of its base64, and Kubernetes and Helm read
+YAML with go-yaml. So a key with the tag can name a password, and a `kind` with
+the tag can be `Secret`. The parser of strata reads the base64 text, and gives
+no tag. So strata cannot find such a key or such a `kind`.
+
+So each mask that reads keys refuses a text that can hold the tag. They are the
+masks of the values of a pack and of a cluster group, and of the content of a
+manifest. A text can hold the tag when it holds `!!binary`, a verbatim tag
+`!<`, a `%TAG` directive, or `!!` and a `%`. A `%` can write a letter of a tag
+with an escape. The parser gives no tag, so strata also refuses the tag on a
+value.
+
+A record of such a text gives `serialize`, which names the pack, the manifest,
+or the values of the cluster group. `--raw-dir` and `save_dir` save no file. A
+release before 0.40.0 recorded such a text: see
 [Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
 
 ## The export of a version
