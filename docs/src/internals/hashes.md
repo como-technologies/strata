@@ -184,7 +184,9 @@ needs them:
 The masks read each other value as the canonical form reads it. So the mask
 covers a value with a tag, a value beside an integer of 65 to 128 bits, and
 each document of the values. When two keys differ only in a tag, it covers the
-value of each key.
+value of each key. In a document that can hold an alias, the mask also covers
+each scalar that is the same as a masked value: see
+[An alias of a masked value](palette/profiles.md#an-alias-of-a-masked-value).
 
 ## What the root does not cover
 

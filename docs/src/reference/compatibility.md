@@ -1253,8 +1253,9 @@ field, a value, an input, or an option is in the sections above.
   - The record of such a group does not change: it holds no values.
 - **The mask of a draft reads the values as the canonical form reads them.** So
   it covers a value with a tag. It also covers a value beside an integer of 65
-  to 128 bits, and each document of the values. The mask of the console address
-  of a pack of virtual machines reads the values in the same way. See
+  to 128 bits, and each document of the values. It reads a merge key `<<` too.
+  The mask of the console address of a pack of virtual machines reads the
+  values in the same way. See
   [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
   - Releases 0.17.0 to 0.39.0 kept such values as they are. So a record of a
     draft, and a directory that `--raw-dir` saved, could keep a password in
@@ -1330,16 +1331,30 @@ field, a value, an input, or an option is in the sections above.
     `Secret` or a backslash. The message names the manifest. Strata writes no
     record, and `--raw-dir` and `save_dir` save no file. Each release before
     0.40.0 kept such content as it is.
-  - The mask reads a merge key `<<` and an alias as Kubernetes reads them. When
-    the content can hold an alias, each scalar of a document that is the same
-    as a masked value gets the mask too. A key that is such a copy gives
-    `serialize`, which names the manifest.
+  - The mask reads a merge key `<<` as Kubernetes reads it. So a Secret that
+    gets its `kind`, `data`, or `stringData` from a merged map gets the mask.
+- **Each mask covers each copy of a masked value that an alias makes.** An
+  alias of YAML is a copy of the node of its anchor. In a document that can
+  hold an alias, strata writes `********` over each scalar that is the same as
+  a masked value. This holds for the values of a pack and of a cluster group, a
+  field of the schema of a draft, the console address, and the content of a
+  manifest. See
+  [An alias of a masked value](../internals/palette/profiles.md#an-alias-of-a-masked-value).
+  - Each release before 0.40.0 kept the value at the anchor or at the alias in
+    clear in a record, and in a directory that `--raw-dir` or `save_dir` saved.
+  - The `valuesHash`, `contentHash`, `hash.authored`, `hash.node`,
+    `contentDigest`, and `root` of a record with such a copy change. The
+    `hash` of the tier `policy` of such a cluster group changes too.
+  - A key that is the same as a masked value gives `serialize`, which names the
+    pack or the manifest. So do such values of a cluster group with a key that
+    is a map. Strata writes no record, and `--raw-dir` and `save_dir` save no
+    file.
 - **Save each such directory again with 0.40.0, and take each such record
   again.** Then search each repository that holds one. Look for a value in
   clear under a key that names a password, and in `data` or `stringData` of a
-  Secret in a manifest. A repository keeps an older directory and an older
-  record in its history. Change each password and each value of a Secret that
-  you find in clear.
+  Secret in a manifest. Look at each anchor and alias of such a value too. A
+  repository keeps an older directory and an older record in its history.
+  Change each password and each value of a Secret that you find in clear.
 
 ### For a user of the command line or of a document
 

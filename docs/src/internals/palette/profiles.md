@@ -88,7 +88,8 @@ Strata reads the values of a draft as the canonical form reads them. So the
 mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
 and each document of the values. A key with a tag is its text. When two keys of
 a map differ only in a tag, such as `!custom token` and `token`, the mask covers
-each value.
+each value. A merge key `<<` gives a map the entries of the maps under it, so
+the mask covers a field in such a map too.
 
 When a pack of the draft has a password field, and the parser cannot read its
 values, strata cannot find each secret in them. Then a read of the profile gives
@@ -165,14 +166,9 @@ at each depth. Strata reads each merged map too. When a map and a merged map
 both have a `kind`, the readers of YAML do not all give the same one. So strata
 masks the map when one of them is `Secret`.
 
-An anchor, `&name`, gives a node a name, and an alias, `*name`, is a copy of
-that node. So a value of a Secret can also be at its anchor, or at an alias
-outside of the Secret. Strata reads a `*` at the start of a line, or after `-`,
-`?`, `:`, `[`, `{`, or `,` and spaces, as an alias. When the content has such a
-`*`, strata writes `********` over each scalar of a document that is the same as
-a masked value. Strata does not know if an equal value is a copy, so it masks
-each one. A key that is such a copy gives `serialize`, which names the manifest,
-because strata cannot write the mask over a key.
+A value of a Secret can also be at an anchor or at an alias outside of the
+Secret. Strata masks such a copy too: see
+[An alias of a masked value](#an-alias-of-a-masked-value).
 
 Strata writes this mask over each manifest of a published version, of a draft,
 and of a cluster. The manifests of an edge host, of a cluster group, of a tier
@@ -231,6 +227,29 @@ root: see
 [Release 0.34.0](../../reference/compatibility.md#release-0340-changes-that-need-action).
 `compare --repave` sends the address of the cluster in place of the mask: see
 [Ask Palette if the change repaves](../../commands/compare/repave.md#the-console-address-of-a-pack-of-virtual-machines).
+
+### An alias of a masked value
+
+An anchor, `&name`, gives a node of YAML a name, and an alias, `*name`, is a
+copy of that node. The parser of strata gives each copy as a node of its own,
+and so does the parser of Kubernetes and of Helm. So when a mask covers a value
+at an alias, its anchor keeps the value in clear, and the reverse.
+
+So in a document that can hold an alias, strata writes `********` over each
+scalar that is the same as a masked value. A document can hold an alias when
+its text has a `*` at the start of a node. This holds for each mask of this
+page, and for the mask of a cluster group. Strata does not know if an equal
+value is a copy, so it masks each one.
+
+A key that is the same as a masked value gives `serialize`, which names the
+pack or the manifest, because strata cannot write the mask over a key. Strata
+then writes no record, and `--raw-dir` saves no file. Values that strata must
+write again from the parsed YAML, such as values with a key that is a map, give
+`serialize` in the same way.
+
+The root covers the mask, so the root of a version whose values hold such a
+copy changes in release 0.40.0: see
+[Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).
 
 ## The export of a version
 

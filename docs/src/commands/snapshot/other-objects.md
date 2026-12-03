@@ -68,6 +68,10 @@ so `--macros` keeps the digest of its value. Here the values of the group hold
 {{#include ../../output/group-policy-values.txt}}
 ```
 
+When the values can hold an alias, strata also writes `********` over each
+scalar that is the same as a masked value: see
+[An alias of a masked value](../../internals/palette/profiles.md#an-alias-of-a-masked-value).
+
 The hash covers the mask, so a new password does not change the tier. This holds
 for values with no canonical form too, such as a template with no quotes. The
 record then holds `values` as `null`, and `valuesHash` is the hash of the
