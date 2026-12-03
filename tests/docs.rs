@@ -13,12 +13,13 @@ use std::path::{Path, PathBuf};
 use common::{
     BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, FACTS_PAGE, GITLAB_PAGE, INSTALL_PAGE,
     INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE,
-    MOST_WORDS, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES,
-    OUTPUT_FOLDER, REPORT_ENDPOINT_PAGE, block_sentences, book_file, cells, code_of, code_spans,
-    comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, headings, marks_of,
-    name_char, observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
-    schema, script, section, sentences, strings, table_rows, toml_entries, toml_table, toml_value,
-    version_of, walk, without_code, without_link_targets, word_faults,
+    MOST_WORDS, NO_RESULT_YET, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE,
+    OBSERVER_PAGES, OUTPUT_FOLDER, REPORT_ENDPOINT_PAGE, block_sentences, book_file, cells,
+    code_of, code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line,
+    has_a_result, headings, marks_of, name_char, observer_book_pages, observer_style_pages,
+    one_line, recipe, repo_file, repo_yaml, rows_with_a_result, schema, script, section, sentences,
+    strings, table_rows, toml_entries, toml_table, toml_value, version_of, walk, without_code,
+    without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
 use strata::api::codes::{
@@ -1532,7 +1533,7 @@ fn a_rule_that_waits_for_the_route_says_why_and_a_rule_that_the_route_answers_do
     let route = section(&runs, "## validate-route.sh");
     for row in route
         .lines()
-        .filter(|l| l.starts_with('|') && l.to_lowercase().contains("no result yet"))
+        .filter(|l| l.starts_with('|') && !has_a_result(l))
     {
         assert!(
             ["the lab has no cloud account of", "no live window ran"]
@@ -3024,7 +3025,7 @@ fn the_results_of_the_wave_15_live_window_are_in_the_book() {
             .join("\n")
             .to_lowercase();
         for pending in [
-            "no result yet",
+            NO_RESULT_YET,
             "has a result yet",
             "wait for the live window",
         ] {
@@ -3236,25 +3237,6 @@ fn rows_say(starts: &[&str], result: &str) {
             "the row {start:?} does not give the result {result:?}: {row}"
         );
     }
-}
-
-/// The first row of `runs` that starts with each of `starts`, in the order of `starts`. `runs` is
-/// `live-runs.md` or a section of it. No row says "no result yet".
-fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
-    starts
-        .iter()
-        .map(|start| {
-            let row = runs
-                .lines()
-                .find(|l| l.starts_with(start))
-                .unwrap_or_else(|| panic!("live-runs.md has no row {start:?}"));
-            assert!(
-                !row.to_lowercase().contains("no result yet"),
-                "the row {start:?} says that it has no result: {row}"
-            );
-            row
-        })
-        .collect()
 }
 
 /// The first live window of Wave 18 ran the checks of #702, #703, #919, #928, and #940. The row
@@ -3515,8 +3497,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     ];
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
     for (start, result) in earlier {
-        let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
-        assert!(row.contains(result), "{row}");
+        rows_say(&[start], result);
     }
     let new = "| `vault-runs` |";
     // each other row of the script passed, and so did the row of pebbles of platform.sh
@@ -3736,7 +3717,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
     let mut faults = Vec::new();
     for (start, _) in undeclared.iter().chain(&case_2).chain(&labels) {
-        let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
+        let row = rows_with_a_result(&runs, &[start])[0];
         faults.extend(block_faults(LIVE_RUNS_PAGE, row));
     }
     for (page, anchors) in [
@@ -3796,7 +3777,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_20() {
         !said.contains("No live run used the variable yet."),
         "{said}"
     );
-    let row = runs.lines().find(|l| l.starts_with(refused_rows)).unwrap();
+    let row = rows_with_a_result(&runs, &[refused_rows])[0];
     let mut faults = block_faults(LIVE_RUNS_PAGE, row);
     faults.extend(block_faults(
         LIVE_RUNS_PAGE,
@@ -4679,9 +4660,9 @@ fn each_row_of_live_runs_with_no_result_gives_its_reason() {
     let page = one_line(&read(&docs().join(LIVE_RUNS_PAGE)));
     let lower = page.to_lowercase();
     let mut found = 0;
-    for (at, _) in lower.match_indices("no result yet") {
+    for (at, _) in lower.match_indices(NO_RESULT_YET) {
         found += 1;
-        let rest = &page[at + "no result yet".len()..];
+        let rest = &page[at + NO_RESULT_YET.len()..];
         assert!(
             rest.starts_with(": ") || rest.starts_with(" for this form of the check: "),
             "a place with no result gives no reason: {}",
@@ -4698,7 +4679,9 @@ fn each_row_of_live_runs_with_no_result_gives_its_reason() {
 #[test]
 fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for() {
     let page = read(&docs().join(LIVE_RUNS_PAGE));
-    let none = |row: &str| !row.to_lowercase().contains("no result yet");
+    // An item of contract.sh, #531, and the pools each have many rows, and the review named each
+    // row. `rows_with_a_result` finds only the first row of a start. So a filter finds each row, and
+    // `has_a_result` reads it.
     let contract = section(&page, "## contract.sh");
     for item in [
         "#390", "#393", "#530", "#539", "#540", "#543", "#554", "#567", "#576",
@@ -4708,11 +4691,11 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
             .filter(|l| l.starts_with("| `contract.json` | ") && l.contains(item))
             .collect();
         assert!(!rows.is_empty(), "contract.sh has no row for {item}");
-        assert!(rows.iter().all(|r| none(r)), "{item}: {rows:?}");
+        assert!(rows.iter().all(|r| has_a_result(r)), "{item}: {rows:?}");
     }
     let profiles = section(&page, "## contract-profiles.sh");
     for row in profiles.lines().filter(|l| l.contains("#531")) {
-        assert!(none(row), "{row}");
+        assert!(has_a_result(row), "{row}");
     }
     let tiers = section(&page, "## tiers.sh");
     let pool: Vec<&str> = tiers
@@ -4720,7 +4703,7 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
         .filter(|l| l.starts_with("| `pool-"))
         .collect();
     assert_eq!(pool.len(), 9, "{pool:?}");
-    assert!(pool.iter().all(|r| none(r)), "{pool:?}");
+    assert!(pool.iter().all(|r| has_a_result(r)), "{pool:?}");
     let plan = section(&page, "## preflight-plan.sh");
     rows_with_a_result(
         plan,

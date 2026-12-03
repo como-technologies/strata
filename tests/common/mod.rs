@@ -181,6 +181,39 @@ pub const DRAFT_RULES: &str =
 /// The words of a row of `live-runs.md` whose check passed in a live run.
 pub const LIVE_RUN_PASSED: &str = "A live run passed";
 
+/// The words of a row of `live-runs.md` whose check no live run made, in small letters.
+pub const NO_RESULT_YET: &str = "no result yet";
+
+/// True when the row `row` of `live-runs.md` does not say [`NO_RESULT_YET`], in small or capital
+/// letters.
+pub fn has_a_result(row: &str) -> bool {
+    !row.to_lowercase().contains(NO_RESULT_YET)
+}
+
+/// The first row of `runs` that starts with each of `starts`, in the order of `starts`. `runs` is
+/// `live-runs.md` or a section of it. A test that reads many rows with one filter, such as each row
+/// of an item, gives each row to [`has_a_result`].
+///
+/// # Panics
+///
+/// When `runs` has no row that starts with one of `starts`, or when such a row has no result.
+pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
+    starts
+        .iter()
+        .map(|start| {
+            let row = runs
+                .lines()
+                .find(|l| l.starts_with(start))
+                .unwrap_or_else(|| panic!("live-runs.md has no row {start:?}"));
+            assert!(
+                has_a_result(row),
+                "the row {start:?} says that it has no result: {row}"
+            );
+            row
+        })
+        .collect()
+}
+
 /// The folder of the outputs that the pages of the book include, from the root of the repository.
 /// `just docs-examples` writes each output in it.
 pub const OUTPUT_FOLDER: &str = "docs/src/output";

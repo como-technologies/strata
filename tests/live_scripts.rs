@@ -16537,14 +16537,7 @@ fn the_page_of_live_runs_names_each_new_check_of_observer_sh_and_of_observer_rol
         for id in ids {
             assert!(in_script.iter().any(|i| i == id), "{script} lacks {id}");
             assert!(on_page.iter().any(|i| i == id), "the page lacks {id}");
-            let row = page
-                .lines()
-                .find(|l| l.starts_with("| `") && l.contains(&format!("`{id}`")))
-                .unwrap_or_else(|| panic!("no row for {id}"));
-            assert!(
-                !row.to_lowercase().contains("no result yet"),
-                "the row of {id} says that it has no result:\n{row}"
-            );
+            rows_with_a_result(&page, &[format!("| `{id}` |").as_str()]);
         }
     }
     // the two checks that the lead named with `?` or 0
