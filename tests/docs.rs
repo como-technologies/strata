@@ -4601,8 +4601,7 @@ fn item_with_id<'a>(doc: &'a serde_yaml::Value, list: &str, id: &str) -> &'a ser
 /// the example of the page uses a release in that range.
 #[test]
 fn compatibility_says_that_gke_no_release_channel_is_demoted_below_4_11_only() {
-    let rules = repo_file("crates/strata-preflight/rules/kubernetes.yaml");
-    let rules: serde_yaml::Value = serde_yaml::from_str(&rules).unwrap();
+    let rules = repo_yaml("crates/strata-preflight/rules/kubernetes.yaml");
     let rule = item_with_id(&rules, "rules", "gke-no-release-channel");
     assert_eq!(rule["releases"], "<4.11", "{rule:?}");
 
@@ -4791,8 +4790,7 @@ fn the_rules_of_the_instance_type_routes_that_only_the_code_of_palette_gives_are
         );
     }
 
-    let facts = repo_file("xtask/facts/limits.yaml");
-    let facts: serde_yaml::Value = serde_yaml::from_str(&facts).unwrap();
+    let facts = repo_yaml("xtask/facts/limits.yaml");
     for id in [
         "limit-instance-type-default-filter",
         "limit-instance-type-free-credit",
@@ -6441,8 +6439,7 @@ fn the_what_of_each_rule_that_the_review_named_has_six_sentences_or_fewer_in_a_p
         ("kubernetes", "pack-cloud-support"),
     ];
     for (section, id) in named {
-        let text = repo_file(&format!("crates/strata-preflight/rules/{section}.yaml"));
-        let file: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
+        let file = repo_yaml(&format!("crates/strata-preflight/rules/{section}.yaml"));
         let what = item_with_id(&file, "rules", id)["what"]
             .as_str()
             .unwrap_or_else(|| panic!("{section}.yaml: the rule {id} has no `what`"));

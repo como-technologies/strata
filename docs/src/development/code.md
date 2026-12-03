@@ -424,6 +424,9 @@ ASD-STE100.
   `blocks_of` of `tests/docs.rs` gives each paragraph and each list item of a page, and
   `code_blocks` gives a fenced block. A test parses a YAML file of the repository with `repo_yaml`
   of `tests/common/mod.rs`, and another YAML text with `serde_yaml`.
+- `item_with_id` finds the item of a list by its `id`. `tests/docs.rs` has one for a YAML
+  document of the repository. `crates/strata-preflight/tests/cli.rs` has one for a JSON output of
+  the binary. The two read two types of value in two packages, so each package keeps its own.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.
