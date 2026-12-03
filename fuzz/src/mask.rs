@@ -188,6 +188,11 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
 /// secret and no other change. A secret is a scalar with text at a path of `secret`. A scalar with
 /// a `{{` can be a variable of the profile, which Palette leaves in clear, so the check allows
 /// both. `texts` gives the values and the masked values, for the messages.
+///
+/// A merge key `<<` gives its map the entries of the maps under it. So a field with no merge key
+/// reaches a value under one, and the mask can change a list under a merge key. In a text with a
+/// `*`, an alias can copy a secret. So the mask can also cover a value that is the same as a
+/// masked value.
 #[track_caller]
 fn check_document(
     before: &[(Vec<String>, Yaml)],
@@ -204,23 +209,73 @@ fn check_document(
         "the mask changes the shape of {values:?}:\n{masked}"
     );
     let mask = Yaml::String(MASKED.to_string());
+    let merged = |path: &[String]| path.iter().any(|key| key == "<<");
+    // a field is text, so it cannot name a value under a key that is not text
+    let reachable = |path: &[String]| {
+        let unmerged: Vec<String> = path.iter().filter(|k| *k != "<<").cloned().collect();
+        (secret.contains(path) || secret.contains(&unmerged))
+            && path.iter().all(|key| !key.starts_with('\0'))
+    };
+    let mut covered = BTreeSet::new();
+    for ((path, was), (_, now)) in before.iter().zip(after) {
+        if reachable(path) || merged(path) {
+            masked_texts(was, now, &mut covered);
+        }
+    }
+    let copies = values.contains('*');
     for ((path, was), (_, now)) in before.iter().zip(after) {
         let text = scalar_text(was).filter(|t| !t.is_empty());
-        // a field is text, so it cannot name a value under a key that is not text
-        let reachable = secret.contains(path) && path.iter().all(|key| !key.starts_with('\0'));
         match text {
-            Some(t) if reachable && t.contains("{{") => assert!(
+            Some(t) if reachable(path) && t.contains("{{") => assert!(
                 now == was || *now == mask,
                 "{path:?} of {values:?} became {now:?}"
             ),
-            Some(_) if reachable => assert_eq!(
+            Some(_) if reachable(path) => assert_eq!(
                 *now, mask,
                 "the secret at {path:?} of {values:?} stays in clear:\n{masked}"
             ),
-            _ => assert_eq!(
-                now, was,
-                "the mask changes {path:?} of {values:?}, which is no secret"
+            _ => assert!(
+                masks_only(was, now, &|t| merged(path)
+                    || (copies && covered.contains(t))),
+                "the mask changes {path:?} of {values:?}, which is no secret:\n{masked}"
             ),
+        }
+    }
+}
+
+/// Put the text of each scalar of `was` that has the mask in `now` into `out`.
+fn masked_texts(was: &Yaml, now: &Yaml, out: &mut BTreeSet<String>) {
+    match (was, now) {
+        (Yaml::Mapping(a), Yaml::Mapping(b)) => {
+            for ((_, x), (_, y)) in a.iter().zip(b) {
+                masked_texts(x, y, out);
+            }
+        }
+        (Yaml::Sequence(a), Yaml::Sequence(b)) => {
+            for (x, y) in a.iter().zip(b) {
+                masked_texts(x, y, out);
+            }
+        }
+        (was, now) if now.as_str() == Some(MASKED) => out.extend(scalar_text(was)),
+        _ => {}
+    }
+}
+
+/// True when `now` is `was`, or `was` with the mask over scalars whose text `takes` takes.
+fn masks_only(was: &Yaml, now: &Yaml, takes: &dyn Fn(&str) -> bool) -> bool {
+    match (was, now) {
+        (Yaml::Mapping(a), Yaml::Mapping(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|((ka, x), (kb, y))| ka == kb && masks_only(x, y, takes))
+        }
+        (Yaml::Sequence(a), Yaml::Sequence(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| masks_only(x, y, takes))
+        }
+        (was, now) => {
+            was == now
+                || (now.as_str() == Some(MASKED) && scalar_text(was).is_some_and(|t| takes(&t)))
         }
     }
 }
