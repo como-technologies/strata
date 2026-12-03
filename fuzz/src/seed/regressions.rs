@@ -6,6 +6,7 @@ use super::Case;
 /// [`Case`] is a bug that has a fix and a unit test in `src/` or in `crates/strata-preflight/src/`.
 pub(super) fn cases() -> Vec<Case> {
     let draft = "mask::a_draft_pack_keeps_no_secret_in_clear_and_nothing_else_changes";
+    let group = "mask::a_saved_cluster_keeps_no_password_of_its_group_values_in_clear";
     let palette =
         "palette::an_answer_of_palette_of_any_shape_gives_a_record_or_an_error_with_a_kind";
     let a_ref = "reference::the_text_of_a_ref_parses_as_a_ref_that_prints_the_same_text";
@@ -26,6 +27,13 @@ pub(super) fn cases() -> Vec<Case> {
             "wave-3-mask-slices-a-char",
             "adminPassword: \"{{ .spectroévar.x }}\"\nsync:\n  password: \"{{ .spectroévar.y }}\"\n"
                 .into(),
+        ),
+        // The mask of group values with no canonical form read the keys with no tag. Two keys that
+        // differed only in a tag were one key, and the check of the mask did not see one of them.
+        (
+            group,
+            "a-password-key-that-differs-only-in-a-tag",
+            b"? [a]\n: b\n!custom \"password\": s3cr3t\npassword: x\n".to_vec(),
         ),
         // The write of a field into a document of Palette panicked for a `spec` that is a number.
         (palette, "a-document-that-is-a-number", b"5".to_vec()),

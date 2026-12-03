@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::content::canon::{Canon, canon_yaml, canonical_json, hash_yaml};
+use crate::content::canon::{Canon, canon_yaml, canonical_json, hash_yaml, same_text_keys};
 
 /// The canonical form of the YAML `text`, which must parse.
 fn canon(text: &str) -> Value {
@@ -164,5 +164,20 @@ fn a_text_that_is_not_a_decimal_number_has_no_decimal() {
         "", ".", "-", "e5", "1e", "1e+", "1.2.3", "1x", "+-1", "-+1", ".inf", "0x10", "1_000",
     ] {
         assert_eq!(Decimal::parse(text), None, "{text:?}");
+    }
+}
+
+#[test]
+fn a_number_key_that_is_its_text_and_a_string_key_with_that_text_do_not_parse() {
+    let big = ABOVE_128_BITS[1];
+    for text in [
+        format!("{big}: a\n\"{big}\": b\n"),
+        format!("\"{big}\": b\n{big}: a\n"),
+        format!("m: {{!custom {big}: a, !custom \"{big}\": b}}\n"),
+    ] {
+        match canon_yaml(&text) {
+            Canon::Unparseable(e) => assert!(e.contains(&same_text_keys(big)), "{e}"),
+            Canon::Parsed(v) => panic!("{text:?} parsed as {v}"),
+        }
     }
 }

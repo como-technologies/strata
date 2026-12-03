@@ -275,7 +275,8 @@ fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
 /// document.
 pub(crate) trait Tree: ScalarText + Sized {
     /// Call `visit` with the key and the value of each entry of a map, and with no key and each
-    /// item of a list. A key that is not text gives no key.
+    /// item of a list. A key that is not text gives no key. A key of text with a tag gives its
+    /// text.
     fn each_child(&mut self, visit: &mut impl FnMut(Option<&str>, &mut Self));
 
     /// The value that the mask writes over a secret.
@@ -299,7 +300,13 @@ impl Tree for Value {
 impl Tree for Yaml {
     fn each_child(&mut self, visit: &mut impl FnMut(Option<&str>, &mut Self)) {
         match self {
-            Yaml::Mapping(map) => map.iter_mut().for_each(|(k, v)| visit(k.as_str(), v)),
+            Yaml::Mapping(map) => map.iter_mut().for_each(|(k, v)| {
+                let key = match k {
+                    Yaml::Tagged(tagged) => tagged.value.as_str(),
+                    k => k.as_str(),
+                };
+                visit(key, v);
+            }),
             Yaml::Sequence(items) => items.iter_mut().for_each(|v| visit(None, v)),
             _ => {}
         }
@@ -396,15 +403,26 @@ fn untagged_documents(text: &str) -> Option<Vec<Yaml>> {
 
 /// `doc` with each tag removed: a tagged value is its value, as the canonical form reads it. So
 /// `!!str adminPassword: pw` has a password.
+///
+/// Two keys of a map can differ only in a tag, such as `!custom password` and `password`. Then
+/// each key of that map keeps its tag, so that the map keeps each entry and the check of the mask
+/// sees each value. [`Tree::each_child`] reads such a key as its text.
 fn untagged(doc: Yaml) -> Yaml {
     match doc {
         Yaml::Tagged(tagged) => untagged(tagged.value),
         Yaml::Sequence(items) => Yaml::Sequence(items.into_iter().map(untagged).collect()),
-        Yaml::Mapping(map) => Yaml::Mapping(
-            map.into_iter()
-                .map(|(k, v)| (untagged(k), untagged(v)))
-                .collect(),
-        ),
+        Yaml::Mapping(map) => {
+            let keys: serde_yaml::Mapping = map
+                .keys()
+                .map(|k| (untagged(k.clone()), Yaml::Null))
+                .collect();
+            let keep_tags = keys.len() < map.len();
+            Yaml::Mapping(
+                map.into_iter()
+                    .map(|(k, v)| (if keep_tags { k } else { untagged(k) }, untagged(v)))
+                    .collect(),
+            )
+        }
         other => other,
     }
 }
