@@ -289,7 +289,7 @@ A value that strata defines has one owner. A value of the world outside strata
 is no copy, also when a value of strata has the same text. Such a value is a
 part of a URL or of a host name, or the name of a program, such as `bash`. It
 can also be a word of a sentence, or a key of a document of Palette. The check
-knows four kinds of them, and they are no findings:
+knows five kinds of them, and they are no findings:
 
 - A dot between two characters of a word is a part of the word, as in a host
   name or a file name. So `k8s` is no value of `registry.k8s.io`. A dot at an
@@ -298,6 +298,8 @@ knows four kinds of them, and they are no findings:
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
 - The program that a call starts is in a place of the class `program`. So `bash`
   of `Command::new("bash")` is no copy of `Implementation::Bash`.
+- The language of a fenced block is in a place of the class `language`. So
+  `bash` of `code_blocks(text, "bash")` is no copy of `Implementation::Bash`.
 - A string of a `const` array that names a file or a folder of the repository
   owns no value. The path is from the root of the repository. The repository
   owns the path, and the list only names it. So the folder `src` of a scan of
@@ -343,6 +345,8 @@ apart, and they are no findings:
 - `program`: the program that a call starts. It is the first argument of
   `Command::new` of Rust, and of `exec.Command` or `exec.LookPath` of Go. It is
   the second argument of `exec.CommandContext`, after the context.
+- `language`: the language of a fenced code block. It is the argument for a
+  parameter `lang`, as of `code_blocks` and `block_with` of the tests.
 
 Each line of a finding names the file, the line, the class, the literal, and
 each declaration that holds the value. Replace the copy with that declaration.
@@ -418,9 +422,11 @@ ASD-STE100.
   `server.rs`, `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
 - `name_char` of `tests/common/code_name.rs` tells a character of a name of code: a letter, a
   digit, or `_`. The tests and the check of the copies in `xtask` read a name with it, and
-  `word_char` of the check adds `-`. Two rules differ on purpose. GitHub reads a mention after a
+  `word_char` of the check adds `-`. Three rules differ on purpose. GitHub reads a mention after a
   letter or a digit of ASCII only, so `answer_tags.rs` tests ASCII. A key of a Kubernetes Secret
-  can also hold `.` and `-`, so `is_secret_key` of `tests/ci_scripts.rs` keeps its own rule.
+  can also hold `.` and `-`, so `is_secret_key` of `tests/ci_scripts.rs` keeps its own rule. Bash
+  reads a letter or a digit of ASCII only in the name of a variable, so `shell_name_char` of
+  `tests/ci_scripts.rs` keeps its own rule too.
 - A file of `tests/common/` that `xtask` includes cannot name an item of `xtask`, because the
   tests of strata include it too. So `marks_of` of `sentences.rs` keeps its own text of the
   extensions `rs` and `go`. A test of `xtask` compares each one with `Lang`.

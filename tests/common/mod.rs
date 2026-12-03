@@ -1032,6 +1032,9 @@ pub fn runs_of(file: &str, job: &str) -> Vec<String> {
 /// The GitLab drop-in for the jobs of strata, from the root of the repository.
 pub const GITLAB_DROP_IN: &str = "examples/ci/gitlab/strata.yml";
 
+/// The GitHub drop-in for the jobs of strata, from the root of the repository.
+pub const GITHUB_DROP_IN: &str = "examples/ci/github/strata.yml";
+
 /// The variable of the GitLab drop-in that names the strata release that its jobs install. The
 /// installer reads it too.
 pub const VERSION_VARIABLE: &str = "STRATA_VERSION";

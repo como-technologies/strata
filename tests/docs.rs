@@ -11,16 +11,16 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{
-    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, ERRORS_PAGE, FACTS_PAGE, GITLAB_PAGE,
-    INSTALL_PAGE, INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE,
-    LOOP_PAGE, MOST_WORDS, NO_RESULT_YET, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE,
-    OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER, PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE,
-    REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE, block_sentences, book_file, cells, code_of,
-    code_spans, comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, has_a_result,
-    headings, marks_of, name_char, observer_book_pages, observer_style_pages, one_line, recipe,
-    repo_file, repo_yaml, rows_with_a_result, schema, script, section, sentences, strings,
-    table_rows, toml_entries, toml_table, toml_value, version_of, walk, without_code,
-    without_link_targets, word_faults,
+    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, ERRORS_PAGE, FACTS_PAGE,
+    GITHUB_DROP_IN, GITLAB_DROP_IN, GITLAB_PAGE, INSTALL_PAGE, INSTALLING_WORKFLOWS,
+    LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE, MOST_WORDS, NO_RESULT_YET,
+    OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER,
+    PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
+    block_sentences, book_file, cells, code_of, code_spans, comment_blocks, comment_lines,
+    first_cells, gitlab_drop_in, go_line, has_a_result, headings, marks_of, name_char,
+    observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
+    rows_with_a_result, schema, script, section, sentences, strings, table_rows, toml_entries,
+    toml_table, toml_value, version_of, walk, without_code, without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
 use strata::api::codes::{
@@ -1145,8 +1145,8 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
         (live_runs.as_str(), "turns the markdown report"),
         (live_runs.as_str(), "checks out the caller"),
         ("examples/ci/README.md", "turn it on"),
-        ("examples/ci/github/strata.yml", "turn on the comment"),
-        ("examples/ci/github/strata.yml", "to turn it on"),
+        (GITHUB_DROP_IN, "turn on the comment"),
+        (GITHUB_DROP_IN, "to turn it on"),
         ("examples/live/loop.sh", "turns the markdown report"),
         ("examples/library-preflight/src/main.rs", "program would"),
         ("scripts/ci/pr-comment.sh", "goes on with the table"),
@@ -1611,7 +1611,7 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
         assert!(start.contains(job), "the page does not name the job {job}");
         let name = job.trim_matches('`');
         assert!(
-            repo_file("examples/ci/github/strata.yml").contains(&format!("\n  {name}:\n")),
+            repo_file(GITHUB_DROP_IN).contains(&format!("\n  {name}:\n")),
             "the file that a team copies has no job {name}"
         );
     }
@@ -1861,8 +1861,8 @@ fn the_phrasal_verbs_of_the_review_at_the_end_of_wave_12_are_gone_from_the_book(
 #[test]
 fn the_comments_of_the_ci_drop_ins_that_the_review_named_keep_to_25_words() {
     let comments = [
-        ("examples/ci/github/strata.yml", "needed to read Palette"),
-        ("examples/ci/gitlab/strata.yml", "needed to read Palette"),
+        (GITHUB_DROP_IN, "needed to read Palette"),
+        (GITLAB_DROP_IN, "needed to read Palette"),
     ];
     assert_comments_keep_to_the_limit(&comments);
 }
@@ -6453,10 +6453,7 @@ fn the_pages_of_a_pipeline_name_the_setting_of_the_report_the_log_and_the_schema
         !use_case.contains("copy the log from its state folder"),
         "a hosted runner is gone after the job"
     );
-    for drop_in in [
-        "examples/ci/github/strata.yml",
-        "examples/ci/gitlab/strata.yml",
-    ] {
+    for drop_in in [GITHUB_DROP_IN, GITLAB_DROP_IN] {
         let comments = comments_of(drop_in).join(" ");
         assert!(comments.contains("STRATA_REPORT"), "{drop_in}: no setting");
         assert!(
