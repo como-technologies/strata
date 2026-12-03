@@ -69,8 +69,8 @@ mod code_span;
 // The routes of a profile version are `profile_route`, `manifests_route`, `variables_route`,
 // `manifest_route`, `download_route`, and `resolved_values_route`. The routes that check a change
 // of a profile are `validate_name_route`, `IMPORT_ROUTE`, `PROFILE_VALIDATE_PACKS`, and
-// `update_validate_packs_route`. The audit log of a resource is `audits_route`, and the tests of
-// the server ask the log of a profile with `profile_audits_route`.
+// `update_validate_packs_route`. The audit log is `AUDIT_LOG`, and the log of a resource is
+// `audits_route`. The tests of the server ask the log of a profile with `profile_audits_route`.
 //
 // The routes of a cluster are `cluster_route`, `cluster_variables_route`,
 // `cluster_manifests_route`, `cluster_rbacs_route`, `cluster_namespaces_route`,
@@ -78,13 +78,15 @@ mod code_span;
 // `cluster_resolved_values_route`. The routes that check a change of a cluster are
 // `cluster_validate_repave_route`, `cluster_validate_packs_route`, and
 // `template_validate_repave_route`. The routes of the other objects are `group_route`,
-// `group_resolved_values_route`, `app_profile_route`, `app_tiers_route`, and `edge_host_route`.
+// `group_resolved_values_route`, `group_members_route`, `app_profile_route`, `app_tiers_route`,
+// `app_tier_manifest_route`, `app_deployment_route`, `edge_host_route`, `edge_host_manifest_route`,
+// and `tag_filter_route`.
 //
 // The listings and the searches are `PROJECT_LISTING`, `PROFILE_LISTING`, `APP_PROFILE_LISTING`,
-// `CLUSTER_LISTING`, `REGISTRY_LISTING`, `TAG_FILTER_LISTING`, `PROFILE_SEARCH`, `CLUSTER_SEARCH`,
-// `EDGE_HOST_SEARCH`, and `APP_DEPLOYMENT_LISTING`. The routes of a pack are `pack_listing_route`,
-// `pack_entity_route`, `pack_states_route`, and `registry_summary_route`. The validate route of a
-// create is `create_validate_route`, and the property route of a cloud is
+// `CLUSTER_LISTING`, `REGISTRY_LISTING`, `TAG_FILTER_LISTING`, `GROUP_LISTING`, `PROFILE_SEARCH`,
+// `CLUSTER_SEARCH`, `EDGE_HOST_SEARCH`, and `APP_DEPLOYMENT_LISTING`. The routes of a pack are
+// `pack_listing_route`, `pack_entity_route`, `pack_states_route`, and `registry_summary_route`. The
+// validate route of a create is `create_validate_route`, and the property route of a cloud is
 // `cloud_properties_validate_route`. The chapter `preflight` serves the cloud account of a create
 // at `cloud_account_route`.
 //
@@ -102,9 +104,11 @@ mod git_diff;
 // tests and the chapters keep one copy of the settings.
 #[path = "../../tests/common/git.rs"]
 mod git;
-// The pages of the book that the tests of strata read. The check of the facts and the check of the
-// release tags read some of them, and so do the tests. So the two keep one path of each page.
+// The pages of the book that the tests of strata read. The check of the facts, the check of the
+// release tags, and the runner of the book read some of them. So do the tests. So the two keep
+// one path of each page. The other packages read the other pages.
 #[path = "../../tests/common/pages.rs"]
+#[allow(dead_code)]
 mod pages;
 mod palette;
 // The lock of the tests of strata. The runner of the book takes it when it starts a process. A test

@@ -16,10 +16,11 @@ use strata_report_endpoint::settings::DEFAULT_LABEL;
 mod common;
 
 use common::code_block::{headings, section};
+use common::pages::{REPORT_ENDPOINT_PAGE, book_file};
 use common::read;
 
 fn page() -> String {
-    read("../../docs/src/development/report-endpoint.md")
+    read(&format!("../../{}", book_file(REPORT_ENDPOINT_PAGE)))
 }
 
 /// The names of the variables that `settings.rs` reads: each quoted word of capital letters and

@@ -91,8 +91,8 @@ fn each_script_prints_its_whole_header_as_its_help_from_one_line() {
 /// release version, and nothing else reads them: a renamed option or a moved script breaks a
 /// drop-in silently.
 const DROP_INS: [&str; 10] = [
-    "examples/ci/github/strata.yml",
-    "examples/ci/gitlab/strata.yml",
+    GITHUB_DROP_IN,
+    GITLAB_DROP_IN,
     ".github/workflows/comment.yml",
     ".github/workflows/verify.yml",
     ".github/workflows/upstream.yml",
@@ -1009,12 +1009,19 @@ fn the_gitlab_preflight_job_gives_the_script_offline_for_the_static_tier_without
     assert_eq!(run("palette", "false"), "preflight.sh");
 }
 
+/// True for a character of the name of a shell variable: a letter or a digit of ASCII, or `_`.
+/// Bash and the GitLab runner read no other character in a name, so a letter such as `é` ends it.
+/// `name_char` of the tests also takes a letter that is not ASCII, as a name of Rust or Go does.
+fn shell_name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
 /// The names of the variables that a path of the GitLab file reads, as `$NAME` or `${NAME}`.
 fn variables_in(path: &str) -> Vec<&str> {
     path.split('$')
         .skip(1)
         .map(|rest| rest.trim_start_matches('{'))
-        .map(|rest| rest.split(|c: char| !name_char(c)))
+        .map(|rest| rest.split(|c: char| !shell_name_char(c)))
         .filter_map(|mut name| name.next())
         .filter(|name| !name.is_empty())
         .collect()
@@ -1025,6 +1032,15 @@ fn a_variable_in_a_path_is_found_with_or_without_braces() {
     assert_eq!(variables_in("$STRATA_SAVE"), ["STRATA_SAVE"]);
     assert_eq!(variables_in("${OUT}/$NAME.json"), ["OUT", "NAME"]);
     assert!(variables_in("preflight/").is_empty());
+}
+
+/// A name of a shell variable holds the letters and the digits of ASCII and `_` alone. So a letter
+/// that is not ASCII ends the name, as it does in bash. A name that starts with such a letter is no
+/// name.
+#[test]
+fn a_variable_in_a_path_ends_at_a_letter_that_is_not_ascii() {
+    assert_eq!(variables_in("$OUTé/report.json"), ["OUT"]);
+    assert_eq!(variables_in("${SAVE_2}ü/$Ωx"), ["SAVE_2"]);
 }
 
 /// A path of `artifacts` that a variable names is empty when the variable is empty. A GitLab

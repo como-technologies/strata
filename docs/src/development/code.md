@@ -254,6 +254,14 @@ A const or a function of the kinds 3 and 4 is a copy also when neither of the
 two can name the other. Two private items of two modules are such a copy. Move
 the value or the body to one place that both can name.
 
+The route helpers of the tests, `tests/common/palette.rs`, name each route of
+Palette again on purpose. A test reads no route from the code under test, so
+that it sees a change of the route. So a const of a route in that file is no
+copy of a const of the code that the tests cannot name. An example is a private
+const of `src/api/`. A const of that file that holds no route stays a copy. So does a
+const of a route that the tests can name, and a const of another file of the
+tests.
+
 A route is a copy only of the same route, in each kind. So `/v1/packs/{uid}` is
 no copy of `/v1/packs`, and a route of the observer is no copy of a route of
 Palette with the same start.
@@ -281,7 +289,7 @@ A value that strata defines has one owner. A value of the world outside strata
 is no copy, also when a value of strata has the same text. Such a value is a
 part of a URL or of a host name, or the name of a program, such as `bash`. It
 can also be a word of a sentence, or a key of a document of Palette. The check
-knows four kinds of them, and they are no findings:
+knows five kinds of them, and they are no findings:
 
 - A dot between two characters of a word is a part of the word, as in a host
   name or a file name. So `k8s` is no value of `registry.k8s.io`. A dot at an
@@ -290,6 +298,8 @@ knows four kinds of them, and they are no findings:
 - A scheme of a URL, such as `https://`, counts only as the whole literal.
 - The program that a call starts is in a place of the class `program`. So `bash`
   of `Command::new("bash")` is no copy of `Implementation::Bash`.
+- The language of a fenced block is in a place of the class `language`. So
+  `bash` of `code_blocks(text, "bash")` is no copy of `Implementation::Bash`.
 - A string of a `const` array that names a file or a folder of the repository
   owns no value. The path is from the root of the repository. The repository
   owns the path, and the list only names it. So the folder `src` of a scan of
@@ -335,6 +345,8 @@ apart, and they are no findings:
 - `program`: the program that a call starts. It is the first argument of
   `Command::new` of Rust, and of `exec.Command` or `exec.LookPath` of Go. It is
   the second argument of `exec.CommandContext`, after the context.
+- `language`: the language of a fenced code block. It is the argument for a
+  parameter `lang`, as of `code_blocks` and `block_with` of the tests.
 
 Each line of a finding names the file, the line, the class, the literal, and
 each declaration that holds the value. Replace the copy with that declaration.
@@ -394,10 +406,11 @@ ASD-STE100.
   pins the text of a schema id on purpose can stay, with a comment that says so.
 - A const names a page of the book from `BOOK_FOLDER`, `docs/src/`, such as `CODE_PAGE`.
   A page that one test file reads has its const in that file. A page that two test files
-  read has its const in `tests/common/mod.rs`, such as `INSTALL_PAGE`. A page that a
-  check of `xtask` also reads has its const in `tests/common/pages.rs`, such as
-  `LIVE_RUNS_PAGE`. `xtask` includes that file.
-- `book_file` of `tests/common/mod.rs` gives the path of a page from the root of the
+  read has its const in `tests/common/mod.rs`, such as `INSTALL_PAGE`. A page that another
+  package also reads has its const in `tests/common/pages.rs`, such as `LIVE_RUNS_PAGE`.
+  Such a package is `xtask`, the unit tests of strata, `strata-fuzz`, or the tests of
+  `strata-report-endpoint`. Each one includes that file, and reads no page as text.
+- `book_file` of `tests/common/pages.rs` gives the path of a page from the root of the
   repository. `repo_file`, `page_section`, and a list of the files of the repository read
   that path. Do not write the page again in that form.
 - `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
@@ -409,9 +422,11 @@ ASD-STE100.
   `server.rs`, `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
 - `name_char` of `tests/common/code_name.rs` tells a character of a name of code: a letter, a
   digit, or `_`. The tests and the check of the copies in `xtask` read a name with it, and
-  `word_char` of the check adds `-`. Two rules differ on purpose. GitHub reads a mention after a
+  `word_char` of the check adds `-`. Three rules differ on purpose. GitHub reads a mention after a
   letter or a digit of ASCII only, so `answer_tags.rs` tests ASCII. A key of a Kubernetes Secret
-  can also hold `.` and `-`, so `is_secret_key` of `tests/ci_scripts.rs` keeps its own rule.
+  can also hold `.` and `-`, so `is_secret_key` of `tests/ci_scripts.rs` keeps its own rule. Bash
+  reads a letter or a digit of ASCII only in the name of a variable, so `shell_name_char` of
+  `tests/ci_scripts.rs` keeps its own rule too.
 - A file of `tests/common/` that `xtask` includes cannot name an item of `xtask`, because the
   tests of strata include it too. So `marks_of` of `sentences.rs` keeps its own text of the
   extensions `rs` and `go`. A test of `xtask` compares each one with `Lang`.
@@ -451,6 +466,10 @@ ASD-STE100.
   object, as `variables_route` builds on `profile_route`. One function writes each end that two
   objects share, as `resolved_values_of` writes `packs/resolvedValues`. `audits_route` writes the
   query of the audit log, with the time as an option.
+- A test of a live script names the file of a route with `Stage::route_key` of the helper of the
+  route. `Stage::sent_key` names the file of a request that the script sent. A stand-in script of
+  such a test gets the key or the route from the helper too. A test writes a route or a key as
+  text only when no helper gives it, such as the create of a profile, `/v1/clusterprofiles`.
 - The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
   that helper. `file_name` of `xtask/src/palette.rs` changes a route into the name of its file. The
   server reads the file of a request with it, and the tenant writes the file of a route with it,
@@ -458,6 +477,9 @@ ASD-STE100.
   file. `route_path` gives the path of a route with no query, for the server and for a const of the
   stand-in. The stand-in writes a route as text only when no helper gives it, such as
   `v1/clusterprofiles`, the path of each profile.
+- A list of documents of the tests of the contract holds the route of each document, from its
+  helper when one gives it. The tenant writes the file of the route with `file_route`, and the
+  memory client serves the route. No test changes a file back into a route.
 - A test that serves HTTP on this machine uses `serve` or `serve_each` of `tests/common/server.rs`.
   `serve_each` gives a list of answers, one for each request in turn. The stand-in of `xtask/`
   reads each request with `read_request` and writes each answer with `write_answer` of the same

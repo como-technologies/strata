@@ -5,12 +5,14 @@
 #
 #   AWS_PROFILE=<profile> examples/live/aws-cleanup.sh [CLUSTER_NAME] [REGION] [--yes]
 #
-# Defaults: fred, in us-east-2. --yes goes in any position. Without --yes it prints what it would delete and exits 0. With
-# --yes it deletes, in the order that AWS accepts: the EKS cluster of the name (after its node
-# groups, which examples/live/eks-nodegroups.sh --delete removes first), the NAT gateways, the
-# elastic IPs, the network interfaces of the VPC that are available, the internet gateway, the
-# subnets, the route tables that are not the main one, the security groups that are not the
-# default one, and the VPC. It waits for the NAT gateways and the EKS cluster, whose deletes take
+# Defaults: cluster A, as `var_or_default cluster_name` of common.sh names it, in us-east-2. --yes
+# goes in any position. Without --yes it prints what it would delete and exits 0. With --yes it
+# deletes in the order that AWS accepts. It deletes the EKS cluster of the name first, and
+# examples/live/eks-nodegroups.sh --delete removes its node groups before that. Then it deletes the
+# NAT gateways, the elastic IPs, the network interfaces of the VPC that are available, and the
+# internet gateway. Then it deletes the subnets, the route tables other than the main one, the
+# security groups other than the default one, and the VPC. It waits for the NAT gateways and the
+# EKS cluster, whose deletes take
 # minutes. Run examples/live/aws-inventory.sh after: 0 on every line. Then
 # examples/live/api.sh delete-cluster <uid> --force removes the records of Palette, and
 # `just live-down` the rest of the example. Exit 0 when everything is gone, 1 while something is
@@ -19,7 +21,7 @@ set -uo pipefail
 live=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 script=aws-cleanup
 . "$live/common.sh"
-name=fred
+name=$(var_or_default cluster_name)
 region=us-east-2
 yes=""
 n=0

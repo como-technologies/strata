@@ -14,6 +14,8 @@ use strata::api::codes::{
     PACK_FORBIDDEN_CODE, ValidateRoute,
 };
 use strata::api::{MemoryApi, Palette};
+use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 use strata::term::color::Paint;
 use strata::term::progress::Progress;
 use strata_preflight::catalog;
@@ -45,7 +47,7 @@ fn api() -> MemoryApi {
                 "spec": {"cloudConfigRef": {"kind": "aws", "uid": "cc1"},
                     "clusterProfileTemplates": [{"uid": "p1", "packs": []}]}}),
         )
-        .with(cloud_config_route("aws", "cc1"), json!({"spec": {}}))
+        .with(cloud_config_route(Cloud::Aws.as_str(), "cc1"), json!({"spec": {}}))
         .with(
             cluster_variables_route("c1"),
             json!([{"profileUid": "p1", "variables": [{"name": "pod_cidr", "value": "10.244.0.0/16"}]}]),

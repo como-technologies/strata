@@ -9,7 +9,9 @@ use std::path::Path;
 use serde_json::{Value, json};
 use strata::api::codes::PROJECT_SCOPE_CODE;
 use strata::api::{HttpApi, MemoryApi, RawCluster, cloud_config_path};
+use strata::closed_set::ClosedSet;
 use strata::config::Config;
+use strata::model::cloud::Cloud;
 
 use super::document::{Contract, DifferenceKind, Entry, Outcome, SCHEMA, Unknown};
 use super::shape::{JsonType, Path as Field};
@@ -19,7 +21,7 @@ use crate::common_palette;
 use crate::facts::subjects::{Origin, Read, SOURCES, floor, request_of, unsourced};
 use crate::facts::{Fact, Kind, Scope, expand, fill};
 use crate::palette::{TENANT_ROUTES, refused, serve_on};
-use crate::tenant::{AUDITS, CLUSTER_LISTING, TENANT, Tenant, file_route, tag_filter_listing};
+use crate::tenant::{TENANT, Tenant, file_route};
 
 /// The facts of a small list: the cluster listing, the document of a cluster, and its cloud
 /// config. The list also has a search that sends a body and a host that the run cannot find.
@@ -108,7 +110,7 @@ const FACTS: &str = r#"
 fn documents(state: &str) -> Vec<(String, Value)> {
     vec![
         (
-            CLUSTER_LISTING.to_string(),
+            common_palette::CLUSTER_LISTING.to_string(),
             json!([{
                 "metadata": {"name": "payments", "uid": "c1"},
                 "spec": {"cloudType": "aws"},
@@ -116,7 +118,7 @@ fn documents(state: &str) -> Vec<(String, Value)> {
             }]),
         ),
         (
-            file_route(&common_palette::cluster_route("c1")),
+            common_palette::cluster_route("c1"),
             json!({
                 "metadata": {"uid": "c1"},
                 "spec": {"cloudType": "aws", "cloudConfigRef": {"uid": "cfg1"},
@@ -125,7 +127,7 @@ fn documents(state: &str) -> Vec<(String, Value)> {
             }),
         ),
         (
-            file_route(&common_palette::cloud_config_route("aws", "cfg1")),
+            common_palette::cloud_config_route(Cloud::Aws.as_str(), "cfg1"),
             json!({"spec": {"machinePoolConfig": [{"name": "control-plane-pool"}]}}),
         ),
     ]
@@ -139,7 +141,7 @@ fn facts() -> Vec<Fact> {
 fn write_tenant(dir: &Path, docs: &[(String, Value)]) {
     let tenant = Tenant::new(dir, Path::new("/nowhere"));
     for (route, document) in docs {
-        tenant.put(TENANT, route, document);
+        tenant.put(TENANT, &file_route(route), document);
     }
 }
 
@@ -225,11 +227,10 @@ fn outcome(contract: &Contract, id: &str) -> Outcome {
         .outcome
 }
 
-/// A client of the documents `docs`, by route. A route names its query after an `@`, as the file of
-/// the stand-in does.
+/// A client of the documents `docs`, by route.
 fn memory(docs: &[(String, Value)]) -> MemoryApi {
     docs.iter().fold(MemoryApi::new(), |api, (route, doc)| {
-        api.with(format!("/{}", route.replace('@', "?")), doc.clone())
+        api.with(route.as_str(), doc.clone())
     })
 }
 
@@ -312,7 +313,10 @@ fn the_placeholders_of_a_cloud_config_come_from_the_document_of_the_cluster() {
     let found = subject::find(&probe, &facts(), "/v1/cloudconfigs/{cloudType}/{configUid}");
     assert_eq!(
         found,
-        subject::Subject::Path(common_palette::cloud_config_route("aws", "cfg1"))
+        subject::Subject::Path(common_palette::cloud_config_route(
+            Cloud::Aws.as_str(),
+            "cfg1"
+        ))
     );
 }
 
@@ -504,25 +508,25 @@ fn each_source_names_a_get_request_of_the_list_whose_own_placeholders_have_a_sou
 
 // ---- the query of a request ----------------------------------------------------------------
 
-/// The documents that answer the three requests which need a query, with the file names that the
-/// stand-in uses: the query follows an `@`. The cloud account of the regions comes from a listing.
+/// The documents that answer the three requests which need a query, by route. The cloud account of
+/// the regions comes from a listing.
 fn query_documents() -> Vec<(String, Value)> {
     vec![
         (
-            tag_filter_listing().to_string(),
+            common_palette::TAG_FILTER_LISTING.to_string(),
             json!({"items": [{"metadata": {"name": "production", "uid": "f1"}}]}),
         ),
         (
-            "v1/filters/tag/f1".to_string(),
+            common_palette::tag_filter_route("f1"),
             json!({"spec": {"filterGroup": {"conjunction": "and",
                 "filters": [{"key": "env", "values": ["prod"]}]}}}),
         ),
         (
-            "v1/cloudaccounts/aws".to_string(),
+            "/v1/cloudaccounts/aws".to_string(),
             json!({"items": [{"metadata": {"uid": "acc1"}}]}),
         ),
         (
-            "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
+            "/v1/clouds/aws/regions?cloudAccountUid=acc1".to_string(),
             json!({"regions": [{"name": "us-east-2"}]}),
         ),
     ]
@@ -681,10 +685,11 @@ fn the_run_that_asks_the_saved_tag_filters_with_the_project_gets_the_refusal_of_
 fn the_stand_in_refuses_a_request_for_a_saved_filter_that_names_a_project_with_each_query() {
     let (_dir, client, tenant) = served_with_project(&query_documents());
     let probe = subject::Probe::new(&client, &tenant);
+    let filter = common_palette::tag_filter_route("f1");
     for path in [
         common_palette::TAG_FILTER_LISTING,
         "/v1/filters/metadata",
-        "/v1/filters/tag/f1",
+        filter.as_str(),
     ] {
         let refused = probe.get(Scope::Client, path);
         let failure = refused.as_ref().as_ref().unwrap_err();
@@ -752,7 +757,7 @@ fn a_listing_that_holds_the_subject_of_a_fact_of_the_tenant_is_sent_with_no_proj
     let found = subject::find(&probe, &real_facts(), "/v1/filters/tag/{uid}");
     assert_eq!(
         found,
-        subject::Subject::Path("/v1/filters/tag/f1".to_string())
+        subject::Subject::Path(common_palette::tag_filter_route("f1"))
     );
 }
 
@@ -760,7 +765,7 @@ fn a_listing_that_holds_the_subject_of_a_fact_of_the_tenant_is_sent_with_no_proj
 fn an_answer_is_kept_for_each_scope_of_the_same_path() {
     let (_dir, client, tenant) = served_with_project(&query_documents());
     let probe = subject::Probe::new(&client, &tenant);
-    let path = "/v1/filters/tag/f1";
+    let path = &common_palette::tag_filter_route("f1");
     assert!(probe.get(Scope::Client, path).is_err());
     assert!(probe.get(Scope::Tenant, path).is_ok());
 }
@@ -1029,7 +1034,7 @@ fn schema(names: &[&str]) -> Vec<(String, Value)> {
         .map(|n| json!({"name": n, "type": "string"}))
         .collect();
     vec![(
-        file_route(common_palette::CLUSTER_SEARCH_SCHEMA),
+        common_palette::CLUSTER_SEARCH_SCHEMA.to_string(),
         json!({"schema": {"properties": properties}}),
     )]
 }
@@ -1134,7 +1139,7 @@ fn audit_page(kinds: &[&str]) -> Vec<(String, Value)> {
     };
     let items: Vec<Value> = kinds.iter().map(|kind| entry(kind)).collect();
     vec![(
-        AUDITS.to_string(),
+        common_palette::AUDIT_LOG.to_string(),
         json!({"items": items, "listmeta": {"continue": ""}}),
     )]
 }
@@ -1214,25 +1219,25 @@ fn a_kind_of_the_audit_log_that_is_not_text_is_still_a_difference() {
 
 // ---- the list routes of AWS ----------------------------------------------------------------
 
-/// The documents that answer the routes behind `validate-security-groups`, with the file names of
-/// the stand-in. They are the account, its regions, the VPCs of a region, and the groups of a VPC.
+/// The documents that answer the routes behind `validate-security-groups`, by route. They are the
+/// account, its regions, the VPCs of a region, and the groups of a VPC.
 fn aws_list_documents() -> Vec<(String, Value)> {
     vec![
         (
-            "v1/cloudaccounts/aws".to_string(),
+            "/v1/cloudaccounts/aws".to_string(),
             json!({"items": [{"metadata": {"uid": "acc1"}}]}),
         ),
         (
-            "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
+            "/v1/clouds/aws/regions?cloudAccountUid=acc1".to_string(),
             json!({"regions": [{"name": "us-east-2"}, {"name": "us-west-2"}]}),
         ),
         (
-            "v1/clouds/aws/regions/us-east-2/vpcs@cloudAccountUid=acc1".to_string(),
+            "/v1/clouds/aws/regions/us-east-2/vpcs?cloudAccountUid=acc1".to_string(),
             json!({"vpcs": [{"vpcId": "vpc-1",
                 "subnets": [{"subnetId": "subnet-1", "az": "us-east-2a"}]}]}),
         ),
         (
-            "v1/clouds/aws/securitygroups@cloudAccountUid=acc1&region=us-east-2&vpcId=vpc-1"
+            "/v1/clouds/aws/securitygroups?cloudAccountUid=acc1&region=us-east-2&vpcId=vpc-1"
                 .to_string(),
             json!({"groups": [{"groupId": "sg-1", "groupName": "default", "ownerId": "1"}]}),
         ),
@@ -1314,7 +1319,7 @@ fn a_region_with_no_vpc_has_no_subject_for_the_security_groups_and_the_reason_sa
 fn key_pair_documents() -> Vec<(String, Value)> {
     let mut docs: Vec<_> = aws_list_documents().into_iter().take(3).collect();
     docs.push((
-        "v1/clouds/aws/regions/us-east-2/keypairs@cloudAccountUid=acc1".to_string(),
+        "/v1/clouds/aws/regions/us-east-2/keypairs?cloudAccountUid=acc1".to_string(),
         json!({"keyNames": ["strata-lab"]}),
     ));
     docs
@@ -1397,8 +1402,11 @@ fn an_error_wins_over_a_difference_and_an_unknown_value_in_the_exit_code() {
     let (_root, stand_in) = stand_in(&documents("Running"));
     let mut changed = documents("Quarantined");
     changed[1].1["metadata"]["uid"] = json!({"id": "c1"});
-    let api =
-        memory(&changed).failing(common_palette::cloud_config_route("aws", "cfg1"), 500, "{}");
+    let api = memory(&changed).failing(
+        common_palette::cloud_config_route(Cloud::Aws.as_str(), "cfg1"),
+        500,
+        "{}",
+    );
     let contract = contract(&stand_in, &api);
     assert_eq!(contract.summary.differs, 1);
     assert!(contract.summary.unknown_values > 0);
@@ -1440,7 +1448,10 @@ fn a_tenant_that_refuses_a_document_the_stand_in_serves_exits_1_with_the_status(
     let (dir, api) = served(&documents("Running"));
     // the stand-in server answers 403 when the file of the refusal is there and the file of the
     // document is not
-    let config = file_route(&common_palette::cloud_config_route("aws", "cfg1"));
+    let config = file_route(&common_palette::cloud_config_route(
+        Cloud::Aws.as_str(),
+        "cfg1",
+    ));
     let file = Tenant::new(dir.path(), Path::new("/nowhere")).doc(TENANT, &config);
     std::fs::rename(&file, refused(&file, 403)).unwrap();
     let contract = contract(&stand_in, &api);
@@ -1779,7 +1790,7 @@ fn a_skipped_fact_for_an_absent_object_leaves_the_exit_code_at_0() {
     let (_root, stand_in) = stand_in(&documents("Running"));
     let body = format!(r#"{{"code":"{ABSENT}"}}"#);
     let api = memory(&documents("Running")).failing(
-        common_palette::cloud_config_route("aws", "cfg1"),
+        common_palette::cloud_config_route(Cloud::Aws.as_str(), "cfg1"),
         404,
         &body,
     );
@@ -1808,7 +1819,7 @@ fn a_cluster_that_had_no_repave_does_not_make_the_fact_of_the_repave_record_diff
     // memory tenant answers HTTP 404 with the code `ResourceNotFound` for it, as Palette does
     let mut docs = documents("Running");
     docs.push((
-        file_route(&common_palette::cluster_repave_route("c1")),
+        common_palette::cluster_repave_route("c1"),
         json!({"spec": {"source": "hubble"}, "status": {"repaveTransitionTime": "2026-11-01T00:00:00Z"}}),
     ));
     let (_root, stand_in) = stand_in(&docs);
@@ -2056,11 +2067,11 @@ fn an_option_that_the_command_does_not_have_and_an_option_with_no_value_are_refu
 fn profile_documents(kind: &str, provider: &str) -> Vec<(String, Value)> {
     vec![
         (
-            file_route(common_palette::PROFILE_LISTING),
+            common_palette::PROFILE_LISTING.to_string(),
             json!({"items": [{"metadata": {"uid": "p1", "name": "stack"}}]}),
         ),
         (
-            file_route(&common_palette::profile_route("p1")),
+            common_palette::profile_route("p1"),
             json!({
                 "metadata": {"uid": "p1"},
                 "spec": {"published": {"type": kind, "packs": [
@@ -2322,7 +2333,7 @@ fn a_region_that_aws_refuses_gives_each_fact_of_a_region_the_next_region() {
     // the first region of the listing is the region that AWS refuses
     let mut live = docs.clone();
     live[1] = (
-        "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
+        "/v1/clouds/aws/regions?cloudAccountUid=acc1".to_string(),
         json!({"regions": [{"name": "af-south-1"}, {"name": "us-east-2"}]}),
     );
     let api = memory(&live).failing(vpcs_path("af-south-1"), 500, VPCS_REFUSED);
@@ -2345,7 +2356,7 @@ fn when_aws_refuses_each_region_the_facts_of_a_region_all_end_in_the_one_error()
     let (_root, stand_in) = stand_in(&docs);
     let mut live = docs.clone();
     live[1] = (
-        "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
+        "/v1/clouds/aws/regions?cloudAccountUid=acc1".to_string(),
         json!({"regions": [{"name": "af-south-1"}, {"name": "us-east-2"}]}),
     );
     let api = memory(&live)
@@ -2415,7 +2426,7 @@ fn a_pair_of_the_query_that_the_route_does_not_take_goes_out_of_the_request() {
 fn instance_type_documents() -> Vec<(String, Value)> {
     let mut docs: Vec<_> = aws_list_documents().into_iter().take(3).collect();
     docs.push((
-        "v1/clouds/aws/regions/us-east-2/instancetypes@cloudAccountUid=acc1&cpuGtEq=0&memoryGtEq=0"
+        "/v1/clouds/aws/regions/us-east-2/instancetypes?cloudAccountUid=acc1&cpuGtEq=0&memoryGtEq=0"
             .to_string(),
         json!({"instanceTypes": [
             {"type": "m5.large", "cpu": 2, "memory": 8, "nonSupportedZones": null}]}),
@@ -2558,6 +2569,8 @@ fn the_floor_changes_nothing_when_the_run_checked_each_fact_of_the_cluster() {
 #[test]
 fn the_help_of_with_cluster_makes_an_error_of_a_skipped_fact_of_the_floor_and_of_no_other() {
     use super::command::USAGE;
+    use crate::files::book;
+    use crate::pages::FACTS_PAGE;
     let usage = USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
     for needle in [
         "--with-cluster the tenant holds a cluster: a skipped fact of the floor is an error, and the exit code is 2.",
@@ -2570,7 +2583,7 @@ fn the_help_of_with_cluster_makes_an_error_of_a_skipped_fact_of_the_floor_and_of
         "the help makes an error of each skipped fact of a cluster"
     );
 
-    let page = std::fs::read_to_string(crate::repository().join("docs/src/development/facts.md"))
+    let page = std::fs::read_to_string(book(&crate::repository()).join(FACTS_PAGE))
         .expect("the page of the facts");
     assert!(
         page.contains("\n### The floor of a window with a cluster\n"),

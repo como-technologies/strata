@@ -14,6 +14,7 @@ use strata::api::codes::{
 };
 use strata::api::{FILE_TYPE, JSON_TYPE, MASKED, Method, PROJECT_UID_HEADER};
 use strata::closed_set::ClosedSet;
+use strata::model::cloud::Cloud;
 use strata::model::pack_state::PackState;
 use strata::model::pack_type::PackType;
 use strata::model::profile_type::ProfileType;
@@ -514,17 +515,22 @@ const HELM_REGISTRY: (&str, &str) = (
     "v1_registries_helm_r-helm",
     r#"{"spec":{"endpoint":"https://charts.example.com/repo","auth":{"type":"noAuth"}}}"#,
 );
-const OCI_SUMMARY: (&str, &str) = (
-    "v1_registries_oci_summary",
-    r#"{"items":[
+/// The summary of the OCI registries: a registry of packs, `r-oci`, and a registry of charts,
+/// `r-charts`.
+const OCI_SUMMARY: &str = r#"{"items":[
         {"metadata":{"uid":"r-oci","name":"packs"},
          "spec":{"endpoint":"https://registry.example.com/","registryType":"basic","providerType":"pack"}},
         {"metadata":{"uid":"r-charts","name":"charts"},
-         "spec":{"endpoint":"registry.example.com","registryType":"basic","providerType":"helm"}}]}"#,
-);
+         "spec":{"endpoint":"registry.example.com","registryType":"basic","providerType":"helm"}}]}"#;
+
+/// The name of the route file of the summary of the OCI registries.
+fn oci_summary_key() -> String {
+    Stage::route_key(&registry_summary_route(RegistryKind::Oci))
+}
 
 #[test]
 fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_registry() {
+    let summary = oci_summary_key();
     let d = tenant_digest(
         &["helm", "r-helm", "nginx", "25.1.5"],
         &[HELM_REGISTRY],
@@ -553,7 +559,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
     let d = tenant_digest(
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
-            OCI_SUMMARY,
+            (summary.as_str(), OCI_SUMMARY),
             (
                 "v1_registries_oci_r-oci_basic",
                 r#"{"spec":{"baseContentPath":"/team/"}}"#,
@@ -575,7 +581,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
     let d = tenant_digest(
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
-            OCI_SUMMARY,
+            (summary.as_str(), OCI_SUMMARY),
             ("v1_registries_oci_r-oci_basic", r#"{"spec":{}}"#),
         ],
         &[],
@@ -590,6 +596,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
 
 #[test]
 fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
+    let summary = oci_summary_key();
     let expect_2 = |d: &Digest, needle: &str| {
         assert_eq!(d.out.status.code(), Some(2), "{}", text(&d.out.stdout));
         assert!(
@@ -631,7 +638,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
 
     let d = tenant_digest(
         &["oci", "r-charts", "podinfo", "6.0.0"],
-        &[OCI_SUMMARY],
+        &[(summary.as_str(), OCI_SUMMARY)],
         &[],
     );
     expect_2(&d, "holds helm, not packs");
@@ -639,7 +646,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
 
     let d = tenant_digest(
         &["oci", "r-missing", "argocd", "1.0.0"],
-        &[OCI_SUMMARY],
+        &[(summary.as_str(), OCI_SUMMARY)],
         &[],
     );
     expect_2(&d, "no OCI registry r-missing");
@@ -647,7 +654,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     let d = tenant_digest(
         &["oci", "r-zot", "argocd", "1.0.0"],
         &[(
-            "v1_registries_oci_summary",
+            summary.as_str(),
             r#"{"items":[{"metadata":{"uid":"r-zot"},
                 "spec":{"endpoint":"zot.example.com","registryType":"zot","providerType":"pack"}}]}"#,
         )],
@@ -662,7 +669,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     let d = tenant_digest(
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
-            OCI_SUMMARY,
+            (summary.as_str(), OCI_SUMMARY),
             ("v1_registries_oci_r-oci_basic", r#"{"spec":{}}"#),
         ],
         &[("FAKE_CRANE_FAIL", "1")],
@@ -768,19 +775,23 @@ fn api_sh_sync_waits_while_a_sync_of_the_registry_runs_and_asks_again() {
 fn addon_profile_routes(routes: &Path) {
     std::fs::create_dir_all(routes).unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1"),
+        routes.join(Stage::route_key(&profile_route("prof-1"))),
         r#"{"metadata":{"name":"addon","uid":"prof-1"},"spec":{"version":"1.0.0","published":{
             "type":"add-on","cloudType":"all","packs":[{"name":"config","tag":"1.0.0",
             "type":"manifest","layer":"addon","packUid":"pk-1","values":""}]}}}"#,
     )
     .unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1_packs_manifests"),
+        routes.join(Stage::route_key(&manifests_route("prof-1"))),
         r#"{"metadata":{},"spec":{"packs":[{"metadata":{},"spec":{"name":"config","manifests":[
             {"name":"config","uid":"m-1","digest":"d","content":"edited: \"no\"\n"}]}}]}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-1_publish"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-1"))),
+        "{}",
+    )
+    .unwrap();
 }
 
 #[test]
@@ -797,10 +808,10 @@ fn api_sh_edit_keeps_each_manifest_uid_so_clusters_keep_their_copies() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     let calls = std::fs::read_to_string(root.path().join("curl.log")).unwrap();
     assert!(
-        calls.contains("PATCH /v1/clusterprofiles/prof-1/publish"),
+        calls.contains(&format!("PATCH {}", publish_route("prof-1"))),
         "{calls}"
     );
-    let put = read_json(&routes.join("sent/PUT_v1_clusterprofiles_prof-1"));
+    let put = read_json(&routes.join(Stage::sent_key("PUT", &profile_route("prof-1"))));
     assert_eq!(
         put["spec"]["template"]["packs"][0]["manifests"],
         serde_json::json!([{"name": "config", "uid": "m-1", "content": "edited: \"yes\"\n"}]),
@@ -818,12 +829,15 @@ fn api_sh_draft_puts_the_change_with_no_publish_and_publish_publishes_it() {
     let o = api(&["draft", "prof-1", r#"edited: "no""#, r#"edited: "yes""#]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     let calls = std::fs::read_to_string(&log).unwrap();
-    assert!(calls.contains("PUT /v1/clusterprofiles/prof-1"), "{calls}");
+    assert!(
+        calls.contains(&format!("PUT {}", profile_route("prof-1"))),
+        "{calls}"
+    );
     assert!(
         !calls.contains("publish"),
         "a draft is not published: {calls}"
     );
-    let put = read_json(&routes.join("sent/PUT_v1_clusterprofiles_prof-1"));
+    let put = read_json(&routes.join(Stage::sent_key("PUT", &profile_route("prof-1"))));
     assert_eq!(
         put["spec"]["template"]["packs"][0]["manifests"],
         serde_json::json!([{"name": "config", "uid": "m-1", "content": "edited: \"yes\"\n"}]),
@@ -833,7 +847,7 @@ fn api_sh_draft_puts_the_change_with_no_publish_and_publish_publishes_it() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(
-        calls.ends_with("PATCH /v1/clusterprofiles/prof-1/publish\n"),
+        calls.ends_with(&format!("PATCH {}\n", publish_route("prof-1"))),
         "{calls}"
     );
 }
@@ -844,7 +858,7 @@ fn api_sh_delete_named_deletes_every_version_of_exactly_that_name() {
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_dashboard_clusterprofiles_metadata"),
+        routes.join(Stage::route_key(PROFILE_LISTING)),
         r#"{"items":[
             {"metadata":{"name":"strata-live-addon","uid":"u1"},"spec":{"version":"1.0.0"}},
             {"metadata":{"name":"strata-live-addon","uid":"u2"},"spec":{"version":"1.0.1"}},
@@ -854,7 +868,7 @@ fn api_sh_delete_named_deletes_every_version_of_exactly_that_name() {
     )
     .unwrap();
     for uid in ["u1", "u2", "u3", "u4"] {
-        std::fs::write(routes.join(format!("v1_clusterprofiles_{uid}")), "{}").unwrap();
+        std::fs::write(routes.join(Stage::route_key(&profile_route(uid))), "{}").unwrap();
     }
     let o = run_live(
         "api.sh",
@@ -869,10 +883,7 @@ fn api_sh_delete_named_deletes_every_version_of_exactly_that_name() {
         .collect();
     assert_eq!(
         deletes,
-        [
-            "DELETE /v1/clusterprofiles/u1",
-            "DELETE /v1/clusterprofiles/u2"
-        ],
+        ["u1", "u2"].map(|uid| format!("DELETE {}", profile_route(uid))),
         "only the exact name, never a name that starts with it"
     );
     assert!(
@@ -894,14 +905,17 @@ fn packs_pages(routes: &Path, count: u32, first: serde_json::Value, second: serd
         serde_json::json!({"listmeta": {"count": count}}).to_string(),
     )
     .unwrap();
+    let request = format!("{}.request", Stage::sent_key(Method::Get.as_str(), PACKS));
     executable(
-        &routes.join("v1_packs.sh"),
-        r#"#!/usr/bin/env bash
-request="$FAKE_ROUTES/sent/GET_v1_packs.request"
+        &routes.join(format!("{}.sh", Stage::route_key(PACKS))),
+        &format!(
+            r#"#!/usr/bin/env bash
+request="$FAKE_ROUTES/{request}"
 sed -n 's/^query=//p' "$request" >> "$FAKE_ROUTES/queries"
 offset=$(sed -n 's/^query=.*offset=\([0-9]*\).*/\1/p' "$request")
-jq -s '.[0] * {listmeta: .[1].listmeta}' "$FAKE_ROUTES/page-${offset}.json" "$FAKE_ROUTES/count"
-"#,
+jq -s '.[0] * {{listmeta: .[1].listmeta}}' "$FAKE_ROUTES/page-${{offset}}.json" "$FAKE_ROUTES/count"
+"#
+        ),
     );
 }
 
@@ -978,11 +992,18 @@ fn api_sh_packs_where_exits_2_when_palette_refuses_a_page() {
         serde_json::json!({"items": []}),
         serde_json::json!({}),
     );
-    std::fs::write(routes.join("v1_packs.status"), "500").unwrap();
+    std::fs::write(
+        routes.join(format!("{}.status", Stage::route_key(PACKS))),
+        "500",
+    )
+    .unwrap();
     let o = run_live("api.sh", &["packs-where", "true"], root.path(), &[]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
     assert!(
-        text(&o.stderr).contains("GET /v1/packs?limit=100&offset=0 answered HTTP 500"),
+        text(&o.stderr).contains(&format!(
+            "{} {PACKS}?limit=100&offset=0 answered HTTP 500",
+            Method::Get
+        )),
         "{}",
         text(&o.stderr)
     );
@@ -1010,8 +1031,16 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
         serde_json::json!({}),
     );
     std::fs::write(routes.join("v1_clusterprofiles"), r#"{"uid":"prof-9"}"#).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9_publish"), "{}").unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&profile_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
     let values = root.path().join("values.yaml");
     std::fs::write(&values, "a: 1\n").unwrap();
     let sent = || read_json(&routes.join("sent/POST_v1_clusterprofiles"));
@@ -1079,7 +1108,7 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
     );
     let calls = std::fs::read_to_string(root.path().join("curl.log")).unwrap();
     assert!(
-        calls.ends_with("DELETE /v1/clusterprofiles/prof-9\n"),
+        calls.ends_with(&format!("DELETE {}\n", profile_route("prof-9"))),
         "{calls}"
     );
 
@@ -1415,7 +1444,7 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
 }
 
 #[test]
-fn common_sh_defines_die_usage_pages_and_aws_text_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
+fn common_sh_defines_its_six_functions_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
  {
     // lib.sh stops on a stale binary of strata. common.sh is for a script that runs no strata, so
     // it holds no check
@@ -1438,7 +1467,8 @@ fn common_sh_defines_die_usage_pages_and_aws_text_and_nothing_else_and_it_prints
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         text(&o.stdout),
-        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\nThe demo of common.sh.\n\n  demo.sh\n"
+        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\ndeclare -f var\n\
+         declare -f var_or_default\nThe demo of common.sh.\n\n  demo.sh\n"
     );
     assert_eq!(text(&o.stderr), "demo: it failed\n");
 }
@@ -1507,10 +1537,10 @@ pages "$MAX" '/v1/things?limit=2' page
 }
 
 #[test]
-fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_have_them_source_it()
-{
+fn the_functions_of_common_sh_are_defined_there_alone_and_the_scripts_that_use_them_source_it() {
     // the same two lines were in lib.sh, contract.sh, and contract-profiles.sh, and then in the
-    // scripts that run no strata. aws-inventory.sh and aws-cleanup.sh each had a read of AWS
+    // scripts that run no strata. aws-inventory.sh and aws-cleanup.sh each had a read of AWS, and
+    // eks-nodegroups.sh had a read of terraform.tfvars
     let common = repo_file("examples/live/common.sh");
     let die = r#"die() { echo "$script: $*" >&2; exit 2; }"#;
     assert!(common.lines().any(|l| l == die), "common.sh has die");
@@ -1524,7 +1554,10 @@ fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_ha
         common.lines().any(|l| l == "aws_text() {"),
         "common.sh has aws_text"
     );
-    // any head of the three functions is a copy, also one with another text or an indent
+    for head in ["var() {", "var_or_default() {"] {
+        assert!(common.lines().any(|l| l == head), "common.sh has {head}");
+    }
+    // any head of the functions is a copy, also one with another text or an indent
     for dir in ["examples/live", "deploy"] {
         for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
             if path.extension().is_none_or(|e| e != "sh")
@@ -1536,11 +1569,17 @@ fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_ha
             assert!(
                 !script.lines().any(|l| {
                     let l = l.trim_start();
-                    ["die()", "usage()", "aws_text()"]
-                        .iter()
-                        .any(|head| l.starts_with(head))
+                    [
+                        "die()",
+                        "usage()",
+                        "aws_text()",
+                        "var()",
+                        "var_or_default()",
+                    ]
+                    .iter()
+                    .any(|head| l.starts_with(head))
                 }),
-                "{} defines die, usage, or aws_text again: source common.sh",
+                "{} defines a function of common.sh again: source common.sh",
                 path.display()
             );
         }
@@ -1557,6 +1596,8 @@ fn die_usage_and_aws_text_are_defined_in_common_sh_alone_and_the_scripts_that_ha
         ("examples/live/tofu-install.sh", ". \"$live/common.sh\"\n"),
         ("examples/live/aws-inventory.sh", ". \"$live/common.sh\"\n"),
         ("examples/live/aws-cleanup.sh", ". \"$live/common.sh\"\n"),
+        ("examples/live/eks-nodegroups.sh", ". \"$live/common.sh\"\n"),
+        ("examples/live/gcp-inventory.sh", ". \"$live/common.sh\"\n"),
         (
             "deploy/contract/timer.sh",
             ". \"$repo/examples/live/common.sh\"\n",
@@ -1591,14 +1632,20 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     for (route, body) in [
-        ("v1_clusterprofiles_p-1", r#"{"metadata":{"uid":"p-1"}}"#),
+        (
+            Stage::route_key(&profile_route("p-1")).as_str(),
+            r#"{"metadata":{"uid":"p-1"}}"#,
+        ),
         (
             Stage::route_key(&cluster_kubeconfig_route("c-1")).as_str(),
             "apiVersion: v1\n",
         ),
-        ("v1_dashboard_spectroclusters_meta", r#"{"items":[]}"#),
         (
-            "v1_clusterprofiles_prof-2",
+            Stage::route_key(CLUSTER_LISTING).as_str(),
+            r#"{"items":[]}"#,
+        ),
+        (
+            Stage::route_key(&profile_route("prof-2")).as_str(),
             r#"{"metadata":{"uid":"prof-2"},"spec":{"published":{"packs":[
                 {"name":"kubernetes","tag":"1.36.2","type":"spectro","layer":"k8s","values":"a: 1\n"}]}}}"#,
         ),
@@ -1613,9 +1660,10 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
     ] {
         std::fs::write(routes.join(route), body).unwrap();
     }
+    let profile = profile_route("p-1");
     let calls: [(&str, &[&str]); 6] = [
-        ("api.sh", &["get", "/v1/clusterprofiles/p-1"]),
-        ("api.sh", &["get-status", "/v1/clusterprofiles/p-1"]),
+        ("api.sh", &["get", profile.as_str()]),
+        ("api.sh", &["get-status", profile.as_str()]),
         ("api.sh", &["get-kubeconfig", "c-1"]),
         ("api.sh", &["delete", "p-1"]),
         ("tenant.sh", &["listing"]),
@@ -1661,9 +1709,11 @@ fn the_key_of_palette_is_in_no_argument_of_curl() {
         curls,
         "{config}"
     );
-    let request =
-        std::fs::read_to_string(routes.join("sent/GET_v1_dashboard_spectroclusters_meta.request"))
-            .unwrap();
+    let request = format!(
+        "{}.request",
+        Stage::sent_key(Method::Get.as_str(), CLUSTER_LISTING)
+    );
+    let request = std::fs::read_to_string(routes.join(request)).unwrap();
     assert!(request.contains("ApiKey: (hidden)"), "{request}");
 }
 
@@ -1674,10 +1724,11 @@ fn palette_curl_escapes_the_key_for_the_config_and_refuses_a_line_break() {
     let root = tempfile::tempdir().unwrap();
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_p-1"), "{}").unwrap();
+    let profile = profile_route("p-1");
+    std::fs::write(routes.join(Stage::route_key(&profile)), "{}").unwrap();
     let o = run_live(
         "api.sh",
-        &["get", "/v1/clusterprofiles/p-1"],
+        &["get", profile.as_str()],
         root.path(),
         &[("PALETTE_API_KEY", "a\"b\\c")],
     );
@@ -1694,7 +1745,7 @@ fn palette_curl_escapes_the_key_for_the_config_and_refuses_a_line_break() {
     std::fs::create_dir_all(again.path().join("routes")).unwrap();
     let o = run_live(
         "api.sh",
-        &["get", "/v1/clusterprofiles/p-1"],
+        &["get", profile.as_str()],
         again.path(),
         &[("PALETTE_API_KEY", "ab\nheader = \"X: y\"")],
     );
@@ -2463,7 +2514,9 @@ fn diagnose_sh_saves_diagnostics_for_every_cluster_in_the_tofu_state() {
     let root = tempfile::tempdir().unwrap();
     stuck_cluster_routes(&root.path().join("routes"), true);
     std::fs::write(
-        root.path().join("routes/v1_spectroclusters_c-2"),
+        root.path()
+            .join("routes")
+            .join(Stage::route_key(&cluster_route("c-2"))),
         r#"{"metadata":{"name":"fred"},"status":{"state":"Running"}}"#,
     )
     .unwrap();
@@ -2523,7 +2576,7 @@ fn run_baseline(extra: &[(&str, &str)]) -> Output {
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_spectroclusters_c-a"),
+        routes.join(Stage::route_key(&cluster_route("c-a"))),
         r#"{"metadata":{"name":"fred"},"status":{"state":"Running"}}"#,
     )
     .unwrap();
@@ -2753,7 +2806,7 @@ fn api_sh_retag_renames_one_pack_tag_in_place_and_keeps_everything_else() {
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1"),
+        routes.join(Stage::route_key(&profile_route("prof-1"))),
         r#"{"metadata":{"name":"release","uid":"prof-1"},"spec":{"version":"1.0.2","published":{
             "type":"cluster","cloudType":"aws","packs":[
             {"name":"ubuntu-aws","tag":"LTS__24.04","type":"spectro","layer":"os","packUid":"pk-os","registryUid":"reg-1","values":"os: values\n"},
@@ -2761,15 +2814,19 @@ fn api_sh_retag_renames_one_pack_tag_in_place_and_keeps_everything_else() {
     )
     .unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-1_packs_manifests"),
+        routes.join(Stage::route_key(&manifests_route("prof-1"))),
         r#"{"spec":{"packs":[{"spec":{"name":"ubuntu-aws","manifests":[]}},{"spec":{"name":"kubernetes","manifests":[]}}]}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-1_publish"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-1"))),
+        "{}",
+    )
+    .unwrap();
     let run = |args: &[&str]| run_live("api.sh", args, root.path(), &[]);
     let o = run(&["retag", "prof-1", "ubuntu-aws", "LTS__24.04", "24.04"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
-    let put = read_json(&routes.join("sent/PUT_v1_clusterprofiles_prof-1"));
+    let put = read_json(&routes.join(Stage::sent_key("PUT", &profile_route("prof-1"))));
     let packs = &put["spec"]["template"]["packs"];
     assert_eq!(
         (
@@ -2784,7 +2841,7 @@ fn api_sh_retag_renames_one_pack_tag_in_place_and_keeps_everything_else() {
     assert_eq!(packs[1]["tag"], "1.36.2", "other packs keep their tags");
     let calls = std::fs::read_to_string(root.path().join("curl.log")).unwrap();
     assert!(
-        calls.contains("PATCH /v1/clusterprofiles/prof-1/publish"),
+        calls.contains(&format!("PATCH {}", publish_route("prof-1"))),
         "{calls}"
     );
 
@@ -2803,7 +2860,7 @@ fn api_sh_app_profile_order_puts_the_first_tier_with_the_order_and_reads_the_ord
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_appProfiles_ap-1_tiers"),
+        routes.join(Stage::route_key(&app_tiers_route("ap-1"))),
         r#"{"spec":{"appTiers":[
             {"metadata":{"name":"web","uid":"t-1"},"spec":{"type":"container","version":"1.0.0",
               "values":"replicas: 2\n","containerRegistryUid":"cr-1","installOrder":2,
@@ -2811,11 +2868,15 @@ fn api_sh_app_profile_order_puts_the_first_tier_with_the_order_and_reads_the_ord
             {"metadata":{"name":"config","uid":"t-2"},"spec":{"type":"manifest","version":"1.0.0"}}]}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_appProfiles_ap-1_tiers_t-1"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&app_tier_route("ap-1", "t-1"))),
+        "{}",
+    )
+    .unwrap();
     let run = |args: &[&str]| run_live("api.sh", args, root.path(), &[]);
     let o = run(&["app-profile-order", "ap-1", "2"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
-    let put = read_json(&routes.join("sent/PUT_v1_appProfiles_ap-1_tiers_t-1"));
+    let put = read_json(&routes.join(Stage::sent_key("PUT", &app_tier_route("ap-1", "t-1"))));
     assert_eq!(
         put,
         serde_json::json!({"name": "web", "version": "1.0.0", "values": "replicas: 2\n",
@@ -2844,7 +2905,7 @@ fn tenant_sh_repave_asks_palette_whether_a_move_to_another_profile_version_repav
     let routes = root.path().join("routes");
     std::fs::create_dir_all(&routes).unwrap();
     std::fs::write(
-        routes.join("v1_clusterprofiles_prof-2"),
+        routes.join(Stage::route_key(&profile_route("prof-2"))),
         r#"{"metadata":{"uid":"prof-2"},"spec":{"version":"1.0.2","published":{"packs":[
             {"name":"ubuntu-aws","tag":"LTS__24.04","type":"spectro","layer":"os","values":"os: values\n"},
             {"name":"kubernetes","tag":"1.36.2","type":"spectro","layer":"k8s","values":"postKubeadmCommands:\n  - chmod\n"}]}}}"#,
@@ -2996,7 +3057,7 @@ fn tenant_sh_takes_an_empty_answer_of_palette_as_no_answer_with_each_jq() {
         let commands: &[(&str, &str)] = if old_jq { &[("jq", JQ_1_6)] } else { &[] };
         fake_bin(root.path(), commands);
         std::fs::write(
-            routes.join("v1_clusterprofiles_prof-2"),
+            routes.join(Stage::route_key(&profile_route("prof-2"))),
             r#"{"metadata":{"uid":"prof-2"},"spec":{"published":{"packs":[]}}}"#,
         )
         .unwrap();
@@ -3105,21 +3166,28 @@ echo "$*" >> "$FAKE_AWS_LOG"
 exit 0
 "#;
 
-/// Run aws-cleanup.sh with `args` against an `aws` that answers every query with nothing. Gives
-/// what it printed, and each call to `aws`.
-fn aws_cleanup(args: &[&str]) -> (Output, String) {
+/// Run the live script `script` with `args` and the variables `envs`, against an `aws` that answers
+/// every query with nothing. Gives what it printed, and each call to `aws`.
+fn with_empty_aws(script: &str, args: &[&str], envs: &[(&str, &str)]) -> (Output, String) {
     let dir = tempfile::tempdir().unwrap();
     let bin = fake_bin(dir.path(), &[("aws", FAKE_AWS_EMPTY)]);
     let log = dir.path().join("aws.log");
     let o = Command::new("bash")
-        .arg(live_script("aws-cleanup.sh"))
+        .arg(live_script(script))
         .args(args)
         .env("PATH", path_with(&bin))
         .env("FAKE_AWS_LOG", &log)
+        .envs(envs.iter().copied())
         .output_locked()
         .unwrap();
     let calls = std::fs::read_to_string(&log).unwrap();
     (o, calls)
+}
+
+/// Run aws-cleanup.sh with `args` against an `aws` that answers every query with nothing. Gives
+/// what it printed, and each call to `aws`.
+fn aws_cleanup(args: &[&str]) -> (Output, String) {
+    with_empty_aws("aws-cleanup.sh", args, &[])
 }
 
 #[test]
@@ -4039,6 +4107,12 @@ impl Stage {
         path.trim_start_matches('/').replace('/', "_")
     }
 
+    /// The name of the file under `routes` where the `curl` of the stand-in keeps the last body of
+    /// `METHOD path`. With `.request` it holds the query and the headers, and with `.all` each body.
+    fn sent_key(method: &str, path: &str) -> String {
+        format!("sent/{method}_{}", Self::route_key(path))
+    }
+
     /// Palette answers `path`, such as `/v1/spectroclusters/c-a`, with `body` and status 200.
     fn route(&self, path: &str, body: &str) {
         std::fs::write(
@@ -4128,7 +4202,7 @@ fi
             ),
         );
         self.route(&manifests_route(uid), manifests);
-        self.route(&format!("/v1/clusterprofiles/{uid}/publish"), "{}");
+        self.route(&publish_route(uid), "{}");
     }
 
     /// `body` is the stand-in for the command `name`, in place of the one that the stage has.
@@ -4235,10 +4309,12 @@ fi
     /// script sent none to that route. This holds only after the script sent a request to some
     /// route. The stand-in makes the directory `routes/sent` at its first request.
     fn sent(&self, method: &str, path: &str) -> Vec<serde_json::Value> {
-        let key = Self::route_key(path);
-        let dir = self.path("routes/sent");
-        assert!(dir.is_dir(), "the script sent no request to any route");
-        let all = dir.join(format!("{method}_{key}.all"));
+        let routes = self.path("routes");
+        assert!(
+            routes.join("sent").is_dir(),
+            "the script sent no request to any route"
+        );
+        let all = routes.join(format!("{}.all", Self::sent_key(method, path)));
         let sent = if all.exists() {
             std::fs::read_to_string(all).unwrap()
         } else {
@@ -4725,10 +4801,7 @@ fn tiers_sh_stage_6_reads_the_role_bindings_with_a_second_key_and_records_the_re
         !calls.contains("PUT") && !calls.contains("POST") && !calls.contains("PATCH"),
         "the stage writes nothing: {calls}"
     );
-    let request = std::fs::read_to_string(
-        stage.path("routes/sent/GET_v1_spectroclusters_c-a_config_rbacs.request"),
-    )
-    .unwrap();
+    let request = last_request(&stage, Method::Get.as_str(), &cluster_rbacs_route("c-a"));
     assert!(request.contains("ApiKey: (hidden)"), "{request}");
     let printed = format!("{}{}", text(&o.stdout), text(&o.stderr));
     assert!(
@@ -5194,6 +5267,15 @@ fn pool_entity() -> serde_json::Value {
             "isControlPlane": false, "labels": ["worker"]}})
 }
 
+/// The pool `worker-pool` of the cloud config `cc-1` of [`pool_stage`]. Only `tiers.sh` sends it, so
+/// no helper of the routes gives it, and it starts from [`cloud_config_route`].
+fn worker_pool_route() -> String {
+    format!(
+        "{}/machinePools/worker-pool",
+        cloud_config_route(Cloud::Aws.as_str(), "cc-1")
+    )
+}
+
 /// A stage of tiers.sh stage 7. Cluster A has the cloud config `cc-1`, whose worker pool takes
 /// the `poolConfig` of each PUT when `takes` is true, and ignores the PUT otherwise.
 fn pool_stage(takes: bool) -> Stage {
@@ -5204,7 +5286,7 @@ fn pool_stage(takes: bool) -> Stage {
         r#"{"metadata":{"name":"fred"},"spec":{"cloudType":"aws","cloudConfigRef":{"kind":"aws","uid":"cc-1"}},
             "status":{"state":"Running"}}"#,
     );
-    stage.route("/v1/cloudconfigs/aws/cc-1/machinePools/worker-pool", "{}");
+    stage.route(&worker_pool_route(), "{}");
     let routes = stage.path("routes");
     std::fs::write(
         routes.join("base"),
@@ -5218,11 +5300,15 @@ fn pool_stage(takes: bool) -> Stage {
     } else {
         r#"cat "$FAKE_ROUTES/base""#
     };
+    let put = Stage::sent_key("PUT", &worker_pool_route());
     executable(
-        &routes.join("v1_cloudconfigs_aws_cc-1.sh"),
+        &routes.join(format!(
+            "{}.sh",
+            Stage::route_key(&cloud_config_route(Cloud::Aws.as_str(), "cc-1"))
+        )),
         &format!(
             r#"#!/usr/bin/env bash
-sent="$FAKE_ROUTES/sent/PUT_v1_cloudconfigs_aws_cc-1_machinePools_worker-pool"
+sent="$FAKE_ROUTES/{put}"
 if [ -f "$sent" ]; then {applied}; else cat "$FAKE_ROUTES/base"; fi
 "#
         ),
@@ -5312,7 +5398,7 @@ fn tiers_sh_stage_7_sets_both_overrides_on_the_worker_pool_records_them_and_puts
     set["poolConfig"]["overrideClusterAPIConfig"] = POOL_OVERRIDE.into();
     set["poolConfig"]["overrideHealthCheckConfiguration"] = POOL_OVERRIDE.into();
     assert_eq!(
-        stage.sent("PUT", "/v1/cloudconfigs/aws/cc-1/machinePools/worker-pool"),
+        stage.sent("PUT", &worker_pool_route()),
         vec![set, pool_entity()],
         "the PUTs set both overrides in poolConfig and then send the pool as it was"
     );
@@ -5379,7 +5465,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
             {"metadata":{"name":"tier1","uid":"t-1"},"spec":{"type":"manifest","version":"1.0.0","installOrder":2}},
             {"metadata":{"name":"tier2","uid":"t-2"},"spec":{"type":"manifest","version":"1.0.0","installOrder":5}}]}}"#,
     );
-    stage.route("/v1/appProfiles/ap-1/tiers/t-1", "{}");
+    stage.route(&app_tier_route("ap-1", "t-1"), "{}");
     stage.route(&app_profile_route("ap-1"), "{}");
     stage.route(&app_profile_route("ap-2"), "{}");
     stage.strata(
@@ -5719,7 +5805,7 @@ fn registry_sh_step_4b_pins_a_profile_with_values_of_its_own_under_the_floating_
  {
     let mut stage = registry_stage(serde_json::json!({}));
     stage.route("/v1/clusterprofiles", r#"{"uid":"fm-1"}"#);
-    stage.route("/v1/clusterprofiles/fm-1/publish", "{}");
+    stage.route(&publish_route("fm-1"), "{}");
     let pack = PackFixture::new(
         "strata-live-pack",
         "addon",
@@ -5730,7 +5816,7 @@ fn registry_sh_step_4b_pins_a_profile_with_values_of_its_own_under_the_floating_
         "",
     );
     stage.route(
-        "/v1/packs",
+        PACKS,
         &pack_listing_answer(serde_json::json!([pack.summary(&[])])).to_string(),
     );
     stage.strata(
@@ -5825,10 +5911,7 @@ fn packs_paged(count: u32, headings: &str) -> String {
         "csi_pack_name": "csi-aws-ebs", "csi_previous_version": "1.63.1",
         "csi_version": "1.65.0", "cloud": "aws",
     }));
-    stage.route(
-        "/v1/packs",
-        &format!(r#"{{"listmeta":{{"count":{count}}}}}"#),
-    );
+    stage.route(PACKS, &format!(r#"{{"listmeta":{{"count":{count}}}}}"#));
     stage.strata("packs kubernetes", 0, headings);
     let (_, steps) = stage.run("packs.sh", &[]);
     let calls = lines_of(&stage.path("strata/calls"));
@@ -6112,12 +6195,12 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
     stage.route(PROFILE_VALIDATE_PACKS, &no_pack_results().to_string());
     let pack = PackFixture::new("cert-manager", "addon", "1.21.1", "pk-1", "reg-pub", "", "");
     stage.route(
-        "/v1/packs",
+        PACKS,
         &pack_listing_answer(serde_json::json!([pack.summary(&[])])).to_string(),
     );
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
     stage.route("/v1/clusterprofiles", r#"{"uid":"lp-1"}"#);
-    stage.route("/v1/clusterprofiles/lp-1/publish", "{}");
+    stage.route(&publish_route("lp-1"), "{}");
     stage.route(
         &profile_route("lp-1"),
         r#"{"spec":{"published":{"packs":[{"name":"cert-manager","layer":"addon"}]}}}"#,
@@ -6174,10 +6257,8 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
         "the pack of the candidate, with the values of the candidate and the layer csi"
     );
     let log = lines_of(&stage.path("curl.log"));
-    assert!(
-        log.iter().any(|l| l == "DELETE /v1/clusterprofiles/lp-1"),
-        "{log:?}"
-    );
+    let delete = format!("DELETE {}", profile_route("lp-1"));
+    assert!(log.contains(&delete), "{log:?}");
 }
 
 #[test]
@@ -6389,20 +6470,25 @@ fn tag_only_sh_stage_2_asks_the_repave_route_with_each_body_about_the_change_of_
 /// has no host. It answers 200 before such a question, and after a question with the values of the
 /// cluster. The forward keeps the status that it read for `FORWARD_KEEPS` more reads, as the
 /// forward of Palette keeps the address that it read.
-const FAKE_CONSOLE_FORWARD: &str = r#"#!/usr/bin/env bash
-sent="$FAKE_ROUTES/sent/POST_v1_spectroclusters_v-1_validate_repave"
+fn fake_console_forward() -> String {
+    let asked = Stage::sent_key(Method::Post.as_str(), &cluster_validate_repave_route("v-1"));
+    format!(
+        r#"#!/usr/bin/env bash
+sent="$FAKE_ROUTES/{asked}"
 status=200
 [ -f "$sent" ] && grep -q 'consoleBaseAddress: https://strata-live-check.invalid' "$sent" && status=502
 kept="$FAKE_ROUTES/forward.kept"
 if [ -s "$kept" ] && read -r was left < "$kept" && [ "$left" -gt 0 ]; then
   status=$was left=$((left - 1))
 else
-  left=${FORWARD_KEEPS:-0}
+  left=${{FORWARD_KEEPS:-0}}
 fi
 echo "$status $left" > "$kept"
 echo "$status" > "$FAKE_ROUTES/v1_tenantApps_f-1_.status"
 echo console
-"#;
+"#
+    )
+}
 
 /// A cluster for stage 9 of `repave.sh`, with three profiles. One has no pack of virtual machines.
 /// One has `cert-manager` and `virtual-machine-orchestrator`, whose values hold
@@ -6416,14 +6502,14 @@ const VMO_CLUSTER: &str = r#"{"spec":{"clusterProfileTemplates":[
     {"uid":"p-vma","packs":[{"name":"vm-migration-assistant","tag":"1.2.0","type":"spectro","values":"c: 3\n"}]}]}}"#;
 
 /// A stage for stage 9 of `repave.sh` on the cluster `v-1`, with the document `cluster`. The
-/// summary gives the console address, and `FAKE_CONSOLE_FORWARD` answers at it.
+/// summary gives the console address, and [`fake_console_forward`] answers at it.
 fn vmo_stage(cluster: &str) -> Stage {
     let mut stage = Stage::new(baseline_outputs());
     stage.env("VMO_CLUSTER", "v-1");
     stage.env("VMO_WAIT", "0");
     stage.route(&cluster_route("v-1"), cluster);
     stage.route(
-        "/v1/dashboard/spectroclusters/v-1",
+        &cluster_summary_route("v-1"),
         r#"{"status":{"addOnServices":[{"name":"vm-dashboard","endpoint":"https://console.example/v1/tenantApps/f-1"}]}}"#,
     );
     stage.route(
@@ -6432,7 +6518,7 @@ fn vmo_stage(cluster: &str) -> Stage {
     );
     executable(
         &stage.path("routes/v1_tenantApps_f-1_.sh"),
-        FAKE_CONSOLE_FORWARD,
+        &fake_console_forward(),
     );
     stage
 }
@@ -6583,10 +6669,11 @@ fn repave_sh_stage_9_stops_before_the_first_question_when_a_check_before_it_fail
     // a mask over the console address in the document of the cluster
     let masked = VMO_CLUSTER.replace(r#"consoleBaseAddress: \"\""#, &console_address_line(MASKED));
     assert_ne!(masked, VMO_CLUSTER);
+    let console = fake_console_forward();
     for (cluster, forward, fails, reads) in [
-        (template.as_str(), FAKE_CONSOLE_FORWARD, "vmo-runs", 0),
-        (dashboard.as_str(), FAKE_CONSOLE_FORWARD, "vmo-runs", 0),
-        (masked.as_str(), FAKE_CONSOLE_FORWARD, "vmo-clear", 0),
+        (template.as_str(), console.as_str(), "vmo-runs", 0),
+        (dashboard.as_str(), console.as_str(), "vmo-runs", 0),
+        (masked.as_str(), console.as_str(), "vmo-clear", 0),
         (
             VMO_CLUSTER,
             "#!/usr/bin/env bash\necho 404 > \"$FAKE_ROUTES/v1_tenantApps_f-1_.status\"\necho '{\"message\":\"foreq not found for hash\"}'\n",
@@ -6620,15 +6707,21 @@ fn repave_sh_stage_9_stops_before_the_first_question_when_a_check_before_it_fail
 /// A `strata` for pending.sh. An update waits for cluster A while the log of the stand-in curl
 /// holds an odd number of PUTs of a profile. An edit in place opens an update. The edit that
 /// undoes it closes the update. A call it does not answer goes to the answers of the stage.
-const FAKE_STRATA_PENDING: &str = r#"#!/usr/bin/env bash
-if [ "$*" = "snapshot cluster:c-a -o settle.json" ]; then
-  puts=$(grep -c '^PUT /v1/clusterprofiles/' "$FAKE_LOG" 2> /dev/null)
-  waiting=false; [ $(( ${puts:-0} % 2 )) = 1 ] && waiting=true
-  echo "{\"source\":{\"cluster\":{\"updatesPending\":$waiting}}}" > settle.json
+fn fake_strata_pending() -> String {
+    // the route of a profile ends with its uid
+    let profiles = profile_route("");
+    format!(
+        r#"#!/usr/bin/env bash
+if [ "$*" = "snapshot {CLUSTER_PREFIX}c-a -o settle.json" ]; then
+  puts=$(grep -c '^PUT {profiles}' "$FAKE_LOG" 2> /dev/null)
+  waiting=false; [ $(( ${{puts:-0}} % 2 )) = 1 ] && waiting=true
+  echo "{{\"source\":{{\"cluster\":{{\"updatesPending\":$waiting}}}}}}" > settle.json
   exit 0
 fi
 exec "$(dirname "$0")/fake-strata-rules" "$@"
-"#;
+"#
+    )
+}
 
 /// The one pack of the Kubernetes layer that a profile holds in these tests, with the kubeadm
 /// command that `lib.sh` edits.
@@ -6638,7 +6731,7 @@ const KUBERNETES_PACK: &str = r#"[{"name":"kubernetes","tag":"1.36.2","type":"sp
 #[test]
 fn pending_sh_stage_2_asks_palette_about_the_update_of_an_add_on_manifest_and_it_says_no_repave() {
     let mut stage = baseline_stage();
-    stage.wrap_strata(FAKE_STRATA_PENDING);
+    stage.wrap_strata(&fake_strata_pending());
     stage.published(
         "ad-1",
         r#"[{"name":"config","tag":"1.0.0","type":"manifest","layer":"addon","packUid":"pk-1","values":""}]"#,
@@ -6677,7 +6770,7 @@ fn pending_sh_stage_2_asks_palette_about_the_update_of_an_add_on_manifest_and_it
 #[test]
 fn pending_sh_stage_6_asks_palette_about_a_kubeadm_command_that_waits_and_closes_the_update() {
     let mut stage = baseline_stage();
-    stage.wrap_strata(FAKE_STRATA_PENDING);
+    stage.wrap_strata(&fake_strata_pending());
     stage.published("r-1", KUBERNETES_PACK, "{}");
     stage.strata(
         "compare cluster:c-a cluster:c-a@pending --repave",
@@ -6970,7 +7063,7 @@ fn order_append_stage(order: StoredOrder) -> Stage {
     }
     stage.route(&cluster_manifests_route("c-a"), "{}");
     stage.route("/v1/clusterprofiles", r#"{"uid":"x-1"}"#);
-    stage.route("/v1/clusterprofiles/x-1/publish", "{}");
+    stage.route(&publish_route("x-1"), "{}");
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
     stage
 }
@@ -7141,7 +7234,7 @@ fn variable_default(module: &str, name: &str) -> Option<String> {
         .map(|e| e.trim_matches('"').to_string())
 }
 
-/// The values that `var_or_default` of `lib.sh` gives for `names`, one on each line, with the file
+/// The values that `var_or_default` of `common.sh` gives for `names`, one on each line, with the file
 /// of variables `tfvars`.
 fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
     let calls: Vec<String> = names
@@ -7151,8 +7244,8 @@ fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
     let o = Command::new("bash")
         .arg("-c")
         .arg(format!(
-            ". '{lib}'\n{calls}",
-            lib = live_script("lib.sh").display(),
+            ". '{common}'\n{calls}",
+            common = live_script("common.sh").display(),
             calls = calls.join("\n")
         ))
         .env("TFVARS", tfvars)
@@ -7163,7 +7256,7 @@ fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
     text(&o.stdout)
 }
 
-/// `var_or_default` of `lib.sh` gives the value of `terraform.tfvars`, or else the default of
+/// `var_or_default` of `common.sh` gives the value of `terraform.tfvars`, or else the default of
 /// `terraform/variables.tf`. So the scripts read the name of each cluster and the region of GCP
 /// there, and keep no copy of a default (#1087).
 #[test]
@@ -7245,6 +7338,92 @@ fn no_live_script_copies_the_default_of_a_variable_that_it_reads_with_var() {
         }
     }
     assert!(copies.is_empty(), "{copies:#?}");
+}
+
+/// True when the shell line `line` gives `value` to a variable, as `name=fred` or `${name:-fred}`
+/// does. A longer word that starts with `value`, such as `fred-b`, is another value.
+fn gives_value(line: &str, value: &str) -> bool {
+    ["=", ":-"].iter().any(|op| {
+        line.match_indices(&format!("{op}{value}"))
+            .any(|(at, found)| {
+                line[at + found.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !name_char(c) && !['-', '.', '@'].contains(&c))
+            })
+    })
+}
+
+/// No live script gives a variable the default name of a cluster in `terraform/variables.tf`, such
+/// as `name=${1:-fred}`. Each script reads the name with `var_or_default` of `common.sh` (#1105).
+#[test]
+fn no_live_script_gives_a_variable_the_default_name_of_a_cluster_of_the_variables_of_opentofu() {
+    assert!(gives_value("name=${1:-fred}", "fred"));
+    assert!(gives_value("  name=fred", "fred"));
+    assert!(gives_value("echo \"${fred:-fred}\"", "fred"));
+    assert!(!gives_value("name=fred-b", "fred"));
+    assert!(!gives_value("fred=$(out cluster_names)", "fred"));
+    let mut copies = Vec::new();
+    for variable in ["cluster_name", "second_cluster_name"] {
+        let name = variable_default("terraform", variable).expect("a default");
+        for dir in ["examples/live", "deploy"] {
+            for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
+                if path.extension().is_none_or(|e| e != "sh") {
+                    continue;
+                }
+                let code = std::fs::read_to_string(&path).unwrap();
+                for line in code_lines(&code).filter(|line| gives_value(line, &name)) {
+                    copies.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(copies.is_empty(), "{copies:#?}");
+}
+
+/// The inventory scripts and the recovery script of an EKS cluster run no strata, so they source
+/// `common.sh` alone. With no name, each one takes the name of cluster A from `terraform.tfvars`,
+/// or else from the default of `cluster_name` in `terraform/variables.tf` (#1105).
+#[test]
+fn the_inventory_and_recovery_scripts_take_the_name_of_cluster_a_from_the_variables_of_opentofu() {
+    let default = variable_default("terraform", "cluster_name").expect("a default");
+    for (tfvars, name) in [
+        ("", default.as_str()),
+        ("cluster_name = \"wilma\"\n", "wilma"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let vars = dir.path().join("terraform.tfvars");
+        std::fs::write(&vars, tfvars).unwrap();
+        let vars = vars.display().to_string();
+        for (script, call) in [
+            ("aws-inventory.sh", format!("cluster/{name}")),
+            ("aws-cleanup.sh", format!("cluster/{name}")),
+            ("eks-nodegroups.sh", format!("--cluster-name {name} ")),
+        ] {
+            let (o, calls) = with_empty_aws(script, &[], &[("TFVARS", &vars)]);
+            assert!(
+                calls.contains(&call),
+                "{script} with {tfvars:?} does not call {call:?}: {}\n{calls}",
+                text(&o.stderr)
+            );
+        }
+        let bin = fake_bin(dir.path(), &[("gcloud", LOGGING_TOOL)]);
+        let log = dir.path().join("gcloud.log");
+        let o = Command::new("bash")
+            .arg(live_script("gcp-inventory.sh"))
+            .arg("p-1")
+            .env("PATH", path_with(&bin))
+            .env("TFVARS", &vars)
+            .env("FAKE_LOG", &log)
+            .output_locked()
+            .unwrap();
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            calls.contains(&format!("^{name} ")),
+            "gcp-inventory.sh with {tfvars:?} does not read {name}: {}\n{calls}",
+            text(&o.stderr)
+        );
+    }
 }
 
 /// The test reads the version of the provider `spectrocloud/spectrocloud` in `terraform/`,
@@ -7900,6 +8079,8 @@ fn contract_profiles_sh_refuses_an_argument_that_is_not_up_down_or_status() {
 /// `strata list` for profiles and a request of the listing route of Palette. A statement ends at
 /// the first line that does not end with a backslash.
 fn listings_of_profiles() -> Vec<(String, String)> {
+    // the path of the profile search is also the start of the profile listing
+    let route = PROFILE_SEARCH.split('?').next().unwrap_or_default();
     let mut listings = Vec::new();
     for entry in std::fs::read_dir(live_script("")).unwrap() {
         let path = entry.unwrap().path();
@@ -7913,9 +8094,7 @@ fn listings_of_profiles() -> Vec<(String, String)> {
             let strata_list =
                 line.contains("$strata\" list ") || line.contains("$strata\\\" list ");
             let others = ["list clusters", "list filters", "list projects"];
-            if !(strata_list && !others.iter().any(|o| line.contains(o))
-                || line.contains("/v1/dashboard/clusterprofiles"))
-            {
+            if !(strata_list && !others.iter().any(|o| line.contains(o)) || line.contains(route)) {
                 continue;
             }
             let mut statement = line.to_string();
@@ -7981,7 +8160,7 @@ fn registry_move_nodes_sh_moves_the_os_pack_of_the_release_and_cluster_a_takes_i
             "cloudConfigRef":{"uid":"cc-1"},"clusterProfileTemplates":[{"uid":"r-1"}]}}"#,
     );
     stage.route(
-        "/v1/cloudconfigs/aws/cc-1",
+        &cloud_config_route(Cloud::Aws.as_str(), "cc-1"),
         r#"{"spec":{"machinePoolConfig":[]}}"#,
     );
     stage.route(&cluster_manifests_route("c-a"), "{}");
@@ -7990,7 +8169,7 @@ fn registry_move_nodes_sh_moves_the_os_pack_of_the_release_and_cluster_a_takes_i
         &profile_route("r-1"),
         r#"{"metadata":{"uid":"r-1"},"spec":{"published":{"packs":[{"name":"ubuntu-aws","tag":"24.04","type":"oci"}]}}}"#,
     );
-    stage.route("/v1/clusterprofiles/r-1/packs/manifests", "{}");
+    stage.route(&manifests_route("r-1"), "{}");
     std::fs::create_dir_all(stage.path("out")).unwrap();
     std::fs::write(
         stage.path("out/release-0.json"),
@@ -8132,7 +8311,7 @@ fn unpublished_stage(un_published: bool) -> Stage {
         ),
     );
     stage.route(
-        "/v1/clusterprofiles/ad-1/packs/manifests",
+        &manifests_route("ad-1"),
         &draft_manifests("strata-live-addon", "config"),
     );
     stage.route("/v1/clusterprofiles", r#"{"uid":"un-1"}"#);
@@ -8173,11 +8352,11 @@ fn draft_sh_creates_a_version_with_no_publish_lists_it_as_a_draft_and_deletes_it
     );
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        !calls.contains("/v1/clusterprofiles/un-1/publish"),
+        !calls.contains(&publish_route("un-1")),
         "nobody publishes the copy: {calls}"
     );
     assert!(
-        calls.ends_with("DELETE /v1/clusterprofiles/un-1\n"),
+        calls.ends_with(&format!("DELETE {}\n", profile_route("un-1"))),
         "the last request deletes the copy: {calls}"
     );
 }
@@ -8198,22 +8377,24 @@ fn draft_sh_reads_the_two_names_of_packs_manifests_while_the_draft_waits() {
     // the checks only read while the draft waits: each request between the PUT of the draft and
     // the publish is a GET
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
+    let (put, publish, manifests) = (
+        format!("PUT {}", profile_route("ad-1")),
+        format!("PATCH {}", publish_route("ad-1")),
+        format!("{} {}", Method::Get, manifests_route("ad-1")),
+    );
     let waits: Vec<&str> = calls
         .lines()
-        .skip_while(|l| *l != "PUT /v1/clusterprofiles/ad-1")
+        .skip_while(|l| *l != put)
         .skip(1)
-        .take_while(|l| *l != "PATCH /v1/clusterprofiles/ad-1/publish")
+        .take_while(|l| *l != publish)
         .collect();
-    assert!(
-        waits.contains(&"GET /v1/clusterprofiles/ad-1/packs/manifests"),
-        "{calls}"
-    );
+    assert!(waits.contains(&manifests.as_str()), "{calls}");
     assert!(waits.iter().all(|l| l.starts_with("GET ")), "{calls}");
 
     // a pack summary with a name that is not the name of its pin
     let stage = unpublished_stage(false);
     stage.route(
-        "/v1/clusterprofiles/ad-1/packs/manifests",
+        &manifests_route("ad-1"),
         &draft_manifests("strata-live-addon", "config-pack"),
     );
     let (o, steps) = stage.run("draft.sh", &[]);
@@ -8224,7 +8405,7 @@ fn draft_sh_reads_the_two_names_of_packs_manifests_while_the_draft_waits() {
     // an answer with the name of another profile
     let stage = unpublished_stage(false);
     stage.route(
-        "/v1/clusterprofiles/ad-1/packs/manifests",
+        &manifests_route("ad-1"),
         &draft_manifests("strata-live-profile", "config"),
     );
     let (o, steps) = stage.run("draft.sh", &[]);
@@ -8246,11 +8427,11 @@ fn scope_stage(tenant_scope: &str) -> Stage {
             "versions":[{"uid":"r-1","version":"1.0.0"},{"uid":"n-1","version":"1.0.1"}]}}"#,
     );
     stage.route(
-        "/v1/clusterprofiles/r-1/packs/manifests",
+        &manifests_route("r-1"),
         r#"{"metadata":{},"spec":{"packs":[]}}"#,
     );
     stage.route("/v1/clusterprofiles", r#"{"uid":"t-1"}"#);
-    stage.route("/v1/clusterprofiles/t-1/publish", "{}");
+    stage.route(&publish_route("t-1"), "{}");
     stage.route(
         &profile_route("t-1"),
         &format!(
@@ -8265,7 +8446,7 @@ fn scope_stage(tenant_scope: &str) -> Stage {
             {"metadata":{"name":"strata-live-profile","uid":"t-1"},"spec":{"version":"1.0.0","cloudType":"aws"}}]}"#,
     );
     stage.route(
-        "/v1/dashboard/clusterprofiles",
+        PROFILE_SEARCH,
         r#"{"items":[{"metadata":{"name":"strata-live-profile","annotations":{"scope":"tenant"}},
             "specSummary":{"versions":[{"version":"1.0.0","uid":"t-1"}]}}],
             "listmeta":{"continue":"","count":1,"limit":50,"offset":0}}"#,
@@ -8353,12 +8534,16 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
     assert_eq!(o.status.code(), Some(0), "{steps}");
 
     // the create and the publish go to tenant scope: no ProjectUid header
-    for request in [
-        "routes/sent/POST_v1_clusterprofiles.request",
-        "routes/sent/PATCH_v1_clusterprofiles_t-1_publish.request",
+    let publish = publish_route("t-1");
+    for (method, path) in [
+        (Method::Post.as_str(), "/v1/clusterprofiles"),
+        ("PATCH", publish.as_str()),
     ] {
-        let sent = std::fs::read_to_string(stage.path(request)).unwrap();
-        assert!(!sent.contains(PROJECT_UID_HEADER), "{request}: {sent}");
+        let sent = last_request(&stage, method, path);
+        assert!(
+            !sent.contains(PROJECT_UID_HEADER),
+            "{method} {path}: {sent}"
+        );
     }
     let posts = stage.sent("POST", "/v1/clusterprofiles");
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
@@ -8368,20 +8553,17 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
     );
     assert_eq!(posts[0]["spec"]["version"], "1.0.0");
     // the search asks for the tenant versions, in the project
-    let searches = stage.sent("POST", "/v1/dashboard/clusterprofiles");
+    let searches = stage.sent(Method::Post.as_str(), PROFILE_SEARCH);
     assert_eq!(searches.len(), 1, "{searches:?}");
     assert_eq!(searches[0]["filter"]["scope"], "tenant");
-    let request = std::fs::read_to_string(
-        stage.path("routes/sent/POST_v1_dashboard_clusterprofiles.request"),
-    )
-    .unwrap();
+    let request = last_request(&stage, Method::Post.as_str(), PROFILE_SEARCH);
     assert!(
         request.contains(&format!("{PROJECT_UID_HEADER}: p-1")),
         "{request}"
     );
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        calls.ends_with("DELETE /v1/clusterprofiles/t-1\n"),
+        calls.ends_with(&format!("DELETE {}\n", profile_route("t-1"))),
         "the last request deletes the tenant profile: {calls}"
     );
 }
@@ -8438,7 +8620,7 @@ fn scope_sh_fails_the_annotation_check_when_the_document_of_the_copy_says_projec
     assert_ne!(o.status.code(), Some(0));
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        calls.ends_with("DELETE /v1/clusterprofiles/t-1\n"),
+        calls.ends_with(&format!("DELETE {}\n", profile_route("t-1"))),
         "the tenant profile goes also after a failed check: {calls}"
     );
 }
@@ -8460,12 +8642,12 @@ fn projects_stage(chain: [&str; 2]) -> Stage {
              "registryUid":"reg-1","values":""}]}}}"#,
     );
     stage.route(
-        "/v1/clusterprofiles/r-1/packs/manifests",
+        &manifests_route("r-1"),
         r#"{"metadata":{},"spec":{"packs":[]}}"#,
     );
     stage.route("/v1/clusterprofiles", r#"{"uid":"c-1"}"#);
-    stage.route("/v1/clusterprofiles/c-1/publish", "{}");
-    stage.route("/v1/clusterprofiles/c-1", "{}");
+    stage.route(&publish_route("c-1"), "{}");
+    stage.route(&profile_route("c-1"), "{}");
     stage.strata(
         "list projects --json",
         0,
@@ -8568,27 +8750,27 @@ fn projects_sh_copies_the_release_into_the_second_project_and_checks_each_side()
     assert_eq!(o.status.code(), Some(0), "{steps}");
 
     // the source is read in the lab project, and the copy goes to the second project
-    let sent = |request: &str| std::fs::read_to_string(stage.path(request)).unwrap();
-    let read = sent("routes/sent/GET_v1_clusterprofiles_r-1.request");
+    let read = last_request(&stage, Method::Get.as_str(), &profile_route("r-1"));
     assert!(
         read.contains(&format!("{PROJECT_UID_HEADER}: p-1")),
         "{read}"
     );
     // the read that the check records asks for the copy in the lab project
-    let other = sent("routes/sent/GET_v1_clusterprofiles_c-1.request");
+    let other = last_request(&stage, Method::Get.as_str(), &profile_route("c-1"));
     assert!(
         other.contains(&format!("{PROJECT_UID_HEADER}: p-1")),
         "{other}"
     );
-    for request in [
-        "routes/sent/POST_v1_clusterprofiles.request",
-        "routes/sent/PATCH_v1_clusterprofiles_c-1_publish.request",
-        "routes/sent/DELETE_v1_clusterprofiles_c-1.request",
+    let (publish, copy) = (publish_route("c-1"), profile_route("c-1"));
+    for (method, path) in [
+        (Method::Post.as_str(), "/v1/clusterprofiles"),
+        ("PATCH", publish.as_str()),
+        ("DELETE", copy.as_str()),
     ] {
+        let sent = last_request(&stage, method, path);
         assert!(
-            sent(request).contains(&format!("{PROJECT_UID_HEADER}: p-2")),
-            "{request}: {}",
-            sent(request)
+            sent.contains(&format!("{PROJECT_UID_HEADER}: p-2")),
+            "{method} {path}: {sent}"
         );
     }
     let posts = stage.sent("POST", "/v1/clusterprofiles");
@@ -8600,7 +8782,7 @@ fn projects_sh_copies_the_release_into_the_second_project_and_checks_each_side()
     assert_eq!(posts[0]["spec"]["version"], "1.0.0");
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        calls.ends_with("DELETE /v1/clusterprofiles/c-1\n"),
+        calls.ends_with(&format!("DELETE {}\n", profile_route("c-1"))),
         "the last request deletes the copy: {calls}"
     );
     assert!(
@@ -8625,7 +8807,7 @@ fn projects_sh_fails_the_checks_of_the_sides_when_the_chain_names_one_project_tw
     assert_ne!(o.status.code(), Some(0));
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        calls.ends_with("DELETE /v1/clusterprofiles/c-1\n"),
+        calls.ends_with(&format!("DELETE {}\n", profile_route("c-1"))),
         "the copy goes also after a failed check: {calls}"
     );
 }
@@ -8658,7 +8840,7 @@ fn packs_arch_stage(line: &str, json: &str) -> String {
         "csi_version": "1.65.0", "cloud": "aws",
     }));
     stage.route(
-        "/v1/packs",
+        PACKS,
         &pack_listing_answer(serde_json::json!([
             {"spec": {"version": "2.10.2", "annotations": {"architecture": "amd64,arm64"}}},
             {"spec": {"version": "3.6.7", "annotations": {"architecture": "amd64"}}}]))
@@ -8902,24 +9084,36 @@ fn registry_kinds_sh_checks_that_packs_says_no_digest_on_the_row_and_in_the_head
     failed(&steps, &["packs-zarf-says"]);
 }
 
-/// The hook of the fake name route. It gives HTTP 500 and `VersionParseFailure` for the version
-/// 2.2.2.develop, as Palette does, and an empty answer for each other version.
-const NAME_ROUTE_HOOK: &str = r#"#!/usr/bin/env bash
-route="$FAKE_ROUTES/v1_clusterprofiles_validate_name"
-if grep -q 'version=2.2.2.develop' "$FAKE_ROUTES/sent/GET_v1_clusterprofiles_validate_name.request"; then
+/// The hook of the fake name route `route`. It gives HTTP 500 and `VersionParseFailure` for the
+/// version 2.2.2.develop, as Palette does, and an empty answer for each other version.
+fn name_route_hook(route: &str) -> String {
+    let (key, asked) = (
+        Stage::route_key(route),
+        Stage::sent_key(Method::Get.as_str(), route),
+    );
+    format!(
+        r#"#!/usr/bin/env bash
+route="$FAKE_ROUTES/{key}"
+if grep -q 'version=2.2.2.develop' "$FAKE_ROUTES/{asked}.request"; then
   echo 500 > "$route.status"
-  printf '%s' '{"code":"VersionParseFailure","message":"Unable to parse the version '"'"'2.2.2.develop'"'"'"}'
+  printf '%s' '{{"code":"VersionParseFailure","message":"Unable to parse the version '"'"'2.2.2.develop'"'"'"}}'
 else
   rm -f "$route.status"
 fi
-"#;
+"#
+    )
+}
 
 #[test]
 fn validate_packs_sh_stage_5_asks_the_two_routes_for_each_rule_that_they_answer() {
     let mut stage = Stage::new(serde_json::json!({}));
+    // the file of a route has no query, so one hook answers each name and each version
+    let name = validate_name_route("strata-validate-barney", "2.2.2.develop");
     executable(
-        &stage.path("routes/v1_clusterprofiles_validate_name.sh"),
-        NAME_ROUTE_HOOK,
+        &stage
+            .path("routes")
+            .join(format!("{}.sh", Stage::route_key(&name))),
+        &name_route_hook(&name),
     );
     for (file, code, message) in [
         (
@@ -9452,22 +9646,13 @@ fn move_stage(
         &compared.to_string(),
     );
     stage.route(&cluster_route(FRED_UID), &fred_document().to_string());
-    stage.route(
-        &format!("/v1/spectroclusters/{FRED_UID}/profiles/packs/manifests"),
-        r#"{"profiles":[]}"#,
-    );
+    stage.route(&cluster_manifests_route(FRED_UID), r#"{"profiles":[]}"#);
     for uid in ["p-infra", "p-addon", m.uid] {
         let published = serde_json::json!({"metadata": {"uid": uid}, "spec": {"published": {
             "packs": [{"name": format!("pack-{uid}"), "tag": "1.0.0", "type": "spectro",
                        "values": "a: 1"}]}}});
-        stage.route(
-            &format!("/v1/clusterprofiles/{uid}"),
-            &published.to_string(),
-        );
-        stage.route(
-            &format!("/v1/clusterprofiles/{uid}/packs/manifests"),
-            r#"{"spec":{"packs":[]}}"#,
-        );
+        stage.route(&profile_route(uid), &published.to_string());
+        stage.route(&manifests_route(uid), r#"{"spec":{"packs":[]}}"#);
     }
     let update = cluster_profiles_route(FRED_UID);
     stage.route(&update, answer);
@@ -10017,7 +10202,7 @@ fn validate_route_sh_checks_that_the_three_reports_of_cidr_variable_hold_the_mar
             body.to_string(),
         )
         .unwrap();
-        stage.wrap_strata(FAKE_STRATA_ROUTE);
+        stage.wrap_strata(&fake_strata_route());
         answer_aws_cases(&mut stage, &[]);
         let dir = stage.path(&format!("strata/out/{CIDR_VARIABLE_CASE}"));
         for (file, text) in reports {
@@ -10202,14 +10387,18 @@ fn route_packs(without_aws: bool) -> String {
 /// that the log shows a DELETE for. Strata then exits 2 with no report. With `--out DIR`, it copies
 /// the files of strata/out/CASE into DIR, for the body CASE.json. A call it does not answer goes to
 /// the answers of the stage.
-const FAKE_STRATA_ROUTE: &str = r#"#!/usr/bin/env bash
+fn fake_strata_route() -> String {
+    // bash gives `$uid` the uid of each profile of the body
+    let (get, profile) = (Method::Get, profile_route("$uid"));
+    format!(
+        r#"#!/usr/bin/env bash
 if [ "$1" = preflight ]; then
   mkdir -p "$FAKE_STRATA/seen"
   cp "$2" "$FAKE_STRATA/seen/$(basename "$2")"
   echo "VALIDATE $(basename "$2")" >> "$FAKE_LOG"
   for uid in $(jq -r '.spec.profiles[].uid' "$2"); do
-    if grep -qx "DELETE /v1/clusterprofiles/$uid" "$FAKE_LOG"; then
-      echo "GET /v1/clusterprofiles/$uid failed with HTTP 404: ResourceNotFound" >&2
+    if grep -qx "DELETE {profile}" "$FAKE_LOG"; then
+      echo "{get} {profile} failed with HTTP 404: ResourceNotFound" >&2
       exit 2
     fi
   done
@@ -10220,7 +10409,9 @@ if [ "$1" = preflight ]; then
   if [ -n "$out" ] && [ -d "$reports" ]; then mkdir -p "$out" && cp "$reports"/* "$out"/; fi
 fi
 exec "$(dirname "$0")/fake-strata-rules" "$@"
-"#;
+"#
+    )
+}
 
 /// The release profile `r-1` of the lab, on AWS. Its Kubernetes pack sets `podCIDR`, so
 /// route-bodies.sh can write the body of `cidr-overlap`. The OS pack comes first, and its values
@@ -10250,9 +10441,12 @@ const LAB_VPCS_ROUTE: &str = "/v1/clouds/aws/regions/us-east-2/vpcs";
 
 /// Palette answers the POST of the validate route of AWS with `status` and `body`.
 fn answer_aws_validate(stage: &Stage, status: &str, body: &str) {
-    stage.route(&aws_validate_route(), body);
+    let route = aws_validate_route();
+    stage.route(&route, body);
     std::fs::write(
-        stage.path("routes/v1_spectroclusters_aws_validate.status"),
+        stage
+            .path("routes")
+            .join(format!("{}.status", Stage::route_key(&route))),
         status,
     )
     .unwrap();
@@ -10287,7 +10481,7 @@ fn route_bodies_stage(packs: &str, takes: &[&str]) -> Stage {
         r#"{"items":[{"name":"Public Repo","uid":"reg-pub"},{"name":"Other","uid":"reg-other"}]}"#,
     );
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
-    stage.route("/v1/packs", packs);
+    stage.route(PACKS, packs);
     executable(
         &stage.path("routes/v1_clusterprofiles.sh"),
         "#!/usr/bin/env bash\njq -c '{uid: (\"uid-\" + .metadata.name)}' \"$FAKE_ROUTES/sent/POST_v1_clusterprofiles\"\n",
@@ -10296,10 +10490,10 @@ fn route_bodies_stage(packs: &str, takes: &[&str]) -> Stage {
     stage.route(&manifests_route("r-1"), r#"{"spec":{"packs":[]}}"#);
     let profiles = AWS_CASES.iter().map(|case| case.profile);
     for name in profiles.chain([CIDR_VARIABLE_PROFILE]) {
-        stage.route(&format!("/v1/clusterprofiles/uid-{name}/publish"), "{}");
-        stage.route(&format!("/v1/clusterprofiles/uid-{name}"), "{}");
+        stage.route(&publish_route(&format!("uid-{name}")), "{}");
+        stage.route(&profile_route(&format!("uid-{name}")), "{}");
     }
-    stage.wrap_strata(FAKE_STRATA_ROUTE);
+    stage.wrap_strata(&fake_strata_route());
     answer_aws_cases(&mut stage, takes);
     stage
 }
@@ -10316,9 +10510,11 @@ fn made_profiles() -> Vec<String> {
 
 /// The profiles that the script deleted, in order, as the uids.
 fn deleted_profiles(stage: &Stage) -> Vec<String> {
+    // the route of a profile ends with its uid
+    let delete = format!("DELETE {}", profile_route(""));
     lines_of(&stage.path("curl.log"))
         .iter()
-        .filter_map(|l| l.strip_prefix("DELETE /v1/clusterprofiles/"))
+        .filter_map(|l| l.strip_prefix(delete.as_str()))
         .map(str::to_string)
         .collect()
 }
@@ -10912,9 +11108,10 @@ fn route_bodies_sh_skips_pack_cloud_support_when_the_registry_has_no_pack_withou
     assert_eq!(last["metadata"]["name"], "strata-route-cloud-support");
     assert_eq!(last["spec"]["template"]["packs"][0]["name"], "all-clouds");
     assert_eq!(last["spec"]["template"]["packs"][0]["tag"], "4.0.0");
+    let listing = format!("{} {PACKS}", Method::Get);
     let searches = lines_of(&stage.path("curl.log"))
         .iter()
-        .filter(|l| *l == "GET /v1/packs")
+        .filter(|l| **l == listing)
         .count();
     assert_eq!(searches, 4, "the four pins, and no search of the listing");
 }
@@ -11441,7 +11638,9 @@ fn loop_sh_stages_3_and_4_ask_palette_about_the_move_and_run_preflight_on_the_bo
     stage.strata(
         "preflight build.json --cloud aws --tier palette --rule template-outside --json --quiet",
         0,
-        r#"{"checks":[{"id":"template-outside","verdict":"passed","requests":[{"method":"GET","path":"/v1/clusterprofiles/r-1","answer":"HTTP 200"}]}]}"#,
+        &serde_json::json!({"checks": [{"id": "template-outside", "verdict": "passed", "requests": [
+            {"method": Method::Get.as_str(), "path": profile_route("r-1"), "answer": "HTTP 200"}]}]})
+        .to_string(),
     );
     stage.strata(
         "preflight build.json --cloud aws --tier palette --rule instance-offering --json --quiet",
@@ -11884,14 +12083,15 @@ fn image_digest_stage(list_images: &str) -> Stage {
         {"name":"strata-live-config","uid":"m-1","content":"edited: \"no\"\n"}]}}]}}"#;
     stage.published("ad-1", ADDON_PACK, manifests);
     // after a PUT, Palette gives the manifests of that PUT
-    let key = Stage::route_key("/v1/clusterprofiles/ad-1/packs/manifests");
+    let key = Stage::route_key(&manifests_route("ad-1"));
+    let put = Stage::sent_key("PUT", &profile_route("ad-1"));
     let routes = stage.path("routes");
     std::fs::write(routes.join(format!("{key}.first")), manifests).unwrap();
     executable(
         &routes.join(format!("{key}.sh")),
         &format!(
             r#"#!/usr/bin/env bash
-sent="$FAKE_ROUTES/sent/PUT_v1_clusterprofiles_ad-1"
+sent="$FAKE_ROUTES/{put}"
 if [ -f "$sent" ]; then
   jq '{{spec: {{packs: [.spec.template.packs[] | {{spec: {{name, manifests}}}}]}}}}' "$sent"
 else
@@ -11904,7 +12104,7 @@ fi
         "crane",
         &format!("#!/usr/bin/env bash\necho {IMAGE_DIGEST}\n"),
     );
-    let put = stage.path("routes/sent/PUT_v1_clusterprofiles_ad-1");
+    let put = stage.path("routes").join(put);
     stage.env("FAKE_KUBE_PUT", put.to_str().unwrap());
     let image = format!("registry.k8s.io/pause:3.10.2@{IMAGE_DIGEST}");
     let record = |images: &str| {
@@ -11980,7 +12180,7 @@ fn image_digest_sh_puts_the_digest_in_the_list_and_then_in_the_manifest_and_read
     );
 
     // the first PUT gives the pack the list, and no PUT changes the tag, the uid, or the manifest uid
-    let puts = stage.sent("PUT", "/v1/clusterprofiles/ad-1");
+    let puts = stage.sent("PUT", &profile_route("ad-1"));
     assert_eq!(
         puts.len(),
         5,
@@ -12133,13 +12333,16 @@ fn assert_hand_edit_ran_each_check(steps: &str) {
 /// removes the profile from the cluster, and Palette deletes the Deployment. The document of the
 /// cluster gives the pack of each profile as ready. Cluster A has an event from before the run and
 /// an event after it.
-const FAKE_API_BARNEY: &str = r##"#!/usr/bin/env bash
+fn fake_api_barney() -> String {
+    let cluster = cluster_route("c-a");
+    format!(
+        r##"#!/usr/bin/env bash
 obs=$FAKE_OBS
 echo "$*" >> "$obs/api.log"
 case "$1" in
   get-kubeconfig) echo "apiVersion: v1 # fake-kubeconfig" ;;
   delete-named) echo "$2: no versions" ;;
-  manifest-profile) cp "$4" "$obs/manifest.yaml"; touch "$obs/profile.exists"; echo hp-1 ;;
+  manifest-profile) cp "$4" "$obs/manifest.yaml"; touch "$obs/profile.exists"; echo {HAND_PROFILE} ;;
   attach)
     touch "$obs/attached"
     sed -n 's/^  replicas: //p' "$obs/manifest.yaml" > "$obs/replicas"
@@ -12147,21 +12350,23 @@ case "$1" in
   detach) rm -f "$obs/attached" "$obs/replicas" "$obs/uid" ;;
   delete) rm -f "$obs/profile.exists"; echo "deleted profile $2" ;;
   events)
-    [ "$2" = c-a ] || { echo "api.sh: no cluster $2" >&2; exit 2; }
-    echo '{"items":[
-      {"metadata":{"creationTimestamp":"2099-01-01T00:00:00.000Z"},"reason":"after","message":"an event after the edit"},
-      {"metadata":{"creationTimestamp":"2001-01-01T00:00:00.000Z"},"reason":"before","message":"an event before the run"}]}' ;;
+    [ "$2" = c-a ] || {{ echo "api.sh: no cluster $2" >&2; exit 2; }}
+    echo '{{"items":[
+      {{"metadata":{{"creationTimestamp":"2099-01-01T00:00:00.000Z"}},"reason":"after","message":"an event after the edit"}},
+      {{"metadata":{{"creationTimestamp":"2001-01-01T00:00:00.000Z"}},"reason":"before","message":"an event before the run"}}]}}' ;;
   get)
     case "$2" in
-      /v1/spectroclusters/c-a)
-        echo '{"status":{"packs":[
-          {"name":"barney-config","profileUid":"hp-1","condition":{"type":"Ready","status":"True"}},
-          {"name":"strata-live-config","profileUid":"ad-1","condition":{"type":"Ready","status":"True"}}]}}' ;;
+      {cluster})
+        echo '{{"status":{{"packs":[
+          {{"name":"{HAND_PROFILE_NAME}","profileUid":"{HAND_PROFILE}","condition":{{"type":"Ready","status":"True"}}}},
+          {{"name":"strata-live-config","profileUid":"ad-1","condition":{{"type":"Ready","status":"True"}}}}]}}}}' ;;
       *) echo "api.sh: no route $2" >&2; exit 2 ;;
     esac ;;
   *) echo "api.sh: no stand-in for $1" >&2; exit 2 ;;
 esac
-"##;
+"##
+    )
+}
 
 /// The `kubectl` of hand-edit.sh. It logs each call to `$FAKE_OBS/kubectl.log`, and answers only
 /// with the kubeconfig that the stand-in of Palette serves. The Deployment `barney-app` is in the
@@ -12212,7 +12417,7 @@ fn hand_edit_stage() -> Stage {
         &[&script, "examples/live/lib.sh", "examples/live/common.sh"],
     );
     let live = tree.join("examples/live");
-    executable(&live.join("api.sh"), FAKE_API_BARNEY);
+    executable(&live.join("api.sh"), &fake_api_barney());
     executable(&live.join("tenant.sh"), FAKE_TENANT_FRED);
     lab_stand_ins(&live);
     let obs = stage.path("obs");
@@ -12456,7 +12661,7 @@ fn api_sh_set_values_replaces_the_values_of_one_pack_and_keeps_the_rest() {
         "pack:\n  content:\n    images: []\n",
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
-    let put = read_json(&routes.join("sent/PUT_v1_clusterprofiles_prof-1"));
+    let put = read_json(&routes.join(Stage::sent_key("PUT", &profile_route("prof-1"))));
     let pack = &put["spec"]["template"]["packs"][0];
     assert_eq!(pack["values"], "pack:\n  content:\n    images: []\n");
     assert_eq!(
@@ -12470,14 +12675,14 @@ fn api_sh_set_values_replaces_the_values_of_one_pack_and_keeps_the_rest() {
     );
     let calls = std::fs::read_to_string(root.path().join("curl.log")).unwrap();
     assert!(
-        calls.contains("PATCH /v1/clusterprofiles/prof-1/publish"),
+        calls.contains(&format!("PATCH {}", publish_route("prof-1"))),
         "{calls}"
     );
 
     // an empty text gives the pack no values
     let o = api(&["set-values", "prof-1", "config", ""]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
-    let put = read_json(&routes.join("sent/PUT_v1_clusterprofiles_prof-1"));
+    let put = read_json(&routes.join(Stage::sent_key("PUT", &profile_route("prof-1"))));
     assert_eq!(put["spec"]["template"]["packs"][0]["values"], "");
 
     let o = api(&["set-values", "prof-1", "other", "x"]);
@@ -12495,8 +12700,16 @@ fn api_sh_manifest_profile_sends_the_uid_that_palette_asks_of_a_manifest_pack() 
     let routes = root.path().join("routes");
     std::fs::create_dir_all(routes.join("sent")).unwrap();
     std::fs::write(routes.join("v1_clusterprofiles"), r#"{"uid":"prof-9"}"#).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9_publish"), "{}").unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles_prof-9"), "{}").unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&publish_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(&profile_route("prof-9"))),
+        "{}",
+    )
+    .unwrap();
     let file = root.path().join("observer.yaml");
     std::fs::write(&file, "kind: Namespace\n").unwrap();
     let o = run_live(
@@ -12528,29 +12741,34 @@ const UNDECLARED: &str = "undeclared-variable.sh";
 /// names the profile. For such a profile, it gives a refusal with the code `AnyCode`. `attach` puts a
 /// profile on cluster A, and `detach` takes it off. The document of the cluster gives the layer of
 /// the profile that it runs.
-const FAKE_API_UNDECLARED: &str = r##"#!/usr/bin/env bash
+fn fake_api_undeclared() -> String {
+    let cluster = cluster_route("c-a");
+    format!(
+        r##"#!/usr/bin/env bash
 obs=$FAKE_OBS
 echo "$*" >> "$obs/api.log"
 case "$1" in
   get-kubeconfig) echo "apiVersion: v1 # fake-kubeconfig" ;;
   delete-named) shift; for name in "$@"; do rm -f "$obs/$name.yaml"; echo "$name: no versions"; done ;;
   manifest-profile)
-    case " ${FAKE_REFUSED-} " in
-      *" $2 "*) echo "api.sh: POST /v1/clusterprofiles answered HTTP 400: {\"code\":\"AnyCode\"}" >&2; exit 2 ;;
+    case " ${{FAKE_REFUSED-}} " in
+      *" $2 "*) echo "api.sh: POST /v1/clusterprofiles answered HTTP 400: {{\"code\":\"AnyCode\"}}" >&2; exit 2 ;;
     esac
     cp "$4" "$obs/$2.yaml"; echo "u-$2" ;;
   attach) echo "$3" > "$obs/attached" ;;
   detach) rm -f "$obs/attached" ;;
   get)
     case "$2" in
-      /v1/spectroclusters/c-a)
-        echo "{\"status\":{\"packs\":[{\"name\":\"layer\",\"profileUid\":\"$(cat "$obs/attached" 2> /dev/null)\",
-          \"condition\":{\"type\":\"Ready\",\"status\":\"True\"}}]}}" ;;
+      {cluster})
+        echo "{{\"status\":{{\"packs\":[{{\"name\":\"layer\",\"profileUid\":\"$(cat "$obs/attached" 2> /dev/null)\",
+          \"condition\":{{\"type\":\"Ready\",\"status\":\"True\"}}}}]}}}}" ;;
       *) echo "api.sh: no route $2" >&2; exit 2 ;;
     esac ;;
   *) echo "api.sh: no stand-in for $1" >&2; exit 2 ;;
 esac
-"##;
+"##
+    )
+}
 
 /// The `kubectl` of undeclared-variable.sh. It logs each call to `$FAKE_OBS/kubectl.log`, and answers
 /// only with the kubeconfig that the stand-in of Palette serves. Cluster A holds each `ConfigMap` of
@@ -12584,7 +12802,7 @@ fn undeclared_stage() -> Stage {
         &[&script, "examples/live/lib.sh", "examples/live/common.sh"],
     );
     let live = tree.join("examples/live");
-    executable(&live.join("api.sh"), FAKE_API_UNDECLARED);
+    executable(&live.join("api.sh"), &fake_api_undeclared());
     executable(&live.join("tenant.sh"), FAKE_TENANT_FRED);
     lab_stand_ins(&live);
     let obs = stage.path("obs");
@@ -12716,14 +12934,20 @@ fn masked_variable() -> serde_json::Value {
 /// Palette takes the update with no body. For another status, it sends the body of
 /// `<key>.refusal`, and the cluster stays. The file `$FAKE_MASKED/runs` holds the uid of the add-on
 /// version that cluster A runs.
-const FAKE_MASKED_MOVE: &str = r#"#!/usr/bin/env bash
-key=v1_spectroclusters_c-a_profiles
+fn fake_masked_move() -> String {
+    let route = cluster_profiles_route("c-a");
+    let (key, moved) = (Stage::route_key(&route), Stage::sent_key("PATCH", &route));
+    format!(
+        r#"#!/usr/bin/env bash
+key={key}
 if [ "$(cat "$FAKE_ROUTES/$key.status")" = 204 ]; then
-  jq -r '.profiles[0].uid' "$FAKE_ROUTES/sent/PATCH_$key" > "$FAKE_MASKED/runs"
+  jq -r '.profiles[0].uid' "$FAKE_ROUTES/{moved}" > "$FAKE_MASKED/runs"
 else
   cat "$FAKE_ROUTES/$key.refusal"
 fi
-"#;
+"#
+    )
+}
 
 /// The document of cluster A in the stand-in: it runs the add-on version of `$FAKE_MASKED/runs`.
 const FAKE_MASKED_CLUSTER: &str = r#"#!/usr/bin/env bash
@@ -12786,7 +13010,7 @@ fn masked_stage(runs: &str, variables: &serde_json::Value, compared: &serde_json
     );
     // a live run shows that Palette takes an update with HTTP 204 and no body (#919)
     let move_key = Stage::route_key(&cluster_profiles_route("c-a"));
-    executable(&routes.join(format!("{move_key}.sh")), FAKE_MASKED_MOVE);
+    executable(&routes.join(format!("{move_key}.sh")), &fake_masked_move());
     std::fs::write(routes.join(format!("{move_key}.status")), "204").unwrap();
     executable(
         &routes.join(format!(
@@ -12922,7 +13146,7 @@ fn masked_default_sh_moves_cluster_a_to_the_version_and_back_and_deletes_the_ver
     let lines: Vec<&str> = calls.lines().collect();
     let last_move = lines
         .iter()
-        .rposition(|l| *l == "PATCH /v1/spectroclusters/c-a/profiles")
+        .rposition(|l| *l == format!("PATCH {}", cluster_profiles_route("c-a")))
         .unwrap();
     let delete = lines
         .iter()
@@ -15107,7 +15331,13 @@ fn the_page_of_live_runs_names_each_check_of_observer_images_sh_and_of_observer_
 /// `attach` and `detach` set or clear `attached` and `deploy.exists`. `FAKE_NO_DRIFT`,
 /// `FAKE_REPAVE`, and `FAKE_DIE_AFTER_EDIT` give the faults: no drift, a replaced machine, and a
 /// SIGTERM after the first edit.
-const FAKE_API_FRED: &str = r##"#!/usr/bin/env bash
+fn fake_api_fred() -> String {
+    let (cluster, config) = (
+        cluster_route("c-a"),
+        cloud_config_route(Cloud::Aws.as_str(), "cfg"),
+    );
+    format!(
+        r##"#!/usr/bin/env bash
 obs=$FAKE_OBS
 echo "$*" >> "$obs/api.log"
 case "$1" in
@@ -15115,27 +15345,29 @@ case "$1" in
   edit)
     case "$3" in
       'edited: "no"')
-        [ -n "${FAKE_NO_DRIFT-}" ] || touch "$obs/drifted"
+        [ -n "${{FAKE_NO_DRIFT-}}" ] || touch "$obs/drifted"
         echo "edited $2 in place"
-        [ -z "${FAKE_DIE_AFTER_EDIT-}" ] || kill -TERM "$PPID" ;;
+        [ -z "${{FAKE_DIE_AFTER_EDIT-}}" ] || kill -TERM "$PPID" ;;
       *) rm -f "$obs/drifted"; echo "edited $2 in place" ;;
     esac ;;
   manifest-profile) cp "$4" "$obs/profile-manifest.yaml"; echo op-1 ;;
   attach)
     touch "$obs/attached" "$obs/deploy.exists"
-    [ -z "${FAKE_REPAVE-}" ] || touch "$obs/repaved" ;;
+    [ -z "${{FAKE_REPAVE-}}" ] || touch "$obs/repaved" ;;
   detach) rm -f "$obs/attached" "$obs/deploy.exists" ;;
   get)
     case "$2" in
-      /v1/spectroclusters/c-a) echo '{"spec":{"cloudType":"aws","cloudConfigRef":{"uid":"cfg"}}}' ;;
-      /v1/cloudconfigs/aws/cfg) echo '{"spec":{"machinePoolConfig":[{"name":"cp"}]}}' ;;
-      /v1/cloudconfigs/aws/cfg/machinePools/cp/machines)
+      {cluster}) echo '{{"spec":{{"cloudType":"aws","cloudConfigRef":{{"uid":"cfg"}}}}}}' ;;
+      {config}) echo '{{"spec":{{"machinePoolConfig":[{{"name":"cp"}}]}}}}' ;;
+      {config}/machinePools/cp/machines)
         if [ -f "$obs/repaved" ]; then name=m-2; else name=m-1; fi
-        echo "{\"items\":[{\"metadata\":{\"name\":\"$name\"},\"status\":{\"instanceState\":\"Running\"}}]}" ;;
+        echo "{{\"items\":[{{\"metadata\":{{\"name\":\"$name\"}},\"status\":{{\"instanceState\":\"Running\"}}}}]}}" ;;
     esac ;;
 esac
 exit 0
-"##;
+"##
+    )
+}
 
 /// The `tenant.sh` of that tree, and of the tree of hand-edit.sh: cluster A is Running, and after an
 /// attach with `FAKE_NOT_RUNNING` it stays in Provisioning.
@@ -15327,8 +15559,8 @@ if [ "$path" = "${FAKE_ACCEPTS_IN-}" ]; then echo '{"note":"Palette accepts the 
 "##;
 
 /// The `go` of observer.sh: `go -C DIR build -o FILE .` writes a stand-in into FILE. The counter
-/// writes `$FAKE_REQUESTS` lines (default 3) to its log, logs its target and the name of its log, and
-/// runs the command. The observer logs its arguments, the key that it got, and the files of its
+/// writes `$FAKE_REQUESTS` lines `$FAKE_CLUSTER_READ` (default 3) to its log, logs its target and the
+/// name of its log, and runs the command. The observer logs its arguments, the key that it got, and the files of its
 /// records. It marks itself up, and it waits for a signal.
 ///
 /// `FAKE_ASK_POSTS_BEFORE` makes the counter write that many lines `$FAKE_VALIDATE_POST` before it
@@ -15370,7 +15602,7 @@ done
 echo "$target" >> "$FAKE_OBS/counter.targets"
 echo "$PWD/$log" > "$FAKE_OBS/counter.last"
 : > "$log"
-for _ in $(seq "${FAKE_REQUESTS:-3}"); do echo "GET /v1/spectroclusters/0123456789abcdef01234567" >> "$log"; done
+for _ in $(seq "${FAKE_REQUESTS:-3}"); do echo "$FAKE_CLUSTER_READ" >> "$log"; done
 for _ in $(seq "${FAKE_ASK_POSTS_BEFORE:-0}"); do echo "$FAKE_VALIDATE_POST" >> "$log"; done
 exec "$@"
 COUNTER
@@ -15421,7 +15653,7 @@ fn observer_stage() -> Stage {
     }
     let live = tree.join("examples/live");
     std::fs::create_dir_all(live.join("count-requests")).unwrap();
-    executable(&live.join("api.sh"), FAKE_API_FRED);
+    executable(&live.join("api.sh"), &fake_api_fred());
     executable(&live.join("tenant.sh"), FAKE_TENANT_FRED);
     lab_stand_ins(&live);
 
@@ -15504,6 +15736,14 @@ fn observer_stage() -> Stage {
     stage.env("FAKE_OBS", obs.to_str().unwrap());
     stage.env("FAKE_REPO", env!("CARGO_MANIFEST_DIR"));
     stage.env("FAKE_VALIDATE_POST", &ask_validate_post());
+    stage.env(
+        "FAKE_CLUSTER_READ",
+        &format!(
+            "{} {}",
+            Method::Get,
+            cluster_route("0123456789abcdef0000c1a5")
+        ),
+    );
     stage
 }
 
@@ -15727,8 +15967,9 @@ fn observer_sh_installs_with_a_plain_apply_and_sets_the_image_and_the_periods_an
     ] {
         assert!(counted.contains(line), "{line}:\n{counted}");
     }
+    // the count names a read of a cluster by the template of its route
     assert!(
-        counted.contains("GET /v1/spectroclusters/{uid}"),
+        counted.contains(&format!("{} {}", Method::Get, cluster_route("{uid}"))),
         "{counted}"
     );
     let go = observer_log(&stage, "go.log");
@@ -16442,14 +16683,7 @@ fn the_page_of_live_runs_names_each_new_check_of_observer_sh_and_of_observer_rol
         for id in ids {
             assert!(in_script.iter().any(|i| i == id), "{script} lacks {id}");
             assert!(on_page.iter().any(|i| i == id), "the page lacks {id}");
-            let row = page
-                .lines()
-                .find(|l| l.starts_with("| `") && l.contains(&format!("`{id}`")))
-                .unwrap_or_else(|| panic!("no row for {id}"));
-            assert!(
-                !row.to_lowercase().contains("no result yet"),
-                "the row of {id} says that it has no result:\n{row}"
-            );
+            rows_with_a_result(&page, &[format!("| `{id}` |").as_str()]);
         }
     }
     // the two checks that the lead named with `?` or 0
@@ -16569,7 +16803,7 @@ echo '{"metadata":{"name":"strata-live-observer-chart","uid":"reg-c"}}'
 "#,
     );
     stage.route(
-        "/v1/packs",
+        PACKS,
         &pack_listing_answer(serde_json::json!([
             {"spec": {"name": "strata-observer", "version": "0.32.2", "registryUid": "reg-c"}}]))
         .to_string(),
@@ -16669,7 +16903,7 @@ fn observer_chart_sh_records_a_refusal_of_the_create_with_its_code_and_deletes_n
 fn observer_chart_sh_records_a_registry_with_no_chart_and_deletes_it() {
     let stage = chart_stage();
     stage.route(
-        "/v1/packs",
+        PACKS,
         &pack_listing_answer(serde_json::json!([])).to_string(),
     );
     let (o, steps) = stage.run("observer-chart.sh", &[]);
@@ -17122,14 +17356,20 @@ fn no_audit_stage() -> Stage {
     stage.command("fake-strata", FAKE_STRATA_NO_AUDIT);
     let routes = stage.path("routes");
     addon_profile_routes(&routes);
+    let put = Stage::sent_key("PUT", &profile_route("prof-1"));
     executable(
-        &routes.join("v1_clusterprofiles_prof-1_packs_manifests.sh"),
-        r#"#!/usr/bin/env bash
+        &routes.join(format!(
+            "{}.sh",
+            Stage::route_key(&manifests_route("prof-1"))
+        )),
+        &format!(
+            r#"#!/usr/bin/env bash
 content='edited: "no"'
-sent="$FAKE_ROUTES/sent/PUT_v1_clusterprofiles_prof-1"
+sent="$FAKE_ROUTES/{put}"
 [ -f "$sent" ] && content=$(jq -r '.spec.template.packs[0].manifests[0].content' "$sent")
-jq -n --arg c "$content" '{metadata: {}, spec: {packs: [{metadata: {}, spec: {name: "config", manifests: [{name: "config", uid: "m-1", digest: "d", content: $c}]}}]}}'
-"#,
+jq -n --arg c "$content" '{{metadata: {{}}, spec: {{packs: [{{metadata: {{}}, spec: {{name: "config", manifests: [{{name: "config", uid: "m-1", digest: "d", content: $c}}]}}}}]}}}}'
+"#
+        ),
     );
     // stage 1 saved the uid of the version in an earlier run
     std::fs::create_dir_all(stage.path("out")).unwrap();
@@ -17174,7 +17414,7 @@ fn who_sh_stage_3_makes_sure_that_a_key_with_no_audit_permission_keeps_the_verdi
     );
     // the edit and its undo each sent one PUT
     let texts: Vec<_> = stage
-        .sent("PUT", "/v1/clusterprofiles/prof-1")
+        .sent("PUT", &profile_route("prof-1"))
         .iter()
         .map(|b| b["spec"]["template"]["packs"][0]["manifests"][0]["content"].clone())
         .collect();
@@ -17467,10 +17707,7 @@ fn export_sh_stage_4_reads_the_layout_of_the_download_and_the_archive_of_each_pa
     );
     let none = std::fs::read_to_string(stage.path("out/download-no-archive.out")).unwrap();
     assert_eq!(none, "./aws-stack.list.json\tcsi-aws-ebs\tspectro\ttrue\n");
-    let request = std::fs::read_to_string(
-        stage.path("routes/sent/GET_v1_clusterprofiles_u-1_spc_download.request"),
-    )
-    .unwrap();
+    let request = last_request(&stage, Method::Get.as_str(), &download_route("u-1"));
     assert!(
         request.contains(&format!("Accept: {FILE_TYPE}")),
         "{request}"
@@ -18385,16 +18622,21 @@ fn platform_sh_pins_passes_on_the_example_with_the_registries_that_hold_each_pac
 
 /// A strata for case 1. `verify` of the record of the security profile gives a finding while the
 /// last `PUT` of that profile holds the edit. Each other call goes to the answers of the stage.
-const PLATFORM_STRATA_EDIT: &str = r#"#!/usr/bin/env bash
-put="$FAKE_ROUTES/sent/PUT_v1_clusterprofiles_t-security"
+fn platform_strata_edit() -> String {
+    let put = Stage::sent_key("PUT", &profile_route("t-security"));
+    format!(
+        r#"#!/usr/bin/env bash
+put="$FAKE_ROUTES/{put}"
 if [ "$*" = "verify records/security.json" ] && [ -f "$put" ] && grep -q cert-manager-edited "$put"; then
   echo "DRIFT wilma-security"
   exit 1
 fi
 exec fake-strata-rules "$@"
-"#;
+"#
+    )
+}
 
-/// A stage of case 1 of `platform.sh`: [`platform_stage`], with [`PLATFORM_STRATA_EDIT`]. The
+/// A stage of case 1 of `platform.sh`: [`platform_stage`], with [`platform_strata_edit`]. The
 /// security profile holds cert-manager with the line of its values that case 1 edits.
 fn platform_edit_stage() -> Stage {
     let stage = platform_stage();
@@ -18403,7 +18645,7 @@ fn platform_edit_stage() -> Stage {
         r#"[{"name":"cert-manager","tag":"1.21.1","type":"spectro","values":"pack:\n  releaseNameOverride: \"cert-manager\"\n"}]"#,
         "{}",
     );
-    stage.wrap_strata(PLATFORM_STRATA_EDIT);
+    stage.wrap_strata(&platform_strata_edit());
     stage
 }
 
@@ -18898,21 +19140,26 @@ fn platform_sh_case_4_gives_the_variable_domain_a_value_in_each_profile_that_dec
 
 /// A `count-requests` for the folder of a run. It writes two requests to its log, and runs the
 /// command after `--`.
-const FAKE_COUNT_REQUESTS: &str = r#"#!/usr/bin/env bash
+fn fake_count_requests() -> String {
+    let (get, profile) = (Method::Get, profile_route("6a0000000000000000000001"));
+    format!(
+        r#"#!/usr/bin/env bash
 while [ "$1" != -- ]; do
   [ "$1" = -log ] && log=$2
   shift
 done
 shift
-printf 'GET /v1/packs\nGET /v1/clusterprofiles/6a0000000000000000000001\n' > "$log"
+printf '{get} {PACKS}\n{get} {profile}\n' > "$log"
 exec "$@"
-"#;
+"#
+    )
+}
 
-/// [`FAKE_COUNT_REQUESTS`] in the folder of the run of `stage`, where `counter_built` of `lib.sh`
+/// [`fake_count_requests`] in the folder of the run of `stage`, where `counter_built` of `lib.sh`
 /// finds it.
 fn count_requests_in_run(stage: &Stage) {
     std::fs::create_dir_all(stage.path("out")).unwrap();
-    executable(&stage.path("out/count-requests"), FAKE_COUNT_REQUESTS);
+    executable(&stage.path("out/count-requests"), &fake_count_requests());
 }
 
 /// The answer of `strata behind --json` for the pins `pins`, each a name and whether it is behind.
@@ -19033,7 +19280,7 @@ fn platform_sh_case_7_reads_the_observer_on_wilma_at_scale() {
         std::fs::create_dir_all(stage.path("out/cycles")).unwrap();
         executable(
             &stage.path("out/cycles/count-requests"),
-            FAKE_COUNT_REQUESTS,
+            &fake_count_requests(),
         );
         std::fs::write(stage.path("kube/observer-pod.json"), pod(reason)).unwrap();
         std::fs::write(
@@ -19315,11 +19562,9 @@ fn platform_sh_down_removes_the_add_ons_and_the_claims_first_or_only_destroys_wi
     assert!(at("-var addons=false") < at("delete pvc --all -A --wait=true"));
     assert!(at("delete pvc --all -A --wait=true") < at(" destroy"));
     let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
-    for delete in [
-        "DELETE /v1/clusterprofiles/t-security",
-        "DELETE /v1/clusterprofiles/lg-1",
-    ] {
-        assert!(curl.contains(delete), "{delete}:\n{curl}");
+    for uid in ["t-security", "lg-1"] {
+        let delete = format!("DELETE {}", profile_route(uid));
+        assert!(curl.contains(&delete), "{delete}:\n{curl}");
     }
     let aws = std::fs::read_to_string(stage.path("aws/calls.log")).unwrap();
     for call in [
@@ -19368,7 +19613,7 @@ fn platform_sh_down_removes_the_add_ons_and_the_claims_first_or_only_destroys_wi
     );
     let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        curl.contains("DELETE /v1/clusterprofiles/t-security"),
+        curl.contains(&format!("DELETE {}", profile_route("t-security"))),
         "{curl}"
     );
     assert!(
@@ -19416,7 +19661,7 @@ fn platform_sh_down_destroys_with_no_refresh_when_the_read_of_the_vpc_fails_and_
     );
     let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     assert!(
-        curl.contains("DELETE /v1/clusterprofiles/t-security"),
+        curl.contains(&format!("DELETE {}", profile_route("t-security"))),
         "{curl}"
     );
     assert!(
@@ -19484,7 +19729,10 @@ fn platform_sh_down_with_no_vpc_of_wilma_waits_for_no_add_on_and_deletes_no_clai
     for uid in ["w-1", PEBBLES_UID] {
         assert!(!curl.contains(&cluster_route(uid)), "{uid}:\n{curl}");
     }
-    assert!(curl.contains("DELETE /v1/clusterprofiles/pa-1"), "{curl}");
+    assert!(
+        curl.contains(&format!("DELETE {}", profile_route("pa-1"))),
+        "{curl}"
+    );
 }
 
 /// #700: the options of `aws-inventory.sh` count what a cluster with workloads leaves. Each count
@@ -19630,19 +19878,31 @@ echo '{"page":"ok","clusters":['"$row"'],"selectors":[{"selector":"tag:env=prod"
 /// The search of the clusters: the key of the example gets cluster A at each scope. The key of the
 /// role gets HTTP 403 with `AccessDenied` at tenant scope, and cluster A in the project `p-1`. The
 /// stand-in logs the project of each search to `$FAKE_ROUTES/searches`.
-const FAKE_SET_SEARCH: &str = r#"#!/usr/bin/env bash
-key=v1_dashboard_spectroclusters_search
-project=$(sed -n 's/^ProjectUid: //p' "$FAKE_ROUTES/sent/POST_$key.request")
-echo "${project:-tenant}" >> "$FAKE_ROUTES/searches"
-items='{"items":[{"metadata":{"uid":"c-a","name":"fred","labels":{"env":"prod"}},"specSummary":{"projectMeta":{"uid":"p-1","name":"dev"}}}]}'
+fn fake_set_search() -> String {
+    let (key, asked) = (
+        Stage::route_key(CLUSTER_SEARCH),
+        Stage::sent_key(Method::Post.as_str(), CLUSTER_SEARCH),
+    );
+    let denied = error_body(
+        Denial::Route.as_str(),
+        "project.list operation is not permitted",
+    );
+    format!(
+        r#"#!/usr/bin/env bash
+key={key}
+project=$(sed -n 's/^{PROJECT_UID_HEADER}: //p' "$FAKE_ROUTES/{asked}.request")
+echo "${{project:-tenant}}" >> "$FAKE_ROUTES/searches"
+items='{{"items":[{{"metadata":{{"uid":"c-a","name":"fred","labels":{{"env":"prod"}}}},"specSummary":{{"projectMeta":{{"uid":"p-1","name":"dev"}}}}}}]}}'
 if [ -n "$project" ]; then
-  echo 200 > "$FAKE_ROUTES/$key.as-set-role-k.status"; echo "$items" > "$FAKE_ROUTES/$key.as-set-role-k"
+  echo 200 > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}.status"; echo "$items" > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}"
 else
-  echo 403 > "$FAKE_ROUTES/$key.as-set-role-k.status"
-  echo '{"code":"AccessDenied","message":"project.list operation is not permitted"}' > "$FAKE_ROUTES/$key.as-set-role-k"
+  echo 403 > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}.status"
+  echo '{denied}' > "$FAKE_ROUTES/$key.as-{SET_ROLE_KEY}"
 fi
 echo "$items"
-"#;
+"#
+    )
+}
 
 /// A stage of `observer-clusters.sh`: Palette answers the key of the example, and answers the key of
 /// the role as the code of Palette says. strata answers the commands of the key of the role, and the
@@ -19654,11 +19914,11 @@ fn observer_clusters_stage() -> Stage {
         0,
         r#"{"source":{"cluster":{"uid":"c-a","labels":{"purpose":"strata-live-example"}}}}"#,
     );
-    stage.route("/v1/spectroclusters/c-a/metadata", "{}");
-    stage.route("/v1/filters/tag", r#"{"uid":"f-1"}"#);
-    stage.route(TAG_FILTER_ROUTE, r#"{"items":[]}"#);
+    stage.route(&format!("{}/metadata", cluster_route("c-a")), "{}");
+    stage.route(TAG_FILTERS, r#"{"uid":"f-1"}"#);
+    stage.route(TAG_FILTER_LISTING, r#"{"items":[]}"#);
     stage.route_as(
-        TAG_FILTER_ROUTE,
+        TAG_FILTER_LISTING,
         SET_ROLE_KEY,
         403,
         &error_body(
@@ -19666,9 +19926,9 @@ fn observer_clusters_stage() -> Stage {
             &access_denied_message("filter.list", "tenant"),
         ),
     );
-    stage.route("/v1/filters/tag/f-1", "{}");
+    stage.route(&tag_filter_route("f-1"), "{}");
     stage.route_as(
-        "/v1/filters/tag/f-1",
+        &tag_filter_route("f-1"),
         SET_ROLE_KEY,
         500,
         &error_body(
@@ -19677,8 +19937,10 @@ fn observer_clusters_stage() -> Stage {
         ),
     );
     executable(
-        &stage.path("routes/v1_dashboard_spectroclusters_search.sh"),
-        FAKE_SET_SEARCH,
+        &stage
+            .path("routes")
+            .join(format!("{}.sh", Stage::route_key(CLUSTER_SEARCH))),
+        &fake_set_search(),
     );
     let listed = r#"{"projectUid":"p-1","clusters":[{"uid":"c-a","projectUid":"p-1"}]}"#;
     stage.strata(
@@ -19708,9 +19970,6 @@ fn observer_clusters_stage() -> Stage {
     stage.env("OBSERVER_ROLE_KEY", SET_ROLE_KEY);
     stage
 }
-
-/// The listing of the saved tag filters, with no query: the stand-in answers by the path.
-const TAG_FILTER_ROUTE: &str = "/v1/filters/metadata";
 
 /// #702: each check of `observer-clusters.sh` passes against a stand-in with the answers that the code
 /// of Palette gives the key of the role. The search of the role at tenant scope has no project, and the
@@ -19788,10 +20047,11 @@ fn observer_clusters_sh_passes_each_check_when_palette_answers_the_key_of_the_ro
 fn observer_clusters_sh_fails_the_checks_of_the_refusals_when_palette_answers_the_key_of_the_role()
 {
     let stage = observer_clusters_stage();
-    std::fs::remove_file(stage.path(&format!(
-        "routes/v1_filters_metadata.as-{SET_ROLE_KEY}.status"
-    )))
-    .unwrap();
+    let refusal = format!(
+        "{}.as-{SET_ROLE_KEY}.status",
+        Stage::route_key(TAG_FILTER_LISTING)
+    );
+    std::fs::remove_file(stage.path("routes").join(refusal)).unwrap();
     let (o, steps) = stage.run("observer-clusters.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
     failed(&steps, &["filters-role-says"]);
@@ -19968,11 +20228,8 @@ fn boundary_stage() -> Stage {
 
 /// The last request of `METHOD path` that the stand-in of Palette got: its query and its headers.
 fn last_request(stage: &Stage, method: &str, path: &str) -> String {
-    std::fs::read_to_string(stage.path(&format!(
-        "routes/sent/{method}_{}.request",
-        Stage::route_key(path)
-    )))
-    .unwrap()
+    let file = format!("{}.request", Stage::sent_key(method, path));
+    std::fs::read_to_string(stage.path("routes").join(file)).unwrap()
 }
 
 /// #701: with a second project, `platform.sh up` gives each command of OpenTofu that project. It

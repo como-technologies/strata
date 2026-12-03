@@ -25,6 +25,7 @@ use strata::api::{RawCluster, RawProfile};
 use strata::ops;
 use strata::snapshot::{Snapshot, Tool};
 
+use crate::pages::{BUILD_TEST_PAGE, book_file};
 use crate::routes::error_body;
 use crate::support::{AT, cluster_files, profile_files, raw_profile, scratch, utf8};
 use crate::{
@@ -732,8 +733,8 @@ fn each_target_names_a_test_of_its_module() {
 /// modules, and the page "The fuzzing" of the book.
 #[test]
 fn the_book_names_each_target_and_each_property() {
-    let book = fs::read_to_string(repo("docs/src/development/build-test.md"))
-        .expect("the page of the book reads");
+    let book =
+        fs::read_to_string(repo(&book_file(BUILD_TEST_PAGE))).expect("the page of the book reads");
     let sources = fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).expect("src");
     let mut named = 0;
     for entry in sources.flatten().filter(|e| e.path().is_file()) {

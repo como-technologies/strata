@@ -20,17 +20,24 @@ pub const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", 
 /// as `noun`.
 const WORD_NAMES: [&str; 3] = ["noun", "nouns", "phrase"];
 
+/// The names of a parameter or of a field that holds the language of a fenced code block, such as
+/// `lang` of `code_blocks`.
+const LANGUAGE_NAMES: [&str; 1] = ["lang"];
+
 /// For each function of a tree by name, the class of its argument at each position that
 /// [`role_of`] gives a class.
 pub type Roles = BTreeMap<String, BTreeMap<usize, Class>>;
 
-/// The class of an argument for the parameter `param`. A name of [`LABEL_NAMES`] gives a label,
-/// and a name of [`WORD_NAMES`] gives a word. Another name gives `None`.
+/// The class of an argument for the parameter `param`. A name of [`LABEL_NAMES`] gives a label, a
+/// name of [`WORD_NAMES`] gives a word, and a name of [`LANGUAGE_NAMES`] gives a language. Another
+/// name gives `None`.
 pub fn role_of(param: &str) -> Option<Class> {
     if LABEL_NAMES.contains(&param) {
         Some(Class::Label)
     } else if WORD_NAMES.contains(&param) {
         Some(Class::Word)
+    } else if LANGUAGE_NAMES.contains(&param) {
+        Some(Class::Language)
     } else {
         None
     }
@@ -137,8 +144,8 @@ fn after_keyword(word: &str) -> Option<Class> {
 
 /// The class of the place of a string literal.
 ///
-/// [`Class::is_finding`] is false for an input of a test, a case, a label, a tag, a word, and a
-/// program. A value of a closed set there is no copy.
+/// [`Class::is_finding`] is false for an input of a test, a case, a label, a tag, a word, a program,
+/// and the language of a block. A value of a closed set there is no copy.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     /// A JSON or a JS input of a test, or a key of a map literal of a test.
@@ -160,6 +167,10 @@ pub enum Class {
     /// The program that a call starts, such as `bash` of `Command::new("bash")`: see
     /// [`PROGRAM_CALLS`].
     Program,
+    /// The language of a fenced code block, such as `bash` of `code_blocks(text, "bash")`: an
+    /// argument for a parameter of [`LANGUAGE_NAMES`]. Markdown names the language, and strata
+    /// does not own it.
+    Language,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
     /// A case of a `switch`, or a pattern of a `match`.
@@ -192,6 +203,7 @@ impl Class {
                 | Class::Tag
                 | Class::Word
                 | Class::Program
+                | Class::Language
         )
     }
 }
@@ -207,6 +219,7 @@ impl fmt::Display for Class {
             Class::Tag => f.write_str("tag"),
             Class::Word => f.write_str("word"),
             Class::Program => f.write_str("program"),
+            Class::Language => f.write_str("language"),
             Class::Compare => f.write_str("compare"),
             Class::Switch => f.write_str("switch"),
             Class::Value => f.write_str("value"),

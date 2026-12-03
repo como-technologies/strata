@@ -11,14 +11,16 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{
-    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, FACTS_PAGE, GITLAB_PAGE, INSTALL_PAGE,
-    INSTALLING_WORKFLOWS, LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE,
-    MOST_WORDS, OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES,
-    OUTPUT_FOLDER, REPORT_ENDPOINT_PAGE, block_sentences, book_file, cells, code_of, code_spans,
-    comment_blocks, comment_lines, first_cells, gitlab_drop_in, go_line, headings, marks_of,
-    name_char, observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
-    schema, script, section, sentences, strings, table_rows, toml_entries, toml_table, toml_value,
-    version_of, walk, without_code, without_link_targets, word_faults,
+    BOOK_FOLDER, BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, ERRORS_PAGE, FACTS_PAGE,
+    GITHUB_DROP_IN, GITLAB_DROP_IN, GITLAB_PAGE, INSTALL_PAGE, INSTALLING_WORKFLOWS,
+    LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE, MOST_WORDS, NO_RESULT_YET,
+    OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER,
+    PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
+    block_sentences, book_file, cells, code_of, code_spans, comment_blocks, comment_lines,
+    first_cells, gitlab_drop_in, go_line, has_a_result, headings, marks_of, name_char,
+    observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
+    rows_with_a_result, schema, script, section, sentences, strings, table_rows, toml_entries,
+    toml_table, toml_value, version_of, walk, without_code, without_link_targets, word_faults,
 };
 use strata::TOOL_NAME;
 use strata::api::codes::{
@@ -328,7 +330,7 @@ fn codes_after(text: &str, anchor: &str) -> Vec<String> {
 /// added to one place and not to the other is a wrong answer in the book.
 #[test]
 fn the_code_table_of_each_validate_route_in_the_book_holds_the_codes_of_the_route() {
-    let errors = read(&docs().join("reference/errors.md"));
+    let errors = read(&docs().join(ERRORS_PAGE));
     for route in ValidateRoute::ALL {
         let mut kept: Vec<String> = route.refusal_codes().map(str::to_string).collect();
         kept.sort();
@@ -349,7 +351,7 @@ fn the_code_table_of_each_validate_route_in_the_book_holds_the_codes_of_the_rout
 /// refusal of the update, as `codes.rs` holds it.
 #[test]
 fn the_book_lists_each_refusal_of_the_update_that_strata_names_first() {
-    let errors = read(&docs().join("reference/errors.md"));
+    let errors = read(&docs().join(ERRORS_PAGE));
     let book = codes_after(&errors, "## Refusals of the update that strata names first");
     let mut kept = [
         CLUSTER_UPDATE_FAILURE_CODE,
@@ -1143,8 +1145,8 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
         (live_runs.as_str(), "turns the markdown report"),
         (live_runs.as_str(), "checks out the caller"),
         ("examples/ci/README.md", "turn it on"),
-        ("examples/ci/github/strata.yml", "turn on the comment"),
-        ("examples/ci/github/strata.yml", "to turn it on"),
+        (GITHUB_DROP_IN, "turn on the comment"),
+        (GITHUB_DROP_IN, "to turn it on"),
         ("examples/live/loop.sh", "turns the markdown report"),
         ("examples/library-preflight/src/main.rs", "program would"),
         ("scripts/ci/pr-comment.sh", "goes on with the table"),
@@ -1189,9 +1191,9 @@ const WAVE_8_PAGES: [&str; 31] = [
     "reference/candidate-file.md",
     COMPATIBILITY_PAGE,
     DOCUMENTS_PAGE,
-    "reference/errors.md",
+    ERRORS_PAGE,
     "reference/formats.md",
-    "reference/palette-api.md",
+    PALETTE_API_PAGE,
     "reference/refs.md",
     PUBLISH_FAN_OUT_PAGE,
 ];
@@ -1532,7 +1534,7 @@ fn a_rule_that_waits_for_the_route_says_why_and_a_rule_that_the_route_answers_do
     let route = section(&runs, "## validate-route.sh");
     for row in route
         .lines()
-        .filter(|l| l.starts_with('|') && l.to_lowercase().contains("no result yet"))
+        .filter(|l| l.starts_with('|') && !has_a_result(l))
     {
         assert!(
             ["the lab has no cloud account of", "no live window ran"]
@@ -1609,7 +1611,7 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
         assert!(start.contains(job), "the page does not name the job {job}");
         let name = job.trim_matches('`');
         assert!(
-            repo_file("examples/ci/github/strata.yml").contains(&format!("\n  {name}:\n")),
+            repo_file(GITHUB_DROP_IN).contains(&format!("\n  {name}:\n")),
             "the file that a team copies has no job {name}"
         );
     }
@@ -1859,8 +1861,8 @@ fn the_phrasal_verbs_of_the_review_at_the_end_of_wave_12_are_gone_from_the_book(
 #[test]
 fn the_comments_of_the_ci_drop_ins_that_the_review_named_keep_to_25_words() {
     let comments = [
-        ("examples/ci/github/strata.yml", "needed to read Palette"),
-        ("examples/ci/gitlab/strata.yml", "needed to read Palette"),
+        (GITHUB_DROP_IN, "needed to read Palette"),
+        (GITLAB_DROP_IN, "needed to read Palette"),
     ];
     assert_comments_keep_to_the_limit(&comments);
 }
@@ -2009,9 +2011,6 @@ const OBSERVER_CLUSTERS_PAGE: &str = "automation/observer-clusters.md";
 
 /// The command page of `strata report`.
 const REPORT_PAGE: &str = "commands/report.md";
-
-/// The page of what strata can report.
-const REPORT_REFERENCE_PAGE: &str = "reference/report.md";
 
 /// The page of the rule format of `strata-preflight`.
 const PREFLIGHT_RULES_PAGE: &str = "reference/preflight-rules.md";
@@ -3024,7 +3023,7 @@ fn the_results_of_the_wave_15_live_window_are_in_the_book() {
             .join("\n")
             .to_lowercase();
         for pending in [
-            "no result yet",
+            NO_RESULT_YET,
             "has a result yet",
             "wait for the live window",
         ] {
@@ -3197,7 +3196,7 @@ fn the_pages_of_palette_state_the_results_of_the_live_window_of_wave_17() {
             ],
         ),
         (
-            "reference/errors.md",
+            ERRORS_PAGE,
             &[
                 "A live run shows `ClusterProfilesNotSupported`, `RequiredParam`, and `K8SCidrOverlap`.",
                 "| `InvalidVariable` | A live run saw it with HTTP `500`, and the message named the variable.",
@@ -3236,25 +3235,6 @@ fn rows_say(starts: &[&str], result: &str) {
             "the row {start:?} does not give the result {result:?}: {row}"
         );
     }
-}
-
-/// The first row of `runs` that starts with each of `starts`, in the order of `starts`. `runs` is
-/// `live-runs.md` or a section of it. No row says "no result yet".
-fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
-    starts
-        .iter()
-        .map(|start| {
-            let row = runs
-                .lines()
-                .find(|l| l.starts_with(start))
-                .unwrap_or_else(|| panic!("live-runs.md has no row {start:?}"));
-            assert!(
-                !row.to_lowercase().contains("no result yet"),
-                "the row {start:?} says that it has no result: {row}"
-            );
-            row
-        })
-        .collect()
 }
 
 /// The first live window of Wave 18 ran the checks of #702, #703, #919, #928, and #940. The row
@@ -3515,8 +3495,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     ];
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
     for (start, result) in earlier {
-        let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
-        assert!(row.contains(result), "{row}");
+        rows_say(&[start], result);
     }
     let new = "| `vault-runs` |";
     // each other row of the script passed, and so did the row of pebbles of platform.sh
@@ -3736,7 +3715,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_19() {
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
     let mut faults = Vec::new();
     for (start, _) in undeclared.iter().chain(&case_2).chain(&labels) {
-        let row = runs.lines().find(|l| l.starts_with(start)).unwrap();
+        let row = rows_with_a_result(&runs, &[start])[0];
         faults.extend(block_faults(LIVE_RUNS_PAGE, row));
     }
     for (page, anchors) in [
@@ -3796,7 +3775,7 @@ fn the_pages_state_the_results_of_the_live_window_of_wave_20() {
         !said.contains("No live run used the variable yet."),
         "{said}"
     );
-    let row = runs.lines().find(|l| l.starts_with(refused_rows)).unwrap();
+    let row = rows_with_a_result(&runs, &[refused_rows])[0];
     let mut faults = block_faults(LIVE_RUNS_PAGE, row);
     faults.extend(block_faults(
         LIVE_RUNS_PAGE,
@@ -4679,9 +4658,9 @@ fn each_row_of_live_runs_with_no_result_gives_its_reason() {
     let page = one_line(&read(&docs().join(LIVE_RUNS_PAGE)));
     let lower = page.to_lowercase();
     let mut found = 0;
-    for (at, _) in lower.match_indices("no result yet") {
+    for (at, _) in lower.match_indices(NO_RESULT_YET) {
         found += 1;
-        let rest = &page[at + "no result yet".len()..];
+        let rest = &page[at + NO_RESULT_YET.len()..];
         assert!(
             rest.starts_with(": ") || rest.starts_with(" for this form of the check: "),
             "a place with no result gives no reason: {}",
@@ -4698,7 +4677,9 @@ fn each_row_of_live_runs_with_no_result_gives_its_reason() {
 #[test]
 fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for() {
     let page = read(&docs().join(LIVE_RUNS_PAGE));
-    let none = |row: &str| !row.to_lowercase().contains("no result yet");
+    // An item of contract.sh, #531, and the pools each have many rows, and the review named each
+    // row. `rows_with_a_result` finds only the first row of a start. So a filter finds each row, and
+    // `has_a_result` reads it.
     let contract = section(&page, "## contract.sh");
     for item in [
         "#390", "#393", "#530", "#539", "#540", "#543", "#554", "#567", "#576",
@@ -4708,11 +4689,11 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
             .filter(|l| l.starts_with("| `contract.json` | ") && l.contains(item))
             .collect();
         assert!(!rows.is_empty(), "contract.sh has no row for {item}");
-        assert!(rows.iter().all(|r| none(r)), "{item}: {rows:?}");
+        assert!(rows.iter().all(|r| has_a_result(r)), "{item}: {rows:?}");
     }
     let profiles = section(&page, "## contract-profiles.sh");
     for row in profiles.lines().filter(|l| l.contains("#531")) {
-        assert!(none(row), "{row}");
+        assert!(has_a_result(row), "{row}");
     }
     let tiers = section(&page, "## tiers.sh");
     let pool: Vec<&str> = tiers
@@ -4720,7 +4701,7 @@ fn the_rows_that_the_review_named_have_their_results_or_say_what_they_wait_for()
         .filter(|l| l.starts_with("| `pool-"))
         .collect();
     assert_eq!(pool.len(), 9, "{pool:?}");
-    assert!(pool.iter().all(|r| none(r)), "{pool:?}");
+    assert!(pool.iter().all(|r| has_a_result(r)), "{pool:?}");
     let plan = section(&page, "## preflight-plan.sh");
     rows_with_a_result(
         plan,
@@ -6472,10 +6453,7 @@ fn the_pages_of_a_pipeline_name_the_setting_of_the_report_the_log_and_the_schema
         !use_case.contains("copy the log from its state folder"),
         "a hosted runner is gone after the job"
     );
-    for drop_in in [
-        "examples/ci/github/strata.yml",
-        "examples/ci/gitlab/strata.yml",
-    ] {
+    for drop_in in [GITHUB_DROP_IN, GITLAB_DROP_IN] {
         let comments = comments_of(drop_in).join(" ");
         assert!(comments.contains("STRATA_REPORT"), "{drop_in}: no setting");
         assert!(
@@ -6801,7 +6779,7 @@ fn the_pages_of_the_log_list_each_fault_of_a_line_and_count_none() {
             assert!(!text.contains(old), "{page} still holds {old:?}");
         }
     }
-    let errors = one_line(&read(&docs().join("reference/errors.md")));
+    let errors = one_line(&read(&docs().join(ERRORS_PAGE)));
     assert!(
         errors.contains("a field outside the list, a missing field, or a field of the wrong type."),
         "errors.md lacks the missing field"
@@ -7516,7 +7494,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the error of a field inside the cluster of a record
         (
-            "reference/errors.md",
+            ERRORS_PAGE,
             "tiers-edited-verify",
             "source.cluster.profiles[0].version: invalid type: null, expected a string",
         ),
@@ -7853,17 +7831,17 @@ fn each_page_that_says_a_request_changes_nothing_says_what_validate_repave_can_s
     }
     for (page, anchor) in [
         (
-            "reference/palette-api.md",
+            PALETTE_API_PAGE,
             "Eight of the ten `POST` requests change nothing",
         ),
         // the sentence above the table of the checks of strata-preflight, and the row of the
         // three checks that send `validate/repave` (#756)
         (
-            "reference/palette-api.md",
+            PALETTE_API_PAGE,
             "Each request below changes nothing, except `validate/repave`",
         ),
         (
-            "reference/palette-api.md",
+            PALETTE_API_PAGE,
             "`engine-repave-rules`, `eks-repave-answers`, `gke-repave-answers`",
         ),
         (DOCUMENTS_PAGE, "Each line reads, and changes nothing"),
@@ -8959,9 +8937,6 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
         "{the_loop}"
     );
 }
-
-/// The page "Questions for a record" of candidate 4 of #968, from [`docs`].
-const RECORD_QUESTIONS_PAGE: &str = "reference/record-questions.md";
 
 /// The page of candidate 4 of #968 has seven questions. Each question has a heading, one output
 /// with one `jq` line, and one sentence about the answer. The sentence links the field that the

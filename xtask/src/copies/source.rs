@@ -15,7 +15,7 @@ use crate::files::{Lang, TestLines, is_go_test, is_rust_test_file, under};
 use crate::git_diff::{git, git_bytes};
 
 /// The directory of the helpers that the integration tests of a Rust package share.
-const SHARED_TESTS: &str = "tests/common";
+pub(super) const SHARED_TESTS: &str = "tests/common";
 
 /// A Rust or Go file of the tree, as the check reads it.
 #[derive(Debug)]

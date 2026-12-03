@@ -1,8 +1,8 @@
-# The four functions that the scripts of examples/live/ and deploy/ share: `die`, `usage`, `pages`,
-# and `aws_text`. Source it after you set `script` to the name of the script. It runs nothing and
-# checks nothing, so a script that does not run strata can source it alone. lib.sh adds a check for
-# a stale binary, which such a script does not need. The scripts of scripts/ci/ stand alone, so they
-# do not source it.
+# The functions that the scripts of examples/live/ and deploy/ share: `die`, `usage`, `pages`,
+# `aws_text`, `var`, and `var_or_default`. Source it after you set `script` to the name of the
+# script. It runs nothing and checks nothing, so a script that does not run strata can source it
+# alone. lib.sh adds a check for a stale binary, which such a script does not need. The scripts of
+# scripts/ci/ stand alone, so they do not source it.
 
 # die MESSAGE: print the message with the name of the script, and stop with exit code 2
 die() { echo "$script: $*" >&2; exit 2; }
@@ -44,4 +44,24 @@ aws_text() {
   shift
   out=$("$@" --region "$region" --output text 2>&1) || { echo "$script: $label: $out" >&2; return 2; }
   printf '%s\n' "$out"
+}
+
+# var NAME: the value of NAME in terraform/terraform.tfvars beside this file, or in the file TFVARS,
+# with no quotes, such as true for packs_from_oci = true. It is empty when the file does not set it,
+# or there is no file.
+var() {
+  sed -n -e "s/^$1 *= *\"\(.*\)\"/\1/p" -e t -e "s/^$1 *= *\([^\" #]*\).*/\1/p" \
+    "${TFVARS:-$(dirname "${BASH_SOURCE[0]}")/terraform/terraform.tfvars}" 2> /dev/null | head -n 1
+}
+
+# var_or_default NAME [MODULE]: the value of the variable NAME for a plan of the module MODULE. It is
+# the value of var, or else the default in MODULE/variables.tf. MODULE is terraform/ beside this file
+# when not given. So no script keeps a copy of a default, such as the name of cluster A.
+var_or_default() {
+  local value
+  value=$(var "$1")
+  [ -n "$value" ] \
+    || value=$(sed -n -E '/^variable "'"$1"'" \{/,/^\}/ s/^ *default *= *"?([^"]*)"? *$/\1/p' \
+      "${2:-$(dirname "${BASH_SOURCE[0]}")/terraform}/variables.tf")
+  echo "$value"
 }

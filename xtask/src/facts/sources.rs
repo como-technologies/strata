@@ -18,14 +18,11 @@ use crate::checks::anchors;
 use crate::code_block::{heading_section, headings};
 use crate::code_span::code_spans;
 use crate::files::{book, files_with_ext, pages};
-use crate::pages::{LIVE_EXAMPLE_PAGE, LIVE_RUNS_PAGE};
+use crate::pages::{LIVE_EXAMPLE_PAGE, LIVE_RUNS_PAGE, PALETTE_API_PAGE};
 use crate::table::cells;
 
-/// The page that lists the requests of strata, under `docs/src/`.
-pub const API_PAGE: &str = "reference/palette-api.md";
-
-/// The heading of the section of [`API_PAGE`] whose table lists each request of the rules of
-/// strata-preflight, with the rules that send it.
+/// The heading of the section of [`PALETTE_API_PAGE`] whose table lists each request of the rules
+/// of strata-preflight, with the rules that send it.
 pub(super) const RULES_HEADING: &str = "## The checks of `strata preflight`";
 
 /// The directory of the pages that state the facts of Palette, under `docs/src/`.
@@ -83,7 +80,7 @@ impl Sources {
     pub fn read(repo: &Path, served: Option<BTreeSet<String>>) -> (Sources, Vec<String>) {
         let (facts, mut bad) = load(&repo.join(DIRECTORY));
         let docs = book(repo);
-        let api = read_text(&docs.join(API_PAGE));
+        let api = read_text(&docs.join(PALETTE_API_PAGE));
         let mut sources = Sources {
             served,
             requests: api_requests(&api),

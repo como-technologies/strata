@@ -13,10 +13,11 @@ use super::from_text;
 use super::model::{SCHEMA, load};
 use super::sets::{Set, SetRead};
 use super::sources::{
-    API_PAGE, RULES_HEADING, Sources, api_requests, book_rows, calls_of, query_names, rule_queries,
+    RULES_HEADING, Sources, api_requests, book_rows, calls_of, query_names, rule_queries,
     rule_requests, rule_rows, section_headings, section_rows, shape,
 };
 use crate::common_palette::TAG_FILTER_LISTING;
+use crate::pages::PALETTE_API_PAGE;
 use crate::route::route_matches;
 
 /// A request fact that is right in the world of [`world`].
@@ -52,16 +53,13 @@ fn world() -> Sources {
         requests: set(&["GET /v1/clusterprofiles/{}"]),
         texts: BTreeMap::from([
             (
-                "reference/palette-api.md".to_string(),
+                PALETTE_API_PAGE.to_string(),
                 page("ClusterProfilePackNotAllowed"),
             ),
             ("internals/palette/profiles.md".to_string(), page("")),
         ]),
         anchors: BTreeMap::from([
-            (
-                "reference/palette-api.md".to_string(),
-                set(&["a-profile-version"]),
-            ),
+            (PALETTE_API_PAGE.to_string(), set(&["a-profile-version"])),
             (
                 "internals/palette/profiles.md".to_string(),
                 set(&["edits-in-place"]),
@@ -298,7 +296,7 @@ fn a_request_of_a_rule_with_no_row_in_the_table_of_the_checks_is_a_fault() {
     assert_one_fault(
         &sources,
         &format!(
-            "the rules template-outside send `GET /v1/clusterprofiles/{{}}`, and the table of \"{RULES_HEADING}\" in {API_PAGE} has no row of it"
+            "the rules template-outside send `GET /v1/clusterprofiles/{{}}`, and the table of \"{RULES_HEADING}\" in {PALETTE_API_PAGE} has no row of it"
         ),
     );
 }

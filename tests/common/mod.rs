@@ -181,6 +181,39 @@ pub const DRAFT_RULES: &str =
 /// The words of a row of `live-runs.md` whose check passed in a live run.
 pub const LIVE_RUN_PASSED: &str = "A live run passed";
 
+/// The words of a row of `live-runs.md` whose check no live run made, in small letters.
+pub const NO_RESULT_YET: &str = "no result yet";
+
+/// True when the row `row` of `live-runs.md` does not say [`NO_RESULT_YET`], in small or capital
+/// letters.
+pub fn has_a_result(row: &str) -> bool {
+    !row.to_lowercase().contains(NO_RESULT_YET)
+}
+
+/// The first row of `runs` that starts with each of `starts`, in the order of `starts`. `runs` is
+/// `live-runs.md` or a section of it. A test that reads many rows with one filter, such as each row
+/// of an item, gives each row to [`has_a_result`].
+///
+/// # Panics
+///
+/// When `runs` has no row that starts with one of `starts`, or when such a row has no result.
+pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
+    starts
+        .iter()
+        .map(|start| {
+            let row = runs
+                .lines()
+                .find(|l| l.starts_with(start))
+                .unwrap_or_else(|| panic!("live-runs.md has no row {start:?}"));
+            assert!(
+                has_a_result(row),
+                "the row {start:?} says that it has no result: {row}"
+            );
+            row
+        })
+        .collect()
+}
+
 /// The folder of the outputs that the pages of the book include, from the root of the repository.
 /// `just docs-examples` writes each output in it.
 pub const OUTPUT_FOLDER: &str = "docs/src/output";
@@ -999,6 +1032,9 @@ pub fn runs_of(file: &str, job: &str) -> Vec<String> {
 /// The GitLab drop-in for the jobs of strata, from the root of the repository.
 pub const GITLAB_DROP_IN: &str = "examples/ci/gitlab/strata.yml";
 
+/// The GitHub drop-in for the jobs of strata, from the root of the repository.
+pub const GITHUB_DROP_IN: &str = "examples/ci/github/strata.yml";
+
 /// The variable of the GitLab drop-in that names the strata release that its jobs install. The
 /// installer reads it too.
 pub const VERSION_VARIABLE: &str = "STRATA_VERSION";
@@ -1037,16 +1073,7 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
 
 // ---- the pages of the book ---------------------------------------------------------------------
 
-/// The folder of the book, from the root of the repository. A const of a page, such as
-/// [`INSTALL_PAGE`], names the page from this folder.
-pub const BOOK_FOLDER: &str = "docs/src";
-
-/// The path from the root of the repository of `page`, a page that a const names from
-/// [`BOOK_FOLDER`]. [`repo_file`] and [`page_section`] read this form, and a list of the files of
-/// the repository holds it.
-pub fn book_file(page: &str) -> String {
-    format!("{BOOK_FOLDER}/{page}")
-}
+// `pages.rs` holds `BOOK_FOLDER`, `book_file`, and each page that another package also reads.
 
 /// The page of the install of strata.
 pub const INSTALL_PAGE: &str = "install.md";
@@ -1054,17 +1081,8 @@ pub const INSTALL_PAGE: &str = "install.md";
 /// The page of the everyday loop.
 pub const LOOP_PAGE: &str = "loop.md";
 
-/// The page of the build, of the tests, and of the place of each module.
-pub const BUILD_TEST_PAGE: &str = "development/build-test.md";
-
 /// The page of the steps of a change to `main`.
 pub const CHANGES_PAGE: &str = "development/changes.md";
-
-/// The page of the endpoint of the report.
-pub const REPORT_ENDPOINT_PAGE: &str = "development/report-endpoint.md";
-
-/// The page of the facts of Palette and of their checks.
-pub const FACTS_PAGE: &str = "development/facts.md";
 
 /// The page of the knurl adapter.
 pub const KNURL_PAGE: &str = "automation/knurl.md";
