@@ -15,20 +15,11 @@ use strata_report_endpoint::settings::DEFAULT_LABEL;
 
 mod common;
 
+use common::code_block::section;
 use common::read;
 
 fn page() -> String {
     read("../../docs/src/development/report-endpoint.md")
-}
-
-/// The text of the section `heading` of `page`, up to the next section.
-fn section<'a>(page: &'a str, heading: &str) -> &'a str {
-    let start = page
-        .find(&format!("\n## {heading}\n"))
-        .unwrap_or_else(|| panic!("the page has no section {heading:?}"));
-    let rest = &page[start + 1..];
-    let end = rest[3..].find("\n## ").map_or(rest.len(), |at| at + 3);
-    &rest[..end]
 }
 
 /// The names of the variables that `settings.rs` reads: each quoted word of capital letters and
@@ -63,7 +54,7 @@ fn no_two_sections_of_the_page_have_the_same_heading() {
 fn the_settings_section_lists_each_variable_that_the_service_reads_and_says_when_the_header_counts()
 {
     let page = page();
-    let settings = section(&page, "The settings of the service");
+    let settings = section(&page, "## The settings of the service");
     let names = variables_of_the_code();
     assert!(names.len() >= 7, "{names:?}");
     for name in &names {
@@ -87,7 +78,7 @@ fn the_settings_section_lists_each_variable_that_the_service_reads_and_says_when
 #[test]
 fn the_page_states_the_limits_and_the_most_requests_at_once_of_the_code() {
     let page = page();
-    let limits = section(&page, "The limits");
+    let limits = section(&page, "## The limits");
     for (name, row) in [
         (
             "requests of one sender",
@@ -104,12 +95,12 @@ fn the_page_states_the_limits_and_the_most_requests_at_once_of_the_code() {
     ] {
         assert!(limits.contains(&row), "{name}: the section lacks {row:?}");
     }
-    let threads = section(&page, "The locks and the threads");
+    let threads = section(&page, "## The locks and the threads");
     assert!(
         threads.contains(&format!("handles {MOST_AT_ONCE} requests at a time")),
         "{threads}"
     );
-    let request = section(&page, "The checks of a request");
+    let request = section(&page, "## The checks of a request");
     assert!(
         request.contains(&format!(
             "| 4 | The sender made {REQUESTS_PER_HOUR} requests or fewer in the last hour."
@@ -121,12 +112,12 @@ fn the_page_states_the_limits_and_the_most_requests_at_once_of_the_code() {
 #[test]
 fn the_page_names_the_label_of_the_service_and_says_that_a_closed_issue_counts_toward_the_limit() {
     let page = page();
-    let settings = section(&page, "The settings of the service");
+    let settings = section(&page, "## The settings of the service");
     assert!(
         settings.contains(&format!("| `REPORT_LABEL` | `{DEFAULT_LABEL}` |")),
         "the table does not give the default label"
     );
-    let limits = section(&page, "The limits");
+    let limits = section(&page, "## The limits");
     assert!(
         limits.contains("reads at most 1000 issues of its label, open and closed"),
         "{limits}"
@@ -138,7 +129,7 @@ fn the_page_names_the_label_of_the_service_and_says_that_a_closed_issue_counts_t
 #[test]
 fn the_section_of_the_issue_of_a_value_names_the_line_that_starts_the_criteria_of_the_code() {
     let page = page();
-    let issue = section(&page, "The issue of a value");
+    let issue = section(&page, "## The issue of a value");
     assert!(
         issue.contains(&format!("the line `{DONE_WHEN}`")),
         "{issue}"

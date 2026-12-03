@@ -407,8 +407,13 @@ ASD-STE100.
   outside each block. Both files read the markdown as GitHub reads it. So a test reads each
   fence that `text::code_span` and `text::code_block` write.
 - A test that reads a section of a page uses `page_section` of `tests/common/mod.rs`. For a
-  text, it uses `heading_section` of `tests/common/code_block.rs`. A section ends at the next
-  heading of its level or of a higher level, outside a code block. Do not cut a section by hand.
+  text, it uses `section` of `tests/common/code_block.rs`, or `heading_section` when the text can
+  have no such section. A section ends at the next heading of its level or of a higher level,
+  outside a code block. The tests of `strata-report-endpoint` include the file with `#[path]`.
+  Do not cut a section by hand.
+- A test that reads a part with no heading does not cut the text by hand.
+  `blocks_of` of `tests/docs.rs` gives each paragraph and each list item of a page, and
+  `code_blocks` gives a fenced block. A test parses a YAML file with `serde_yaml`.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.

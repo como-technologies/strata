@@ -6,6 +6,12 @@ use strata::closed_set::unknown::report::{Report, SCHEMA};
 use super::memory::Memory;
 use super::*;
 
+// The read of a section of a page of the book, in the files of the tests of strata. A test here
+// uses one read of the file, so the other reads are dead code here.
+#[allow(dead_code)]
+#[path = "../../../../tests/common/code_block.rs"]
+mod code_block;
+
 fn report(entries: &[serde_json::Value]) -> Report {
     serde_json::from_value(json!({"schema": SCHEMA, "unknown": entries})).unwrap()
 }
@@ -427,11 +433,7 @@ fn steps_of_a_new_value() -> usize {
         "/../../docs/src/development/facts.md"
     ))
     .unwrap();
-    let (_, section) = page
-        .split_once("\n### What to do with a new value\n")
-        .expect("the page has the section");
-    let section = section.split("\n#").next().unwrap_or_default();
-    section
+    code_block::section(&page, "### What to do with a new value")
         .lines()
         .filter(|line| {
             line.split_once(". ")
