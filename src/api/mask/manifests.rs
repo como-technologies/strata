@@ -82,8 +82,8 @@ pub(super) fn can_hold_alias(text: &str) -> bool {
 /// # Errors
 ///
 /// [`Error::Serialize`](crate::Error::Serialize), which names the manifest, when the parser cannot
-/// read content that can hold a Secret, when a key holds a copy of a masked value, or when strata
-/// cannot write the masked content.
+/// read content that can hold a Secret, or when strata cannot write the masked content. A key that
+/// holds a copy of a masked value gives it too: see [`mask_copies`].
 pub(super) fn mask_manifest(content: &str, what: &str) -> Result<String> {
     if can_hold_secret(content) {
         readable(content, what)?;
