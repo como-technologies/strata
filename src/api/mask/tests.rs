@@ -743,15 +743,21 @@ fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag()
     }
 }
 
+/// A raw profile that was never published, whose draft holds one pack, `name`, with `values`. The
+/// read masked the draft with the schema field `field` of the pack, or gave its error.
+fn masked_draft(name: &str, values: &str, field: &str) -> Result<RawProfile> {
+    let mut raw = published_profile(name, values);
+    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
+    let secrets = BTreeMap::from([("p1".to_string(), fields(&[field]))]);
+    mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets)?;
+    Ok(raw)
+}
+
 #[test]
 fn a_record_and_a_saved_directory_of_a_draft_keep_no_secret_of_two_keys_that_differ_only_in_a_tag()
 {
     let values = format!("charts:\n  app:\n    !custom token: {CLEAR}\n    token: {CLEAR}-2\n");
-    let mut raw = published_profile("grafana", &values);
-    // the template is a draft: a profile that was never published
-    raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
-    let secrets = BTreeMap::from([("p1".to_string(), fields(&[TOKEN_FIELD]))]);
-    mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets).unwrap();
+    let raw = masked_draft("grafana", &values, TOKEN_FIELD).unwrap();
     let record = record_of(&raw).unwrap().to_json(false).unwrap();
     assert!(!record.contains(CLEAR), "{record}");
     for text in save_and_load(&raw).unwrap().0 {
@@ -827,13 +833,8 @@ fn a_record_and_a_saved_file_of_a_cluster_group_keep_no_anchor_of_a_password_in_
 
 #[test]
 fn a_record_and_a_saved_directory_of_a_draft_keep_no_anchor_of_a_field_of_the_schema_in_clear() {
-    // a field of the schema whose key names no password
-    let field = "dbSecret";
-    for values in aliased_values(field) {
-        let mut raw = published_profile("grafana", &values);
-        raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
-        let secrets = BTreeMap::from([("p1".to_string(), fields(&[field]))]);
-        mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets).unwrap();
+    for values in aliased_values(SCHEMA_FIELD) {
+        let raw = masked_draft("grafana", &values, SCHEMA_FIELD).unwrap();
         let record = record_of(&raw).unwrap().to_json(false).unwrap();
         assert!(!record.contains(CLEAR), "{values}\n{record}");
         for text in save_and_load(&raw).unwrap().0 {
@@ -844,6 +845,44 @@ fn a_record_and_a_saved_directory_of_a_draft_keep_no_anchor_of_a_field_of_the_sc
     let values = format!("charts:\n  app:\n    <<: {{token: {CLEAR}}}\n");
     let masked = mask_values(&values, &fields(&[TOKEN_FIELD]), "a test").unwrap();
     assert!(!masked.contains(CLEAR), "{masked}");
+}
+
+/// A field of the schema at the top of the values, whose key names no password.
+const SCHEMA_FIELD: &str = "dbSecret";
+
+#[test]
+fn a_record_and_a_saved_directory_of_a_draft_keep_no_anchor_of_a_password_or_of_a_console_address_in_clear()
+ {
+    // the read writes the values again to mask the field: for a block scalar, and for an alias
+    let fields = [
+        format!("{SCHEMA_FIELD}: |\n  {CLEAR}-field\n"),
+        format!("{SCHEMA_FIELD}: &field {CLEAR}-field\nalias: *field\n"),
+    ];
+    let vmo = ConsolePack::Orchestrator.as_str();
+    let console = format!(
+        "site: &address https://vmo.invalid\n{}",
+        palette::console_pack_values(vmo, "*address", 2)
+    );
+    for field in &fields {
+        let mut drafts: Vec<(&str, String)> = aliased_values("adminPassword")
+            .into_iter()
+            .map(|values| ("grafana", format!("{field}{values}")))
+            .collect();
+        drafts.push((vmo, format!("{field}{console}")));
+        for (name, values) in drafts {
+            let raw = masked_draft(name, &values, SCHEMA_FIELD).unwrap();
+            let record = record_of(&raw).unwrap().to_json(false).unwrap();
+            let (texts, saved) = save_and_load(&raw).unwrap();
+            for text in texts.iter().chain([&record]) {
+                assert!(
+                    !text.contains(CLEAR) && !text.contains("vmo.invalid"),
+                    "{values}\n{text}"
+                );
+            }
+            // the record of the saved directory is the record of the read
+            assert_eq!(record_of(&saved).unwrap().to_json(false).unwrap(), record);
+        }
+    }
 }
 
 #[test]

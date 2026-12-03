@@ -133,7 +133,7 @@ pub(super) fn draft_pack_uids(profile: &Value) -> Vec<String> {
 /// Write `********` over each secret of the draft packs of a profile, as Palette does for the
 /// published packs. `secrets` gives the secret fields of each pack, by pack uid. The values of a
 /// draft pack are in `spec.draft.packs` of `profile`, and in `spec.packs` of `manifests`, the
-/// answer of `packs/manifests`.
+/// answer of `packs/manifests`. Such values also get the mask of a record: see [`draft_values`].
 ///
 /// Strata finds a secret field only in values that the parser reads. When the parser cannot read
 /// the values of a pack with a secret field, strata cannot make sure that they hold no secret in
@@ -150,7 +150,7 @@ pub(super) fn mask_draft_packs(
         if let Some(text) = v.as_str().filter(|t| !t.is_empty()) {
             let what = format!("the values of the draft pack {name}");
             readable(text, &what)?;
-            *v = Value::String(mask_values(text, fields, &what)?);
+            *v = Value::String(draft_values(text, fields, name, &what)?);
         }
         Ok(())
     };
@@ -177,6 +177,20 @@ pub(super) fn mask_draft_packs(
         }
     }
     Ok(())
+}
+
+/// `values`, the values of the draft pack `name`, with `********` over each field of `fields`.
+/// They also get the mask of a record: see [`packs::mask_pack`].
+///
+/// The mask of the fields can write the values again from the parsed YAML, with no alias. Then the
+/// mask of a record cannot find the copies of its values. So this read writes the mask of a record
+/// too. It then finds each copy of a masked value in `values`, as Palette gives them: see
+/// [`aliases::mask_text_copies`]. A record later finds no value that it must mask. `what` names the
+/// values in the error.
+fn draft_values(values: &str, fields: &[String], name: &str, what: &str) -> Result<String> {
+    let masked = mask_values(values, fields, what)?;
+    let masked = packs::mask_pack(name, console::ConsolePack::from_text(name), &masked)?;
+    aliases::mask_text_copies(values, &masked, what)
 }
 
 /// An error when the parser cannot read `values`, which `what` names: then strata cannot find
