@@ -277,7 +277,7 @@ rules:
     tier: palette
     severity: note
     status: seen
-    when: (.entity.spec.profiles // []) | length > 0
+    when: (.entity.spec.profiles[0].uid // "") != ""
     what: |
       `status.inUseClusters` of a profile is what Palette computes when it is asked. When Palette
       cannot compute it, the list comes back empty, and says nothing of the error. So an empty

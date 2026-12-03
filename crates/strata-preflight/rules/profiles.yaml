@@ -140,7 +140,7 @@ rules:
     tier: palette
     severity: fail
     status: seen
-    when: (.entity.spec.profiles | length) > 0
+    when: ([ (.entity.spec.profiles // [])[] | select((.uid // "") != "") ] | length) > 0
     what: |
       A cluster outside a template cannot use a profile version that a template links: Palette
       refuses the create with `ClusterCreateWithTemplateProfileForbidden`. `GET /v1/clusterprofiles/{uid}`
@@ -150,7 +150,7 @@ rules:
     check:
       kind: palette
       method: GET
-      each: .entity.spec.profiles
+      each: '[ .entity.spec.profiles[] | select((.uid // "") != "") ]'
       path: /v1/clusterprofiles/{{ $item.uid }}
       expr: |
         (.entity.spec.clusterTemplate // null) as $template
@@ -183,7 +183,7 @@ rules:
     tier: palette
     severity: note
     status: source
-    when: (.entity.spec.profiles | length) > 0
+    when: (.entity.spec.profiles[0].uid // "") != ""
     what: |
       Palette refuses a change of the variable definitions of a profile version that a cluster
       uses. Its message: "you must create a new version of your cluster profile before you can

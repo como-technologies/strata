@@ -1,0 +1,33 @@
+{
+  "_base": "clean.json",
+  "_note": "an addon of the entity names a version that EKS does not offer for 1.32",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "addons": [ { "name": "vpc-cni", "version": "v1.12.0-eksbuild.1" } ]
+        }
+      }
+    },
+    "_exec": {
+      "aws eks describe-addon-versions --kubernetes-version 1.32 --addon-name vpc-cni --region us-east-2 --output json": {
+        "exit": 0,
+        "stdout": {
+          "addons": [
+            {
+              "addonName": "vpc-cni",
+              "type": "networking",
+              "addonVersions": [
+                {
+                  "addonVersion": "v1.19.2-eksbuild.1",
+                  "compatibilities": [ { "clusterVersion": "1.32", "platformVersions": ["*"], "defaultVersion": true } ]
+                }
+              ]
+            }
+          ]
+        },
+        "stderr": ""
+      }
+    }
+  }
+}

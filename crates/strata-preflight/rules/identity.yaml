@@ -11,7 +11,7 @@ rules:
     tier: cloud
     severity: warn
     status: seen
-    when: .account.spec.credentialType == "sts"
+    when: .account.spec.credentialType == "sts" and (.account.spec.sts.arn // "") != "" and (.entity.metadata.name // "") != "" and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       An STS role without the EKS policy of Palette fails with `AccessDenied` on `eks:DescribeCluster`
       at create, after a full apply. The EKS name check of Palette finds it by chance; a role that can
@@ -44,7 +44,7 @@ rules:
         - iam:ListAttachedRolePolicies
         - --resource-arns
         - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(":") | .[4] }}:cluster/{{ .entity.metadata.name }}'
-        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(":") | .[4] }}:nodegroup/{{ .entity.metadata.name }}/{{ [ .entity.spec.machinepoolconfig[] | select((.poolConfig.isControlPlane // false) | not) | .poolConfig.name ] | .[0] // "worker-pool" }}/00000000-0000-0000-0000-000000000000'
+        - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:eks:{{ .entity.spec.cloudConfig.region }}:{{ .account.spec.sts.arn | split(":") | .[4] }}:nodegroup/{{ .entity.metadata.name }}/{{ [ .entity.spec.machinepoolconfig[] | select((.poolConfig.isControlPlane // false) | not) | .poolConfig.name // "" | select(. != "") ] | .[0] // "worker-pool" }}/00000000-0000-0000-0000-000000000000'
         - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "control-plane.cluster-api-provider-aws.sigs.k8s.io" }}'
         - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "nodes.cluster-api-provider-aws.sigs.k8s.io" }}'
         - 'arn:{{ .account.spec.sts.arn | split(":") | .[1] }}:iam::{{ .account.spec.sts.arn | split(":") | .[4] }}:role/{{ (.account.spec.namePrefix // "") + "controllers.cluster-api-provider-aws.sigs.k8s.io" }}'
@@ -85,7 +85,7 @@ rules:
     tier: cloud
     severity: warn
     status: source
-    when: .account.spec.credentialType == "sts"
+    when: .account.spec.credentialType == "sts" and (.account.spec.sts.arn // "") != ""
     what: |
       Palette checks that the role can be assumed and that its policy ARNs exist. It does not check
       that the role can build the cluster type. A role that can call `DescribeCluster` and not
@@ -292,6 +292,7 @@ rules:
     tier: cloud
     severity: fail
     status: seen
+    when: (.entity.spec.cloudConfig.region // "") != ""
     what: |
       Before a build, Palette looks for the CloudFormation stack `cluster-api-provider-aws-sigs-k8s-io`
       in each region. It updates a stack in `CREATE_COMPLETE` or `UPDATE_COMPLETE`, and makes a new
@@ -411,7 +412,7 @@ rules:
     severity: warn
     status: seen
     when: |
-      .account.spec.credentialType == "sts"
+      .account.spec.credentialType == "sts" and (.account.spec.sts.arn // "") != ""
       and ([ .profiles[] | .packs[] | select(.layer == "k8s") | (.valuesCanon.manageCloudFormationStackManually.enabled // false) ] | any | not)
     what: |
       At the first create after an upgrade, Palette updates the CAPA CloudFormation stack
@@ -574,6 +575,9 @@ rules:
       `CrashLoopBackOff`.
       `POST /v1/clouds/aws/policyArns/validate` tells whether each policy ARN of the account exists. This
       check reads the nodes role, so it stays at the cloud tier.
+      `POST /v1/clouds/aws/policyArns/validate` refuses an empty ARN with `AwsIamPolicyGetError`. An
+      empty item of `policyARNs` is no policy, and no attach of it changes the role, so the check
+      skips it.
     check:
       kind: exec
       needs: [aws]
@@ -586,7 +590,7 @@ rules:
         - --output
         - json
       expr: |
-        (.account.spec.policyARNs // []) as $want
+        [ (.account.spec.policyARNs // [])[] | select((. // "") != "") ] as $want
         | if .exec.exit != 0 then
             if (.exec.stderr | test("NoSuchEntity")) then [] else ["aws iam list-attached-role-policies failed: \(.exec.stderr | .[:200])"] end
           else ([ (.exec.stdout.AttachedPolicies // [])[] | .PolicyArn ]) as $have
@@ -602,6 +606,8 @@ rules:
     evidence:
       - kind: source
         note: AttachRolePolicy in a loop over the roles; an error is logged with "unable to attach policy to role", and the loop continues
+      - kind: source
+        note: the policy validate route refuses an empty ARN with AwsIamPolicyGetError
     tests:
       - fault: fixtures/eks/nodes-policy-not-attached.json
         clean: fixtures/eks/identity-clean.json
@@ -625,6 +631,8 @@ rules:
 
       `POST /v1/clouds/aws/policyArns/validate` tells whether each policy ARN of the account
       exists. This check counts the policies of the nodes role, so it stays at the cloud tier.
+
+      An empty item of `policyARNs` is no policy, and its attach fails. So the count skips it.
     check:
       kind: exec
       needs: [aws]
@@ -650,7 +658,7 @@ rules:
         - json
       expr: |
         20 as $default
-        | (.account.spec.policyARNs // []) as $plan
+        | [ (.account.spec.policyARNs // [])[] | select((. // "") != "") ] as $plan
         | (if .also.exit == 0 and (.also.stdout | type) == "object" and (.also.stdout.Quota.Value | type) == "number"
            then .also.stdout.Quota.Value else null end) as $account
         | if .exec.exit != 0 then
@@ -674,6 +682,8 @@ rules:
         ref: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html
       - kind: source
         note: Palette adds the additional policies of the global role to the nodes role
+      - kind: source
+        note: the policy validate route refuses an empty ARN with AwsIamPolicyGetError, so an empty item adds no policy
     tests:
       - fault: fixtures/eks/nodes-policies-over-quota.json
         clean: fixtures/eks/identity-clean.json
@@ -751,16 +761,24 @@ rules:
       refuses a role name over 64 characters, or with a character outside letters, digits, and
       `+=,.@_-`. A role that exists with a foreign owner tag, an out-of-band policy, or another trust
       is refused or reconciled. The events then say `IRSARoleForeignOwner`. The static check reads
-      the names and the policies; the reproduce lines read the role in IAM.
+      the names and the policies; the reproduce lines read the role in IAM. No route of Palette
+      refuses an entry with no name, or an empty policy. Palette makes no role for an entry with no
+      name, and IAM refuses the attach of an empty policy ARN.
     check:
       kind: static
       expr: |
         [ .profiles[] | .packs[] | select(.layer == "k8s") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] ] as $roles
         | [ $roles[] | (.name // "") as $n
-            | ( if ($n | length) > 64 then "IRSA role \($n) has \($n | length) characters; IAM allows 64" else empty end ),
-              ( if ($n | test("^[A-Za-z0-9+=,.@_-]+$") | not) then "IRSA role name \($n) has a character that IAM refuses; letters, digits, and +=,.@_- are allowed" else empty end ),
-              ( if ((.policies // []) | length) == 0 then "IRSA role \($n) names no policy" else empty end ),
-              ( (.policies // [])[] | select(startswith("arn:") | not) | "IRSA role \($n): policy \(.) is not an ARN" ) ]
+            | if $n == "" then "an entry of irsaRoles has no name: Palette makes no role for it"
+              else
+                ( if ($n | length) > 64 then "IRSA role \($n) has \($n | length) characters; IAM allows 64" else empty end ),
+                ( if ($n | test("^[A-Za-z0-9+=,.@_-]+$") | not) then "IRSA role name \($n) has a character that IAM refuses; letters, digits, and +=,.@_- are allowed" else empty end ),
+                ( if ((.policies // []) | length) == 0 then "IRSA role \($n) names no policy" else empty end ),
+                ( (.policies // [])[] | . // ""
+                  | if . == "" then "IRSA role \($n) names an empty policy, which is no ARN: IAM refuses the attach"
+                    elif startswith("arn:") | not then "IRSA role \($n): policy \(.) is not an ARN"
+                    else empty end )
+              end ]
     reproduce:
       - "aws iam get-role --role-name {{ [ .profiles[] | .packs[] | select(.layer == \"k8s\") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] | .name | strings ] | .[0] // \"<irsa role>\" }} --query 'Role.[Arn,Tags,AssumeRolePolicyDocument]'"
       - "aws iam list-attached-role-policies --role-name {{ [ .profiles[] | .packs[] | select(.layer == \"k8s\") | (.valuesCanon.managedControlPlane.irsaRoles // [])[] | .name | strings ] | .[0] // \"<irsa role>\" }} --query 'AttachedPolicies[].PolicyArn'"
@@ -770,6 +788,8 @@ rules:
     evidence:
       - kind: source
         note: the roles come from managedControlPlane.irsaRoles of the k8s pack; the IRSA reconciler of Palette refuses a foreign owner and adopts an untagged role that matches
+      - kind: source
+        note: no route refuses an entry of irsaRoles with no name or with an empty policy; Palette makes no role for an entry with no name
       - kind: doc
         ref: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html
     tests:
@@ -852,7 +872,7 @@ rules:
     tier: palette
     severity: fail
     status: source
-    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.sshKeyName // "") != "" and ((.entity.spec.cloudConfig.vpcId // "") == "" or ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) == 0)
+    when: (.entity.spec.cloudAccountUid // "") != "" and (.entity.spec.cloudConfig.sshKeyName // "") != "" and ((.entity.spec.cloudConfig.vpcId // "") == "" or ([ .entity.spec.machinepoolconfig[]? | (.cloudConfig.subnets // [])[] | .id // empty | select(. != "") ] | length) == 0) and (.entity.spec.cloudConfig.region // "") != ""
     what: |
       The nodes take the key pair `sshKeyName` of the region from EC2, and a name that the account
       does not hold fails the build. The property route of EKS checks the key pair only when the
@@ -891,6 +911,7 @@ rules:
     tier: cloud
     severity: warn
     status: source
+    when: (.entity.spec.cloudConfig.project // "") != ""
     what: |
       The documentation gives the GCP cloud account `roles/compute.admin`, `roles/container.admin`,
       `roles/iam.serviceAccountTokenCreator`, `roles/iam.serviceAccountUser`, and
@@ -953,6 +974,7 @@ rules:
     tier: cloud
     severity: fail
     status: seen
+    when: (.entity.spec.cloudConfig.project // "") != ""
     what: |
       The nodes of a GCP cluster run as the Compute Engine default service account
       `<number>-compute@developer.gserviceaccount.com`. The GCE cloud controller in the cluster
@@ -1004,6 +1026,7 @@ rules:
     tier: cloud
     severity: fail
     status: inferred
+    when: (.entity.spec.cloudConfig.project // "") != ""
     what: |
       The nodes run as the Compute Engine default service account. When a person deletes or
       disables it, the instance create of a GCP cluster and the node pool create of a GKE cluster
@@ -1144,13 +1167,16 @@ rules:
       without the type word, or with a blob that is not base64, is refused with
       `SshKeyValidationFailure`. The vSphere and Edge validate routes run the check; the MAAS create
       runs it. The static check reads the same format: a type, a blob, and an optional comment. An
-      entry that holds the `AutoGenerate` marker is skipped, as Palette skips it.
+      entry that holds the `AutoGenerate` marker is skipped, as Palette skips it. An empty entry is
+      no authorized key, and Palette refuses it too: the message names the position of the entry.
     check:
       kind: static
       expr: |
         def ok: test("^(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\\.com|sk-ecdsa-sha2-nistp256@openssh\\.com) [A-Za-z0-9+/]+=*( .*)?$");
-        [ (.entity.spec.cloudConfig.sshKeys // [])[] | select(test("AutoGenerate") | not) | select(ok | not)
-          | "sshKeys entry \(.[:40]) is not an authorized key (type, base64 blob, comment): Palette refuses it with SshKeyValidationFailure" ]
+        [ (.entity.spec.cloudConfig.sshKeys // []) | to_entries[] | .key as $i | .value // ""
+          | if . == "" then "sshKeys entry \($i + 1) is empty, and an empty entry is no authorized key: Palette refuses it with SshKeyValidationFailure"
+            elif test("AutoGenerate") or ok then empty
+            else "sshKeys entry \(.[:40]) is not an authorized key (type, base64 blob, comment): Palette refuses it with SshKeyValidationFailure" end ]
     fix:
       owner: none
       text: The check exists in Palette; strata-preflight runs it before the request.
@@ -1159,6 +1185,8 @@ rules:
         note: Palette parses each key as an authorized key; a failure is SshKeyValidationFailure
       - kind: source
         note: Palette checks the keys in the validate route and in the create
+      - kind: source
+        note: an empty entry is no authorized key, and Palette refuses it with SshKeyValidationFailure
     tests:
       - fault: fixtures/vsphere/ssh-key-bad.json
         clean: fixtures/vsphere/clean.json
