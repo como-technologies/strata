@@ -22,7 +22,8 @@
 # bundle of a release is in the format of cosign 3. --require-signature makes that an error: the
 # install stops before any download.
 #
-# --version defaults to STRATA_VERSION, and latest means the latest release. A private repository
+# --version defaults to STRATA_VERSION, and latest means the latest release. An empty version, or
+# one of only spaces, stops the install with exit 2 before any request. A private repository
 # needs a token that can read it in STRATA_TOKEN, GITHUB_TOKEN or GH_TOKEN; a public one needs no
 # token. The release assets carry the same names on every host, so this runs on GitHub, on GitLab,
 # and on a laptop.
@@ -41,16 +42,20 @@ bin_only=""
 require_signature=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --version) version=$2; shift 2 ;;
-    --dir) dir=$2; shift 2 ;;
-    --repo) repo=$2; shift 2 ;;
-    --target) target=$2; shift 2 ;;
+    # an option at the end of the line has no value, and set -u stops on $2 with no message of ours
+    --version) [ $# -ge 2 ] || die "--version needs a value"; version=$2; shift 2 ;;
+    --dir) [ $# -ge 2 ] || die "--dir needs a value"; dir=$2; shift 2 ;;
+    --repo) [ $# -ge 2 ] || die "--repo needs a value"; repo=$2; shift 2 ;;
+    --target) [ $# -ge 2 ] || die "--target needs a value"; target=$2; shift 2 ;;
     --bin-only) bin_only=1; shift ;;
     --require-signature) require_signature=1; shift ;;
     -h|--help) sed -n '2,/^set -euo/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
+# An empty tag asks GitHub for no release, and the error of that request names the token
+[ -n "${version//[[:space:]]/}" ] \
+  || die "the version is empty; give --version the tag of a release, such as vX.Y.Z, or latest"
 
 # A missing cosign, and a cosign older than 3, stop --require-signature before the first download.
 # When `cosign version` prints no number, the installer tries the cosign that it has.

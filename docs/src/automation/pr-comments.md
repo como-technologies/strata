@@ -165,7 +165,7 @@ jobs:
 | Input | Required | Function |
 | --- | --- | --- |
 | `a`, `b` | yes | The two refs, in the checkout of the caller. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
-| `strata-version` | yes | The strata release, a tag of this repository. |
+| `strata-version` | yes | The strata release, a tag of this repository. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `label` | no | The label. Default `repave`. |
 | `threshold` | no | The impact that earns the label. Default `repave`. |
 | `repave` | no | Ask Palette if the change repaves the cluster. Default `false`. |

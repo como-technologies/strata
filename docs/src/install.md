@@ -44,7 +44,7 @@ curl -fsSL https://github.com/como-technologies/strata/releases/latest/download/
 
 | Option | Effect |
 | --- | --- |
-| `--version v0.39.0` | Installs that release. The default is `STRATA_VERSION`, else `latest`, the newest release. |
+| `--version v0.39.0` | Installs that release. The default is `STRATA_VERSION`, else `latest`, the newest release. An empty version stops the install with exit `2` before any request. |
 | `--repo OWNER/REPO` | The repository to read. The default is `STRATA_REPO`, else `como-technologies/strata`. |
 | `--bin-only` | Installs the two binaries alone. The release after `v0.7.1` is the first one with this option. |
 | `--dir DIR` | Where to install. The default is `.strata`. |
@@ -138,25 +138,32 @@ trust. Give that tag to the workflow and to `strata-version`. The installer of
 v0.24.0 and before has no `--require-signature`, so with such a `strata-version`
 the job stops with `unknown option`. An organization that limits the actions of
 its repositories must allow `actions/checkout` and `sigstore/cosign-installer`.
-`preflight-comment.yml` installs no binary: it runs one script from the tag.
+`observer-propose.yml`, `observer-publish.yml`, and `preflight-comment.yml`
+install no binary: each one runs one script from the tag.
 
 A call must give each required input, but GitHub accepts an empty value. So the
-first step of each of the seven workflows checks the inputs that name what the
-job reads:
+first step of each reusable workflow that takes `strata-version` checks its
+required inputs:
 
 | Workflow | The inputs that the first step checks |
 | --- | --- |
-| `comment.yml` | `a`, `b` |
-| `merge-gate.yml` | `records` |
-| `preflight.yml` | `source` |
-| `promote-gate.yml` | `records` |
-| `retire-gate.yml` | `version` |
-| `upstream.yml` | `records` |
-| `verify.yml` | `records` |
+| `comment.yml` | `a`, `b`, `strata-version` |
+| `merge-gate.yml` | `records`, `strata-version` |
+| `observer-propose.yml` | `strata-version` |
+| `observer-publish.yml` | `strata-version` |
+| `preflight-comment.yml` | `strata-version` |
+| `preflight.yml` | `source`, `strata-version` |
+| `promote-gate.yml` | `records`, `strata-version` |
+| `retire-gate.yml` | `version`, `strata-version` |
+| `upstream.yml` | `records`, `strata-version` |
+| `verify.yml` | `records`, `strata-version` |
 
 When such an input is empty, or holds only spaces and new lines, the job stops
-with exit `2` before the install. The log and an annotation of the run name the
-input and the form of its value, such as `releases/**/*.json`.
+with exit `2` before its first checkout. The log and an annotation of the run
+name the input and the form of its value, such as `releases/**/*.json`. The
+message for `strata-version` gives the tag of the release as its example.
+Without this check, an empty `strata-version` checks out the default branch of
+this repository, and not a release.
 
 ## Check an install
 

@@ -89,7 +89,7 @@ status of strata.
 | `watch`, `every`, `limit` | `--watch`, `--every`, and `--limit`. Give `cluster:UID` as `source`. The job needs the key. |
 | `out` | The directory for the three reports. Default `preflight`. The artifact `preflight` holds it. |
 | `world` | `true` gives `--world`: the artifact also keeps `world.json` and `entity.json`. Default `false`. See [The files of the job](#the-files-of-the-job). |
-| `palette-api`, `strata-version` | A self-hosted Palette, and the release of strata. |
+| `palette-api`, `strata-version` | A self-hosted Palette, and the release of strata. An empty `strata-version` stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | secrets `palette-api-key`, `palette-project-uid` | For the palette tier and for `cluster:UID`. Without a key the job runs the static tier alone, and says so: see [The key of the job](#the-key-of-the-job). |
 
 The workflow sets `--format markdown`. It sets `--quiet` too, except when
@@ -202,7 +202,7 @@ on the default branch, posts nothing.
 
 | Input | Meaning |
 | --- | --- |
-| `strata-version` | The release of strata. Give the tag that the first job uses. |
+| `strata-version` | The release of strata. Give the tag that the first job uses. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 
 The workflow runs `scripts/ci/pr-comment.sh --preflight preflight/report.md`. A
 pipeline on another host runs the same command: see

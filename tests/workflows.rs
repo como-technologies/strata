@@ -10,7 +10,7 @@ use crate::common::{
     CommandExt, INSTALLING_WORKFLOWS, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, calls_in,
     code_spans, executable, init_repo, input_expression, isolate_git, just_dry_run, on_path,
     one_line, page_section, recipe, repo_file, runs_of, script, steps, strings, table_rows, text,
-    toml_value, walk, workflow, workflow_files, workflow_text,
+    toml_value, version_of, walk, workflow, workflow_files, workflow_text,
 };
 
 #[test]
@@ -746,8 +746,10 @@ fn the_comment_workflow_reads_the_artifact_that_the_preflight_workflow_keeps() {
         .as_sequence()
         .unwrap()
         .iter()
-        .find_map(|s| s["run"].as_str().map(str::to_string))
-        .expect("the comment workflow runs a script");
+        .filter_map(|s| s["run"].as_str())
+        .find(|run| run.contains("pr-comment.sh"))
+        .map(str::to_string)
+        .expect("the comment workflow runs pr-comment.sh");
     let dir = read["path"].as_str().unwrap();
     assert!(
         step.contains(&format!("--preflight {dir}/report.md")),
@@ -870,11 +872,10 @@ fn the_upstream_step_passes_no_impact_and_save_when_the_inputs_are_on() {
     );
 }
 
-/// The input of each reusable workflow that names the release of strata to install.
+/// The input of each reusable workflow that names the release of strata that the job checks out.
 const STRATA_VERSION: &str = "strata-version";
 
-/// The required inputs of the reusable workflow `doc`, but [`STRATA_VERSION`]: the inputs that name
-/// what the job reads.
+/// The required inputs of the reusable workflow `doc`, in the order of the file.
 fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
     doc["on"]["workflow_call"]["inputs"]
         .as_mapping()
@@ -882,8 +883,27 @@ fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
         .flatten()
         .filter(|(_, input)| input["required"].as_bool() == Some(true))
         .filter_map(|(name, _)| name.as_str())
-        .filter(|name| *name != STRATA_VERSION)
         .collect()
+}
+
+/// The reusable workflows of `.github/workflows/` that take the input [`STRATA_VERSION`], in
+/// order. The list holds each workflow of [`INSTALLING_WORKFLOWS`], so it is never empty.
+fn workflows_with_strata_version() -> Vec<String> {
+    let files: Vec<String> = workflow_files()
+        .into_iter()
+        .filter(|file| {
+            workflow(file)["on"]["workflow_call"]["inputs"]
+                .get(STRATA_VERSION)
+                .is_some()
+        })
+        .collect();
+    for file in INSTALLING_WORKFLOWS {
+        assert!(
+            files.iter().any(|f| f == file),
+            "{file} takes no {STRATA_VERSION}"
+        );
+    }
+    files
 }
 
 /// The example value in `out`, the output of the check of the input `input` when the input is
@@ -903,13 +923,17 @@ fn example_in_message<'a>(out: &'a str, input: &str) -> &'a str {
         .1
 }
 
-/// A call can give an empty value to a required input. The first step of each workflow that
-/// installs strata runs with each required input empty, and with only spaces and a new line. The
-/// inputs before it have the example of their message. The step stops the job with exit 2, and
-/// names the input. The step passes with the example of each input.
+/// A call can give an empty value to a required input. The first step of each workflow that takes
+/// [`STRATA_VERSION`] runs with each required input empty, and with only spaces and a new line.
+/// The inputs before it have the example of their message. The step stops the job with exit 2,
+/// and names the input. The step passes with the example of each input. The example of
+/// [`STRATA_VERSION`] is the tag of this release.
 #[test]
-fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_install_and_names_the_input() {
-    for file in INSTALLING_WORKFLOWS {
+fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_checkout_and_names_the_input()
+{
+    let tag = format!("v{}", version_of("Cargo.toml"));
+    for file in workflows_with_strata_version() {
+        let file = file.as_str();
         let doc = workflow(file);
         let check = steps(&doc).next().expect("a workflow has steps");
         let step = check["name"].as_str().unwrap_or_default();
@@ -945,6 +969,12 @@ fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_install_and
             };
             let example = stop("");
             assert_eq!(stop(" \n "), example, "{file}, {input}");
+            if input == STRATA_VERSION {
+                assert_eq!(
+                    example, tag,
+                    "{file}: the example is not the tag of this release"
+                );
+            }
             examples.push((variable, example));
         }
         let env: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
@@ -959,7 +989,7 @@ fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_install_and
 
 /// The section "The reusable workflows" of the install page has a table of the inputs that the
 /// first step of each workflow checks. The test reads the table and the required inputs of each
-/// workflow that installs strata.
+/// workflow that takes [`STRATA_VERSION`].
 #[test]
 fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_checks() {
     let section = page_section("docs/src/install.md", "### The reusable workflows");
@@ -973,15 +1003,15 @@ fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_
             (row[0].trim_matches('`').to_string(), inputs)
         })
         .collect();
-    let workflows: Vec<(String, Vec<String>)> = INSTALLING_WORKFLOWS
+    let workflows: Vec<(String, Vec<String>)> = workflows_with_strata_version()
         .into_iter()
         .map(|file| {
-            let doc = workflow(file);
+            let doc = workflow(&file);
             let inputs = required_inputs(&doc)
                 .into_iter()
                 .map(str::to_string)
                 .collect();
-            (file.to_string(), inputs)
+            (file, inputs)
         })
         .collect();
     assert_eq!(rows, workflows);

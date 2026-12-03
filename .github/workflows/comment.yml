@@ -55,12 +55,13 @@ jobs:
   comment:
     runs-on: ubuntu-latest
     steps:
-      # the inputs a and b are required, but a call can give an empty value, and then the script
-      # gives strata an empty ref
-      - name: check the inputs a and b
+      # the inputs a, b, and strata-version are required, but a call can give an empty value. Then
+      # the script gives strata an empty ref, or the checkout takes the default branch of strata
+      - name: check the inputs a, b, and strata-version
         env:
           A: ${{ inputs.a }}
           B: ${{ inputs.b }}
+          STRATA_VERSION: ${{ inputs.strata-version }}
         run: |
           if [ -z "${A//[[:space:]]/}" ]; then
             echo '::error::The input a has no value. Set it to the base ref: a file, a profile uid, or name@version, such as "releases/dev.json".'
@@ -68,6 +69,10 @@ jobs:
           fi
           if [ -z "${B//[[:space:]]/}" ]; then
             echo '::error::The input b has no value. Set it to the candidate ref: a file, a profile uid, or name@version, such as "candidate.yaml".'
+            exit 2
+          fi
+          if [ -z "${STRATA_VERSION//[[:space:]]/}" ]; then
+            echo '::error::The input strata-version has no value. Set it to the release tag in the uses line of the call, such as "v0.39.0".'
             exit 2
           fi
       # the repository of the caller, where snapshot files live

@@ -2889,6 +2889,52 @@ fn install_strata_without_cosign_installs_and_says_that_it_did_not_verify() {
     );
 }
 
+/// The installer runs with an empty `--version`, and with a version of only spaces and a new line.
+/// It stops with exit 2 before any request, and its message names the empty version, not a token.
+#[test]
+fn install_strata_stops_on_an_empty_version_before_any_request_and_names_the_version() {
+    for version in ["", " \n "] {
+        let r = release();
+        let d = r.path();
+        let o = install(
+            d,
+            &[
+                "--version",
+                version,
+                "--dir",
+                "here",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ],
+        );
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(2), "{version:?}: {err}");
+        assert!(
+            err.contains(
+                "install-strata: the version is empty; give --version the tag of a release"
+            ) && !err.contains("TOKEN"),
+            "{version:?}: {err}"
+        );
+        assert!(!d.join("curl.log").exists(), "no request went out");
+        assert!(!d.join("here").exists(), "nothing is installed");
+    }
+}
+
+/// The installer runs with each option that takes a value at the end of the line. It stops with
+/// exit 2 before any request, and its message names the option.
+#[test]
+fn install_strata_stops_on_an_option_with_no_value_and_names_the_option() {
+    for option in ["--version", "--dir", "--repo", "--target"] {
+        let r = release();
+        let d = r.path();
+        let o = install(d, &["--bin-only", option]);
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(2), "{option}: {err}");
+        assert_eq!(err, format!("install-strata: {option} needs a value\n"));
+        assert!(!d.join("curl.log").exists(), "no request went out");
+    }
+}
+
 #[test]
 fn install_strata_requires_cosign_before_any_download_when_asked_to() {
     let r = release();

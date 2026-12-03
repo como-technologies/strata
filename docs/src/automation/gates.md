@@ -46,7 +46,7 @@ or the version as the input:
 | `version` | retire | The version to retire, as `name@version` or a profile uid. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 | `project` | both | The project that holds a ref such as `name@version`, by name; empty is tenant scope. A record that is a file needs none. |
 | `palette-api` | both | A self-hosted Palette; empty is `https://api.spectrocloud.com`. |
-| `strata-version` | both | The strata release, a tag of this repository. |
+| `strata-version` | both | The strata release, a tag of this repository. An empty value stops the job: see [The reusable workflows](../install.md#the-reusable-workflows). |
 
 The promotion gate reads records, which are files, so it needs
 `palette-api-key` only when a record is a ref, or when `allow` holds

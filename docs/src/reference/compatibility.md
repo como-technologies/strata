@@ -1282,6 +1282,25 @@ field, a value, an input, or an option is in the sections above.
   time, and the pill of a `stale` page said "Content not checked yet". See [The state of the
   page](../development/observer-api.md#the-state-of-the-page).
 
+### For a user of the CI drop-ins
+
+- **An empty `strata-version` stops each reusable workflow before its first checkout.** Its first
+  step stops the job with exit `2`. Ten workflows take the input. A value of only spaces and new
+  lines is empty too. The message names the input and gives the tag of the release as its
+  example. See [The reusable workflows](../install.md#the-reusable-workflows).
+  - Before, the job checked out the default branch of this repository.
+  - Then a workflow that installs strata stopped in its install step with exit `2`. The
+    message named `STRATA_TOKEN`, and not the input.
+  - `observer-propose.yml`, `observer-publish.yml`, and `preflight-comment.yml` ran the script of
+    that branch, and not the script of a release.
+- **`install-strata.sh` stops on an empty version before any request.** It exits `2`, and the
+  message says that the version is empty. A version of only spaces is empty too. Before, it asked
+  GitHub for the release with an empty tag, and the message named `STRATA_TOKEN`. See
+  [One command](../install.md#one-command).
+  - An option with no value after it, such as `--dir` at the end of the line, stops the installer
+    with exit `2` too. The message names the option. Before, bash stopped it with exit `1` and
+    `unbound variable`.
+
 ### For a user of the library of strata
 
 - **`diff::ValuesDiff::unified` and `diff::ManifestChange::unified` have the same header
