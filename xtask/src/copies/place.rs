@@ -15,8 +15,8 @@ const CASE_NAMES: [&str; 4] = ["name", "case", "desc", "title"];
 /// `testkit.HoldsAll`.
 pub const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
 
-/// The names of a parameter, of a field, or of an element of a row that holds words of a sentence,
-/// such as `noun` of `count_of`.
+/// The names of a parameter, a field, or an element of a row that holds words of a sentence, such
+/// as `noun`.
 const WORD_NAMES: [&str; 3] = ["noun", "nouns", "phrase"];
 
 /// For each function of a tree by name, the class of its argument at each position that
@@ -116,8 +116,8 @@ pub enum Class {
     Label,
     /// The tag of a field of a Go struct.
     Tag,
-    /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`, or a field
-    /// or an element of a row named `phrase`.
+    /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`. A field or
+    /// an element of a row named `phrase` is one too.
     Word,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
@@ -514,8 +514,8 @@ fn in_statement(tokens: &[Token], at: usize) -> Option<Class> {
         .then_some(Class::Value)
 }
 
-/// The class of a field or of an element named `name`: a case, a label, or a word for their names,
-/// and `otherwise` for another name.
+/// The class of a field or of an element named `name`: a case, a label, or a word for their names.
+/// Another name gives `otherwise`.
 fn by_name(name: &str, otherwise: Class) -> Class {
     if CASE_NAMES.contains(&name) {
         Class::Case
