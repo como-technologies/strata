@@ -10,13 +10,16 @@
 //! digest of each manifest whose content the mask changed.
 //!
 //! Kubernetes reads a manifest with go-yaml, which applies a merge key and an alias. So the mask
-//! reads both: see [`is_secret`] and [`aliases`](super::aliases).
+//! reads both: see [`is_secret`] and [`aliases`](super::aliases). go-yaml also reads the tag of
+//! binary data, which the parser of strata does not give. So the mask refuses content that can
+//! hold that tag: see [`binary`](super::binary).
 
 use std::collections::BTreeSet;
 
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
+use super::binary::can_hold_binary;
 use super::{
     MERGE_KEY, Tree, is_secret_value, mask_field, masked_documents, masked_line, readable,
     split_key, untagged_documents,
@@ -33,9 +36,9 @@ pub(super) const SECRET_FIELDS: [&str; 2] = ["data", "stringData"];
 
 /// True when `content` can hold a Secret. Its text then holds the kind `Secret`. A scalar in double
 /// quotes can also write a letter with an escape, such as `\x53`, so a backslash can hide the
-/// kind.
+/// kind. The tag of binary data can hide it too: see [`binary`](super::binary).
 fn can_hold_secret(content: &str) -> bool {
-    content.contains(SECRET_KIND) || content.contains('\\')
+    content.contains(SECRET_KIND) || content.contains('\\') || can_hold_binary(content)
 }
 
 /// `content`, the content of a manifest that `what` names, with `********` over each value of
@@ -59,7 +62,8 @@ fn can_hold_secret(content: &str) -> bool {
 ///
 /// [`Error::Serialize`](crate::Error::Serialize), which names the manifest, when the parser cannot
 /// read content that can hold a Secret, or when strata cannot write the masked content. A key that
-/// holds a copy of a masked value gives it too.
+/// holds a copy of a masked value gives it too, and so does content that can hold the tag of
+/// binary data.
 pub(super) fn mask_manifest(content: &str, what: &str) -> Result<String> {
     if can_hold_secret(content) {
         readable(content, what)?;

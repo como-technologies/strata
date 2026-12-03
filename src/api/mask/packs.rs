@@ -17,6 +17,7 @@ use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
 use super::aliases::mask_text_copies;
+use super::binary::can_hold_binary;
 use super::console::{ConsolePack, console_address};
 use super::manifests::{mask_entities, mask_manifests};
 use super::{
@@ -76,9 +77,13 @@ impl PackForm {
 /// True when the text `values` can hold a key that the mask of a pack covers. Each pack of virtual
 /// machines can hold its console address. A key that names a password holds `password` in its
 /// text, in capitals or not. A key in double quotes can also write a letter with an escape, such
-/// as `\x50`, so a backslash can hide such a key.
+/// as `\x50`, so a backslash can hide such a key. The tag of binary data can hide it too: see
+/// [`binary`](super::binary).
 fn can_hold_secret(values: &str, console: Option<ConsolePack>) -> bool {
-    console.is_some() || values.contains('\\') || values.to_ascii_lowercase().contains(PASSWORD)
+    console.is_some()
+        || values.contains('\\')
+        || values.to_ascii_lowercase().contains(PASSWORD)
+        || can_hold_binary(values)
 }
 
 /// `values`, the values of the pack `name`, with `********` over each secret that strata finds
@@ -94,7 +99,8 @@ fn can_hold_secret(values: &str, console: Option<ConsolePack>) -> bool {
 ///
 /// [`Error::Serialize`](crate::Error::Serialize), which names the pack, when the parser cannot
 /// read values that can hold a secret, or when strata cannot write the masked values. A key that
-/// holds a copy of a masked value gives it too: see [`aliases`](super::aliases).
+/// holds a copy of a masked value gives it too: see [`aliases`](super::aliases). So do values
+/// that can hold the tag of binary data: see [`binary`](super::binary).
 pub(super) fn mask_pack(name: &str, console: Option<ConsolePack>, values: &str) -> Result<String> {
     let what = format!("the values of the pack {name}");
     if can_hold_secret(values, console) {

@@ -8,7 +8,8 @@
 //! [`packs`]. It also writes it over the console address of a pack of virtual machines: see
 //! [`console`]. It writes it over each value of a Secret in the content of a manifest too: see
 //! [`manifests`]. When a YAML text can hold an alias, each mask also covers each copy of a masked
-//! value: see [`aliases`].
+//! value: see [`aliases`]. Each mask that reads keys refuses a text that can hold the tag of
+//! binary data: see [`binary`].
 //!
 //! The body of an error of an answer holds no copy of the API key: see [`mask_secret`].
 
@@ -27,6 +28,7 @@ use crate::model::pack_type::PackType;
 use crate::snapshot::macro_names;
 
 mod aliases;
+mod binary;
 pub(crate) mod console;
 pub(crate) mod manifests;
 pub(crate) mod packs;
@@ -488,18 +490,23 @@ fn masked_copy<T: Tree + Clone + PartialEq>(values: &T) -> Option<T> {
     (masked != *values).then_some(masked)
 }
 
+/// The values of a cluster group, as an error of their mask names them.
+const GROUP_VALUES: &str = "the values of a cluster group";
+
 /// Write the mask of [`mask_password_keys`] over `values`, the canonical form of `text`, the YAML
 /// text of the values of a cluster group. When `text` can hold an alias, the mask also goes over
 /// each copy of a masked value: see [`aliases`].
 ///
 /// # Errors
 ///
-/// [`Error::Serialize`] when a key holds a copy of a masked value.
+/// [`Error::Serialize`] when a key holds a copy of a masked value, or when `text` can hold the tag
+/// of binary data: see [`binary`].
 pub(crate) fn mask_group_canon(values: &mut Value, text: &str) -> Result<()> {
+    binary::no_binary_tag(text, GROUP_VALUES)?;
     let before = aliases::can_hold_alias(text).then(|| values.clone());
     mask_password_keys(values);
     match before {
-        Some(before) => aliases::mask_copies(&before, values, "the values of a cluster group"),
+        Some(before) => aliases::mask_copies(&before, values, GROUP_VALUES),
         None => Ok(()),
     }
 }
@@ -544,10 +551,12 @@ pub(crate) fn mask_group_values(values: &str) -> Result<String> {
 /// # Errors
 ///
 /// [`Error::Serialize`], which names `file`, when the parser cannot read `values`, or when
-/// [`mask_group_values`] cannot write the masked values.
+/// [`mask_group_values`] cannot write the masked values. Values that can hold the tag of binary
+/// data give it too: see [`binary`].
 pub(crate) fn saved_group_values(values: &str, file: &Path) -> Result<String> {
     let what = format!("{}: the values of the cluster group", file.display());
     readable(values, &what)?;
+    binary::no_binary_tag(values, &what)?;
     mask_group_values(values)
 }
 
@@ -572,7 +581,8 @@ fn mask_documents(values: &str, what: &str) -> Result<Option<String>> {
 /// YAML. `None` when the parser cannot read it, or when `mask` changes no document.
 ///
 /// When `text` can hold an alias, the mask also goes over each copy of a masked value: see
-/// [`aliases`]. A key that holds such a copy gives an error.
+/// [`aliases`]. A key that holds such a copy gives an error. So does a text that the parser reads
+/// and that can hold the tag of binary data: see [`binary`].
 ///
 /// Strata first takes the text that `edit` gives, which changes only the line of each secret. When
 /// that text does not read as the masked documents, it writes the documents again, with no
@@ -587,6 +597,7 @@ fn masked_documents(
     let Some(docs) = untagged_documents(text) else {
         return Ok(None);
     };
+    binary::no_binary_tag(text, what)?;
     let mut masked = docs.clone();
     mask(&mut masked);
     if aliases::can_hold_alias(text) {

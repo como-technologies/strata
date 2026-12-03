@@ -1371,6 +1371,93 @@ fn the_content_of_a_manifest_that_the_parser_cannot_read_and_that_can_hold_a_sec
     assert!(manifest.content_parse_error.is_some());
 }
 
+/// The base64 of `Secret`, as a value with the tag of binary data writes the kind.
+const SECRET_BASE64: &str = "U2VjcmV0";
+
+/// The base64 of `stringData`, as a key with the tag of binary data writes the field.
+const STRING_DATA_BASE64: &str = "c3RyaW5nRGF0YQ==";
+
+/// The base64 of `adminPassword`, as a key with the tag of binary data writes the key.
+const PASSWORD_BASE64: &str = "YWRtaW5QYXNzd29yZA==";
+
+/// The prefix of the tags of the core schema of YAML, which the handle `!!` names.
+const YAML_TAG_PREFIX: &str = "tag:yaml.org,2002:";
+
+/// The content of a manifest whose Secret gets its kind or a field from a scalar with the tag of
+/// binary data. Each item writes the tag in one form, and the last one does not parse.
+fn binary_secrets() -> Vec<String> {
+    let data = format!("stringData:\n  token: {CLEAR}\n");
+    let kind = |tag: &str| format!("kind: {tag} {SECRET_BASE64}\n{data}");
+    let tag = binary::BINARY_TAG;
+    vec![
+        kind(tag),
+        format!("kind: Secret\n{tag} {STRING_DATA_BASE64}:\n  token: {CLEAR}\n"),
+        kind(&format!("!<{YAML_TAG_PREFIX}binary>")),
+        format!("%TAG !e! {YAML_TAG_PREFIX}\n---\n{}", kind("!e!binary")),
+        kind("!!bin%61ry"),
+        format!("{}broken: [\n", kind(tag)),
+    ]
+}
+
+#[test]
+fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
+    let forms = binary_secrets();
+    for (i, content) in forms.iter().enumerate() {
+        assert!(binary::can_hold_binary(content), "{content}");
+        // the parser reads each form but the last, so the mask must refuse the tag itself
+        let read = untagged_documents(content).is_some();
+        assert_eq!(read, i + 1 < forms.len(), "{content}");
+    }
+    for (text, binary) in [
+        ("kind: ConfigMap\nbinaryData:\n  key: aGk=\n", false),
+        ("a: !custom x\nb: 50%\n", false),
+        ("a: Hello!\nb: 50%\n", false),
+        // a `%` can be the escape of a letter of a tag after `!!`
+        ("a: !!str x\nb: 50%\n", true),
+    ] {
+        assert_eq!(binary::can_hold_binary(text), binary, "{text:?}");
+    }
+}
+
+#[test]
+fn a_text_that_can_hold_the_tag_of_binary_data_gives_serialize_in_each_mask_that_reads_keys() {
+    let refused = |result: Result<String>, name: &str| {
+        let err = result.unwrap_err();
+        let message = err.to_string();
+        assert!(matches!(err, Error::Serialize(_)), "{message}");
+        assert!(message.contains(name), "{message}");
+        assert!(!message.contains(CLEAR), "{message}");
+    };
+    for content in binary_secrets() {
+        let raw = manifest_profile(&content);
+        refused(
+            record_of(&raw).map(|s| s.root),
+            "the manifest db of the pack secrets",
+        );
+        assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+        let raw = manifest_cluster(&content);
+        refused(
+            mask_cluster(&mut raw.cluster.clone(), &mut raw.manifests.clone()).map(|()| content),
+            "the manifest db",
+        );
+    }
+    // a key of the values that names a password for Helm
+    let values = format!("{} {PASSWORD_BASE64}: {CLEAR}\n", binary::BINARY_TAG);
+    let raw = published_profile("grafana", &values);
+    refused(record_of(&raw).map(|s| s.root), "the pack grafana");
+    assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+    refused(
+        masked_draft("grafana", &values, SCHEMA_FIELD).map(|_| values.clone()),
+        "the pack grafana",
+    );
+    let file = Path::new("cluster-group.json");
+    refused(saved_group_values(&values, file), "cluster-group.json");
+    refused(
+        crate::snapshot::policy::group_fields(&json!({"values": values})).map(|v| v.to_string()),
+        GROUP_VALUES,
+    );
+}
+
 #[test]
 fn the_root_of_a_version_covers_the_mask_of_a_secret_of_a_manifest_and_not_the_value() {
     let content = |value: &str| format!("kind: Secret\nstringData:\n  token: {value}\n");
