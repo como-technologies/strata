@@ -243,10 +243,8 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     [Edge hosts, cluster groups, and app profiles](../commands/snapshot/other-objects.md).
   - `values`: the raw values YAML. Palette writes `********` over each value
     whose schema format is `password`. Strata does the same for the packs of a
-    draft: see [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
-    Strata also writes it over each value whose key names a password, in each
-    pack: see
-    [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
+    draft, and for each value whose key names a password: see
+    [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
     `valuesCanon`: the values as JSON with
     sorted keys, or `null` when the values do not parse (see
     [Numbers](../internals/hashes.md#numbers) for a number that is text).
@@ -273,8 +271,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     values hold a mask. A new record does not write it, and strata ignores it
     when it reads a record. Strata finds the paths in `valuesCanon`: each value
     that is the text `********`, sorted, in the form of the value paths of
-    `strata-diff/1`. Palette writes that text over a value whose schema format
-    is `password`, and strata over a value whose key names a password. So the
+    `strata-diff/1`. Palette or strata writes that text over a secret, so the
     root covers the mask and not the secret. See
     [A secret changes in a pack value](../use-cases/masked-value.md).
   - `hash`: `identity`, `upstream`, `upstreamRaw`, `upstreamSource`,

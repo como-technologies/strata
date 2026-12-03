@@ -1275,11 +1275,11 @@ field, a value, an input, or an option is in the sections above.
   - Releases 0.17.0 to 0.39.0 masked the key with no tag alone. So a record of
     such a draft could keep the value of the other key in clear.
   - The `valuesHash` of such a record covers the masked text, so it changes.
-- **Strata masks each password in the values of each pack by the name of its
-  key.** Palette masks only a value whose schema format is `password`. Now
-  strata also writes `********` over each value whose key ends with `password`,
-  in capitals or not, as for a cluster group. This holds for a published
-  version, a draft, and a cluster. See
+- **Strata masks each password in the values of a pack by its key.** Palette
+  masks only a value whose schema format is `password`. Now strata also writes
+  `********` over each value whose key ends with `password`, in capitals or
+  not, as for a cluster group. This holds for a published version, a draft, and
+  a cluster. See
   [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
   - Each release before 0.40.0 kept such a value in clear in a record, and in a
     directory that `--raw-dir` or `save_dir` saved.
@@ -1289,9 +1289,9 @@ field, a value, an input, or an option is in the sections above.
   - `compare --repave` sends the value of the cluster in place of each such
     mask. See
     [A password of a pack](../commands/compare/repave.md#a-password-of-a-pack).
-- **A pack with values that the parser cannot read gives `serialize` when the
-  values can hold a password.** Their text holds `password`, in capitals or
-  not, or a backslash. The values of a pack of virtual machines can hold the
+- **A pack whose values the parser cannot read gives `serialize` when they can
+  hold a password.** Their text holds `password` or a backslash. `Password` and
+  `PASSWORD` count too. The values of a pack of virtual machines can hold the
   console address, so they give it too. The message names the pack. Strata
   writes no record, and `--raw-dir` and `save_dir` save no file.
   - Each release before 0.40.0 kept such values as they are, with each

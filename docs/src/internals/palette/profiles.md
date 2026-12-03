@@ -86,9 +86,9 @@ Palette masks after the publish.
 
 Strata reads the values of a draft as the canonical form reads them. So the
 mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
-and each document of the values. A key with a tag is its text. So when two keys
-of a map differ only in a tag, such as `!custom token` and `token`, the mask
-covers the value of each key.
+and each document of the values. A key with a tag is its text. When two keys of
+a map differ only in a tag, such as `!custom token` and `token`, the mask covers
+each value.
 
 When a pack of the draft has a password field, and the parser cannot read its
 values, strata cannot find each secret in them. Then a read of the profile gives
