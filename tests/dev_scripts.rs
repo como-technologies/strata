@@ -171,7 +171,7 @@ fn set_version_rewrites_the_chart_of_the_observer_and_its_helm_install_command()
     )
     .unwrap();
     std::fs::write(
-        d.join("install.md"),
+        d.join("helm.md"),
         "helm install strata-observer \\\n  --version 0.9.9 -n strata-observer \\\n",
     )
     .unwrap();
@@ -183,7 +183,7 @@ fn set_version_rewrites_the_chart_of_the_observer_and_its_helm_install_command()
         chart.contains("\nversion: 0.9.10\n") && chart.contains("\nappVersion: \"0.9.10\"\n"),
         "{chart}"
     );
-    assert!(committed(d, "install.md").contains("--version 0.9.10 -n strata-observer"));
+    assert!(committed(d, "helm.md").contains("--version 0.9.10 -n strata-observer"));
 }
 
 // A seed of the fuzz corpus names a fixed version of strata. A rewrite of a seed makes it differ
