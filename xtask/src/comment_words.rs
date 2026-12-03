@@ -39,13 +39,10 @@ pub struct Found {
 pub fn check(repo: &Path, base: &str) -> Result<Found, String> {
     let since = git(repo, &["merge-base", base, "HEAD"])?;
     let mut found = Found::default();
-    for (path, added) in git_diff::added(repo, since.trim(), &[])? {
-        let Some(marks) = marks_of(&path) else {
+    for (path, added) in git_diff::added(repo, since.trim(), &[], &reads)? {
+        let Some(marks) = marks_of(&path).filter(|_| reads(&path)) else {
             continue;
         };
-        if GENERATED.iter().any(|start| path.starts_with(start)) {
-            continue;
-        }
         let text = std::fs::read_to_string(repo.join(&path)).map_err(|e| format!("{path}: {e}"))?;
         for sentence in changed_sentences(&marks, &text, &added) {
             found.sentences += 1;
@@ -56,6 +53,12 @@ pub fn check(repo: &Path, base: &str) -> Result<Found, String> {
         }
     }
     Ok(found)
+}
+
+/// True for the path of a file whose comments the check reads: a file with comment marks that no
+/// tool writes.
+fn reads(path: &str) -> bool {
+    marks_of(path).is_some() && !GENERATED.iter().any(|start| path.starts_with(start))
 }
 
 /// A comment sentence, and the number of its first line in the file.
@@ -293,6 +296,48 @@ mod tests {
             "{found:?}"
         );
         assert!(check(repo.path(), "no-such-ref").is_err());
+    }
+
+    /// The criterion of #974. The check reads the diff of the work tree, so it counts a sentence
+    /// of a change to a tracked file that git does not stage.
+    #[test]
+    fn the_check_reads_an_unstaged_change_of_a_tracked_file() {
+        let repo = Repo::new();
+        let over = sentence_of(MOST_WORDS + 1);
+        repo.write("lib.rs", "fn a() {}\n");
+        repo.commit("base");
+        repo.write("lib.rs", &format!("fn a() {{}}\n// {over}\n"));
+
+        let found = check(repo.path(), "main").unwrap();
+        assert_eq!(found.sentences, 1, "{found:?}");
+        assert_eq!(found.faults.len(), 1, "{found:?}");
+        assert!(
+            found.faults[0].starts_with("lib.rs:2: 26 words in a sentence of 25 at most: "),
+            "{found:?}"
+        );
+    }
+
+    /// The criterion of #974. A file name that is not UTF-8 stops the check only when the check
+    /// reads the file, as it stops `just copies`. So such a name of an image is out.
+    #[test]
+    fn a_file_name_that_is_not_utf_8_stops_the_check_only_for_a_file_that_it_reads() {
+        use std::os::unix::ffi::OsStrExt;
+
+        for (name, error) in [
+            (&b"caf\xe9.png"[..], None),
+            (
+                &b"caf\xe9.rs"[..],
+                Some("git diff: the file name \"b/caf\\351.rs\" is not UTF-8"),
+            ),
+        ] {
+            let repo = Repo::new();
+            repo.commit("base");
+            let file = repo.path().join(std::ffi::OsStr::from_bytes(name));
+            std::fs::write(file, "// A short one.\n").unwrap();
+            repo.stage();
+            let found = check(repo.path(), "main");
+            assert_eq!(found.as_ref().err().map(String::as_str), error, "{found:?}");
+        }
     }
 
     /// The result of the check of a git repository that stages each file of `names` with a comment

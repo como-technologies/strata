@@ -1,6 +1,6 @@
 //! The place of each string literal of a file: the class that says what the literal does there.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::go::struct_fields;
@@ -13,7 +13,26 @@ const CASE_NAMES: [&str; 4] = ["name", "case", "desc", "title"];
 
 /// The names of a parameter or of a field that holds the label of a failure, such as `where` of
 /// `testkit.HoldsAll`.
-pub const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
+const LABEL_NAMES: [&str; 6] = ["where", "label", "what", "context", "msg", "message"];
+
+/// The names of a parameter that holds a word of a sentence, such as `noun` of `count_of`.
+const NOUN_NAMES: [&str; 2] = ["noun", "nouns"];
+
+/// For each function of a tree by name, the class of its argument at each position that
+/// [`role_of`] gives a class.
+pub type Roles = BTreeMap<String, BTreeMap<usize, Class>>;
+
+/// The class of an argument for the parameter `param`: a label for a name of [`LABEL_NAMES`],
+/// a word for a name of [`NOUN_NAMES`], and `None` for another name.
+pub fn role_of(param: &str) -> Option<Class> {
+    if LABEL_NAMES.contains(&param) {
+        Some(Class::Label)
+    } else if NOUN_NAMES.contains(&param) {
+        Some(Class::Word)
+    } else {
+        None
+    }
+}
 
 /// The methods of Go that fail or log a test with a message. Each argument is a label.
 const GO_FAILURES: [&str; 8] = [
@@ -96,6 +115,8 @@ pub enum Class {
     Label,
     /// The tag of a field of a Go struct.
     Tag,
+    /// A word of a sentence: an argument for a parameter such as `noun` of `count_of`.
+    Word,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
     /// A case of a `switch`, or a pattern of a `match`.
@@ -120,7 +141,13 @@ impl Class {
     pub fn is_finding(&self) -> bool {
         !matches!(
             self,
-            Class::Json | Class::Rules | Class::Script | Class::Case | Class::Label | Class::Tag
+            Class::Json
+                | Class::Rules
+                | Class::Script
+                | Class::Case
+                | Class::Label
+                | Class::Tag
+                | Class::Word
         )
     }
 }
@@ -134,6 +161,7 @@ impl fmt::Display for Class {
             Class::Case => f.write_str("case"),
             Class::Label => f.write_str("label"),
             Class::Tag => f.write_str("tag"),
+            Class::Word => f.write_str("word"),
             Class::Compare => f.write_str("compare"),
             Class::Switch => f.write_str("switch"),
             Class::Value => f.write_str("value"),
@@ -150,8 +178,8 @@ impl fmt::Display for Class {
 /// What the walk of one file knows of its language and of its package.
 pub struct Context<'a> {
     pub lang: Lang,
-    /// For each function of the tree by name, the positions of its parameters of [`LABEL_NAMES`].
-    pub labels: &'a BTreeMap<String, BTreeSet<usize>>,
+    /// The class of the arguments of the functions of the tree, by [`role_of`].
+    pub roles: &'a Roles,
     /// The fields of each struct type of the package of the file, by name. Go only.
     pub structs: &'a BTreeMap<String, Vec<String>>,
     /// The lines of each part of the file that is test code.
@@ -378,13 +406,11 @@ fn around(frames: &[Frame], at: usize, context: &Context, test: bool) -> Option<
                     || (RUST_COMPARES.contains(&name.as_str()) && arg >= 2)
             }
         };
-        if label
-            || context
-                .labels
-                .get(&name)
-                .is_some_and(|args| args.contains(&arg))
-        {
+        if label {
             return Some(Class::Label);
+        }
+        if let Some(class) = context.roles.get(&name).and_then(|args| args.get(&arg)) {
+            return Some(class.clone());
         }
         if context.lang == Lang::Go && name == "Run" && arg == 0 && receiver(before).is_some() {
             return Some(Class::Case);
