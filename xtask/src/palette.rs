@@ -428,8 +428,10 @@ mod tests {
     use strata::model::cloud::Cloud;
 
     use super::*;
-    use crate::common_palette::{aws_validate_route, create_validate_route};
-    use crate::tenant::PROJECT_LISTING;
+    use crate::common_palette::{
+        PROFILE_LISTING, PROFILE_SEARCH, aws_validate_route, create_validate_route,
+    };
+    use crate::tenant::{PROJECT_LISTING, pack_listing, tag_filter_listing};
 
     /// The body of a search with one condition on `clusterProfiles`.
     fn profile_query(value: &str) -> Vec<u8> {
@@ -507,6 +509,33 @@ mod tests {
         assert_eq!(got.unwrap(), Path::new("/r/p1/v1/clusterprofiles/abc.json"));
     }
 
+    /// The tenant names the file of a route of `common_palette` from the route itself. The server
+    /// reads that file for a request of the route, with a query and with none.
+    #[test]
+    fn the_server_reads_the_file_that_the_tenant_names_for_a_route_of_the_test_helpers() {
+        let root = Path::new("/r");
+        for (route, file) in [
+            (
+                crate::common_palette::pack_listing_route("csi"),
+                pack_listing("csi"),
+            ),
+            (
+                crate::common_palette::TAG_FILTER_LISTING.to_string(),
+                tag_filter_listing().to_string(),
+            ),
+            (
+                crate::common_palette::profile_route("u1"),
+                profile_route("u1"),
+            ),
+        ] {
+            assert_eq!(
+                file_for(root, None, &route).unwrap(),
+                root.join(TENANT).join(format!("{file}.json")),
+                "{route}"
+            );
+        }
+    }
+
     #[test]
     fn no_project_uid_is_tenant_scope() {
         let got = file_for(Path::new("/r"), None, &format!("/{PROJECT_LISTING}"));
@@ -531,18 +560,12 @@ mod tests {
     /// The profile listing is under the path of the profile search, and is not the search.
     #[test]
     fn a_search_is_its_path_with_a_query() {
-        assert!(with_query(
-            "/v1/dashboard/clusterprofiles?limit=50",
-            PROFILE_SEARCH_PATH
-        ));
+        assert!(with_query(PROFILE_SEARCH, PROFILE_SEARCH_PATH));
         assert!(!with_query(
-            "/v1/dashboard/clusterprofiles",
+            &format!("/{PROFILE_SEARCH_PATH}"),
             PROFILE_SEARCH_PATH
         ));
-        assert!(!with_query(
-            "/v1/dashboard/clusterprofiles/metadata",
-            PROFILE_SEARCH_PATH
-        ));
+        assert!(!with_query(PROFILE_LISTING, PROFILE_SEARCH_PATH));
     }
 
     /// A query string is part of the file name, so one path with two queries is two files.

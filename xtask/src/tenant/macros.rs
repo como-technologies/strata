@@ -4,8 +4,10 @@ use serde_json::{Map, Value, json};
 
 use super::Tenant;
 use super::routes::{
-    CLUSTERS, GROUPS, PROFILES, cluster_route, group_route, macros_route, profile_route,
-    resolved_values_file,
+    CLUSTERS, GROUPS, PROFILES, cluster_route, file_route, group_route, macros_route, profile_route,
+};
+use crate::common_palette::{
+    cluster_resolved_values_route, group_resolved_values_route, resolved_values_route,
 };
 
 /// The system macro of the cluster name. Palette gives it an empty value for a profile version.
@@ -36,6 +38,14 @@ impl Pinner {
             Pinner::Cluster => cluster_route(uid),
             Pinner::Group => group_route(uid),
         }
+    }
+
+    /// The value of each macro of each profile that the object `uid` pins.
+    pub(super) fn resolved_values_route(self, uid: &str) -> String {
+        file_route(&match self {
+            Pinner::Cluster => cluster_resolved_values_route(uid),
+            Pinner::Group => group_resolved_values_route(uid),
+        })
     }
 }
 impl Tenant {
@@ -93,8 +103,7 @@ impl Tenant {
     /// map with each project macro and the system macro of the profile name. The system macro of
     /// the cluster name has an empty value, as Palette gives it for a profile.
     pub(super) fn resolve_profile_macros(&self, project: &str, profile: &str) {
-        let route = profile_route(profile);
-        let doc = self.read(project, &route);
+        let doc = self.read(project, &profile_route(profile));
         let mut resolved = self.user_macros(project);
         resolved.insert(
             PROFILE_NAME_MACRO.to_string(),
@@ -103,7 +112,7 @@ impl Tenant {
         resolved.insert(CLUSTER_NAME_MACRO.to_string(), json!(""));
         self.write(
             project,
-            &resolved_values_file(&route),
+            &file_route(&resolved_values_route(profile)),
             &json!({ "resolved": resolved }),
         );
     }
@@ -112,8 +121,7 @@ impl Tenant {
     /// profile it pins, each project macro and its value. A cluster adds the system macro of its
     /// name, as Palette gives them.
     pub(super) fn resolve_macros(&self, project: &str, owner: Pinner, uid: &str) {
-        let route = owner.route(uid);
-        let doc = self.read(project, &route);
+        let doc = self.read(project, &owner.route(uid));
         let mut resolved = self.user_macros(project);
         if owner == Pinner::Cluster {
             resolved.insert(
@@ -129,7 +137,7 @@ impl Tenant {
             .collect();
         self.write(
             project,
-            &resolved_values_file(&route),
+            &owner.resolved_values_route(uid),
             &json!({"profiles": profiles}),
         );
     }
@@ -157,7 +165,7 @@ mod tests {
         };
         tenant.put("proj", &cluster_route("c1"), &owner("c1", "fred"));
         tenant.put("proj", &group_route("g1"), &owner("g1", "edge"));
-        let resolved = |route: String| tenant.read("proj", &resolved_values_file(&route));
+        let resolved = |owner: Pinner, uid| tenant.read("proj", &owner.resolved_values_route(uid));
         let placeholder = user_macro("region");
         let region = placeholder.as_str();
         for value in ["us-east-2", "eu-west-1"] {
@@ -168,8 +176,8 @@ mod tests {
             let group = json!({"profiles": [
                 {"uid": "p1", "resolved": {region: value}},
                 {"uid": "p2", "resolved": {region: value}}]});
-            assert_eq!(resolved(cluster_route("c1")), cluster);
-            assert_eq!(resolved(group_route("g1")), group);
+            assert_eq!(resolved(Pinner::Cluster, "c1"), cluster);
+            assert_eq!(resolved(Pinner::Group, "g1"), group);
         }
     }
 }

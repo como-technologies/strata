@@ -6,12 +6,13 @@ use strata::api::codes::Denial;
 
 use super::Tenant;
 use super::routes::{
-    APP_DEPLOYMENT_LISTING, CLUSTER_SEARCH_PATH, CLUSTERS, PROFILES, audit_log_file, cluster_route,
-    cluster_validate_route, paged, profile_route, repave_route,
+    APP_DEPLOYMENT_LISTING, CLUSTER_SEARCH_PATH, audit_log_file, cluster_validate_route,
+    file_route, paged, repave_route,
 };
 use crate::common_palette::{
-    EACH_SCOPE, access_denied_message, error_body, operation_forbidden_message,
-    project_denied_message,
+    EACH_SCOPE, IMPORT_ROUTE, PROFILE_VALIDATE_PACKS, access_denied_message, cluster_repave_route,
+    cluster_validate_packs_route, error_body, operation_forbidden_message, project_denied_message,
+    template_validate_repave_route, update_validate_packs_route, validate_name_route,
 };
 
 /// One entry of `packs.results` in the answer of a validate route: the pack `pack`, and one
@@ -151,7 +152,7 @@ impl Tenant {
     pub fn template_repave_answer(&self, project: &str, template: &str, required: bool) {
         self.write(
             project,
-            &format!("{CLUSTERS}/clusterTemplates/{template}/validate/repave"),
+            &file_route(&template_validate_repave_route(template)),
             &repave_answer_of(required),
         );
     }
@@ -255,7 +256,7 @@ impl Tenant {
         };
         self.write(
             project,
-            &format!("{}/repave/status", cluster_route(cluster)),
+            &file_route(&cluster_repave_route(cluster)),
             &json!({
                 "metadata": {"uid": format!("{cluster}r"), "creationTimestamp": since},
                 "spec": {
@@ -329,15 +330,15 @@ impl Tenant {
         profile: &str,
         results: Vec<Value>,
     ) {
-        let path = format!("{}/validate/packs", cluster_route(cluster));
+        let path = file_route(&cluster_validate_packs_route(cluster));
         self.write(project, &path, &cluster_packs_body(profile, results));
     }
 
     /// Write the answer of the packs route of a profile with `results` under `packs`.
     fn write_profile_packs(&self, project: &str, profile: Option<&str>, results: Vec<Value>) {
         let path = match profile {
-            Some(uid) => format!("{}/validate/packs", profile_route(uid)),
-            None => format!("{PROFILES}/validate/packs"),
+            Some(uid) => file_route(&update_validate_packs_route(uid)),
+            None => file_route(PROFILE_VALIDATE_PACKS),
         };
         self.write(project, &path, &json!({ "packs": { "results": results } }));
     }
@@ -356,8 +357,8 @@ impl Tenant {
         name_refusal: Option<(u16, &str, &str)>,
         import_refusal: Option<(u16, &str, &str)>,
     ) {
-        let name_route = format!("{PROFILES}/validate/name@name={name}&version={version}");
-        let import_route = format!("{PROFILES}/import/validate");
+        let name_route = file_route(&validate_name_route(name, version));
+        let import_route = file_route(IMPORT_ROUTE);
         let taken = json!({"metadata": {"name": name}, "spec": {"version": version}});
         for (path, refusal, body) in [
             (name_route.as_str(), name_refusal, None),
@@ -387,7 +388,8 @@ mod tests {
     use super::*;
     use crate::common_palette::project_denied_message;
     use crate::palette::refused;
-    use crate::tenant::routes::{CLUSTER_LISTING, TAG_FILTER_LISTING, rbacs_route};
+    use crate::tenant::TENANT;
+    use crate::tenant::routes::{CLUSTER_LISTING, rbacs_route, tag_filter_listing};
     use strata::api::codes::OPERATION_FORBIDDEN_CODE;
 
     #[test]
@@ -414,13 +416,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tenant = Tenant::new(dir.path(), std::path::Path::new("/nowhere"));
         let filters = access_denied_message("filter.list", "tenant");
-        tenant.deny("tenant", TAG_FILTER_LISTING, Denial::Route, &filters);
+        tenant.deny(TENANT, tag_filter_listing(), Denial::Route, &filters);
         let project = project_denied_message("dev");
         tenant.deny("p1", CLUSTER_LISTING, Denial::Project, &project);
         for (scope, route, status, code, message) in [
             (
-                "tenant",
-                TAG_FILTER_LISTING,
+                TENANT,
+                tag_filter_listing(),
                 403,
                 Denial::Route.as_str(),
                 filters.as_str(),

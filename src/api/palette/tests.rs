@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::api::{MemoryApi, RawCluster, ReadErrors};
+use crate::api::{MemoryApi, RawCluster, ReadErrors, routes};
 use crate::closed_set::ClosedSet;
 use crate::model::registry_kind::RegistryKind;
 use crate::model::scope::ProfileScope;
@@ -63,11 +63,11 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
         MemoryApi::new()
             .with(
                 "/v1/packs/a%2Fb%3Fc/registries/r%201",
-                json!({"tags": [{"tag": "1.x"}]}),
+                routes::pack_entity_answer(&[("1.x", "pk-1")]),
             )
             .with(
                 "/v1/packs/a%2Fb%3Fc/registries/r%201?states=disabled",
-                json!({"tags": []}),
+                routes::pack_entity_answer(&[]),
             )
             .with(
                 "/v1/packs?filters=spec.name=a%2Fb%3Fc&limit=100&offset=100",
@@ -95,7 +95,10 @@ fn the_registry_listings_read_the_metadata_and_the_summary_of_a_kind() {
     let p = Palette::new(
         MemoryApi::new()
             .with(REGISTRY_METADATA, json!({"items": [1]}))
-            .with("/v1/registries/pack/summary", json!({"items": [2]}))
+            .with(
+                routes::registry_summary_route(RegistryKind::Pack),
+                json!({"items": [2]}),
+            )
             .with(OCI_SUMMARY_TEMPLATE, json!({"items": [3]})),
     );
     assert_eq!(p.registry_metadata().unwrap()["items"], json!([1]));

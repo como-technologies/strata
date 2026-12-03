@@ -19,7 +19,7 @@ use crate::common_palette;
 use crate::facts::subjects::{Origin, Read, SOURCES, floor, request_of, unsourced};
 use crate::facts::{Fact, Kind, Scope, expand, fill};
 use crate::palette::{TENANT_ROUTES, serve_on};
-use crate::tenant::{CLUSTER_LISTING, TAG_FILTER_LISTING, TENANT, Tenant};
+use crate::tenant::{CLUSTER_LISTING, TENANT, Tenant, tag_filter_listing};
 
 /// The facts of a small list: the cluster listing, the document of a cluster, and its cloud
 /// config. The list also has a search that sends a body and a host that the run cannot find.
@@ -509,7 +509,7 @@ fn each_source_names_a_get_request_of_the_list_whose_own_placeholders_have_a_sou
 fn query_documents() -> Vec<(&'static str, Value)> {
     vec![
         (
-            TAG_FILTER_LISTING,
+            tag_filter_listing(),
             json!({"items": [{"metadata": {"name": "production", "uid": "f1"}}]}),
         ),
         (

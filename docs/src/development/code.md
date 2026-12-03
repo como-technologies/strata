@@ -417,6 +417,10 @@ ASD-STE100.
 - A test serves the route that Palette serves, from a helper of `tests/common/palette.rs`. It
   does not build the route with a function of `strata::api`. `tests/routes.rs` makes sure that
   the two give the same route.
+- The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
+  that helper. `file_route` of `xtask/src/tenant/routes.rs` changes the route into the name of its
+  file, and a const of the stand-in takes its path with `file_path`. The stand-in writes a route as
+  text only when no helper gives it, such as `v1/clusterprofiles`, the path of each profile.
 - A test that serves HTTP on this machine uses `serve` or `serve_each` of `tests/common/server.rs`.
   `serve_each` gives a list of answers, one for each request in turn. The stand-in of `xtask/`
   reads each request with `read_request` and writes each answer with `write_answer` of the same

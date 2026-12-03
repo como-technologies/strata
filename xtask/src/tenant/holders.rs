@@ -10,10 +10,11 @@ use super::profiles::template_of;
 use super::registries::PUBLIC_REPO;
 use super::routes::{
     APP_DEPLOYMENT_LISTING, EDGE_HOSTS, app_profile_route, app_tier_manifest_route,
-    app_tiers_route, cluster_route, group_route, manifest_route, manifests_route, paged,
-    profile_route, virtual_clusters_file,
+    app_tiers_route, cluster_route, file_route, group_route, manifest_route, manifests_route,
+    paged, profile_route, virtual_clusters_file,
 };
 use super::{TENANT, Tenant};
+use crate::common_palette::{APP_PROFILE_LISTING, EDGE_HOST_SEARCH, edge_host_route};
 
 /// The host cluster of each cluster group. The book lists no host cluster.
 const GROUP_HOST: &str = "64f5000000000000000000b1";
@@ -32,7 +33,7 @@ impl Tenant {
         });
         self.write(
             project,
-            &format!("{EDGE_HOSTS}/{uid}"),
+            &file_route(&edge_host_route(uid)),
             &json!({
                 "metadata": {"uid": uid, "name": name,
                     "annotations": {"projectUid": project,
@@ -61,7 +62,7 @@ impl Tenant {
             .collect();
         let search = json!({"items": items, "listmeta": {"continue": ""}});
         for scope in [project, TENANT] {
-            self.write(scope, &paged("v1/dashboard/edgehosts/search"), &search);
+            self.write(scope, &file_route(EDGE_HOST_SEARCH), &search);
         }
     }
 
@@ -168,7 +169,7 @@ impl Tenant {
         }
         self.write(
             project,
-            "v1/dashboard/appProfiles/metadata",
+            &file_route(APP_PROFILE_LISTING),
             &json!({"appProfiles": [{"metadata": {"name": "shop", "uid": uid},
                 "spec": {"version": version}}]}),
         );

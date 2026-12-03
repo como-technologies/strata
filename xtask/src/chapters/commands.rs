@@ -8,7 +8,7 @@ use super::ids::{
 };
 use crate::book::Runner;
 use crate::common_palette::{access_denied_message, project_denied_message};
-use crate::tenant::{CLUSTER_LISTING, Edit, TAG_FILTER_LISTING, TENANT, profile_exists_message};
+use crate::tenant::{CLUSTER_LISTING, Edit, TENANT, profile_exists_message, tag_filter_listing};
 use serde_json::json;
 use strata::api::codes::{Denial, PROFILE_EXISTS_CODE};
 use strata::api::{FILE_TYPE, PROJECT_UID_HEADER};
@@ -110,7 +110,7 @@ fn list_denied(r: &mut Runner) {
     r.step("list-denied", 2, false, "strata list");
     // the answer of Palette to a user with no role that gives filter.list
     let filters = access_denied_message("filter.list", "tenant");
-    r.tenant(|t| t.deny(TENANT, TAG_FILTER_LISTING, Denial::Route, &filters));
+    r.tenant(|t| t.deny(TENANT, tag_filter_listing(), Denial::Route, &filters));
     r.step("list-denied-filters", 2, true, "strata list filters");
     // the error document gives the words of Palette in its message, and the body as Palette sent
     // it (#632). The page of the errors shows it

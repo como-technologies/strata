@@ -432,6 +432,7 @@ pub(crate) fn registry_layer(summary: &Value, tags: &[Value]) -> Option<String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::routes::registry_summary_route;
     use crate::api::{MemoryApi, REGISTRY_METADATA};
     use serde_json::json;
 
@@ -586,8 +587,8 @@ mod tests {
     fn a_summary_that_palette_does_not_serve_has_no_entry_and_each_other_error_is_an_error() {
         let api = MemoryApi::new()
             .with(REGISTRY_METADATA, json!({"items": []}))
-            .failing("/v1/registries/pack/summary", 500, "{}")
-            .failing("/v1/registries/helm/summary", 405, "{}");
+            .failing(registry_summary_route(RegistryKind::Pack), 500, "{}")
+            .failing(registry_summary_route(RegistryKind::Helm), 405, "{}");
         let palette = Palette::new(&api);
         let mut registries = Registries::new(&palette);
         // the OCI summary is not registered: a 404
@@ -627,11 +628,11 @@ mod tests {
             "syncRecovery": {"syncRecoveryState": "Recovered"}});
         let api = MemoryApi::new()
             .with(
-                "/v1/registries/pack/summary",
+                registry_summary_route(RegistryKind::Pack),
                 summary("reg-pack", completed.clone()),
             )
             .with(
-                "/v1/registries/helm/summary",
+                registry_summary_route(RegistryKind::Helm),
                 summary("reg-helm", completed.clone()),
             )
             .with(OCI_SUMMARY_TEMPLATE, summary("reg-oci", completed))
@@ -673,7 +674,7 @@ mod tests {
     #[test]
     fn a_registry_that_never_completed_a_sync_gives_no_time() {
         let never = Palette::new(MemoryApi::new().with(
-            "/v1/registries/helm/summary",
+            registry_summary_route(RegistryKind::Helm),
             summary(
                 "reg-helm",
                 json!({"isSyncSupported": true, "status": "InProgress",
@@ -737,7 +738,11 @@ mod tests {
     fn a_sync_that_palette_refuses_keeps_the_reason_and_its_note_gives_the_words_of_palette() {
         let body = crate::api::routes::error_body("InternalError", "the sync status is not ready");
         // Palette ends a body with a newline
-        let api = MemoryApi::new().failing("/v1/registries/pack/summary", 500, format!("{body}\n"));
+        let api = MemoryApi::new().failing(
+            registry_summary_route(RegistryKind::Pack),
+            500,
+            format!("{body}\n"),
+        );
         let palette = Palette::new(api);
         let note = Registries::new(&palette)
             .sync_note("reg-pack", Some(PackType::Spectro), &Progress::silent())
