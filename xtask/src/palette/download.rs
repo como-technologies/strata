@@ -33,7 +33,7 @@ use strata::closed_set::ClosedSet;
 use strata::model::oci_provider::OciProvider;
 use strata::model::pack_type::PackType;
 
-use super::{Request, file_for};
+use super::{Request, file_for, route_path};
 use crate::tenant::{BITNAMI, REGISTRY_LISTING, downloaded_profile, manifests_route, pack_listing};
 
 #[allow(dead_code)]
@@ -47,8 +47,7 @@ use written::{
 
 /// True when `target` asks for the download of a profile version.
 pub(super) fn is_download(target: &str) -> bool {
-    let path = target.split_once('?').map_or(target, |(path, _)| path);
-    downloaded_profile(path.trim_start_matches('/')).is_some()
+    downloaded_profile(route_path(target)).is_some()
 }
 
 /// The status and the body of the answer to `request`, when it asks for the download of a profile
@@ -56,11 +55,7 @@ pub(super) fn is_download(target: &str) -> bool {
 /// does not hold: the server then answers 404. The server answers a request that accepts JSON
 /// before it calls this function.
 pub(super) fn download(root: &Path, request: &Request) -> Option<(u16, Vec<u8>)> {
-    let path = request
-        .target
-        .split_once('?')
-        .map_or(request.target.as_str(), |(path, _)| path);
-    let profile_path = downloaded_profile(path.trim_start_matches('/'))?;
+    let profile_path = downloaded_profile(route_path(&request.target))?;
     let read = |route: &str| -> Option<Value> {
         let file = file_for(root, request.project(), route)?;
         serde_json::from_slice(&std::fs::read(file).ok()?).ok()
@@ -209,15 +204,15 @@ mod tests {
     use strata::api::{FILE_TYPE, JSON_TYPE, MemoryApi, PROJECT_UID_HEADER, PackFile, Palette};
 
     use super::*;
-    use crate::common_palette::pack_listing_answer;
+    use crate::common_palette::{download_route, pack_listing_answer};
     use crate::palette::served;
-    use crate::tenant::download_route;
+    use crate::tenant::profile_route;
 
     /// The download of the version `u1` of the project `p1`, as the stand-in serves it to a
     /// request that accepts `accept`.
     fn answer(dir: &Path, uid: &str, accept: Option<&str>) -> (u16, Vec<u8>) {
         let headers = [(PROJECT_UID_HEADER, Some("p1")), ("Accept", accept)];
-        let request = Request::new("GET", &format!("/{}", download_route(uid)), &headers, "");
+        let request = Request::new("GET", &download_route(uid), &headers, "");
         served(dir, &request).unwrap()
     }
 
@@ -265,7 +260,7 @@ mod tests {
                 "registryUid": registry, "packUid": uid, "digest": "sha256:0123456789abcdef"})
         };
         write(
-            "v1/clusterprofiles/u1",
+            &profile_route("u1"),
             json!({"metadata": {"uid": "u1", "name": "aws-stack"},
                 "spec": {"published": {"packs": [
                     pin("kubernetes", "spectro", "reg-public", "pk-1"),
@@ -276,7 +271,7 @@ mod tests {
                     pin("redis", "helm", BITNAMI, "pk-6")]}}}),
         );
         write(
-            "v1/clusterprofiles/u1/packs/manifests",
+            &manifests_route("u1"),
             json!({"spec": {"packs": [{"metadata": {"name": "rules"},
                 "spec": {"manifests": [{"name": "extra", "content": "kind: ConfigMap\n"}]}}]}}),
         );
@@ -293,7 +288,7 @@ mod tests {
         );
         let (status, file) = answer(temp.path(), "u1", Some(FILE_TYPE));
         assert_eq!(status, 200);
-        let api = MemoryApi::new().with_file(format!("/{}", download_route("u1")), file.clone());
+        let api = MemoryApi::new().with_file(download_route("u1"), file.clone());
         let download = Palette::new(&api).profile_download("u1").unwrap();
         let k8s = download.pack("kubernetes").unwrap();
         assert_eq!(k8s.version, "1.36.2");
@@ -338,7 +333,7 @@ mod tests {
         assert_eq!(answer(temp.path(), "u1", None), served_file);
         assert_eq!(answer(temp.path(), "u2", Some(FILE_TYPE)).0, 404);
         assert_eq!(answer(temp.path(), "u2", Some(JSON_TYPE)).0, 404);
-        assert!(is_download(&format!("/{}", download_route("u1"))));
+        assert!(is_download(&download_route("u1")));
         assert!(!is_download("/v1/clusterprofiles/u1/export"));
     }
 }

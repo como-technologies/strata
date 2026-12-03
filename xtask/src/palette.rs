@@ -125,12 +125,9 @@ pub(crate) const TENANT_ROUTES: &[&str] = &["/v1/filters"];
 /// code [`PROJECT_SCOPE_CODE`], with each query. `None` for another request.
 fn project_refusal(request: &Request) -> Option<Vec<u8>> {
     request.project().filter(|project| !project.is_empty())?;
-    let path = request
-        .target
-        .split_once('?')
-        .map_or(request.target.as_str(), |(path, _)| path);
+    let path = route_path(&request.target);
     let on_tenant_route = TENANT_ROUTES.iter().any(|route| {
-        path.strip_prefix(route)
+        path.strip_prefix(route_path(route))
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     });
     on_tenant_route.then(|| {
@@ -194,7 +191,7 @@ fn served(root: &Path, request: &Request) -> std::io::Result<(u16, Vec<u8>)> {
 /// A live run shows the message for one profile. The stand-in joins the names of several with a
 /// comma, which no run shows.
 fn profile_cloud_refusal(root: &Path, request: &Request) -> Option<Vec<u8>> {
-    let cloud = validated_cloud(request.target.trim_start_matches('/'))?;
+    let cloud = validated_cloud(route_path(&request.target))?;
     // Palette checks `cluster.create` before it reads the body: a key that it refuses gets the 403
     let route = file_for(root, request.project(), &request.target);
     if route.as_deref().and_then(refusal_of) == Some(403) {
@@ -346,6 +343,20 @@ fn profiles_searched(file: &[u8], body: &[u8]) -> Vec<u8> {
 /// The file that answers `target` in `project`, or at tenant scope when there is no project.
 /// A path that leaves the root answers nothing.
 fn file_for(root: &Path, project: Option<&str>, target: &str) -> Option<PathBuf> {
+    let name = file_name(target)?;
+    let scope = project.filter(|p| !p.is_empty()).unwrap_or(TENANT);
+    if scope.contains('/') || scope == ".." {
+        return None;
+    }
+    Some(root.join(scope).join(name + ".json"))
+}
+
+/// The name of the file that answers the route `target`, under the directory of its scope and
+/// with no `.json`. The tenant names the file of a route with it too, so the two name one file.
+///
+/// The name is the path with no first `/`, and the query with no time after an `@`. Both lose
+/// their escapes. `None` for a path that is empty, has an empty part, or leaves the directory.
+pub(crate) fn file_name(target: &str) -> Option<String> {
     let (path, query) = match target.split_once('?') {
         Some((path, query)) => (path, Some(query)),
         None => (target, None),
@@ -354,15 +365,26 @@ fn file_for(root: &Path, project: Option<&str>, target: &str) -> Option<PathBuf>
     if path.is_empty() || path.split('/').any(|p| p == ".." || p.is_empty()) {
         return None;
     }
-    let name = match query.map(without_time) {
+    Some(match query.map(without_time) {
         Some(q) if !q.is_empty() => format!("{path}@{}", percent_decode(&q)),
         _ => path,
-    };
-    let scope = project.filter(|p| !p.is_empty()).unwrap_or(TENANT);
-    if scope.contains('/') || scope == ".." {
-        return None;
+    })
+}
+
+/// The path of the route `target`, as the server matches it: with no query and no first `/`. A
+/// const of the stand-in takes its path with it too.
+pub(crate) const fn route_path(target: &str) -> &str {
+    let bytes = target.as_bytes();
+    let mut end = 0;
+    while end < bytes.len() && bytes[end] != b'?' {
+        end += 1;
     }
-    Some(root.join(scope).join(name + ".json"))
+    let mut start = 0;
+    while start < end && bytes[start] == b'/' {
+        start += 1;
+    }
+    let (path, _) = target.split_at(end);
+    path.split_at(start).1
 }
 
 /// The route that the file `relative` answers, the inverse of [`file_for`]. The path `relative` is
@@ -423,15 +445,18 @@ fn percent_decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use strata::api::PROJECT_UID_HEADER;
+    use strata::api::{AuditKind, PROJECT_UID_HEADER};
     use strata::closed_set::ClosedSet;
     use strata::model::cloud::Cloud;
 
     use super::*;
     use crate::common_palette::{
-        PROFILE_LISTING, PROFILE_SEARCH, aws_validate_route, create_validate_route,
+        PROFILE_LISTING, PROFILE_SEARCH, aws_validate_route, cluster_rbacs_route,
+        create_validate_route, profile_audits_route,
     };
-    use crate::tenant::{PROJECT_LISTING, pack_listing, tag_filter_listing};
+    use crate::tenant::{
+        PROJECT_LISTING, Tenant, audit_log_file, pack_listing, tag_filter_listing,
+    };
 
     /// The body of a search with one condition on `clusterProfiles`.
     fn profile_query(value: &str) -> Vec<u8> {
@@ -468,13 +493,13 @@ mod tests {
     fn the_route_of_the_file_that_answers_a_request_is_the_path_of_the_request() {
         let root = Path::new("/r");
         for target in [
-            "/v1/clusterprofiles/abc",
-            "/v1/packs?filters=a%3Db&limit=1",
-            "/v1/audits?resourceKind=clusterprofile&resourceUid=u1&startTime=2026-09-24T10:00:00Z",
+            crate::common_palette::profile_route("abc"),
+            "/v1/packs?filters=a%3Db&limit=1".to_string(),
+            profile_audits_route("u1", "2026-09-24T10:00:00Z"),
         ] {
-            let file = file_for(root, Some("p1"), target).unwrap();
+            let file = file_for(root, Some("p1"), &target).unwrap();
             let relative = file.strip_prefix(root).unwrap().to_str().unwrap();
-            let path = target.split('?').next().unwrap().trim_start_matches('/');
+            let path = route_path(&target);
             assert_eq!(route_of(relative).as_deref(), Some(path), "{target}");
         }
     }
@@ -505,12 +530,14 @@ mod tests {
 
     #[test]
     fn a_project_uid_is_the_first_part_of_the_path() {
-        let got = file_for(Path::new("/r"), Some("p1"), "/v1/clusterprofiles/abc");
+        let route = crate::common_palette::profile_route("abc");
+        let got = file_for(Path::new("/r"), Some("p1"), &route);
         assert_eq!(got.unwrap(), Path::new("/r/p1/v1/clusterprofiles/abc.json"));
     }
 
     /// The tenant names the file of a route of `common_palette` from the route itself. The server
-    /// reads that file for a request of the route, with a query and with none.
+    /// reads that file for a request of the route, with a query and with none. It also reads it
+    /// for a route with an escape, and for a route with a time in its query.
     #[test]
     fn the_server_reads_the_file_that_the_tenant_names_for_a_route_of_the_test_helpers() {
         let root = Path::new("/r");
@@ -526,6 +553,14 @@ mod tests {
             (
                 crate::common_palette::profile_route("u1"),
                 profile_route("u1"),
+            ),
+            (
+                crate::common_palette::profile_route("a%20b"),
+                profile_route("a%20b"),
+            ),
+            (
+                profile_audits_route("u1", "2026-09-24T10:00:00Z"),
+                audit_log_file(AuditKind::ClusterProfile, "u1"),
             ),
         ] {
             assert_eq!(
@@ -568,6 +603,20 @@ mod tests {
         assert!(!with_query(PROFILE_LISTING, PROFILE_SEARCH_PATH));
     }
 
+    /// The server matches the path of a request with no query and with no `/` at its start.
+    #[test]
+    fn the_path_of_a_route_has_no_query_and_no_slash_at_its_start() {
+        for (target, path) in [
+            ("/v1/packs?filters=a/b&limit=1", "v1/packs"),
+            ("//v1/packs", "v1/packs"),
+            ("v1/packs", "v1/packs"),
+            ("/v1/packs?", "v1/packs"),
+            ("/?q=/v1", ""),
+        ] {
+            assert_eq!(route_path(target), path, "{target}");
+        }
+    }
+
     /// A query string is part of the file name, so one path with two queries is two files.
     #[test]
     fn a_query_string_joins_the_name_after_an_at_sign() {
@@ -588,7 +637,7 @@ mod tests {
         let got = file_for(
             Path::new("/r"),
             Some("p1"),
-            "/v1/audits?resourceKind=clusterprofile&resourceUid=u1&startTime=2026-09-24T10:00:00Z&limit=100",
+            &profile_audits_route("u1", "2026-09-24T10:00:00Z"),
         );
         assert_eq!(
             got.unwrap(),
@@ -603,8 +652,7 @@ mod tests {
     fn the_validate_route_of_a_create_refuses_a_profile_of_another_cloud_type() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let profiles = dir.join("p1/v1/clusterprofiles");
-        fs::create_dir_all(&profiles).unwrap();
+        let tenant = Tenant::new(dir, dir);
         for (uid, name, cloud) in [
             ("u-aws", "aws-stack", "aws"),
             ("u-gcp", "gcp-stack", "gcp"),
@@ -612,7 +660,7 @@ mod tests {
         ] {
             let profile = serde_json::json!({"metadata": {"name": name},
                 "spec": {"published": {"cloudType": cloud}}});
-            fs::write(profiles.join(format!("{uid}.json")), profile.to_string()).unwrap();
+            tenant.put("p1", &profile_route(uid), &profile);
         }
         let refusal = |target: &str, uids: &[&str]| {
             let profiles: Vec<_> = uids.iter().map(|u| serde_json::json!({"uid": u})).collect();
@@ -659,11 +707,7 @@ mod tests {
     /// The file that makes the server refuse a request is beside the file of the answer.
     #[test]
     fn the_file_of_a_refusal_is_beside_the_file_of_the_answer() {
-        let got = file_for(
-            Path::new("/r"),
-            Some("p1"),
-            "/v1/spectroclusters/c1/config/rbacs",
-        );
+        let got = file_for(Path::new("/r"), Some("p1"), &cluster_rbacs_route("c1"));
         assert_eq!(
             refused(&got.unwrap(), 500),
             Path::new("/r/p1/v1/spectroclusters/c1/config/rbacs.500.json")

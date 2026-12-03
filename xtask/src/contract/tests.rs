@@ -18,8 +18,8 @@ use super::{releases, run, subject};
 use crate::common_palette;
 use crate::facts::subjects::{Origin, Read, SOURCES, floor, request_of, unsourced};
 use crate::facts::{Fact, Kind, Scope, expand, fill};
-use crate::palette::{TENANT_ROUTES, serve_on};
-use crate::tenant::{CLUSTER_LISTING, TENANT, Tenant, tag_filter_listing};
+use crate::palette::{TENANT_ROUTES, refused, serve_on};
+use crate::tenant::{AUDITS, CLUSTER_LISTING, TENANT, Tenant, file_route, tag_filter_listing};
 
 /// The facts of a small list: the cluster listing, the document of a cluster, and its cloud
 /// config. The list also has a search that sends a body and a host that the run cannot find.
@@ -105,10 +105,10 @@ const FACTS: &str = r#"
 "#;
 
 /// The documents of the small tenant, by route: one cluster on AWS, and its cloud config.
-fn documents(state: &str) -> Vec<(&'static str, Value)> {
+fn documents(state: &str) -> Vec<(String, Value)> {
     vec![
         (
-            CLUSTER_LISTING,
+            CLUSTER_LISTING.to_string(),
             json!([{
                 "metadata": {"name": "payments", "uid": "c1"},
                 "spec": {"cloudType": "aws"},
@@ -116,7 +116,7 @@ fn documents(state: &str) -> Vec<(&'static str, Value)> {
             }]),
         ),
         (
-            "v1/spectroclusters/c1",
+            file_route(&common_palette::cluster_route("c1")),
             json!({
                 "metadata": {"uid": "c1"},
                 "spec": {"cloudType": "aws", "cloudConfigRef": {"uid": "cfg1"},
@@ -125,7 +125,7 @@ fn documents(state: &str) -> Vec<(&'static str, Value)> {
             }),
         ),
         (
-            "v1/cloudconfigs/aws/cfg1",
+            file_route(&common_palette::cloud_config_route("aws", "cfg1")),
             json!({"spec": {"machinePoolConfig": [{"name": "control-plane-pool"}]}}),
         ),
     ]
@@ -136,7 +136,7 @@ fn facts() -> Vec<Fact> {
 }
 
 /// Write the documents `docs` into the tenant directory `dir`, at tenant scope.
-fn write_tenant(dir: &Path, docs: &[(&str, Value)]) {
+fn write_tenant(dir: &Path, docs: &[(String, Value)]) {
     let tenant = Tenant::new(dir, Path::new("/nowhere"));
     for (route, document) in docs {
         tenant.put(TENANT, route, document);
@@ -144,7 +144,7 @@ fn write_tenant(dir: &Path, docs: &[(&str, Value)]) {
 }
 
 /// The stand-in of one chapter that holds `docs`.
-fn stand_in(docs: &[(&str, Value)]) -> (tempfile::TempDir, StandIn) {
+fn stand_in(docs: &[(String, Value)]) -> (tempfile::TempDir, StandIn) {
     let root = tempfile::tempdir().unwrap();
     write_tenant(&root.path().join("chapter"), docs);
     let stand_in = StandIn::read(root.path()).unwrap();
@@ -152,7 +152,7 @@ fn stand_in(docs: &[(&str, Value)]) -> (tempfile::TempDir, StandIn) {
 }
 
 /// The address of the stand-in server on a tenant that holds `docs`.
-fn serving(docs: &[(&str, Value)]) -> (tempfile::TempDir, String) {
+fn serving(docs: &[(String, Value)]) -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().unwrap();
     write_tenant(dir.path(), docs);
     let url = serve_files(dir.path());
@@ -169,14 +169,14 @@ fn serve_files(root: &Path) -> String {
 }
 
 /// A client of the stand-in server on a tenant that holds `docs`.
-fn served(docs: &[(&str, Value)]) -> (tempfile::TempDir, HttpApi) {
+fn served(docs: &[(String, Value)]) -> (tempfile::TempDir, HttpApi) {
     let (dir, url) = serving(docs);
     (dir, HttpApi::new(Config::new(url, "a-key")))
 }
 
 /// Two clients of the stand-in server on a tenant that holds `docs`. One names the project `p1`,
 /// as the environment of a run does. The other names no project.
-fn served_with_project(docs: &[(&str, Value)]) -> (tempfile::TempDir, HttpApi, HttpApi) {
+fn served_with_project(docs: &[(String, Value)]) -> (tempfile::TempDir, HttpApi, HttpApi) {
     let (dir, url) = serving(docs);
     let config = Config::new(url, "a-key").with_project("p1");
     let tenant = HttpApi::new(config.clone().without_project());
@@ -227,7 +227,7 @@ fn outcome(contract: &Contract, id: &str) -> Outcome {
 
 /// A client of the documents `docs`, by route. A route names its query after an `@`, as the file of
 /// the stand-in does.
-fn memory(docs: &[(&str, Value)]) -> MemoryApi {
+fn memory(docs: &[(String, Value)]) -> MemoryApi {
     docs.iter().fold(MemoryApi::new(), |api, (route, doc)| {
         api.with(format!("/{}", route.replace('@', "?")), doc.clone())
     })
@@ -301,7 +301,7 @@ fn the_subject_of_a_request_comes_from_the_first_entry_of_a_listing() {
     let found = subject::find(&probe, &facts(), "/v1/spectroclusters/{uid}");
     assert_eq!(
         found,
-        subject::Subject::Path("/v1/spectroclusters/c1".to_string())
+        subject::Subject::Path(common_palette::cluster_route("c1"))
     );
 }
 
@@ -312,12 +312,12 @@ fn the_placeholders_of_a_cloud_config_come_from_the_document_of_the_cluster() {
     let found = subject::find(&probe, &facts(), "/v1/cloudconfigs/{cloudType}/{configUid}");
     assert_eq!(
         found,
-        subject::Subject::Path("/v1/cloudconfigs/aws/cfg1".to_string())
+        subject::Subject::Path(common_palette::cloud_config_route("aws", "cfg1"))
     );
 }
 
 /// The documents of the small tenant, with `cluster` as the document of its cluster.
-fn with_cluster(cluster: Value) -> Vec<(&'static str, Value)> {
+fn with_cluster(cluster: Value) -> Vec<(String, Value)> {
     let mut docs = documents("Running");
     docs[1].1 = cluster;
     docs
@@ -415,7 +415,7 @@ fn a_value_with_a_slash_is_one_segment_of_the_path_with_the_escape_of_the_librar
     let probe = subject::Probe::new(&api, &api);
     assert_eq!(
         subject::find(&probe, &facts(), "/v1/spectroclusters/{uid}"),
-        subject::Subject::Path("/v1/spectroclusters/a%2Fb".to_string())
+        subject::Subject::Path(common_palette::cluster_route("a%2Fb"))
     );
 }
 
@@ -506,23 +506,23 @@ fn each_source_names_a_get_request_of_the_list_whose_own_placeholders_have_a_sou
 
 /// The documents that answer the three requests which need a query, with the file names that the
 /// stand-in uses: the query follows an `@`. The cloud account of the regions comes from a listing.
-fn query_documents() -> Vec<(&'static str, Value)> {
+fn query_documents() -> Vec<(String, Value)> {
     vec![
         (
-            tag_filter_listing(),
+            tag_filter_listing().to_string(),
             json!({"items": [{"metadata": {"name": "production", "uid": "f1"}}]}),
         ),
         (
-            "v1/filters/tag/f1",
+            "v1/filters/tag/f1".to_string(),
             json!({"spec": {"filterGroup": {"conjunction": "and",
                 "filters": [{"key": "env", "values": ["prod"]}]}}}),
         ),
         (
-            "v1/cloudaccounts/aws",
+            "v1/cloudaccounts/aws".to_string(),
             json!({"items": [{"metadata": {"uid": "acc1"}}]}),
         ),
         (
-            "v1/clouds/aws/regions@cloudAccountUid=acc1",
+            "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
             json!({"regions": [{"name": "us-east-2"}]}),
         ),
     ]
@@ -1023,13 +1023,13 @@ const SCHEMA_FACT: &str = r#"
 "#;
 
 /// The search schema with the properties `names`.
-fn schema(names: &[&str]) -> Vec<(&'static str, Value)> {
+fn schema(names: &[&str]) -> Vec<(String, Value)> {
     let properties: Vec<Value> = names
         .iter()
         .map(|n| json!({"name": n, "type": "string"}))
         .collect();
     vec![(
-        "v1/dashboard/spectroclusters/search/schema",
+        file_route(common_palette::CLUSTER_SEARCH_SCHEMA),
         json!({"schema": {"properties": properties}}),
     )]
 }
@@ -1117,7 +1117,7 @@ fn the_search_schema_is_a_set_of_names_and_no_set_is_both() {
 
 /// A page of the audit log with one entry for each kind of `kinds`. Each entry holds each field
 /// that the fact `audit-log` reads.
-fn audit_page(kinds: &[&str]) -> Vec<(&'static str, Value)> {
+fn audit_page(kinds: &[&str]) -> Vec<(String, Value)> {
     let entry = |kind: &str| {
         json!({
             "metadata": {"uid": "a1", "creationTimestamp": "2026-11-02T06:00:00Z"},
@@ -1134,7 +1134,7 @@ fn audit_page(kinds: &[&str]) -> Vec<(&'static str, Value)> {
     };
     let items: Vec<Value> = kinds.iter().map(|kind| entry(kind)).collect();
     vec![(
-        "v1/audits",
+        AUDITS.to_string(),
         json!({"items": items, "listmeta": {"continue": ""}}),
     )]
 }
@@ -1216,23 +1216,24 @@ fn a_kind_of_the_audit_log_that_is_not_text_is_still_a_difference() {
 
 /// The documents that answer the routes behind `validate-security-groups`, with the file names of
 /// the stand-in. They are the account, its regions, the VPCs of a region, and the groups of a VPC.
-fn aws_list_documents() -> Vec<(&'static str, Value)> {
+fn aws_list_documents() -> Vec<(String, Value)> {
     vec![
         (
-            "v1/cloudaccounts/aws",
+            "v1/cloudaccounts/aws".to_string(),
             json!({"items": [{"metadata": {"uid": "acc1"}}]}),
         ),
         (
-            "v1/clouds/aws/regions@cloudAccountUid=acc1",
+            "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
             json!({"regions": [{"name": "us-east-2"}, {"name": "us-west-2"}]}),
         ),
         (
-            "v1/clouds/aws/regions/us-east-2/vpcs@cloudAccountUid=acc1",
+            "v1/clouds/aws/regions/us-east-2/vpcs@cloudAccountUid=acc1".to_string(),
             json!({"vpcs": [{"vpcId": "vpc-1",
                 "subnets": [{"subnetId": "subnet-1", "az": "us-east-2a"}]}]}),
         ),
         (
-            "v1/clouds/aws/securitygroups@cloudAccountUid=acc1&region=us-east-2&vpcId=vpc-1",
+            "v1/clouds/aws/securitygroups@cloudAccountUid=acc1&region=us-east-2&vpcId=vpc-1"
+                .to_string(),
             json!({"groups": [{"groupId": "sg-1", "groupName": "default", "ownerId": "1"}]}),
         ),
     ]
@@ -1310,10 +1311,10 @@ fn a_region_with_no_vpc_has_no_subject_for_the_security_groups_and_the_reason_sa
 /// The documents behind `validate-key-pairs`: the account, its regions, the VPCs of the first region,
 /// and the key pairs of that region. The stand-in serves the key pairs only with the account in the
 /// query.
-fn key_pair_documents() -> Vec<(&'static str, Value)> {
+fn key_pair_documents() -> Vec<(String, Value)> {
     let mut docs: Vec<_> = aws_list_documents().into_iter().take(3).collect();
     docs.push((
-        "v1/clouds/aws/regions/us-east-2/keypairs@cloudAccountUid=acc1",
+        "v1/clouds/aws/regions/us-east-2/keypairs@cloudAccountUid=acc1".to_string(),
         json!({"keyNames": ["strata-lab"]}),
     ));
     docs
@@ -1369,7 +1370,7 @@ fn a_tenant_with_no_aws_account_has_no_subject_for_the_key_pairs_and_the_reason_
 #[test]
 fn a_status_that_is_not_2xx_makes_the_fact_differ() {
     let (_root, stand_in) = stand_in(&documents("Running"));
-    let api = memory(&documents("Running")).failing("/v1/spectroclusters/c1", 403, "{}");
+    let api = memory(&documents("Running")).failing(common_palette::cluster_route("c1"), 403, "{}");
     let contract = contract(&stand_in, &api);
     let entry = contract
         .facts
@@ -1396,7 +1397,8 @@ fn an_error_wins_over_a_difference_and_an_unknown_value_in_the_exit_code() {
     let (_root, stand_in) = stand_in(&documents("Running"));
     let mut changed = documents("Quarantined");
     changed[1].1["metadata"]["uid"] = json!({"id": "c1"});
-    let api = memory(&changed).failing("/v1/cloudconfigs/aws/cfg1", 500, "{}");
+    let api =
+        memory(&changed).failing(common_palette::cloud_config_route("aws", "cfg1"), 500, "{}");
     let contract = contract(&stand_in, &api);
     assert_eq!(contract.summary.differs, 1);
     assert!(contract.summary.unknown_values > 0);
@@ -1438,8 +1440,9 @@ fn a_tenant_that_refuses_a_document_the_stand_in_serves_exits_1_with_the_status(
     let (dir, api) = served(&documents("Running"));
     // the stand-in server answers 403 when the file of the refusal is there and the file of the
     // document is not
-    let route = dir.path().join("tenant/v1/cloudconfigs/aws");
-    std::fs::rename(route.join("cfg1.json"), route.join("cfg1.403.json")).unwrap();
+    let config = file_route(&common_palette::cloud_config_route("aws", "cfg1"));
+    let file = Tenant::new(dir.path(), Path::new("/nowhere")).doc(TENANT, &config);
+    std::fs::rename(&file, refused(&file, 403)).unwrap();
     let contract = contract(&stand_in, &api);
     let entry = contract
         .facts
@@ -1456,16 +1459,10 @@ fn the_stand_in_omits_a_file_of_a_refusal_and_a_file_that_is_no_json() {
     let root = tempfile::tempdir().unwrap();
     let chapter = root.path().join("chapter");
     write_tenant(&chapter, &documents("Running"));
-    std::fs::write(
-        chapter.join("tenant/v1/spectroclusters/c1.403.json"),
-        r#"{"code":"x"}"#,
-    )
-    .unwrap();
-    std::fs::write(
-        chapter.join("tenant/v1/spectroclusters/c2.json"),
-        "not json",
-    )
-    .unwrap();
+    let tenant = Tenant::new(&chapter, Path::new("/nowhere"));
+    let cluster = |uid: &str| tenant.doc(TENANT, &file_route(&common_palette::cluster_route(uid)));
+    std::fs::write(refused(&cluster("c1"), 403), r#"{"code":"x"}"#).unwrap();
+    std::fs::write(cluster("c2"), "not json").unwrap();
     let stand_in = StandIn::read(root.path()).unwrap();
     let found = stand_in.documents(&["v1/spectroclusters/{uid}".to_string()]);
     assert_eq!(found.len(), 1);
@@ -1663,7 +1660,11 @@ fn the_names_of_the_types_are_the_names_that_the_document_writes() {
 fn a_refused_key_a_limit_of_the_rate_and_a_fault_of_the_server_are_not_a_difference() {
     let (_root, stand_in) = stand_in(&documents("Running"));
     for status in [401, 429, 500, 503] {
-        let api = memory(&documents("Running")).failing("/v1/spectroclusters/c1", status, "{}");
+        let api = memory(&documents("Running")).failing(
+            common_palette::cluster_route("c1"),
+            status,
+            "{}",
+        );
         let contract = contract(&stand_in, &api);
         assert_eq!(
             outcome(&contract, "cluster-document"),
@@ -1673,7 +1674,11 @@ fn a_refused_key_a_limit_of_the_rate_and_a_fault_of_the_server_are_not_a_differe
         assert_eq!(contract.exit_code(), 2, "HTTP {status}");
     }
     for status in [400, 403, 404] {
-        let api = memory(&documents("Running")).failing("/v1/spectroclusters/c1", status, "{}");
+        let api = memory(&documents("Running")).failing(
+            common_palette::cluster_route("c1"),
+            status,
+            "{}",
+        );
         let contract = contract(&stand_in, &api);
         assert_eq!(
             outcome(&contract, "cluster-document"),
@@ -1700,7 +1705,8 @@ fn facts_naming_the_absent_code(id: &str) -> Vec<Fact> {
 /// `body`.
 fn document_entry(facts: &[Fact], status: u16, body: &str) -> super::document::Entry {
     let (_root, stand_in) = stand_in(&documents("Running"));
-    let api = memory(&documents("Running")).failing("/v1/spectroclusters/c1", status, body);
+    let api =
+        memory(&documents("Running")).failing(common_palette::cluster_route("c1"), status, body);
     contract_of(facts, &stand_in, &api)
         .facts
         .into_iter()
@@ -1772,7 +1778,11 @@ fn a_skipped_fact_for_an_absent_object_leaves_the_exit_code_at_0() {
     // no other fact reads the cloud config, so the run checks each other fact as before
     let (_root, stand_in) = stand_in(&documents("Running"));
     let body = format!(r#"{{"code":"{ABSENT}"}}"#);
-    let api = memory(&documents("Running")).failing("/v1/cloudconfigs/aws/cfg1", 404, &body);
+    let api = memory(&documents("Running")).failing(
+        common_palette::cloud_config_route("aws", "cfg1"),
+        404,
+        &body,
+    );
     let contract = contract_of(
         &facts_naming_the_absent_code("cloud-config"),
         &stand_in,
@@ -1798,7 +1808,7 @@ fn a_cluster_that_had_no_repave_does_not_make_the_fact_of_the_repave_record_diff
     // memory tenant answers HTTP 404 with the code `ResourceNotFound` for it, as Palette does
     let mut docs = documents("Running");
     docs.push((
-        "v1/spectroclusters/c1/repave/status",
+        file_route(&common_palette::cluster_repave_route("c1")),
         json!({"spec": {"source": "hubble"}, "status": {"repaveTransitionTime": "2026-11-01T00:00:00Z"}}),
     ));
     let (_root, stand_in) = stand_in(&docs);
@@ -2043,14 +2053,14 @@ fn an_option_that_the_command_does_not_have_and_an_option_with_no_value_are_refu
 
 /// The documents of a tenant with one profile: its listing, and the profile. The profile has the
 /// type `kind` and one pack from a registry with the provider `provider`.
-fn profile_documents(kind: &str, provider: &str) -> Vec<(&'static str, Value)> {
+fn profile_documents(kind: &str, provider: &str) -> Vec<(String, Value)> {
     vec![
         (
-            "v1/dashboard/clusterprofiles/metadata",
+            file_route(common_palette::PROFILE_LISTING),
             json!({"items": [{"metadata": {"uid": "p1", "name": "stack"}}]}),
         ),
         (
-            "v1/clusterprofiles/p1",
+            file_route(&common_palette::profile_route("p1")),
             json!({
                 "metadata": {"uid": "p1"},
                 "spec": {"published": {"type": kind, "packs": [
@@ -2062,7 +2072,7 @@ fn profile_documents(kind: &str, provider: &str) -> Vec<(&'static str, Value)> {
 
 /// The entry of the fact `profile-document` when the stand-in holds a profile of the type
 /// `add-on` with the provider `zarf` and the tenant holds `tenant`.
-fn profile_entry(tenant: &[(&str, Value)]) -> super::document::Entry {
+fn profile_entry(tenant: &[(String, Value)]) -> super::document::Entry {
     let (_root, stand_in) = stand_in(&profile_documents("add-on", "zarf"));
     let contract = contract_of(&real_facts(), &stand_in, &memory(tenant));
     contract
@@ -2298,7 +2308,7 @@ fn a_failure_that_is_not_the_refusal_of_aws_for_the_vpcs_of_a_region_ends_the_se
 
 /// The documents of a tenant with one account and two regions. The second region has a VPC with its
 /// groups, its key pairs, and its instance types. The tests refuse the VPCs of the first region.
-fn refused_region_documents() -> Vec<(&'static str, Value)> {
+fn refused_region_documents() -> Vec<(String, Value)> {
     let mut docs = aws_list_documents();
     docs.extend(key_pair_documents().split_off(3));
     docs.extend(instance_type_documents().split_off(3));
@@ -2312,7 +2322,7 @@ fn a_region_that_aws_refuses_gives_each_fact_of_a_region_the_next_region() {
     // the first region of the listing is the region that AWS refuses
     let mut live = docs.clone();
     live[1] = (
-        "v1/clouds/aws/regions@cloudAccountUid=acc1",
+        "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
         json!({"regions": [{"name": "af-south-1"}, {"name": "us-east-2"}]}),
     );
     let api = memory(&live).failing(vpcs_path("af-south-1"), 500, VPCS_REFUSED);
@@ -2335,7 +2345,7 @@ fn when_aws_refuses_each_region_the_facts_of_a_region_all_end_in_the_one_error()
     let (_root, stand_in) = stand_in(&docs);
     let mut live = docs.clone();
     live[1] = (
-        "v1/clouds/aws/regions@cloudAccountUid=acc1",
+        "v1/clouds/aws/regions@cloudAccountUid=acc1".to_string(),
         json!({"regions": [{"name": "af-south-1"}, {"name": "us-east-2"}]}),
     );
     let api = memory(&live)
@@ -2369,7 +2379,7 @@ fn the_registry_uid_is_the_subject_of_a_pack_in_a_registry_and_never_of_a_pack()
     let facts = real_facts();
     assert_eq!(
         subject::find(&probe, &facts, "/v1/packs/{name}/registries/{uid}"),
-        subject::Subject::Path("/v1/packs/aws-ebs/registries/reg1".to_string())
+        subject::Subject::Path(common_palette::pack_entity_route("aws-ebs", "reg1"))
     );
     // `{uid}` names a pack in this request, and the listing holds no uid of a pack
     match subject::find(&probe, &facts, "/v1/packs/{uid}") {
@@ -2402,10 +2412,11 @@ fn a_pair_of_the_query_that_the_route_does_not_take_goes_out_of_the_request() {
 /// The documents behind `validate-instance-types` for AWS: the account, the regions, the VPCs of the
 /// first region, and the types of that region. The stand-in serves the types only with the query that
 /// the rule sends.
-fn instance_type_documents() -> Vec<(&'static str, Value)> {
+fn instance_type_documents() -> Vec<(String, Value)> {
     let mut docs: Vec<_> = aws_list_documents().into_iter().take(3).collect();
     docs.push((
-        "v1/clouds/aws/regions/us-east-2/instancetypes@cloudAccountUid=acc1&cpuGtEq=0&memoryGtEq=0",
+        "v1/clouds/aws/regions/us-east-2/instancetypes@cloudAccountUid=acc1&cpuGtEq=0&memoryGtEq=0"
+            .to_string(),
         json!({"instanceTypes": [
             {"type": "m5.large", "cpu": 2, "memory": 8, "nonSupportedZones": null}]}),
     ));
@@ -2595,7 +2606,7 @@ fn the_line_that_the_run_prints_is_the_line_that_the_filter_of_the_scripts_write
     use std::process::Command;
     let (_root, stand_in) = stand_in(&documents("Running"));
     // one fact is the same, one differs on its status, and the others skip: each count is not 0
-    let api = memory(&documents("Running")).failing("/v1/spectroclusters/c1", 403, "{}");
+    let api = memory(&documents("Running")).failing(common_palette::cluster_route("c1"), 403, "{}");
     let contract = contract(&stand_in, &api);
     let summary = contract.summary;
     assert!(summary.same > 0 && summary.differs > 0 && summary.skipped > 0);

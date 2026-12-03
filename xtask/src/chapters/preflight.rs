@@ -4,7 +4,8 @@
 use super::DEV_ENV;
 use super::ids::{A110, A111, AWS_STANDARD, DEV, GCP_STACK, PAYMENTS, PLATFORM_AWS, PROD};
 use crate::book::Runner;
-use crate::tenant::{Edit, cluster_validate_route, properties_validate_route};
+use crate::common_palette::cloud_account_route;
+use crate::tenant::{Edit, cluster_validate_route, file_route, properties_validate_route};
 use serde_json::json;
 use strata::closed_set::ClosedSet;
 use strata::model::cloud::Cloud;
@@ -99,7 +100,7 @@ fn security_groups_answer() -> serde_json::Value {
 pub(super) fn preflight_routes(r: &mut Runner, project: &str) {
     r.answer(
         project,
-        &format!("v1/cloudaccounts/aws/{PLATFORM_AWS}"),
+        &file_route(&cloud_account_route(Cloud::Aws.as_str(), PLATFORM_AWS)),
         &json!({"kind": "aws",
             "metadata": {"name": "platform-aws", "uid": PLATFORM_AWS,
                 "annotations": {"scope": ProfileScope::Project.as_str()}},
