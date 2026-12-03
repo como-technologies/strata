@@ -45,6 +45,7 @@ Each route takes `GET`, except the clicks "Ask Palette" and "Check now", which t
 | Tier | Route | What it carries |
 | --- | --- | --- |
 | Health | `/healthz` | The text `ok`. It stays `200` when the data is stale, so that a restart does not hide a stale page. |
+| Summary | `/v1/mode` | `set`: `true` when the observer started with `--clusters`, and `false` with no `--clusters`. The page reads it first. |
 | Summary | `/v1/cluster` | The name and the uid, `page`, `strataVersion`, the two clocks, `records`, and `counts`. |
 | Summary | `/v1/findings` | `findings`. |
 | Summary | `/v1/profiles` | `profiles`. Each profile also holds its `findings` and its `who`. |
@@ -62,8 +63,9 @@ Each route takes `GET`, except the clicks "Ask Palette" and "Check now", which t
 
 Each summary route serves a part of [the summary](../development/observer.md#the-summary),
 with the same field names. The two image routes are the exception: they serve
-[`strata-observed/1`](#the-images). The route `/v1/alerts` is the other exception: it
-serves [the alerts](#the-alerts). Each answer is JSON, except `/healthz`, which is
+[`strata-observed/1`](#the-images). The route `/v1/alerts` is the second exception: it
+serves [the alerts](#the-alerts). The route `/v1/mode` is the third exception: it
+says which routes the server serves. Each answer is JSON, except `/healthz`, which is
 plain text. The route `/` serves the page of the dashboard.
 
 - `{name}` and `{profile}` are `name@version` of a profile. A name with no version
@@ -127,12 +129,13 @@ plain text. The route `/` serves the page of the dashboard.
 
 With `--clusters`, the server serves the routes of [a set of
 clusters](../automation/observer-clusters.md). It serves no route of one cluster at the
-top. Each route of [The routes](#the-routes) but `/healthz` is under
+top. Each route of [The routes](#the-routes) but `/healthz` and `/v1/mode` is under
 `/v1/clusters/{uid}`, for the cluster with that uid. A cluster that is not in the set
 gets `404`.
 
 | Tier | Route | What it carries |
 | --- | --- | --- |
+| Summary | `/v1/mode` | `set`: `true`. |
 | Summary | `/v1/clusters` | The summary of the set: `page`, `strataVersion`, `records`, the two clocks, `counts`, `projects`, `selectors`, and `clusters`. |
 | Summary | `/v1/shared` | `shared`: each profile version that a cluster of the set runs. |
 | Summary | `/v1/alerts` | The rules of the alerts of the set, with their states. |

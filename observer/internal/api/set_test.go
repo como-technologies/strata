@@ -30,7 +30,7 @@ func (s setStub) StartCycle(string) (model.Start, bool) {
 }
 
 // setRoutes are the routes of the set itself. Each other route of a set is a route of one cluster under its uid.
-var setRoutes = []string{patternHealth, PatternClusters, PatternShared, PatternAlerts, PatternCycle}
+var setRoutes = []string{patternHealth, PatternMode, PatternClusters, PatternShared, PatternAlerts, PatternCycle}
 
 // Each route of a set is a route of the set, or a route of one cluster under the wildcard of the uid. testkit.MemberPath
 // gives that route. So the routes that the tests build with testkit.MemberPath are the routes of the server.
@@ -59,7 +59,11 @@ func TestEachSummaryRouteOfAClusterOfASetHoldsNoSentinelAndAnUnknownClusterGets4
 	_, o, _ := asked(t, "")
 	sum := model.SetSummary{Page: model.PageOK, Clusters: []model.ClusterRow{{UID: testkit.PaymentsUID, Name: testkit.PaymentsName}}}
 	h := (&Server{Set: setStub{members: map[string]Source{testkit.PaymentsUID: o}, sum: sum}}).Handler()
-	for pattern, path := range summaryRoutes {
+	for _, e := range clusterTable() {
+		if e.Tier != TierSummary {
+			continue
+		}
+		pattern, path := e.Pattern, summaryRoutes[e.Pattern]
 		rec := get(h, testkit.MemberPath(testkit.PaymentsUID, path))
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: status %d", pattern, rec.Code)
@@ -86,6 +90,21 @@ func TestEachSummaryRouteOfAClusterOfASetHoldsNoSentinelAndAnUnknownClusterGets4
 	for _, path := range detailRoutes[patternPackDiff] {
 		if rec := get(h, testkit.MemberPath(testkit.PaymentsUID, path)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), sentinelValue) {
 			t.Errorf("%s: status %d", path, rec.Code)
+		}
+	}
+}
+
+// The route of the mode gives set true on the server of a set, and false on the server of one cluster.
+func TestTheModeOfASetIsSetAndTheModeOfOneClusterIsNot(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		srv  *Server
+		set  bool
+	}{{"one cluster", &Server{Source: stub{}}, false}, {"a set", &Server{Set: setStub{}}, true}} {
+		var got ModeView
+		decode(t, get(c.srv.Handler(), PatternMode), &got)
+		if got.Set != c.set {
+			t.Errorf("the mode of %s: set is %t", c.name, got.Set)
 		}
 	}
 }

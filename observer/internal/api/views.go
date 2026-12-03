@@ -195,3 +195,9 @@ type AsksView struct {
 type SharedView struct {
 	Shared []model.Shared `json:"shared"`
 }
+
+// ModeView is the answer of /v1/mode. Set is true when the server serves the routes of a set of clusters. The page reads
+// it first, so that it asks no route that the server does not serve.
+type ModeView struct {
+	Set bool `json:"set"`
+}

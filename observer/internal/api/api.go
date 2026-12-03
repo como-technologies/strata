@@ -95,6 +95,7 @@ type Route struct {
 // The patterns of the routes. A pattern that the tests of another package call has a capital letter.
 const (
 	patternHealth     = "/healthz"
+	PatternMode       = "/v1/mode"
 	PatternCluster    = "/v1/cluster"
 	PatternFindings   = "/v1/findings"
 	PatternProfiles   = "/v1/profiles"
@@ -164,9 +165,13 @@ func clusterTable() []clusterEntry {
 
 // table lists every route. The server registers no other route. With no Set, the routes are the routes of one
 // cluster, as with no --clusters. With a Set, the set has its routes, and each route of one cluster is under
-// patternMember. A test fails when a summary route has no line in the table of the sentinel test.
+// patternMember. Both serve the health and the mode. A test fails when a summary route has no line in the table of
+// the sentinel test.
 func (s *Server) table() []entry {
-	out := []entry{{Route{patternHealth, http.MethodGet, TierHealth}, s.health}}
+	out := []entry{
+		{Route{patternHealth, http.MethodGet, TierHealth}, s.health},
+		{Route{PatternMode, http.MethodGet, TierSummary}, s.mode},
+	}
 	if s.Set == nil {
 		for _, e := range clusterTable() {
 			out = append(out, entry{e.Route, func(w http.ResponseWriter, r *http.Request) { e.handler(s, w, r) }})
@@ -328,6 +333,11 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte("ok\n"))
+}
+
+// mode says whether the server serves a set of clusters.
+func (s *Server) mode(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, ModeView{Set: s.Set != nil})
 }
 
 func (s *Server) cluster(w http.ResponseWriter, _ *http.Request) {

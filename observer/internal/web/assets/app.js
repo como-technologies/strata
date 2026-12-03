@@ -219,10 +219,12 @@ async function clusterData(base) {
   return {cluster, findings: findings.findings, profiles: profiles.profiles, newer: newer.newer, notChecked: notChecked.notChecked, limits: notChecked.limits, events: events.events, images, asks: answers, alerts: rules};
 }
 
-// load reads the routes of the page. The detail route of a pack is read when a screen needs it. A set of clusters serves no route of
-// one cluster at the top, so its 404 tells the page to read the set: see setData.
+// load reads the routes of the page. The detail route of a pack is read when a screen needs it. Each read asks /v1/mode first, and
+// then the routes of one cluster or of a set: see setData. After a restart in the other mode, the page forgets the data of the old one.
 async function load() {
-  const next = SET ? await setData() : await clusterData("/v1").catch(err => { if (err.status !== 404) throw err; SET = true; return setData(); });
+  const set = (await getJSON("/v1/mode")).set === true;
+  if (set !== SET) { SET = set; D = null; }
+  const next = SET ? await setData() : await clusterData("/v1");
   const cluster = next.cluster;
   if (D && (D.cluster.content.checkedAt !== cluster.content.checkedAt || D.cluster.versions.readAt !== cluster.versions.readAt)) {
     S.diffs = {};

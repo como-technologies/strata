@@ -2,6 +2,8 @@ package web
 
 import (
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -230,19 +232,54 @@ func TestTheChoiceOfAProjectFiltersTheClustersAndTheSharedVersions(t *testing.T)
 	mustNotHold(t, "the shared versions of dev", dev, noVersion)
 }
 
-// A set serves no route of one cluster at the top. So the first read of the page gets 404, and the page reads the set. Each
-// later read of a cluster names its uid.
-func TestThePageOfASetReadsTheSetAfterThe404OfTheRouteOfOneCluster(t *testing.T) {
+// The crawl of the set fleet sends each request to the server of the dev server, with the data of fleet. The first request
+// reads the mode, and a route of the server serves each request. Each request of a summary route gets 200, so the console of
+// the browser logs no error at the start of a screen. A read of a cluster names its uid. The detail tier is out of the check
+// of the status: it answers 404 for a diff that the data does not hold.
+func TestThePageOfASetAsksOnlyTheRoutesThatTheServerOfASetServes(t *testing.T) {
+	set, err := devdata.LoadSet(os.DirFS("testdata/api"), devdata.StateFleet, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &api.Server{Set: set}
+	h, routes, tiers := srv.Handler(), http.NewServeMux(), map[string]api.Tier{}
+	for _, r := range srv.Routes() {
+		pattern := r.Method + " " + r.Pattern
+		routes.Handle(pattern, h)
+		tiers[pattern] = r.Tier
+	}
 	var paths []string
 	for _, r := range requestsOf(t, devdata.StateFleet) {
 		paths = append(paths, r.Path)
+		_, pattern := routes.Handler(httptest.NewRequest(r.Method, r.Path, nil))
+		tier, served := tiers[pattern]
+		if !served {
+			t.Errorf("no route of a set serves %s %s", r.Method, r.Path)
+		}
+		if rec := testkit.Get(h, r.Path); tier == api.TierSummary && rec.Code != http.StatusOK {
+			t.Errorf("the server of a set answers %s with %d", r.Path, rec.Code)
+		}
 	}
-	first := slices.Index(paths, api.PatternClusters)
-	if first < 0 || slices.Index(paths, api.PatternCluster) > first || slices.Contains(paths[first:], api.PatternCluster) {
-		t.Errorf("the requests %q", paths)
+	if len(paths) == 0 || paths[0] != api.PatternMode {
+		t.Errorf("the first request is not %s: %q", api.PatternMode, paths)
 	}
 	if !slices.Contains(paths, testkit.MemberPath(ledgerUID, api.PatternProfiles)) {
 		t.Errorf("the page did not read a cluster under its uid: %q", paths)
+	}
+}
+
+// The page holds the other mode, as after a restart of the observer with or without --clusters. Its next read asks the mode
+// again, and the page shows the screen of the new mode.
+func TestAfterARestartInTheOtherModeTheNextReadShowsTheScreenOfTheNewMode(t *testing.T) {
+	for _, c := range []struct {
+		state      devdata.State
+		hash, code string
+		want       []string
+	}{
+		{devdata.StateFleet, "#clusters", "SET = false; refresh()", []string{"Clusters<b>3</b>", `href="` + ledgerHash + `/overview"`}},
+		{devdata.StateOK, "#overview", "SET = true; refresh()", []string{"Cluster<b>quarry-1</b>", `href="#p-` + testkit.DexProfile + `"`}},
+	} {
+		mustHold(t, string(c.state), pageWith(t, "testdata/api", c.state, c.hash, c.code), c.want...)
 	}
 }
 
