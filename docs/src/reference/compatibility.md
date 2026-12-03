@@ -1216,8 +1216,41 @@ section lists each change that can break a script, a program that reads a
 document, a CI pipeline, or code that uses a library. A change that only adds a
 field, a value, an input, or an option is in the sections above.
 
+### First: the mask now covers each key of a map whose keys differ only in a tag
+
+- **The mask of the values of a cluster group now covers each key of a map
+  whose keys differ only in a YAML tag.** An example is `!custom "password"`
+  beside `password`. Strata keeps the two keys apart, and writes `********`
+  over the value of each. See
+  [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+  - Releases 0.26.0 to 0.39.0 read such keys as one key in values with no
+    canonical form, such as values with a key that is a list. So a saved
+    directory of such a group could keep the value of one key in clear.
+  - Only a program that calls `RawCluster::save_dir` saves the directory of a
+    cluster group. Save each such directory again with 0.40.0.
+  - The `hash` of the tier `policy` of such a group changes, because
+    `valuesHash` covers the masked text.
+
 ### For a user of the command line or of a document
 
+- **A map with two keys of one text does not parse.** Examples are `1.5` and
+  `"1.5"`, `true` and `"true"`, `null` and `"null"`, and two keys that differ
+  only in a tag. The values or the manifest get `valuesParseError` or
+  `contentParseError`, and the hash covers the trimmed text. Before, the
+  canonical form kept the last of the two keys. So a change of the value of the
+  first key changed no hash. See
+  [Two keys with the same text](../internals/hashes.md#two-keys-with-the-same-text).
+  - `valuesHash`, `contentHash`, `hash.authored`, `hash.node`, `contentDigest`,
+    and the `root` of a version that holds such a map change. The `hash` of the
+    tier `policy` of a cluster group with such values changes too.
+  - `valuesCanon` is `null` for such values. Before, it held the map with one
+    of the two keys. A pack with such values has no `presetOptions`.
+  - `verify` of an older record that holds such a map shows a change.
+  - `compare` of an older record and a new record of one release shows
+    `AUTHORED` and "the version was edited in place". It exits `1`.
+  - `same-release` of the two gives `NOT THE SAME RELEASE` and exit `1`.
+  - Take each such record again with 0.40.0. A record with no such map keeps
+    its root.
 - **A header line of `--full` is one line.** Each control character of a pack key or a
   manifest name is an escape, such as `\n`. This holds on the terminal, in the markdown, and in
   the field `unified` of `--json`. Before, a line break or a carriage return of such a name
@@ -1244,6 +1277,10 @@ field, a value, an input, or an option is in the sections above.
 - **`diff::ValuesDiff::unified` and `diff::ManifestChange::unified` have the same header
   lines.** `render::Renderer::render` with `full` writes them, and so does `ops::verify_many`
   with `full`. No signature changes.
+- **`RawCluster::save_dir` keeps each key of a map with two keys of one text.** This holds for
+  the values of a cluster group with a password. Strata changes the line of each password, or
+  writes the values again from the parsed YAML. Before, it wrote the values again from the
+  canonical form, with one of the two keys. No signature changes.
 
 ## Release 0.39.0: changes that need action
 

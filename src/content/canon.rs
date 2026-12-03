@@ -113,6 +113,9 @@ pub(crate) fn yaml_documents(
 /// YAML text to a JSON value: one document is that document, several documents become an array,
 /// empty text is null. Map keys are stringified.
 ///
+/// A map with two keys of one text, such as `1.5` and `"1.5"`, makes the text unparseable: the
+/// canonical form cannot hold the two values.
+///
 /// A number whose float writes another number in the canonical text is the text of the number:
 /// see [`SecondRead::exact`].
 pub fn canon_yaml(text: &str) -> Canon {
@@ -148,7 +151,7 @@ pub fn hash_yaml(text: &str) -> (String, Option<String>) {
 /// The steps:
 ///
 /// 1. Parse the text with [`canon_yaml`]: one document is itself, several are an array, and empty
-///    text is null. A key of a map becomes text.
+///    text is null. A key of a map becomes text, and two keys of one text do not parse.
 /// 2. Write the value with [`canonical_json`]. A comment, the whitespace, the order of the keys,
 ///    and the style of the YAML do not change the hash.
 /// 3. Hash that text with SHA-256.
@@ -169,9 +172,44 @@ fn first_line(s: &str) -> String {
     cut(s.lines().next().unwrap_or(""), 200)
 }
 
-/// Mapping keys must be scalars, as in `PyYAML`: an unquoted Go template such as
-/// `{{ .spectro.var.x }}` parses as a mapping-valued key and is reported as unparseable.
+/// The error of a map with two keys that have the text `key`, such as `1.5` and `"1.5"`.
+///
+/// A key of the canonical form is text, so the form cannot hold the two values. A chart can get
+/// either value. So the canonical form refuses the map, and the hash covers the text of the YAML.
+pub(super) fn same_text_keys(key: &str) -> String {
+    first_line(&format!("two keys of one map have the text {key:?}"))
+}
+
+/// The text of the key `k` of a map, as the canonical form writes it.
+///
+/// A key must be a scalar, as in `PyYAML`: an unquoted Go template such as `{{ .spectro.var.x }}`
+/// parses as a key that is a map, and the error says so.
+pub(super) fn key_text(k: serde_yaml::Value) -> Result<String, String> {
+    use serde_yaml::Value as Y;
+    Ok(match k {
+        Y::String(s) => s,
+        Y::Null => "null".to_string(),
+        Y::Bool(_) | Y::Number(_) => match yaml_to_json(k)? {
+            Value::String(s) => s,
+            json => canonical_json(&json),
+        },
+        Y::Tagged(t) => match yaml_to_json(t.value)? {
+            Value::String(s) => s,
+            json => canonical_json(&json),
+        },
+        Y::Mapping(_) | Y::Sequence(_) => {
+            return Err(
+                "found a mapping or sequence used as a mapping key (unquoted template?)"
+                    .to_string(),
+            );
+        }
+    })
+}
+
+/// The canonical value of the YAML node `v`. A key that is a map or a list, and two keys of one
+/// map with one text, give an error: see [`key_text`] and [`same_text_keys`].
 fn yaml_to_json(v: serde_yaml::Value) -> Result<Value, String> {
+    use serde_json::map::Entry;
     use serde_yaml::Value as Y;
     Ok(match v {
         Y::Null => Value::Null,
@@ -196,23 +234,12 @@ fn yaml_to_json(v: serde_yaml::Value) -> Result<Value, String> {
         Y::Mapping(m) => {
             let mut o = serde_json::Map::new();
             for (k, v) in m {
-                let key = match k {
-                    Y::String(s) => s,
-                    Y::Null => "null".to_string(),
-                    Y::Bool(_) | Y::Number(_) => match yaml_to_json(k)? {
-                        Value::String(s) => s,
-                        json => canonical_json(&json),
-                    },
-                    Y::Tagged(t) => match yaml_to_json(t.value)? {
-                        Value::String(s) => s,
-                        json => canonical_json(&json),
-                    },
-                    Y::Mapping(_) | Y::Sequence(_) => return Err(
-                        "found a mapping or sequence used as a mapping key (unquoted template?)"
-                            .to_string(),
-                    ),
-                };
-                o.insert(key, yaml_to_json(v)?);
+                match o.entry(key_text(k)?) {
+                    Entry::Vacant(entry) => {
+                        entry.insert(yaml_to_json(v)?);
+                    }
+                    Entry::Occupied(entry) => return Err(same_text_keys(entry.key())),
+                }
             }
             Value::Object(o)
         }
@@ -351,6 +378,50 @@ mod tests {
         assert_eq!(cut.chars().count(), 200);
         assert!(cut.ends_with('…'), "{cut}");
         assert_eq!(first_line("short\nnext"), "short");
+    }
+
+    #[test]
+    fn a_map_with_two_keys_of_one_text_does_not_parse_and_its_hash_covers_the_text() {
+        // the parser refuses the last two pairs itself: the two keys are one value
+        for (first, second) in [
+            ("1.5", r#""1.5""#),
+            ("1", r#""1""#),
+            ("true", r#""true""#),
+            ("null", r#""null""#),
+            ("~", r#""null""#),
+            ("!custom x", "x"),
+            ("x", "x"),
+            ("1.5", "1.50"),
+        ] {
+            let text = |value: &str| format!("m:\n  {first}: {value}\n  {second}: b\n");
+            let (hash, error) = hash_yaml(&text("a"));
+            assert!(error.is_some(), "{first} {second}");
+            assert_eq!(hash, sha256_hex(text("a").trim()), "{first} {second}");
+            assert_ne!(hash, hash_yaml(&text("c")).0, "{first} {second}");
+        }
+    }
+
+    #[test]
+    fn the_error_of_two_keys_of_one_text_names_the_text() {
+        match canon_yaml("{1.5: a, \"1.5\": b}") {
+            Canon::Unparseable(e) => assert_eq!(e, same_text_keys("1.5")),
+            Canon::Parsed(v) => panic!("parsed as {v}"),
+        }
+        assert_eq!(
+            same_text_keys("a\"b"),
+            r#"two keys of one map have the text "a\"b""#
+        );
+    }
+
+    #[test]
+    fn two_keys_with_two_texts_keep_both_values() {
+        match canon_yaml("{1: a, \"1.0\": b, \"True\": c, true: d}") {
+            Canon::Parsed(v) => assert_eq!(
+                v,
+                serde_json::json!({"1": "a", "1.0": "b", "True": "c", "true": "d"})
+            ),
+            Canon::Unparseable(e) => panic!("{e}"),
+        }
     }
 
     #[test]

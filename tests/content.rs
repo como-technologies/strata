@@ -61,17 +61,32 @@ const NUMBERS_OF_42_DIGITS: [&str; 2] = [
     "333333333333333333333333333333333333333334",
 ];
 
-/// The record of the fixture a, with the line `bigNumber: <number>` added. The line goes at the end
-/// of the values of the first pack, `ubuntu-aws`, and of the content of the one manifest.
-fn a_with_number(root: &Path, number: &str) -> Snapshot {
+/// The record of the fixture a, with `line` added. The line goes at the end of the values of the
+/// first pack, `ubuntu-aws`, and of the content of the one manifest.
+fn a_with_line(root: &Path, line: &str) -> Snapshot {
     let mut raw = RawProfile::load_dir(&root.join("a")).unwrap();
-    let line = format!("\nbigNumber: {number}\n");
+    let line = format!("\n{line}\n");
     let values = &mut raw.profile["spec"]["published"]["packs"][0]["values"];
     *values = json!(format!("{}{line}", values.as_str().unwrap()));
     // the fifth pack, prometheus-operator, holds the one manifest of a
     let content = &mut raw.manifests["spec"]["packs"][4]["spec"]["manifests"][0]["content"];
     *content = json!(format!("{}{line}", content.as_str().unwrap()));
     Snapshot::from_raw(&raw, "a", "t").unwrap()
+}
+
+/// The record of the fixture a, with the line `bigNumber: <number>` added: see [`a_with_line`].
+fn a_with_number(root: &Path, number: &str) -> Snapshot {
+    a_with_line(root, &format!("bigNumber: {number}"))
+}
+
+/// Two records of the fixture a for each key that the canonical form writes as its text: a number,
+/// a boolean, null, and a number that a float does not hold. Each record has a map with the key,
+/// and with a string of the text of the key. The two records differ only in the value of the key.
+fn a_with_keys_of_one_text(root: &Path) -> [(&'static str, [Snapshot; 2]); 4] {
+    ["1.5", "true", "null", NUMBERS_OF_42_DIGITS[1]].map(|key| {
+        let line = |first: &str| format!("sameText: {{{key}: {first}, \"{key}\": b}}");
+        (key, ["a", "c"].map(|first| a_with_line(root, &line(first))))
+    })
 }
 
 #[test]
@@ -89,6 +104,31 @@ fn two_manifests_that_differ_after_the_17th_digit_of_a_number_give_two_content_h
     let content_hash = |s: &Snapshot| s.packs[4].manifests[0].content_hash.clone();
     assert_eq!(a.packs[4].name, "prometheus-operator");
     assert_ne!(content_hash(&a), content_hash(&b));
+}
+
+#[test]
+fn two_values_that_differ_only_in_the_first_of_two_keys_of_one_text_give_two_values_hashes_and_two_roots()
+ {
+    let dir = fixtures();
+    for (key, [a, b]) in a_with_keys_of_one_text(dir.path()) {
+        assert_ne!(a.packs[0].values_hash, b.packs[0].values_hash, "{key}");
+        assert_ne!(a.root, b.root, "{key}");
+        assert!(a.packs[0].values_parse_error.is_some(), "{key}");
+    }
+}
+
+#[test]
+fn two_manifests_that_differ_only_in_the_first_of_two_keys_of_one_text_give_two_content_hashes() {
+    let dir = fixtures();
+    for (key, [a, b]) in a_with_keys_of_one_text(dir.path()) {
+        let manifest = |s: &Snapshot| s.packs[4].manifests[0].clone();
+        assert_ne!(
+            manifest(&a).content_hash,
+            manifest(&b).content_hash,
+            "{key}"
+        );
+        assert!(manifest(&a).content_parse_error.is_some(), "{key}");
+    }
 }
 
 #[test]

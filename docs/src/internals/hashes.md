@@ -129,6 +129,26 @@ holds each one as that text, as a string.
 The parser refuses an integer that 128 bits hold and 64 bits do not: about 20 to
 39 digits. Values with such an integer do not parse, so strata hashes their text.
 
+### Two keys with the same text
+
+Each key of a map in the canonical form is text. The parser reads a key such as
+`1.5`, `true`, or `null` as a number, a boolean, or null, and the canonical form
+writes it as its text. So two keys of one map can have the same text: `1.5` and
+`"1.5"`, `true` and `"true"`, or `null` and `"null"`. A number that its float
+does not hold is its text too: see [Numbers](#numbers). Two keys that differ
+only in a tag, such as `!custom x` and `x`, also have one text.
+
+The canonical form refuses such a map, as it refuses a key that is a map. The
+values do not parse, so strata hashes their trimmed text. A change of the value
+of either key changes the hash, and so the root. `valuesParseError` or
+`contentParseError` names the text of the two keys. The parser itself refuses
+two keys that are one value, such as `x` and `x`, or `1.5` and `1.50`.
+
+Helm reads the values of a chart into a map whose keys are text. It keeps one of
+the two values, and the value that it keeps can change from one read to the
+next. So the values have no one meaning, and the canonical form does not choose
+a value.
+
 ## What the root does not cover
 
 | Not hashed | Why |

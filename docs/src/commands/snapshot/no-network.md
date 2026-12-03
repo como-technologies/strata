@@ -49,12 +49,14 @@ the save, strata writes `********` over each password, with the rule of the
 masks a value, it writes the values again from their canonical form, with no
 comments. So the record of the directory is the record of the fetch.
 
-Some values have no canonical form, because a key is a map or a list. An
-example is a template with no quotes, `host: {{ .spectro.var.host }}`. Strata
-still finds each password in such values. It changes the line of the password,
-and the rest of the text stays, with its comments. When it cannot change one
-line, for example for a block scalar, it writes the values again from the parsed
-YAML.
+Some values have no canonical form, because a key is a map or a list, or two
+keys of one map have the same text. An example is a template with no quotes,
+`host: {{ .spectro.var.host }}`. Strata still finds each password in such
+values, also under a key with a tag. It changes the line of the password, and
+the rest of the text stays, with its comments. When it cannot change one line,
+for example for a block scalar, it writes the values again from the parsed YAML.
+Two keys that differ only in a tag stay two keys. See
+[Two keys with the same text](../../internals/hashes.md#two-keys-with-the-same-text).
 
 A parser cannot write a key that is a map. Then `save_dir` gives `serialize`
 and writes no file. A snapshot of the group gives the same error, because the

@@ -10,7 +10,10 @@ use serde::de::{
     VariantAccess, Visitor,
 };
 use serde_yaml::Value as Yaml;
+use serde_yaml::mapping::Entry;
 use serde_yaml::value::TaggedValue;
+
+use crate::content::canon::{key_text, same_text_keys};
 
 /// The second read of the documents of a YAML text. It gives the text of each float of a
 /// document of the first read.
@@ -119,7 +122,18 @@ impl<'de> Visitor<'de> for Reread {
         let mut read = serde_yaml::Mapping::with_capacity(entries.len());
         for (key, value) in entries {
             let key = map.next_key_seed(Reread(key))?.ok_or_else(other_node)?;
-            read.insert(key, map.next_value_seed(Reread(value))?);
+            let value = map.next_value_seed(Reread(value))?;
+            // a float key that becomes its text can have the text of another key of the map
+            match read.entry(key) {
+                Entry::Vacant(entry) => {
+                    entry.insert(value);
+                }
+                Entry::Occupied(entry) => {
+                    let error = key_text(entry.key().clone())
+                        .map_or_else(|error| error, |text| same_text_keys(&text));
+                    return Err(de::Error::custom(error));
+                }
+            }
         }
         Ok(Yaml::Mapping(read))
     }

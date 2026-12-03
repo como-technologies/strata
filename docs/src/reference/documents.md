@@ -244,7 +244,9 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     draft: see [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
     `valuesCanon`: the values as JSON with
     sorted keys, or `null` when the values do not parse (see
-    [Numbers](../internals/hashes.md#numbers) for a number that is text).
+    [Numbers](../internals/hashes.md#numbers) for a number that is text, and
+    [Two keys with the same text](../internals/hashes.md#two-keys-with-the-same-text)
+    for a map that does not parse).
     `valuesHash`: the sha256 of the canonical text of `valuesCanon` (see
     [The canonical form](../internals/hashes.md#the-canonical-form)), or of the
     trimmed text when the values do not parse. `valuesParseError`, only then:

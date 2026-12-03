@@ -249,13 +249,16 @@ fn saved_values(dir: &std::path::Path) -> String {
 }
 
 /// The path of each secret that stays in clear in `doc`. It is a key that ends with `password`,
-/// in capitals or not, with a scalar that has text and no `{{`. The walk goes into a value under
-/// a key that is not text too.
+/// in capitals or not, with a scalar that has text and no `{{`. A key with a tag is its text. The
+/// walk goes into a value under a key that is not text too.
 fn clear_passwords(doc: &Yaml, path: &str, out: &mut Vec<String>) {
     match doc {
         Yaml::Mapping(map) => {
             for (key, value) in map {
-                let name = key.as_str();
+                let name = match key {
+                    Yaml::Tagged(tagged) => tagged.value.as_str(),
+                    key => key.as_str(),
+                };
                 let at = format!("{path}/{}", name.unwrap_or("?"));
                 let secret = name.is_some_and(|k| k.to_ascii_lowercase().ends_with("password"));
                 match scalar_text(value) {

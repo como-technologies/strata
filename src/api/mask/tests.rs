@@ -433,3 +433,27 @@ fn a_question_sends_the_console_address_of_the_cluster_in_place_of_the_mask() {
     assert_eq!(console_values(vmo, &held, None).unwrap(), None);
     assert_eq!(console_values("cert-manager", &masked, None).unwrap(), None);
 }
+
+#[test]
+fn two_keys_that_differ_only_in_a_tag_do_not_hide_a_password() {
+    // the tag keeps the two keys apart for the parser, and the canonical form refuses the map
+    for values in [
+        "!custom \"password\": s3cr3t\npassword: hunter2\n",
+        "password: hunter2\n!custom \"password\": s3cr3t\n",
+        "m: {!custom password: s3cr3t, password: hunter2}\n",
+        "? [a]\n: b\n!custom \"password\": s3cr3t\npassword: hunter2\n",
+    ] {
+        assert!(matches!(canon_yaml(values), Canon::Unparseable(_)));
+        let masked = mask_group_values(values).unwrap();
+        assert!(
+            !masked.contains("s3cr3t") && !masked.contains("hunter2"),
+            "{masked}"
+        );
+        // the masked values keep each key
+        assert_eq!(mask_group_values(&masked).unwrap(), masked);
+        assert!(
+            matches!(canon_yaml(&masked), Canon::Unparseable(_)),
+            "{masked}"
+        );
+    }
+}
