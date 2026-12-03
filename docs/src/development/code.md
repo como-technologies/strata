@@ -466,6 +466,10 @@ ASD-STE100.
   object, as `variables_route` builds on `profile_route`. One function writes each end that two
   objects share, as `resolved_values_of` writes `packs/resolvedValues`. `audits_route` writes the
   query of the audit log, with the time as an option.
+- A test of a live script names the file of a route with `Stage::route_key` of the helper of the
+  route. `Stage::sent_key` names the file of a request that the script sent. A stand-in script of
+  such a test gets the key or the route from the helper too. A test writes a route or a key as
+  text only when no helper gives it, such as the create of a profile, `/v1/clusterprofiles`.
 - The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
   that helper. `file_name` of `xtask/src/palette.rs` changes a route into the name of its file. The
   server reads the file of a request with it, and the tenant writes the file of a route with it,
