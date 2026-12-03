@@ -1,0 +1,18 @@
+{
+  "_base": "clean.json",
+  "_note": "NTP entries that Palette takes: a name of one label, a name with a dot at its end, an IPv6 address, and an IPv4 address in an IPv6 address",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "ntpServers": [
+            "ntp",
+            "pool.ntp.org.",
+            "fd00::123",
+            "::ffff:10.10.100.1"
+          ]
+        }
+      }
+    }
+  }
+}

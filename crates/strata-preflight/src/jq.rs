@@ -27,6 +27,7 @@ use crate::error::{Error, Result};
 
 mod comment;
 mod depth;
+mod shared;
 use depth::{MAX_DEPTH, depth};
 
 pub(crate) use comment::without_comments;
@@ -41,9 +42,9 @@ pub(crate) const ITEM: &str = "$item";
 
 /// Compiles and runs jq programs, and keeps each compiled program for the next input.
 pub struct Jq {
-    /// The definitions of the standard library of jq, read one time: each program starts from a
-    /// copy. A load of the catalog compiles every program, so a read of the library for each one
-    /// costs most of the time of the load.
+    /// The definitions of the standard library of jq and the shared definitions of the rules, read
+    /// one time: each program starts from a copy. A load of the catalog compiles every program, so
+    /// a read of the library for each one costs most of the time of the load.
     library: Vec<Def>,
     /// Each program, compiled without `$item` (slot 0) and with it as a variable (slot 1). The key
     /// is the program alone, so a lookup borrows the text of the program.
@@ -56,6 +57,7 @@ impl Default for Jq {
             library: jaq_core::defs()
                 .chain(jaq_std::defs())
                 .chain(jaq_json::defs())
+                .chain(shared::defs())
                 .collect(),
             compiled: RefCell::default(),
         }
@@ -110,8 +112,8 @@ pub(crate) const EC2_PRESENT_STATES: &str = "ec2_present_states";
 /// asks for the same states, and a test compares the two.
 pub(crate) const PRESENT_INSTANCE_STATES: &str = "pending,running,stopping,stopped,shutting-down";
 
-/// The definitions of the filters that `program` names and the `jq` tool lacks, to put in front
-/// of the program. Empty when it names none.
+/// The definitions of the filters and the shared definitions that `program` names and the `jq`
+/// tool lacks, to put in front of the program. Empty when it names none.
 pub(crate) fn tool_definitions(program: &str) -> String {
     [
         (SEMVER_NUMBERS, SEMVER_NUMBERS_DEF),
@@ -120,6 +122,7 @@ pub(crate) fn tool_definitions(program: &str) -> String {
     .into_iter()
     .filter(|(name, _)| program.contains(name))
     .map(|(_, definition)| definition)
+    .chain(shared::named_by(program))
     .collect()
 }
 

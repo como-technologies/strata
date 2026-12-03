@@ -1,0 +1,20 @@
+{
+  "_base": "vcpu-quota-low.json",
+  "_note": "the two m5.2xlarge workers run on the dedicated hosts of a host resource group, so the on-demand pools ask for 4 vCPUs (1 x t3.xlarge), under the quota of 8",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "machinepoolconfig": [
+          {
+            "poolConfig": { "name": "worker-pool" },
+            "cloudConfig": {
+              "capacityType": "host-resource-group",
+              "hostResourceGroupArn": "arn:aws:resource-groups:us-east-2:123456789012:group/strata-hosts",
+              "licenseConfigurationArns": ["arn:aws:license-manager:us-east-2:123456789012:license-configuration:lic-0123456789abcdef0123456789abcdef"]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

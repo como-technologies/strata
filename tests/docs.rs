@@ -7107,7 +7107,7 @@ fn the_text_of_the_book_that_the_review_of_wave_14_named_keeps_to_the_limits() {
         ),
         (PREFLIGHT_RULES_PAGE, "`count_of` writes the input count"),
         (PREFLIGHT_RULES_PAGE, "Write the noun in the singular."),
-        (PREFLIGHT_RULES_PAGE, "`packFacts` holds three fields"),
+        (PREFLIGHT_RULES_PAGE, "`packFacts` holds four fields"),
         (
             PREFLIGHT_RULES_PAGE,
             "`state` is the `system_state` of the pack",

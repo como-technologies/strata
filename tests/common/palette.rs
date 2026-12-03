@@ -215,6 +215,12 @@ pub fn cluster_route(uid: &str) -> String {
     format!("/v1/spectroclusters/{uid}")
 }
 
+/// The create of a cluster on the cloud type `cloud`, `POST /v1/spectroclusters/{cloudType}`. The
+/// path is the path of a cluster document, with the cloud type in place of the uid.
+pub fn create_route(cloud: &str) -> String {
+    cluster_route(cloud)
+}
+
 /// The summary of the cluster `uid`, `GET /v1/dashboard/spectroclusters/{uid}`.
 pub fn cluster_summary_route(uid: &str) -> String {
     format!("/v1/dashboard/spectroclusters/{uid}")

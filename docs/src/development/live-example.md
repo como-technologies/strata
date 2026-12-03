@@ -18,6 +18,7 @@ show.
 | `validate-packs.sh` | What Palette answers when `snapshot --validate` asks whether it takes the packs of a candidate, and of a version (#152). Stage 4: the layer that Palette gives a pack whose profile gives another layer than its registry (#210, #254). Stage 5: the name, the version, and the names of the packs and the manifests of a candidate (#273). It needs no cluster and no profile. |
 | `validate-route.sh` | Whether the validate route of a cluster refuses the fault that a rule of the preflight catalog copies (#243). It asks the route with one fault of a body for each case. It needs the key and a body of a create for each engine, and no cluster. |
 | `route-bodies.sh` | The case bodies of `validate-route.sh` that depend on a profile or on a VPC, on AWS (#408). It writes `aws-clean.json`, `cidr-overlap.json` with a VPC of the lab and a subnet of it for each pool (#816, #824), and the bodies for `profile-cloud-mismatch` and `pack-cloud-support`. It skips `pack-state-disabled` and `pack-state-deleted`, because Palette refuses their profiles. A body names its profile, so the script runs `validate-route.sh` on the bodies itself, while the profiles are there (#413). Then it deletes each profile and each case body, also when a step fails. It needs the release profile on AWS and the key, and no cluster. |
+| `api-server-reach.sh` | Whether Palette builds a cluster whose API server is behind an internal load balancer (#1117). It creates one cluster for each case through the API, with the fault of `api-endpoint-reach` or `azure-private-api-server`, and watches the build. Then it deletes the cluster and reads the inventory. The clusters cost money until their delete. It needs the key and a body of a create for each engine. |
 | `export.sh` | The export of each version of the example, read with `snapshot --from-candidate`, and what the export route answers (#156). It needs the profiles, and no cluster. |
 | `registry.sh` | The example's own OCI pack registry: a push, a push again of one version with other bytes, and a new version, and what Palette does after each (#66); a tag that the registry deletes while a profile pins it (#108). It needs the profiles, and no cluster. |
 | `template.sh` | The lock of a cluster template on the versions it links, the repave answer for a cluster in the template (#276), and the order in which a cluster installs the packs of two add-on profiles (#66). It needs the profiles and no cluster, and it ends with the removal of the example. |
@@ -151,6 +152,7 @@ its end.
 | `validate-packs.sh` | The profile validate test (#152). |
 | `validate-route.sh` | The cluster validate route test (#243). |
 | `route-bodies.sh` | The route bodies test (#408, #413). |
+| `api-server-reach.sh` | The internal load balancer test (#1117). |
 | `export.sh` | The profile export test (#156). |
 | `merge-gate.sh` | The merge gate test (#57). |
 | `knurl.sh` | The knurl adapter test. |
@@ -237,6 +239,7 @@ gone, and stages 1 to 3 of `order.sh` leave two versions edited: run
 | `validate-packs.sh` | nothing that stays: stage 4 makes one profile, and deletes it | the baseline |
 | `validate-route.sh` | nothing; it only asks a validate route | the baseline |
 | `route-bodies.sh` | nothing that stays: one add-on profile for each case, deleted after `validate-route.sh` ran on the bodies, and on a failure | the baseline |
+| `api-server-reach.sh` | nothing that stays: one cluster for each case, deleted after its watch | the baseline |
 | `export.sh` | nothing; it only reads | the baseline |
 | `release.sh` | nothing; it only reads | the baseline |
 | `public.sh` | nothing; it only reads GitHub | the baseline |
@@ -982,6 +985,7 @@ just live-contract                                                             #
 just live-report-send URL                                                      # #397, needs the address of the endpoint and a `gh` login; reads no tenant
 just live-validate-route BODIES                                                # #243, needs the key and a directory of bodies; no cluster
 just live-route-bodies BODIES                                                  # #408, #413, needs just live-profiles on AWS; tries four add-on profiles, runs validate-route.sh on those that Palette takes, deletes them
+just live-api-server-reach BODIES                                              # #1117, needs the key and a directory of bodies; builds and deletes one cluster for each case
 just live-pending                                                              # #70, #276, needs just live-up
 just live-macros                                                               # #72, needs just live-up
 just live-image-digest                                                         # #630, needs just live-up, kubectl, and crane

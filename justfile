@@ -450,6 +450,13 @@ live-validate-route bodies: build
 live-route-bodies bodies: build
     examples/live/route-bodies.sh {{bodies}}
 
+# The API server behind an internal load balancer: one cluster for each case, from a body of
+# BODIES with one fault. It watches the build, deletes the cluster, and reads the inventory. The
+# clusters cost money until their delete (#1117)
+[group('live checks')]
+live-api-server-reach bodies: build
+    examples/live/api-server-reach.sh {{bodies}}
+
 # The profile export checks: the export of each version of the example, read as a candidate;
 # each request is a GET, no cluster, no cost (#156)
 [group('live checks')]

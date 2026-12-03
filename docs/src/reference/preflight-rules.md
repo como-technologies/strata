@@ -156,9 +156,52 @@ is no authorized key. The code of Palette shows it; no live run shows it yet.
 
 A fixed text that Palette reads follows the same rule. `maas-os-image` reads
 the pack name `generic-byoi` in any case, as Palette does. Palette refuses such
-a pack with "generic-byoi pack requires osImageOverride, osName, osVersion"
-when a value is empty or holds only spaces. The code of Palette shows it; no
-live run shows it yet.
+a pack when a value is empty or holds only spaces. Its message names each
+missing value, such as "generic-byoi pack requires osImageOverride". The code of
+Palette shows it; no live run shows it yet.
+
+### A value that Palette reads
+
+A check reads a value in the place and in the form that Palette reads. It does
+not read another field that often holds the same value, such as the name of a
+pack. The code of Palette shows each case below; no live run shows them yet.
+
+- `edge-two-node` finds the k3s engine by the annotation
+  `spectrocloud.com/edge-native/k8s-engine` of a pack, with the value `k3s`. One
+  such pack in a profile of the cluster is enough. Without one, Palette refuses
+  a two-node cluster with `TwoNodeClusterPackMissing`.
+- `maas-os-image` names the image from the annotations `os_version`,
+  `os_spectro_version`, `k8s_version`, and `k8s_spectro_version`. The name and
+  the version of the OS pack play no part.
+- `skip-k8s-upgrade` reads the flag of a worker pool of AWS, GCP, Azure, MAAS,
+  vSphere, and Edge, with the value `enabled`. Palette refuses the flag on a
+  control plane pool, and on EKS, AKS, and GKE, with `InvalidParam`.
+- `aws-quotas` does not count an AWS pool with a `hostResourceGroupArn` in the
+  on-demand vCPU quota. The pool runs on the dedicated hosts of the group, and
+  `dedicated-hosts` reads their capacity.
+- `edge-vip-multi-node` takes an IPv6 address of the VIP. `ntp-servers` and
+  `vsphere-controlplane-endpoint` take a DNS name of one label.
+- The vSphere rules read an empty field of the placement of a pool as the field
+  of the placement of the cluster, as the create does.
+
+`edge-two-node`, `maas-os-image`, and `gke-csi-builtin` read the pack documents
+of the world, so these checks need the key. With no pack document, the part that
+reads it gives no message, or the rule is `SKIP`.
+
+### The names of a vSphere placement
+
+`vsphere-compute-resources` compares the datastore, the network, and the
+resource pool of each placement with the lists that
+`GET /v1/cloudaccounts/vsphere/{uid}/properties/computecluster/resources` gives.
+The PCG reads the lists from vCenter. The validate route and the create do not
+compare the names with vCenter, so a wrong name fails the build.
+
+The check compares each name with the list as text. It skips an empty resource
+pool and the name `Resources`, which vCenter gives the root resource pool of a
+compute cluster. No live run shows how the list names a resource pool inside
+another one. So the check builds no path, and a name in another form than the
+list fails. When the check fails on such a name, read the list with the
+`reproduce` line, and compare the two forms.
 
 ## The reproduce lines
 
@@ -357,6 +400,23 @@ but `terminated`. A rule asks EC2 for the instances of a cluster with
 copy of them. A test of the catalog fails on a rule that writes the states itself. The inventory
 of the lab asks for the same states, and a test compares the two.
 
+### The shared definitions
+
+The programs of the rules share five definitions in jq. A rule names a definition, and writes no
+copy of it in its program. A file of `--probes` can name them too. The report puts each definition
+that a program names in front of its `jq` line, so the line runs in the `jq` tool.
+
+| Definition | What it gives |
+| --- | --- |
+| `or_cluster($value)` | The input, or `$value` when the input is empty or `null`. The create gives an empty field of the placement of a pool the field of the placement of the cluster. |
+| `layer_annotations($layer)` | The annotations of the first pack of the layer in the profiles, from `packFacts`, or an empty object. |
+| `is_ipv4` | True for an IPv4 address as Palette parses it: four numbers of 0 to 255. A `0` in front of a number, as in `010`, is not allowed. |
+| `is_ipv6` | True for an IPv6 address as Palette parses it. A `::` stands for groups of zeros, and the last 32 bits can be an IPv4 address. A zone such as `%eth0` is not part of an address. |
+| `is_dns_name` | True for a DNS name as Palette reads it: labels of letters, digits, `_`, and `-`, of 63 characters or fewer, with no `-` at the start. A `.` or a `_` can end the name. An IPv4 address is not a DNS name. |
+
+The code of Palette shows the three address forms; no live run shows them yet. A definition that two
+rules need goes in this table: it is `SHARED` in `crates/strata-preflight/src/jq/shared.rs`.
+
 ## A request for each item
 
 A rule over a list needs one request for each item. The items can be the
@@ -488,13 +548,13 @@ another cloud has no live result, and the third column says why.
 | Rule | The part that strata expects the route to answer | Why the rule waits |
 | --- | --- | --- |
 | `vsphere-instance-floor` | All of it: the CPU, the memory, the disk, and the missing instance type. | The lab has no cloud account of vSphere. |
-| `edge-two-node` | The Kubernetes pack that is not K3s. | The lab has no cloud account of Edge. |
+| `edge-two-node` | A two-node cluster with no pack of the k3s engine. | The lab has no cloud account of Edge. |
 | `ssh-key-format` | The vSphere and Edge engines. | The lab has no cloud account of vSphere or Edge. |
 | `azure-ssh-key` | The empty key. | The lab has no cloud account of Azure. |
 | `pack-state` | The `disabled` and `deleted` states. | No body can carry the pack. Palette refuses a new profile with such a pack: see [route-bodies.sh](../development/live-runs.md#route-bodiessh). |
 | `vsphere-static-ip-pool` | All of it. | The lab has no cloud account of vSphere. |
-| `vsphere-controlplane-endpoint` | The empty host. | The lab has no cloud account of vSphere. |
-| `edge-vip-multi-node` | The empty host. | The lab has no cloud account of Edge. |
+| `vsphere-controlplane-endpoint` | The empty host, and a `ddnsSearchDomain` that is not a DNS name. | The lab has no cloud account of vSphere. |
+| `edge-vip-multi-node` | The empty host, and a host that is not an IP address or a host name. | The lab has no cloud account of Edge. |
 | `azure-subnets-in-vnet` | The empty `vnetCidrBlock`. | The lab has no cloud account of Azure. |
 | `ntp-servers` | The format of a server. | The lab has no cloud account of vSphere, Edge, or MAAS. |
 
@@ -613,13 +673,18 @@ account of kind `aws`, `gke` one of kind `gcp`, and `aks` one of kind `azure`.
 itself, and `edge-native` for `edge`. A rule reads these two fields, and does not
 map the engine itself.
 
-`packFacts` holds three fields for each pack in `packs`, from the rules of strata for a pack
+`packFacts` holds four fields for each pack in `packs`, from the rules of strata for a pack
 that a profile pins. `supportsCloud` is true when the cloud types of the pack include
 `routeCloud`. A pack with no cloud type supports each cloud. It is `null` for a world with no
 engine.
 
 `state` is the `system_state` of the pack, or empty text. `retired` is true for
 `disabled` and `deleted`. A rule reads these fields, and does not write the rules again.
+
+`annotations` is the object of the annotations of the pack, from the entry of `packValues` that
+holds its uid, or an empty object. Palette reads the engine of a Kubernetes pack and the image of
+an OS pack there: see [A value that Palette reads](#a-value-that-palette-reads). A rule reads
+`annotations`, or `layer_annotations` of [The shared definitions](#the-shared-definitions).
 
 `edgeHosts` is the list of the edge hosts of the entity, in the order of the
 pools. Each item has `pool`, the `poolConfig` of the pool, and `host`, the host.
