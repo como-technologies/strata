@@ -66,6 +66,10 @@ mod git_diff;
 // tests and the chapters keep one copy of the settings.
 #[path = "../../tests/common/git.rs"]
 mod git;
+// The pages of the book that the tests of strata read. The check of the facts and the check of the
+// release tags read `LIVE_RUNS_PAGE`, and so do the tests. So the two keep one path of the page.
+#[path = "../../tests/common/pages.rs"]
+mod pages;
 mod palette;
 // The lock of the tests of strata. The runner of the book takes it when it starts a process. A test
 // takes it when it writes a script. So the lock covers each process of a test. The tool writes no

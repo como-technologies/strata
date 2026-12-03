@@ -375,13 +375,15 @@ ASD-STE100.
 - A const of `tests/docs.rs` names a page of the book from `docs/src/`, such as
   `CODE_PAGE`. A list of the files of the repository names the page from the root
   of the repository, with `book_file`. Do not write the page again in that form.
+  A page that a check of `xtask` also reads has its const in `tests/common/pages.rs`,
+  such as `LIVE_RUNS_PAGE`. `xtask` includes that file.
 - `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
   the root of the repository. A test reads the folder from it, and does not write it again.
 - A test of another package uses a helper of `tests/common/` with `#[path]`. It does not copy the
   helper. Put such a helper in a file of its own, not in `mod.rs`, which only the root package
   uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_span.rs`,
-  `download.rs`, `git.rs`, `palette.rs`, `process.rs`, `route.rs`, `sentences.rs`, `server.rs`,
-  `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
+  `download.rs`, `git.rs`, `pages.rs`, `palette.rs`, `process.rs`, `route.rs`, `sentences.rs`,
+  `server.rs`, `table.rs`, `toml.rs`, `variants.rs`, and `walk.rs` have such users. A file that uses some of the helpers allows `dead_code` on the include.
 - A file of `tests/common/` that `xtask` includes cannot name an item of `xtask`, because the
   tests of strata include it too. So `marks_of` of `sentences.rs` keeps its own text of the
   extensions `rs` and `go`. A test of `xtask` compares each one with `Lang`.

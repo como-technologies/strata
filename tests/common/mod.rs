@@ -46,6 +46,7 @@ mod code_block;
 mod code_span;
 mod download;
 mod git;
+mod pages;
 mod palette;
 mod process;
 mod sentences;
@@ -64,6 +65,7 @@ pub use code_block::*;
 pub use code_span::*;
 pub use download::*;
 pub use git::{commit_all, git, init_repo, isolate_git, stage_all};
+pub use pages::*;
 pub use palette::*;
 pub use process::*;
 pub use sentences::*;
@@ -1017,6 +1019,39 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
             .next()
             .is_none_or(|c| !c.is_ascii_alphanumeric() && !joins.contains(&c))
     })
+}
+
+// ---- the names of code and the pages of the observer -------------------------------------------
+
+/// True for a character of a name of code, such as `take_array` or `own_registries`: a letter, a
+/// digit, or `_`.
+pub fn name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The page of the observer service: what it does, and how a team installs it.
+pub const OBSERVER_PAGE: &str = "automation/observer.md";
+
+/// The pages that the observer adds to the book (#645): the service, the use case, and the API.
+pub const OBSERVER_PAGES: [&str; 3] = [
+    OBSERVER_PAGE,
+    "use-cases/observer.md",
+    "reference/observer-api.md",
+];
+
+/// The five pages of the observer, in the book: the pages of `OBSERVER_PAGES` for a reader, and two
+/// for a maintainer.
+pub fn observer_book_pages() -> impl Iterator<Item = &'static str> {
+    OBSERVER_PAGES
+        .into_iter()
+        .chain(["development/observer.md", "development/observer-api.md"])
+}
+
+/// The six pages of the observer that keep to "The style rules" (#699). They are the pages of
+/// [`observer_book_pages`], and the page of the image and the manifests. The README of the observer
+/// links each one.
+pub fn observer_style_pages() -> impl Iterator<Item = &'static str> {
+    observer_book_pages().chain(["development/observer-deploy.md"])
 }
 
 // ---- the snapshot helpers ----------------------------------------------------------------------

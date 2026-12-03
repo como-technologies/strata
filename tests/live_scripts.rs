@@ -7234,8 +7234,7 @@ impl TfBlock {
         self.body.match_indices(address).any(|(at, _)| {
             let before = self.body[..at].chars().next_back();
             let after = self.body[at + address.len()..].chars().next();
-            !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
-                && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+            !before.is_some_and(|c| name_char(c) || c == '.') && !after.is_some_and(name_char)
         })
     }
 }
@@ -7308,7 +7307,7 @@ fn reads_the_switch(files: &[(String, String)], expression: &str, seen: &mut Vec
     for (at, _) in expression.match_indices("local.") {
         let local: String = expression[at + "local.".len()..]
             .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .take_while(|c| name_char(*c))
             .collect();
         if seen.contains(&local) {
             continue;
