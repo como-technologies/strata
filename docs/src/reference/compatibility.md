@@ -1232,9 +1232,9 @@ field, a value, an input, or an option is in the sections above.
   - `rules[].check.argv` of `leftovers-before-build` holds the same template. The check fills
     it, and runs the same command as before.
   - A script that fills a line of `--rules --json` itself must fill the new template.
-- **A rule of `strata preflight` is `SKIP` for an empty text that its `when` tests.** An
-  example is an entity with `cloudAccountUid: ""`, or with only empty texts in a list, such as
-  `subnetIds: [""]`. Before, such a rule ran. Its check gave `ERROR` and exit `2`, or `PASS` or
+- **A `when` of `strata preflight` reads an empty text as no value.** The rule is `SKIP` for it.
+  An example is `cloudAccountUid: ""`, or a list of only empty texts, such as `subnetIds: [""]`.
+  Before, such a rule ran. Its check gave `ERROR` and exit `2`, or `PASS` or
   `FAIL` on the empty value. See [When a rule applies](./preflight-rules.md#when-a-rule-applies).
   - `rules[].when` of `--rules --json` holds the new programs, such as
     `(.entity.spec.cloudAccountUid // "") != ""` in place of `.entity.spec.cloudAccountUid != null`.
