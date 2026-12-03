@@ -1346,9 +1346,9 @@ field, a value, an input, or an option is in the sections above.
     `(.entity.spec.cloudAccountUid // "") != ""` in place of `.entity.spec.cloudAccountUid != null`.
   - The commands of `crane-empty-password` and `eks-fargate-private` skip an empty item of a
     list. `crane-empty-password` reads the first image that has a value.
-- **A check of `strata preflight` reads an empty item of a list, and an empty text that it fills
-  in, as no value.** Examples are `tags: ["", "gpu"]`, a subnet with `id: ""`, and
-  `region: ""`. See [When a rule applies](./preflight-rules.md#when-a-rule-applies).
+- **A check of `strata preflight` reads an empty item or text as no value.** Examples are
+  `tags: ["", "gpu"]`, a subnet with `id: ""`, and `region: ""`. See
+  [When a rule applies](./preflight-rules.md#when-a-rule-applies).
   - A check skips an empty item of a list, and no message names it. Before, `maas-tags`,
     `maas-zones`, `global-policy-attach-silent`, `iam-role-policy-quota`, `private-egress`, and
     `static-subnets` gave `FAIL` for such an item. An example is "pool cp-pool asks for tag ,
@@ -1362,8 +1362,8 @@ field, a value, an input, or an option is in the sections above.
     `eks-public-subnet-mapping` puts none in its body. Before, the filter held `Values=,subnet-1`.
   - A rule is `SKIP` when its check fills in an empty text. Before, it gave `ERROR` and exit `2`.
     The texts are the region, the location, the project, the subscription, the resource group,
-    the role ARN of the account, and the name of the cluster. They are also the uid of a
-    profile, the datacenter, the version of the Kubernetes pack, and the name of an addon.
+    the role ARN of the account, and the cluster name. They are also the uid of a profile, the
+    datacenter, the version of the Kubernetes pack, and the name of an addon.
   - `eks-addon-version` is `SKIP` for a first addon with no name, on an account that is not Pod
     Identity. Before, it asked EKS for the addon `?`.
   - `gke-version-not-offered` and `gke-pool-roll` read the region in place of an empty
