@@ -251,13 +251,16 @@ const YAML_FILES: [&str; 8] = [
     ".github/workflows/session-image.yml",
 ];
 
-/// The content of a manifest with a Secret, in the forms that the mask of a manifest reads.
-const MANIFEST_CASES: [&str; 4] = [
+/// The content of a manifest with a Secret, in the forms that the mask of a manifest reads, also
+/// with a merge key and an alias.
+const MANIFEST_CASES: [&str; 6] = [
     "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ntype: Opaque\ndata:\n  password: \
      aHVudGVyMg==\nstringData:\n  token: s3cr3t # keep it\n---\nkind: ConfigMap\ndata:\n  mode: open\n",
     "{kind: Secret, data: {password: aHVudGVyMg==}, stringData: {empty: '', db: '{{ .spectro.var.db }}'}}\n",
     "apiVersion: v1\nkind: List\nitems:\n- kind: Secret\n  stringData:\n    key.pem: |\n      line one\n",
     "kind: !!str Secret\nstringData:\n  !custom token: a\n  token: b\n  nested:\n    pin: 1234\n",
+    "kind: List\nitems:\n- &base\n  kind: Secret\n  stringData: {token: a}\n- <<: [*base, {data: {pin: MTIzNA==}}]\n  stringData:\n    token: b\n",
+    "metadata:\n  annotations:\n    note: &token a\nkind: Secret\nstringData:\n  token: *token\n",
 ];
 
 /// The seeds of a target that reads the content of a manifest: the manifests with a Secret, and the

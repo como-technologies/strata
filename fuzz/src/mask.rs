@@ -464,25 +464,43 @@ fn text_of(node: &Yaml) -> Option<&str> {
     }
 }
 
+/// True when `node` is a map whose `kind` is `Secret`. A map also has the entries of each map under
+/// its merge key `<<`, at each depth, so their `kind` counts too.
+fn names_secret(node: &Yaml) -> bool {
+    match node {
+        Yaml::Tagged(tagged) => names_secret(&tagged.value),
+        Yaml::Mapping(map) => map.iter().any(|(k, v)| match text_of(k) {
+            Some("kind") => text_of(v) == Some("Secret"),
+            Some("<<") => match v {
+                Yaml::Sequence(maps) => maps.iter().any(names_secret),
+                map => names_secret(map),
+            },
+            _ => false,
+        }),
+        _ => false,
+    }
+}
+
 /// The path of each value of a Secret that stays in clear in `doc`. A Secret is a map whose `kind`
-/// is `Secret`, at each depth. Its values are the scalars under `data` and `stringData`, at each
-/// depth. A value stays in clear when it has text, no `{{`, and no mask.
-fn unmasked_data(doc: &Yaml, path: &str, under_data: bool, out: &mut Vec<String>) {
+/// is `Secret`, at each depth: see [`names_secret`]. Its values are the scalars under `data` and
+/// `stringData`, at each depth, of the map and of each map under its merge key. `merged` is true
+/// for a map under the merge key of a Secret. A value stays in clear when it has text, no `{{`,
+/// and no mask.
+fn unmasked_data(doc: &Yaml, path: &str, merged: bool, under_data: bool, out: &mut Vec<String>) {
     match doc {
-        Yaml::Tagged(tagged) => unmasked_data(&tagged.value, path, under_data, out),
+        Yaml::Tagged(tagged) => unmasked_data(&tagged.value, path, merged, under_data, out),
         Yaml::Mapping(map) => {
-            let kind = map
-                .iter()
-                .any(|(k, v)| text_of(k) == Some("kind") && text_of(v) == Some("Secret"));
+            let secret = merged || names_secret(doc);
             for (key, value) in map {
                 let name = text_of(key);
-                let data = under_data || (kind && matches!(name, Some("data" | "stringData")));
-                unmasked_data(value, &format!("{path}/{}", name.unwrap_or("?")), data, out);
+                let data = under_data || (secret && matches!(name, Some("data" | "stringData")));
+                let path = format!("{path}/{}", name.unwrap_or("?"));
+                unmasked_data(value, &path, secret && name == Some("<<"), data, out);
             }
         }
         Yaml::Sequence(items) => {
             for (i, item) in items.iter().enumerate() {
-                unmasked_data(item, &format!("{path}/{i}"), under_data, out);
+                unmasked_data(item, &format!("{path}/{i}"), merged, under_data, out);
             }
         }
         value => {
@@ -496,7 +514,8 @@ fn unmasked_data(doc: &Yaml, path: &str, under_data: bool, out: &mut Vec<String>
 }
 
 /// Make sure that `saved`, a saved manifest whose content was `content`, keeps no value of a
-/// Secret in clear when serde_yaml reads it. Its digest stays only with its content.
+/// Secret in clear when serde_yaml reads it with each merge key. Its digest stays only with its
+/// content.
 #[track_caller]
 fn check_manifest(content: &str, saved: &Value) {
     let text = saved["content"]
@@ -514,7 +533,7 @@ fn check_manifest(content: &str, saved: &Value) {
     let Some(docs) = docs else { return };
     let mut clear = Vec::new();
     for doc in &docs {
-        unmasked_data(doc, "", false, &mut clear);
+        unmasked_data(doc, "", false, false, &mut clear);
     }
     assert!(
         clear.is_empty(),
