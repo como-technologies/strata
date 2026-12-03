@@ -216,6 +216,11 @@ function subjectOfSegment(d, segment) {
   return p ? `${p.name}@${p.version}` : segment;
 }
 
+// compareFailed says that Not checked names the move of the pack key of the profile with the cause pin-error. Strata could not
+// compare the two versions of that move. The compare of a request for the side newer fails again, and the server answers 502, as the dev
+// server does. The words of the API come from the scripts of the page.
+const compareFailed = (d, profile, key) => d.notchecked.notChecked.some(r => r.cause === run("CAUSE.PIN_ERROR") && r.profiles.includes(profile) && r.packs.includes(key));
+
 // answerOf answers a route of one cluster, whose answers are d. pathname is the route of an observer of one cluster.
 async function answerOf(d, pathname, u, method) {
   let body = null;
@@ -229,8 +234,9 @@ async function answerOf(d, pathname, u, method) {
       return fail(503);
     }
     if (m) {
-      const [segment, layer, name] = m.slice(1).map(decodeURIComponent), profile = subjectOfSegment(d, segment);
-      body = d.diffs.find(x => x.profile === profile && x.key === `${layer}/${name}` && x.side === u.searchParams.get("side")) || null;
+      const [segment, layer, name] = m.slice(1).map(decodeURIComponent), profile = subjectOfSegment(d, segment), side = u.searchParams.get("side");
+      if (side === run("SIDE.NEWER") && compareFailed(d, profile, `${layer}/${name}`)) return fail(502);
+      body = d.diffs.find(x => x.profile === profile && x.key === `${layer}/${name}` && x.side === side) || null;
     }
     const ask = /^\/v1\/packs\/([^/]+)\/([^/]+)\/([^/]+)\/ask$/.exec(pathname);
     if (ask && method === "POST") {

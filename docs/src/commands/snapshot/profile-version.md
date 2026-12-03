@@ -186,12 +186,16 @@ A record holds each pack's values, params, and manifests in full. Palette
 writes `********` over each value whose schema format is `password`. Strata
 does the same for a profile with a draft. See
 [Secrets in the values](../../internals/palette/profiles.md#secrets-in-the-values).
+Strata also writes it over each value whose key names a password: see
+[A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).
+
 `same-release`, `compare`, and `verify` name each masked value. See
 [A secret changes in a pack value](../../use-cases/masked-value.md).
 
 A record does not hold the value of a sensitive profile variable. Each other
-secret stays: a secret in a value that the schema does not mark, or in a
-manifest. So a record of a profile whose pack values or manifests hold such a
+secret stays: a secret in a value that the schema does not mark and whose key
+names no password, or in a manifest. So a record of a profile whose pack values
+or manifests hold such a
 secret carries that secret. Keep that record in the object store, and not in the repository.
 A cluster record also holds the value of each variable that nobody marked
 sensitive: see [What a cluster record holds](cluster.md#what-a-cluster-record-holds).

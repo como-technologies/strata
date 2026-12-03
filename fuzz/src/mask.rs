@@ -1,25 +1,25 @@
-//! The targets of the mask: the values of a draft pack, and the group values and the documents of
-//! a raw directory of a cluster.
+//! The targets of the mask: the values of a draft pack, and the documents of a raw directory of a
+//! cluster and of a profile.
 //!
 //! The mask is not public. The draft target reaches it as a program does: through the read of a
-//! profile that has a draft. The raw directory target reaches it through the save of a cluster.
-//! Each target checks the answer against a second way to say the same rule, in a few lines. The
-//! rule is that no secret stays in clear, and nothing else changes.
+//! profile that has a draft. The raw directory targets reach it through the save of a cluster and
+//! of a profile. Each target checks the answer against a second way to say the same rule, in a few
+//! lines. The rule is that no secret stays in clear, and nothing else changes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 use serde_yaml::Value as Yaml;
-use strata::api::{MemoryApi, Palette, RawCluster, ReadErrors};
+use strata::api::{MemoryApi, Palette, RawCluster, RawProfile, ReadErrors};
 use strata::term::progress::Progress;
 
 use crate::routes::{
     PackFixture, manifests_answer, no_manifests, no_template, no_variables, pack_route,
     profile_document, serve_profile, template,
 };
-use crate::support::{AT, UID, answer, fingerprint, scratch, utf8};
+use crate::support::{AT, UID, answer, fingerprint, raw_profile, scratch, utf8};
 
 /// The text that Palette writes over a secret.
 ///
@@ -111,28 +111,28 @@ fn no_tag(doc: Yaml) -> Yaml {
     }
 }
 
-/// The path of each value of `doc` that a dotted field can reach, with the value. A dotted field
-/// goes through mappings only, so a sequence is one value. A key that is not text gets a name that
-/// no text key has.
-fn leaves(doc: &Yaml) -> BTreeMap<Vec<String>, Yaml> {
-    fn walk(doc: &Yaml, path: &mut Vec<String>, out: &mut BTreeMap<Vec<String>, Yaml>) {
+/// The path of each value of `doc` that a dotted field can reach, with the value, in the order of
+/// the document. A dotted field goes through mappings only, so a sequence is one value. A key of
+/// text with a tag is its text, so two keys that differ only in a tag give two values at one path.
+/// A key that is not text gets a name that no text key has.
+fn leaves(doc: &Yaml) -> Vec<(Vec<String>, Yaml)> {
+    fn walk(doc: &Yaml, path: &mut Vec<String>, out: &mut Vec<(Vec<String>, Yaml)>) {
         match doc {
             Yaml::Mapping(map) if !map.is_empty() => {
                 for (key, value) in map {
-                    path.push(match key {
-                        Yaml::String(s) => s.clone(),
-                        other => format!("\0{other:?}"),
+                    // `as_str` reads a key through its tag
+                    path.push(match key.as_str() {
+                        Some(s) => s.to_string(),
+                        None => format!("\0{key:?}"),
                     });
                     walk(value, path, out);
                     path.pop();
                 }
             }
-            leaf => {
-                out.insert(path.clone(), leaf.clone());
-            }
+            leaf => out.push((path.clone(), leaf.clone())),
         }
     }
-    let mut out = BTreeMap::new();
+    let mut out = Vec::new();
     walk(doc, &mut Vec::new(), &mut out);
     out
 }
@@ -189,19 +189,21 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
 /// both. `texts` gives the values and the masked values, for the messages.
 #[track_caller]
 fn check_document(
-    before: &BTreeMap<Vec<String>, Yaml>,
-    after: &BTreeMap<Vec<String>, Yaml>,
+    before: &[(Vec<String>, Yaml)],
+    after: &[(Vec<String>, Yaml)],
     secret: &BTreeSet<Vec<String>>,
     (values, masked): (&str, &str),
 ) {
+    let paths = |leaves: &[(Vec<String>, Yaml)]| -> Vec<Vec<String>> {
+        leaves.iter().map(|(path, _)| path.clone()).collect()
+    };
     assert_eq!(
-        before.keys().collect::<Vec<_>>(),
-        after.keys().collect::<Vec<_>>(),
+        paths(before),
+        paths(after),
         "the mask changes the shape of {values:?}:\n{masked}"
     );
     let mask = Yaml::String(MASKED.to_string());
-    for (path, was) in before {
-        let now = &after[path];
+    for ((path, was), (_, now)) in before.iter().zip(after) {
         let text = scalar_text(was).filter(|t| !t.is_empty());
         // a field is text, so it cannot name a value under a key that is not text
         let reachable = secret.contains(path) && path.iter().all(|key| !key.starts_with('\0'));
@@ -231,7 +233,7 @@ pub(crate) fn fields_of(values: &str) -> Vec<String> {
     let paths: BTreeSet<Vec<String>> = documents(values)
         .unwrap_or_default()
         .iter()
-        .flat_map(|doc| leaves(doc).into_keys())
+        .flat_map(|doc| leaves(doc).into_iter().map(|(path, _)| path))
         .collect();
     for path in paths {
         let field = path.join(".");
@@ -339,9 +341,9 @@ fn clear_passwords(doc: &Yaml, path: &str, out: &mut Vec<String>) {
     }
 }
 
-/// Make sure that `saved` keeps no password of `values` in clear, when the parser reads `values`.
-/// The check holds for each key, also for a key that is not text. Such a key is a map or a list,
-/// such as a template with no quotes. Values that are not YAML stay as they are.
+/// Make sure that `saved` keeps no password of `values` in clear, when the parser reads `saved`.
+/// The values are the values of a cluster group or of a pack. The check holds for each key, also
+/// for a key that is not text. Such a key is a map or a list, such as a template with no quotes.
 #[track_caller]
 fn check_group(values: &str, saved: &str) {
     let docs: Option<Vec<Yaml>> = serde_yaml::Deserializer::from_str(saved)
@@ -389,6 +391,52 @@ pub(crate) fn group(bytes: &[u8]) -> bool {
 fn a_saved_cluster_keeps_no_password_of_its_group_values_in_clear() {
     bolero::check!().for_each(|bytes| {
         group(bytes);
+    });
+}
+
+/// The values of the pack in a saved directory of the profile of [`raw_profile`] with `values`.
+/// The directory keeps them in the profile and in the answer of `packs/manifests`. `None` when the
+/// save refused the values with a kind.
+fn save_profile(values: &str) -> Option<Vec<String>> {
+    let out = scratch().join("raw");
+    answer(raw_profile(values, "").save_dir(&out, AT))?;
+    let saved = answer(RawProfile::load_dir(&out)).expect("a directory that strata wrote loads");
+    let at = |doc: &Value, pointer: &str| {
+        doc.pointer(pointer)
+            .and_then(Value::as_str)
+            .expect("the saved directory keeps the values of the pack")
+            .to_string()
+    };
+    Some(vec![
+        at(&saved.profile, "/spec/published/packs/0/values"),
+        at(&saved.manifests, "/spec/packs/0/spec/values"),
+    ])
+}
+
+/// Save a profile whose one pack has the values `values`, and check each copy of the values.
+/// Return true when the save wrote the directory.
+fn save_profile_and_check(values: &str) -> bool {
+    let Some(saved) = save_profile(values) else {
+        return false;
+    };
+    for copy in &saved {
+        check_group(values, copy);
+    }
+    let again = save_profile(&saved[0]).expect("saved values save again");
+    assert_eq!(again, saved, "the save of {values:?} is not idempotent");
+    true
+}
+
+/// Save a profile whose one pack has the text of `bytes` as its values. Return true when the save
+/// wrote the directory.
+pub(crate) fn pack(bytes: &[u8]) -> bool {
+    utf8(bytes).is_some_and(save_profile_and_check)
+}
+
+#[test]
+fn a_saved_profile_keeps_no_password_of_its_pack_values_in_clear() {
+    bolero::check!().for_each(|bytes| {
+        pack(bytes);
     });
 }
 

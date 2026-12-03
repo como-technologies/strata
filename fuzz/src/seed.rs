@@ -69,7 +69,7 @@ struct Target {
 type Case = (&'static str, &'static str, Vec<u8>);
 
 /// Each target that reads bytes. The property tests of `properties.rs` build their input.
-const TARGETS: [Target; 21] = [
+const TARGETS: [Target; 22] = [
     Target {
         test: "candidate::a_candidate_file_loads_as_the_candidate_it_writes_or_is_refused_with_a_kind",
         run: candidate::file,
@@ -93,6 +93,11 @@ const TARGETS: [Target; 21] = [
     Target {
         test: "mask::a_saved_cluster_keeps_no_password_of_its_group_values_in_clear",
         run: mask::group,
+        seeds: yaml_texts,
+    },
+    Target {
+        test: "mask::a_saved_profile_keeps_no_password_of_its_pack_values_in_clear",
+        run: mask::pack,
         seeds: yaml_texts,
     },
     Target {

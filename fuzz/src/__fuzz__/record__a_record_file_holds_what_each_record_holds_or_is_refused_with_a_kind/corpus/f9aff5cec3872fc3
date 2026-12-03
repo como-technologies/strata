@@ -1,0 +1,71 @@
+{
+  "schema": "strata-snapshot/1",
+  "tool": {
+    "name": "strata",
+    "version": "0.32.2",
+    "impl": "rust"
+  },
+  "source": {
+    "ref": "seed",
+    "uid": "64f0000000000000000000a1",
+    "projectUid": "",
+    "name": "demo",
+    "version": "1.0.0",
+    "cloudType": "aws",
+    "type": "add-on",
+    "template": "published",
+    "tags": {},
+    "consumers": {
+      "clusters": [],
+      "count": 0
+    },
+    "fetchedAt": "2026-09-17T09:30:00Z"
+  },
+  "variables": [],
+  "variablesHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "packs": [
+    {
+      "key": "addon/pack",
+      "layer": "addon",
+      "name": "pack",
+      "type": "spectro",
+      "tag": "1.0.0",
+      "version": "1.0.0",
+      "packUid": "p1",
+      "registryUid": "r1",
+      "refDigest": "sha256:0123",
+      "registryDigest": "sha256:0123",
+      "params": {},
+      "values": "- password: '********'\n- adminPassword: '********'\n  rootPassword: ''\n",
+      "valuesCanon": [
+        {
+          "password": "********"
+        },
+        {
+          "adminPassword": "********",
+          "rootPassword": ""
+        }
+      ],
+      "valuesHash": "345b20b023e145de2310e5f704009dbad92cab10b751f8ac402d9eff762536b6",
+      "manifests": [
+        {
+          "name": "m",
+          "uid": "m1",
+          "digest": "d",
+          "content": "- password: a\n- adminPassword: b\n  rootPassword: ''\n",
+          "contentHash": "4b607cb9024168148b0aafa2296ab3f472b71d536644582ebb9f7646e038a65d"
+        }
+      ],
+      "hash": {
+        "identity": "ab0cf3586b4e6144ea1c699aa5ed7b81893815a5d6651ce76882ee3b38696ee3",
+        "upstream": "e88869a38f28b0cae0822c86d31346990e58b58e2f118b87c002b3ab4f842a71",
+        "upstreamRaw": "sha256:0123",
+        "upstreamSource": "packRef.digest",
+        "authored": "5289dab970a94352366a5152b565b395282825f9860bcf1956cdc888c44f58ae",
+        "node": "afc42ebfd7bfdbecdf33721874ed54b81e2fe998b4304f911183c33e1735f8ea"
+      }
+    }
+  ],
+  "root": "754b8bf9322da77c672b5cd8d90d14afbe76b3f1437cb85f6f68da325a1b4a26",
+  "contentDigest": "59c75e1ccbe73102cdf9c001c0617c9847e7af02ceeb0cf0103a4ff7b1f16ddd"
+}

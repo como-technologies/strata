@@ -1,0 +1,73 @@
+{
+  "schema": "strata-snapshot/1",
+  "tool": {
+    "name": "strata",
+    "version": "0.32.2",
+    "impl": "rust"
+  },
+  "source": {
+    "ref": "seed",
+    "uid": "64f0000000000000000000a1",
+    "projectUid": "",
+    "name": "demo",
+    "version": "1.0.0",
+    "cloudType": "aws",
+    "type": "add-on",
+    "template": "published",
+    "tags": {},
+    "consumers": {
+      "clusters": [],
+      "count": 0
+    },
+    "fetchedAt": "2026-09-17T09:30:00Z"
+  },
+  "variables": [],
+  "variablesHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "packs": [
+    {
+      "key": "addon/pack",
+      "layer": "addon",
+      "name": "pack",
+      "type": "spectro",
+      "tag": "1.0.0",
+      "version": "1.0.0",
+      "packUid": "p1",
+      "registryUid": "r1",
+      "refDigest": "sha256:0123",
+      "registryDigest": "sha256:0123",
+      "params": {},
+      "values": "charts:\n  app:\n    adminPassword: '********'\n    db:\n      password: '********'\n      host: db\n",
+      "valuesCanon": {
+        "charts": {
+          "app": {
+            "adminPassword": "********",
+            "db": {
+              "host": "db",
+              "password": "********"
+            }
+          }
+        }
+      },
+      "valuesHash": "7b8c302a5a1ba56e4a52eafa0e3b1c0cd21428b50095373d401b0265789c2b73",
+      "manifests": [
+        {
+          "name": "m",
+          "uid": "m1",
+          "digest": "d",
+          "content": "charts:\n  app:\n    adminPassword: pw\n    db:\n      password: hunter2\n      host: db\n",
+          "contentHash": "0b58c46b973466b431ac7e1ea14587382826f8475bd311a64e0084a566d72762"
+        }
+      ],
+      "hash": {
+        "identity": "ab0cf3586b4e6144ea1c699aa5ed7b81893815a5d6651ce76882ee3b38696ee3",
+        "upstream": "e88869a38f28b0cae0822c86d31346990e58b58e2f118b87c002b3ab4f842a71",
+        "upstreamRaw": "sha256:0123",
+        "upstreamSource": "packRef.digest",
+        "authored": "f9171b3639b52beaa7df7ced221dc801252920f9dcf246729e82e1df7b2d1233",
+        "node": "78dc3b7b3514d83268d0a420ae3afaa5799d3abf19f1717bfe0926a6e7cee8f5"
+      }
+    }
+  ],
+  "root": "6686eb017cc4c6dd0f1330815f14ecc183929bad7530b3cdc74e14c680362092",
+  "contentDigest": "c5a237cdcc157ca8a503f960d1f97c4041552b0c24da1157fa0523b39c5d98e9"
+}

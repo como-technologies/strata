@@ -1,0 +1,65 @@
+{
+  "schema": "strata-snapshot/1",
+  "tool": {
+    "name": "strata",
+    "version": "0.32.2",
+    "impl": "rust"
+  },
+  "source": {
+    "ref": "seed",
+    "uid": "64f0000000000000000000a1",
+    "projectUid": "",
+    "name": "demo",
+    "version": "1.0.0",
+    "cloudType": "aws",
+    "type": "add-on",
+    "template": "published",
+    "tags": {},
+    "consumers": {
+      "clusters": [],
+      "count": 0
+    },
+    "fetchedAt": "2026-09-17T09:30:00Z"
+  },
+  "variables": [],
+  "variablesHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "packs": [
+    {
+      "key": "addon/pack",
+      "layer": "addon",
+      "name": "pack",
+      "type": "spectro",
+      "tag": "1.0.0",
+      "version": "1.0.0",
+      "packUid": "p1",
+      "registryUid": "r1",
+      "refDigest": "sha256:0123",
+      "registryDigest": "sha256:0123",
+      "params": {},
+      "values": "adminPassword: '********'\n",
+      "valuesCanon": {
+        "adminPassword": "********"
+      },
+      "valuesHash": "e50a286af67399a63ea098e661d79ac613a3562a452b98706c66db65abf691e1",
+      "manifests": [
+        {
+          "name": "m",
+          "uid": "m1",
+          "digest": "d",
+          "content": "adminPassword: \"{{ .spectroévar.x }}\"\n",
+          "contentHash": "232359c04ca717d0c206251241a37f0d3e4b7c6d40c28c2a787e2fbde201ce46"
+        }
+      ],
+      "hash": {
+        "identity": "ab0cf3586b4e6144ea1c699aa5ed7b81893815a5d6651ce76882ee3b38696ee3",
+        "upstream": "e88869a38f28b0cae0822c86d31346990e58b58e2f118b87c002b3ab4f842a71",
+        "upstreamRaw": "sha256:0123",
+        "upstreamSource": "packRef.digest",
+        "authored": "5ca6103bc7b99e0b7b367d3b4fbb56cd2c98125240678a8c23c9e5ca5bd8f185",
+        "node": "ad528255950d6e860ff87bbacca6d8ed18a811b030e31094815171d171aacd93"
+      }
+    }
+  ],
+  "root": "d8cf7aec5b7516ec23f1d7cfa1a767a71b99de2b29d55a6299b7ecd5a2ba3dd4",
+  "contentDigest": "40076d37997543d7f6eb1735ee1c042a97757553aa862eb9e61cf9041c7d17b3"
+}

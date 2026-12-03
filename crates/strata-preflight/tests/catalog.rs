@@ -515,6 +515,12 @@ fn the_ids_of_the_catalog_of_the_issue_are_all_here_or_listed_as_pending() {
     );
 }
 
+/// The rule of the SSH keys of vSphere, Edge, and MAAS. Its check fails an empty key.
+const SSH_KEY_FORMAT: &str = "ssh-key-format";
+
+/// The rule of the IAM roles for the service accounts of EKS. Its check fails an empty policy ARN.
+const EKS_IRSA_ROLES: &str = "eks-irsa-roles";
+
 /// The rows of the catalog of #91, in the order of its three comments. A row that
 /// `ANSWERED_BY_THE_ROUTE` names is not here.
 const ISSUE_IDS: &[&str] = &[
@@ -529,7 +535,7 @@ const ISSUE_IDS: &[&str] = &[
     "global-policy-attach-silent",
     "iam-role-policy-quota",
     "ebs-csi-node-policy",
-    "eks-irsa-roles",
+    EKS_IRSA_ROLES,
     "eks-pod-identity-mapusers",
     "iaas-pod-identity",
     "gcp-account-roles",
@@ -1467,6 +1473,53 @@ fn kms_fails_a_disabled_key_that_the_list_of_keys_holds() {
                 "{fixture}: {:?}",
                 out.messages
             ),
+        }
+    }
+}
+
+/// `ssh-key-format` skips an SSH key that holds the marker `autogenerate`, in lower case, on
+/// vSphere alone. The vSphere routes skip the marker, and the Edge and MAAS routes refuse it with
+/// `SshKeyValidationFailure` (#1116). The rule fails the marker in another case on each engine.
+#[test]
+fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
+    const LOWER: &str = "ops:autogenerate:rsa:4096:";
+    const MIXED: &str = "ops:AutoGenerate:rsa:4096:";
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(SSH_KEY_FORMAT).unwrap();
+    let jq = Jq::new();
+    for (engine, entry, skipped) in [
+        ("vsphere", LOWER, true),
+        ("vsphere", MIXED, false),
+        ("maas", LOWER, false),
+        ("maas", MIXED, false),
+        ("edge", LOWER, false),
+        ("edge", MIXED, false),
+    ] {
+        let mut doc = fixture::load(&fixture_path(engine, "clean.json")).unwrap();
+        set_at(
+            &mut doc,
+            &["entity", "spec", "cloudConfig", "sshKeys"],
+            serde_json::json!([entry]),
+        );
+        let out = outcome_of(rule, doc, &jq);
+        if skipped {
+            assert_eq!(
+                out.verdict,
+                Verdict::Passed,
+                "{engine} {entry}: {:?}",
+                out.messages
+            );
+        } else {
+            assert_eq!(out.verdict, Verdict::Failed, "{engine} {entry}");
+            assert_eq!(
+                out.messages,
+                [format!(
+                    "sshKeys entry {entry} is not an authorized key: Palette skips the marker \
+                     autogenerate, in lower case, on vSphere alone, and refuses this entry with \
+                     SshKeyValidationFailure"
+                )],
+                "{engine} {entry}"
+            );
         }
     }
 }
@@ -2462,8 +2515,9 @@ fn did(rule: &Rule, world: &serde_json::Value, fixture: &FixtureBackend, jq: &Jq
 /// The test puts an empty text in front of each item of each list of texts of each fixture. Then
 /// it runs the check of each rule. Each check makes the same commands and the same requests as on
 /// the fixture (#1067). It also gives the same verdict and the same messages, so no message names
-/// the empty item (#1088). A check fails instead when Palette refuses the empty item, and each
-/// message that the item adds names it as empty.
+/// the empty item (#1088). A check fails instead when Palette or the cloud refuses the empty item,
+/// and each message that the item adds names it as empty. Only `ssh-key-format` and
+/// `eks-irsa-roles` do so (#1116).
 #[test]
 fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_message_of_a_check() {
     let catalog = catalog::builtin().unwrap();
@@ -2498,9 +2552,10 @@ fn an_empty_text_in_a_list_of_the_world_changes_no_command_no_request_and_no_mes
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(
-        refused.len() >= 2,
-        "a check refuses an empty item: {refused:?}"
+    assert_eq!(
+        refused,
+        BTreeSet::from([EKS_IRSA_ROLES, SSH_KEY_FORMAT]),
+        "the checks that fail an empty item"
     );
     assert!(read.len() >= 20, "a check reads a list of texts: {read:?}");
 }

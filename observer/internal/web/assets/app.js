@@ -3,12 +3,16 @@
    writes the page in one place: put(). Each value goes through e(), so a name from a record or from
    Palette shows as text and never as markup.
 
-   The page has nine scripts, and they share one scope. index.html loads them in this order: app.js, sort.js, splash.js,
-   ask.js, frame.js, screens.js, pack.js, clusters.js, and routes.js. app.js holds the template, the words of the API, the
-   state, the read of the API, and the helpers. sort.js holds the sort and the filter of a table, splash.js holds the
-   splash, and ask.js holds the question to Palette. frame.js holds the frame and the cards, screens.js holds the
-   screens, and pack.js holds the comparison of a pack. clusters.js holds the screens of a set. routes.js holds the
-   routes and the events, and it starts the page. So it loads last. */
+   The page has ten scripts. theme.js loads in the head, and it sets the theme before the first paint. All of its code is
+   in one function, so it gives no name to the other scripts. The other nine are the scripts of the screens, and they share
+   one scope.
+
+   index.html loads the scripts of the screens in this order: app.js, sort.js, splash.js, ask.js, frame.js, screens.js,
+   pack.js, clusters.js, and routes.js. app.js holds the template, the words of the API, the state, the read of the API,
+   and the helpers. sort.js holds the sort and the filter of a table, splash.js holds the splash, and ask.js holds the
+   question to Palette. frame.js holds the frame and the cards, screens.js holds the screens, and pack.js holds the
+   comparison of a pack. clusters.js holds the screens of a set. routes.js holds the routes and the events, and it starts
+   the page, so it loads last. */
 
 /* ---- Escape and template ---- */
 const ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};

@@ -95,6 +95,16 @@ cluster, the question sends those values. When the cluster does not run the
 pack, the question sends an empty address. Palette then makes the address from
 the `serviceType` of the pack, as for a pack with no address.
 
+### A password of a pack
+
+A record holds `********` over each value whose key names a password: see
+[A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).
+The mask is no value of the cluster. So when the values of the cluster, with
+the mask of strata, are the values of the record, the question sends the values
+of the cluster. When the values differ, the question puts the value of the
+cluster in place of each mask at the same path. A mask stays when the cluster
+gives no value at its path, or gives the mask too.
+
 ## Ask about the update that waits
 
 When an update waits for a cluster, give `cluster:<cluster>@pending` as the

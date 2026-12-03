@@ -593,8 +593,7 @@ rules:
       define is on no machine, so the pool matches none and never fills. `GET /v1/cloudaccounts/maas/{uid}/properties/tags`
       lists the tags through the PCG. A tag that exists can still be on too few machines;
       `maas-machines-ready` says how to count them.
-      No route of Palette refuses an empty tag, and MAAS reads an empty tag as no tag. So the check
-      skips an empty tag.
+      No route of Palette refuses an empty tag. So the check skips an empty tag.
     check:
       kind: palette
       method: GET
@@ -617,7 +616,7 @@ rules:
         ref: https://docs.spectrocloud.com/clusters/data-center/maas/create-manage-maas-clusters/
         note: with multiple tags, Palette only selects machines that have all of the specified tags
       - kind: source
-        note: no route refuses an empty item of tags, and MAAS reads an empty tag as no tag
+        note: no route refuses an empty item of tags
     tests:
       - fault: fixtures/maas/tag-missing.json
         clean: fixtures/maas/clean.json
