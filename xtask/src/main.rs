@@ -67,7 +67,7 @@ mod git_diff;
 #[path = "../../tests/common/git.rs"]
 mod git;
 // The pages of the book that the tests of strata read. The check of the facts and the check of the
-// release tags read `LIVE_RUNS_PAGE`, and so do the tests. So the two keep one path of the page.
+// release tags read some of them, and so do the tests. So the two keep one path of each page.
 #[path = "../../tests/common/pages.rs"]
 mod pages;
 mod palette;

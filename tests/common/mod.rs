@@ -177,10 +177,6 @@ pub const DRAFT_RULES: &str =
 /// The words of a row of `live-runs.md` whose check passed in a live run.
 pub const LIVE_RUN_PASSED: &str = "A live run passed";
 
-/// The page of the live example under `docs/src/`: what it builds, what it needs, and what to do
-/// when a check fails.
-pub const LIVE_EXAMPLE_PAGE: &str = "development/live-example.md";
-
 /// The folder of the outputs that the pages of the book include, from the root of the repository.
 /// `just docs-examples` writes each output in it.
 pub const OUTPUT_FOLDER: &str = "docs/src/output";

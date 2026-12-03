@@ -17,7 +17,7 @@ use super::sets::{Set, SetRead, closed_sets, reads};
 use crate::checks::anchors;
 use crate::code_span::code_spans;
 use crate::files::{book, files_with_ext, pages};
-use crate::pages::LIVE_RUNS_PAGE;
+use crate::pages::{LIVE_EXAMPLE_PAGE, LIVE_RUNS_PAGE};
 use crate::table::cells;
 
 /// The page that lists the requests of strata, under `docs/src/`.
@@ -35,11 +35,8 @@ const LIVE: &str = "examples/live";
 
 /// The page and the heading that list the checks of a script, when it is not the section
 /// `## <script>` of `development/live-runs.md`.
-const CHECK_TABLES: &[(&str, &str, &str)] = &[(
-    "verify.sh",
-    "development/live-example.md",
-    "## The checks of verify.sh",
-)];
+const CHECK_TABLES: &[(&str, &str, &str)] =
+    &[("verify.sh", LIVE_EXAMPLE_PAGE, "## The checks of verify.sh")];
 
 /// Everything that the checks of the list compare with, and the list itself.
 #[derive(Debug, Default)]

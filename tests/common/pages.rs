@@ -4,3 +4,6 @@
 
 /// The page of the checks of each live script and of their results.
 pub const LIVE_RUNS_PAGE: &str = "development/live-runs.md";
+
+/// The page of the live example: what it builds, what it needs, and what to do when a check fails.
+pub const LIVE_EXAMPLE_PAGE: &str = "development/live-example.md";
