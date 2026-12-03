@@ -24,6 +24,7 @@ import (
 // summaryRoutes and detailRoutes are the tables of the test. A new summary route needs a line in
 // summaryRoutes, and TestEachRouteHasALineInTheSentinelTable fails until it has one.
 var summaryRoutes = map[string]string{
+	PatternMode:       PatternMode,
 	PatternCluster:    PatternCluster,
 	PatternFindings:   PatternFindings,
 	PatternProfiles:   PatternProfiles,

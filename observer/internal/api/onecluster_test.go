@@ -10,8 +10,8 @@ import (
 )
 
 // oneCluster is the file of the routes of the observer of one cluster. It also holds the ids of the findings and of
-// the subjects of the alerts. The observer of 0.35.0 gave them. With no --clusters, the code of a set of clusters
-// changes none of them.
+// the subjects of the alerts. The observer of 0.35.0 gave them, but the route of the mode, which a set also serves.
+// With no --clusters, the code of a set of clusters changes none of them.
 const oneCluster = "testdata/one-cluster.txt"
 
 // oneClusterLines gives the lines of the file oneCluster: each route with its method and its tier. Then it gives the

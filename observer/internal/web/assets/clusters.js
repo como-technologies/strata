@@ -3,10 +3,11 @@
    head of app.js gives the order of the scripts. With no --clusters, none of this shows, and the page is the page of one cluster. */
 
 /* ---- The mode and the links ----
-   SET is false for the observer of one cluster and true for a set. The page knows it at its first read: a set serves no route of one
-   cluster at the top, so /v1/cluster answers 404. S.cluster is the uid of the cluster of the screen, and null on a screen of the set.
-   S.project is the project of the choice of the project, and "" for each project. */
-let SET = false;
+   SET is false for the observer of one cluster and true for a set. It is null until the first read of /v1/mode, which both serve. A
+   set serves no route of one cluster at the top, so each read of the page asks the mode before the other routes. S.cluster is the uid
+   of the cluster of the screen, and null on a screen of the set. S.project is the project of the choice of the project, and "" for
+   each project. */
+let SET = null;
 S.cluster = null;
 S.project = "";
 

@@ -262,6 +262,8 @@ async function fakeFetch(url, opts = {}) {
   const u = new URL(url, "http://127.0.0.1");
   const method = opts.method || "GET";
   requests.push({method, path: u.pathname + u.search, headers: Object.keys(opts.headers || {})});
+  // the route of the mode, which both serve
+  if (u.pathname === "/v1/mode") return json({set: isSet});
   if (!isSet) return answerOf(served, u.pathname, u, method);
   if (SET_ROUTES[u.pathname]) return json(served[SET_ROUTES[u.pathname]]);
   if (/^\/v1\/cycles\/[^/]+$/.test(u.pathname)) return answerOf(served.alerts, u.pathname, u, method);

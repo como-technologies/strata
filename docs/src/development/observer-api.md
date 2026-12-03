@@ -92,15 +92,22 @@ The six scripts from `app.js` to `routes.js` are the scripts of the screens.
 share one scope. [The Go of the observer](./code.md#the-go-of-the-observer) gives the
 rules of this order.
 
-The page reads nine routes at the start, and again each 30 seconds. They are the
-eight summary routes `/v1/cluster`, `/v1/findings`, `/v1/profiles`, `/v1/newer`,
-`/v1/notchecked`, `/v1/events`, `/v1/images`, and `/v1/alerts`. The ninth is the
-route `/v1/asks` of the detail tier. A failed read of `/v1/alerts` or `/v1/asks` keeps
-the last answer, and the page does not show the observer as out of reach.
+The page reads its routes at the start, and again each 30 seconds. Each read asks
+`/v1/mode` first. Its field `set` is `true` for a set of clusters, and `false` for one
+cluster. After a restart of the observer with or without `--clusters`, the next read
+finds the other mode. The page then removes the data of the old mode, and shows the
+splash "Asking the observer" until the new answers arrive.
 
-A set of clusters serves no route of one cluster at the top, so the first read gets
-`404`. The page then reads `/v1/clusters`, `/v1/shared`, and `/v1/alerts`. Its first
-screen is `#clusters`, and `#shared` lists the shared versions.
+The page of one cluster then reads nine routes. They are the eight summary routes
+`/v1/cluster`, `/v1/findings`, `/v1/profiles`, `/v1/newer`, `/v1/notchecked`,
+`/v1/events`, `/v1/images`, and `/v1/alerts`. The ninth is the route `/v1/asks` of the
+detail tier. A failed read of `/v1/alerts` or `/v1/asks` keeps the last answer, and the
+page does not show the observer as out of reach.
+
+A set of clusters serves no route of one cluster at the top. So the page of a set
+reads `/v1/clusters`, `/v1/shared`, and `/v1/alerts`, and no route of one cluster at
+the top. The console of the browser shows no error at the start. The first screen of
+a set is `#clusters`, and `#shared` lists the shared versions.
 
 The hash of a screen of
 one cluster starts with `#c-<uid>/`, and the page reads the routes of that cluster

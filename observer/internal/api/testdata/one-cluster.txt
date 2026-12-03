@@ -1,4 +1,5 @@
 route GET /healthz health
+route GET /v1/mode summary
 route GET /v1/cluster summary
 route GET /v1/findings summary
 route GET /v1/profiles summary
