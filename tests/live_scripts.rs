@@ -1745,7 +1745,10 @@ fn builds_a_path_under(line: &str, folders: &[String]) -> bool {
 /// True when the script line `line` builds the path of one registry of Palette: a folder of a
 /// kind of registry, then a `$`.
 fn builds_a_registry_path(line: &str) -> bool {
-    let folders = ["oci", "helm", "pack"].map(|kind| format!("/v1/registries/{kind}/"));
+    let folders: Vec<String> = RegistryKind::ALL
+        .iter()
+        .map(|kind| format!("/v1/registries/{}/", kind.as_str()))
+        .collect();
     builds_a_path_under(line, &folders)
 }
 
