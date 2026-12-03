@@ -3152,21 +3152,28 @@ echo "$*" >> "$FAKE_AWS_LOG"
 exit 0
 "#;
 
-/// Run aws-cleanup.sh with `args` against an `aws` that answers every query with nothing. Gives
-/// what it printed, and each call to `aws`.
-fn aws_cleanup(args: &[&str]) -> (Output, String) {
+/// Run the live script `script` with `args` and the variables `envs`, against an `aws` that answers
+/// every query with nothing. Gives what it printed, and each call to `aws`.
+fn with_empty_aws(script: &str, args: &[&str], envs: &[(&str, &str)]) -> (Output, String) {
     let dir = tempfile::tempdir().unwrap();
     let bin = fake_bin(dir.path(), &[("aws", FAKE_AWS_EMPTY)]);
     let log = dir.path().join("aws.log");
     let o = Command::new("bash")
-        .arg(live_script("aws-cleanup.sh"))
+        .arg(live_script(script))
         .args(args)
         .env("PATH", path_with(&bin))
         .env("FAKE_AWS_LOG", &log)
+        .envs(envs.iter().copied())
         .output_locked()
         .unwrap();
     let calls = std::fs::read_to_string(&log).unwrap();
     (o, calls)
+}
+
+/// Run aws-cleanup.sh with `args` against an `aws` that answers every query with nothing. Gives
+/// what it printed, and each call to `aws`.
+fn aws_cleanup(args: &[&str]) -> (Output, String) {
+    with_empty_aws("aws-cleanup.sh", args, &[])
 }
 
 #[test]
@@ -7348,35 +7355,38 @@ fn the_inventory_and_recovery_scripts_take_the_name_of_cluster_a_from_the_variab
         ("", default.as_str()),
         ("cluster_name = \"wilma\"\n", "wilma"),
     ] {
-        for (script, args, call) in [
-            ("aws-inventory.sh", &[][..], format!("cluster/{name}")),
-            ("aws-cleanup.sh", &[], format!("cluster/{name}")),
-            ("eks-nodegroups.sh", &[], format!("--cluster-name {name} ")),
-            ("gcp-inventory.sh", &["p-1"], format!("^{name} ")),
+        let dir = tempfile::tempdir().unwrap();
+        let vars = dir.path().join("terraform.tfvars");
+        std::fs::write(&vars, tfvars).unwrap();
+        let vars = vars.display().to_string();
+        for (script, call) in [
+            ("aws-inventory.sh", format!("cluster/{name}")),
+            ("aws-cleanup.sh", format!("cluster/{name}")),
+            ("eks-nodegroups.sh", format!("--cluster-name {name} ")),
         ] {
-            let dir = tempfile::tempdir().unwrap();
-            let bin = fake_bin(
-                dir.path(),
-                &[("aws", LOGGING_TOOL), ("gcloud", LOGGING_TOOL)],
-            );
-            let vars = dir.path().join("terraform.tfvars");
-            std::fs::write(&vars, tfvars).unwrap();
-            let log = dir.path().join("calls.log");
-            let o = Command::new("bash")
-                .arg(live_script(script))
-                .args(args)
-                .env("PATH", path_with(&bin))
-                .env("TFVARS", &vars)
-                .env("FAKE_LOG", &log)
-                .output_locked()
-                .unwrap();
-            let calls = std::fs::read_to_string(&log).unwrap_or_default();
+            let (o, calls) = with_empty_aws(script, &[], &[("TFVARS", &vars)]);
             assert!(
                 calls.contains(&call),
                 "{script} with {tfvars:?} does not call {call:?}: {}\n{calls}",
                 text(&o.stderr)
             );
         }
+        let bin = fake_bin(dir.path(), &[("gcloud", LOGGING_TOOL)]);
+        let log = dir.path().join("gcloud.log");
+        let o = Command::new("bash")
+            .arg(live_script("gcp-inventory.sh"))
+            .arg("p-1")
+            .env("PATH", path_with(&bin))
+            .env("TFVARS", &vars)
+            .env("FAKE_LOG", &log)
+            .output_locked()
+            .unwrap();
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            calls.contains(&format!("^{name} ")),
+            "gcp-inventory.sh with {tfvars:?} does not read {name}: {}\n{calls}",
+            text(&o.stderr)
+        );
     }
 }
 
