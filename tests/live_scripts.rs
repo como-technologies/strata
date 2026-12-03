@@ -10802,7 +10802,7 @@ fn lab_stage() -> Stage {
     );
     let repo = stage.path("out/repo");
     std::fs::create_dir_all(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init_repo(&repo);
     stage
 }
 

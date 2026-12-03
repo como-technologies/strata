@@ -13,14 +13,14 @@ use strata::config::Config;
 use strata::error::Identifier;
 use strata::model::scope::ProfileScope;
 use strata::ops::{self, ClusterQuery, ListKind, ListOptions};
-use strata::reference::{DRAFT_SUFFIX, FILTER_PREFIX, PACK_PREFIX, PROJECT_PREFIX, TAG_PREFIX};
+use strata::reference::{DRAFT_SUFFIX, FILTER_PREFIX, PACK_PREFIX, TAG_PREFIX};
 use strata::render::{LabelWord, Verdict};
 use strata::term::progress::Progress;
 
 use crate::common::{
     CLUSTER_SEARCH, CLUSTER_SEARCH_SCHEMA, PROFILE_LISTING, PROJECT_LISTING, Run, Stand, UID_A,
-    UID_B, access_denied_message, against_closed_port, command_names, error_body, listed,
-    manifests_route, no_manifests, no_variables, post, profile_document, profile_route,
+    UID_B, access_denied_message, against_closed_port, command_names, error_body, in_project,
+    listed, manifests_route, no_manifests, no_variables, post, profile_document, profile_route,
     project_denied_message, project_listing, serve_tenants, strata_command, template,
     variables_route,
 };
@@ -328,11 +328,6 @@ fn same_release_refuses_the_flag_of_one_side_for_three_refs_before_any_request()
     // the flag of both sides takes three refs
     let r = stand.run(&["same-release", UID_A, UID_B, UID_A, "--project", DEV]);
     assert_eq!(r.code, 0, "{}", r.err);
-}
-
-/// `project:<project>/<reference>`: the ref `reference`, read in the project `project`.
-fn in_project(project: &str, reference: &str) -> String {
-    format!("{PROJECT_PREFIX}{project}/{reference}")
 }
 
 /// Each command that takes a ref in a project, with the refs `one` and `two`. A command that takes

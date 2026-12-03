@@ -18,14 +18,13 @@ fn tag_release(dir: &Path) -> Output {
 fn tag_release_tags_the_cargo_version_once_and_only_on_a_clean_tree() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    git(d, &["init", "-q", "-b", "main"]);
+    init_repo(d);
     std::fs::write(
         d.join("Cargo.toml"),
         "[package]\nname = \"x\"\nversion = \"0.9.9\"\n",
     )
     .unwrap();
-    git(d, &["add", "Cargo.toml"]);
-    git(d, &["commit", "-q", "-m", "init"]);
+    commit_all(d, "init");
 
     let o = tag_release(d);
     assert!(o.status.success(), "{}", text(&o.stderr));
@@ -88,7 +87,7 @@ exit "${FAKE_JUST_EXIT:-0}"
 fn release_tree(printed: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    git(d, &["init", "-q", "-b", "main"]);
+    init_repo(d);
     std::fs::write(
         d.join("Cargo.toml"),
         "[package]\nname = \"x\"\nversion = \"0.9.9\"\n",
@@ -104,8 +103,7 @@ fn release_tree(printed: &str) -> tempfile::TempDir {
     )
     .unwrap();
     std::fs::write(output.join("list.txt"), "$ strata list\naws-stack@1.1.1\n").unwrap();
-    git(d, &["add", "."]);
-    git(d, &["commit", "-q", "-m", "init"]);
+    commit_all(d, "init");
     dir
 }
 
@@ -123,16 +121,6 @@ fn set_version(dir: &Path, new: &str, env: &[(&str, &str)]) -> (Output, Vec<Stri
         .envs(env.iter().copied());
     let o = isolate_git(&mut c).output_locked().unwrap();
     (o, calls_in(&log))
-}
-
-/// The lines of the log `log` of a stand-in, one for each call. A run that calls no stand-in
-/// writes no log, and gives no line.
-fn calls_in(log: &Path) -> Vec<String> {
-    std::fs::read_to_string(log)
-        .unwrap_or_default()
-        .lines()
-        .map(String::from)
-        .collect()
 }
 
 /// The text of `file` in the last commit of `dir`.
@@ -187,8 +175,7 @@ fn set_version_rewrites_the_chart_of_the_observer_and_its_helm_install_command()
         "helm install strata-observer \\\n  --version 0.9.9 -n strata-observer \\\n",
     )
     .unwrap();
-    git(d, &["add", "."]);
-    git(d, &["commit", "-q", "-m", "the chart"]);
+    commit_all(d, "the chart");
     let (o, _) = set_version(d, "0.9.10", &[]);
     assert!(o.status.success(), "{}", text(&o.stderr));
     let chart = committed(d, "deploy/helm/strata-observer/Chart.yaml");
@@ -208,8 +195,7 @@ fn set_version_leaves_the_seed_corpus_of_the_fuzz_targets_alone() {
     let seed = "fuzz/src/__fuzz__/module__a_target/corpus/0123456789abcdef";
     std::fs::create_dir_all(d.join(seed).parent().unwrap()).unwrap();
     std::fs::write(d.join(seed), "version: 0.9.9\n").unwrap();
-    git(d, &["add", "."]);
-    git(d, &["commit", "-q", "-m", "a seed"]);
+    commit_all(d, "a seed");
     let (o, _) = set_version(d, "0.9.10", &[]);
     assert!(o.status.success(), "{}", text(&o.stderr));
     assert_eq!(committed(d, seed), "version: 0.9.9\n");
@@ -492,13 +478,13 @@ const TRACKED: [(&str, &[u8]); 4] = [
 fn deny_tree(files: &[(&str, &[u8])]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    git(d, &["init", "-q"]);
+    init_repo(d);
     for (path, body) in files {
         let at = d.join(path);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         std::fs::write(at, body).unwrap();
     }
-    git(d, &["add", "."]);
+    stage_all(d);
     std::fs::write(d.join("scratch.md"), "barney-corp\n").unwrap();
     std::fs::write(d.join("Barney-Corp.md"), "nothing\n").unwrap();
     dir
@@ -1149,13 +1135,14 @@ fn the_check_of_the_rule_passes_only_the_rule_of_strata_with_an_alert_on_each_ma
 // ---- the verify of a merge group -----------------------------------------------------------
 
 /// A `gh` for `merge-group-verify.sh` in the repository `o/r`. It logs each call to `FAKE_LOG`. The
-/// head commit of pull request 12 is `abc1234def`. The filter of its status prints `FAKE_STATUS`: a
-/// state and a link, with a tab between them. It refuses each other call.
+/// head commit of pull request 12 is `abc1234def`, and its combined status is `FAKE_STATUS`. As
+/// `gh` does, the stand-in gives the status to `jq` with the filter of `--jq`, and prints the
+/// result as text. It refuses each other call.
 const FAKE_STATUS_GH: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   "api repos/o/r/pulls/12 --jq .head.sha") echo abc1234def ;;
-  "api repos/o/r/commits/abc1234def/status --jq "*) printf '%s\n' "$FAKE_STATUS" ;;
+  "api repos/o/r/commits/abc1234def/status --jq "*) printf '%s' "$FAKE_STATUS" | jq -r "$4" ;;
   "api -X POST repos/o/r/statuses/9999aaa "*) ;;
   *) echo "unexpected gh call: $*" >&2; exit 3 ;;
 esac
@@ -1164,8 +1151,19 @@ esac
 /// The branch of the merge group of pull request 12 in the queue of `main`.
 const GROUP_BRANCH: &str = "refs/heads/gh-readonly-queue/main/pr-12-5e6f7a8";
 
-/// Run `merge-group-verify.sh` with `args`, the stand-in `gh`, and `status` as the status of the
-/// head commit. `repo` is `GH_REPO`, or no such variable. Gives the output and the calls of `gh`.
+/// The combined status of the head commit `abc1234def`, as the GitHub API gives it. `state` is the
+/// state of the commit, and `statuses` is the list of the newest status of each context.
+fn combined_status(state: &str, statuses: serde_json::Value) -> String {
+    let count = statuses.as_array().map_or(0, Vec::len);
+    serde_json::json!({
+        "state": state, "sha": "abc1234def", "total_count": count, "statuses": statuses,
+    })
+    .to_string()
+}
+
+/// Run `merge-group-verify.sh` with `args`, the stand-in `gh`, and `status` as the combined status
+/// of the head commit. `repo` is `GH_REPO`, or no such variable. Gives the output and the calls of
+/// `gh`.
 fn merge_group_verify(args: &[&str], status: &str, repo: Option<&str>) -> (Output, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
     let bin = fake_bin(dir.path(), &[("gh", FAKE_STATUS_GH)]);
@@ -1191,7 +1189,12 @@ fn merge_group_verify_sets_success_with_the_link_when_the_head_of_the_pull_reque
     for branch in [GROUP_BRANCH, other_base] {
         let (o, calls) = merge_group_verify(
             &[branch, "9999aaa"],
-            &format!("success\t{link}"),
+            &combined_status(
+                "success",
+                serde_json::json!([
+                    {"context": "riff/verify", "state": "success", "target_url": link}
+                ]),
+            ),
             Some("o/r"),
         );
         assert!(o.status.success(), "{branch}: {}", text(&o.stderr));
@@ -1213,8 +1216,28 @@ fn merge_group_verify_sets_success_with_the_link_when_the_head_of_the_pull_reque
 
 #[test]
 fn merge_group_verify_sets_failure_and_exits_1_when_the_head_has_no_passed_verify() {
-    for status in ["\t", "failure\thttps://c", "pending\t", "error\t"] {
-        let (o, calls) = merge_group_verify(&[GROUP_BRANCH, "9999aaa"], status, Some("o/r"));
+    for status in [
+        combined_status("pending", serde_json::json!([])),
+        combined_status(
+            "failure",
+            serde_json::json!([
+                {"context": "riff/verify", "state": "failure", "target_url": "https://c"}
+            ]),
+        ),
+        combined_status(
+            "pending",
+            serde_json::json!([
+                {"context": "riff/verify", "state": "pending", "target_url": null}
+            ]),
+        ),
+        combined_status(
+            "failure",
+            serde_json::json!([
+                {"context": "riff/verify", "state": "error", "target_url": null}
+            ]),
+        ),
+    ] {
+        let (o, calls) = merge_group_verify(&[GROUP_BRANCH, "9999aaa"], &status, Some("o/r"));
         assert_eq!(o.status.code(), Some(1), "{status:?}: {}", text(&o.stderr));
         assert_eq!(calls.len(), 3, "{status:?}: {calls:?}");
         assert_eq!(
@@ -1231,6 +1254,58 @@ fn merge_group_verify_sets_failure_and_exits_1_when_the_head_has_no_passed_verif
     }
 }
 
+/// The filter of the script reads three combined statuses. The first holds a success of
+/// `riff/verify` after a failed status of another context. The second holds a failure of
+/// `riff/verify`, and the third holds no status of it.
+#[test]
+fn merge_group_verify_takes_the_state_of_riff_verify_and_not_the_state_of_the_commit() {
+    let link = "https://github.com/o/r/pull/12#issuecomment-1";
+    let cases = [
+        (
+            combined_status(
+                "failure",
+                serde_json::json!([
+                    {"context": "ci/build", "state": "failure", "target_url": "https://c"},
+                    {"context": "riff/verify", "state": "success", "target_url": link},
+                ]),
+            ),
+            0,
+            "-f state=success -f context=riff/verify",
+            "riff/verify is success on 9999aaa",
+        ),
+        (
+            combined_status(
+                "failure",
+                serde_json::json!([
+                    {"context": "riff/verify", "state": "failure", "target_url": link}
+                ]),
+            ),
+            1,
+            "-f state=failure -f context=riff/verify",
+            "(state: failure)",
+        ),
+        (
+            combined_status(
+                "success",
+                serde_json::json!([
+                    {"context": "ci/build", "state": "success", "target_url": "https://c"}
+                ]),
+            ),
+            1,
+            "-f state=failure -f context=riff/verify",
+            "(state: none)",
+        ),
+    ];
+    for (status, code, posted, says) in cases {
+        let (o, calls) = merge_group_verify(&[GROUP_BRANCH, "9999aaa"], &status, Some("o/r"));
+        let printed = format!("{}{}", text(&o.stdout), text(&o.stderr));
+        assert_eq!(o.status.code(), Some(code), "{status}: {printed}");
+        assert_eq!(calls.len(), 3, "{status}: {calls:?}");
+        assert!(calls[2].contains(posted), "{status}: {calls:?}");
+        assert!(printed.contains(says), "{status}: {printed}");
+    }
+}
+
 #[test]
 fn merge_group_verify_sets_no_status_and_exits_2_without_a_merge_group_or_a_repository() {
     let cases: [(&[&str], Option<&str>); 5] = [
@@ -1243,8 +1318,12 @@ fn merge_group_verify_sets_no_status_and_exits_2_without_a_merge_group_or_a_repo
         (&[], Some("o/r")),
         (&[GROUP_BRANCH, "9999aaa"], None),
     ];
+    let passed = combined_status(
+        "success",
+        serde_json::json!([{"context": "riff/verify", "state": "success"}]),
+    );
     for (args, repo) in cases {
-        let (o, calls) = merge_group_verify(args, "success\t", repo);
+        let (o, calls) = merge_group_verify(args, &passed, repo);
         assert_eq!(
             o.status.code(),
             Some(2),

@@ -3,7 +3,8 @@
 //! `tests/common/mod.rs` re-exports this file for the tests of strata. The runner of the book in
 //! xtask includes it with `#[path]`. So the tests and the chapters keep one copy of the settings.
 //! The live scripts are bash: `isolate_git` of `examples/live/lib.sh` gives them the same settings.
-//! The tests of strata and of xtask run git with `git`.
+//! The tests of strata and of xtask run git with `git`. They make a repository with `init_repo`,
+//! and commit its files with `commit_all`.
 
 use std::ffi::OsString;
 use std::process::Command;
@@ -65,4 +66,24 @@ pub fn git(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
         String::from_utf8_lossy(&o.stdout)
     );
     o
+}
+
+/// Make a git repository with no commit in `dir`, on the branch `main`.
+#[cfg(test)]
+pub fn init_repo(dir: &std::path::Path) {
+    git(dir, &["init", "-q", "-b", "main"]);
+}
+
+/// Stage each file of the work tree `dir`.
+#[cfg(test)]
+pub fn stage_all(dir: &std::path::Path) {
+    git(dir, &["add", "."]);
+}
+
+/// Stage each file of the work tree `dir`, and commit it with the message `message`. A commit with
+/// no file is the empty base of a test.
+#[cfg(test)]
+pub fn commit_all(dir: &std::path::Path, message: &str) {
+    stage_all(dir);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", message]);
 }

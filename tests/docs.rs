@@ -1402,7 +1402,7 @@ fn no_file_of_the_tree_uses_the_phrasal_verb_leave_out() {
 fn the_scan_for_leave_out_reads_the_tracked_files_and_not_the_runs_of_the_live_example() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    common::git(root, &["init", "-q"]);
+    common::init_repo(root);
     let write = |path: &str, text: &str| {
         let file = root.join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

@@ -63,7 +63,7 @@ pub use closed_set::schema_values;
 pub use code_block::*;
 pub use code_span::*;
 pub use download::*;
-pub use git::{git, isolate_git};
+pub use git::{commit_all, git, init_repo, isolate_git, stage_all};
 pub use palette::*;
 pub use process::*;
 pub use sentences::*;
@@ -1258,6 +1258,12 @@ pub fn cluster_ref(uid: &str, profile: Option<&str>, pending: bool) -> strata::r
     }
 }
 
+/// `project:<project>/<reference>`: the ref `reference`, read in the project `project`, as
+/// `in_project` of `strata::reference` writes it.
+pub fn in_project(project: &str, reference: &str) -> String {
+    format!("{}{project}/{reference}", strata::reference::PROJECT_PREFIX)
+}
+
 /// The listing that `options` asks for, from the in-memory Palette `api`, read at `t1` with no
 /// progress output.
 pub fn listing(
@@ -1508,6 +1514,16 @@ pub fn lines_of(path: &Path) -> Vec<String> {
         .unwrap()
         .lines()
         .map(str::to_string)
+        .collect()
+}
+
+/// The lines of the log `log` of a stand-in, one for each call. A run that calls no stand-in
+/// writes no log, and gives no line.
+pub fn calls_in(log: &Path) -> Vec<String> {
+    fs::read_to_string(log)
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
         .collect()
 }
 

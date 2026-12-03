@@ -3377,11 +3377,10 @@ impl Gate {
     fn build(base: &str, branch: &str, main_side: &str, merge_ours: bool) -> Gate {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        git(d, &["init", "-q", "-b", "main"]);
+        init_repo(d);
         std::fs::create_dir(d.join("releases")).unwrap();
         std::fs::write(d.join("releases/dev.json"), base).unwrap();
-        git(d, &["add", "."]);
-        git(d, &["commit", "-q", "-m", "the record"]);
+        commit_all(d, "the record");
         git(d, &["checkout", "-q", "-b", "work"]);
         std::fs::write(d.join("releases/dev.json"), branch).unwrap();
         git(d, &["commit", "-qam", "the branch moves dev"]);
@@ -3820,8 +3819,7 @@ fn merge_gate_finds_the_records_that_strata_finds_for_a_pattern() {
     git(d, &["checkout", "-q", "main"]);
     std::fs::create_dir(d.join("releases/prod")).unwrap();
     std::fs::write(d.join("releases/prod/eu.json"), &main_side).unwrap();
-    git(d, &["add", "."]);
-    git(d, &["commit", "-q", "-m", "prod pins the later version"]);
+    commit_all(d, "prod pins the later version");
     git(d, &["checkout", "-q", "work"]);
     git(d, &["merge", "-q", "--no-edit", "main"]);
     std::fs::write(d.join("releases/prod/eu.json"), &branch).unwrap();
@@ -5077,21 +5075,26 @@ fn live_applies_take_the_script_flag_and_the_baseline_restore_turns_it_off() {
     }
 }
 
-/// A `tofu` for lib.sh's applies that refuses a read with `OperationForbidden`: on each apply with
-/// `FAKE_TF_ALWAYS` set, and else on each odd apply. It logs each call and has no outputs.
-const FAKE_TOFU_REFUSED_READ: &str = r#"#!/usr/bin/env bash
+/// A `tofu` for lib.sh's applies that refuses a read with [`OPERATION_FORBIDDEN_CODE`]: on each
+/// apply with `FAKE_TF_ALWAYS` set, and else on each odd apply. It logs each call and has no
+/// outputs.
+fn fake_tofu_refused_read() -> String {
+    format!(
+        r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_TF_LOG"
 case "$*" in
-  *"output -json"*) echo '{}' ;;
+  *"output -json"*) echo '{{}}' ;;
   *" apply "*)
     applies=$(grep -c ' apply ' "$FAKE_TF_LOG")
-    if [ -n "${FAKE_TF_ALWAYS:-}" ] || [ $((applies % 2)) = 1 ]; then
-      echo "Error: OperationForbidden"
+    if [ -n "${{FAKE_TF_ALWAYS:-}}" ] || [ $((applies % 2)) = 1 ]; then
+      echo "Error: {OPERATION_FORBIDDEN_CODE}"
       exit 1
     fi
     echo "Apply complete! Resources: 0 added, 0 changed, 0 destroyed." ;;
 esac
-"#;
+"#
+    )
+}
 
 /// `tf_apply` and `try_apply` of lib.sh run the apply of `tofu_apply`, which runs it again one
 /// time after a refused read. `tf_apply` prints each line of a step, and `try_apply` prints only
@@ -5110,7 +5113,7 @@ fn tf_apply_and_try_apply_run_the_apply_again_one_time_after_a_refused_read() {
         } else {
             &[]
         };
-        let o = lib_probe(root.path(), FAKE_TOFU_REFUSED_READ, &probe, env);
+        let o = lib_probe(root.path(), &fake_tofu_refused_read(), &probe, env);
         // the output of tofu: the refusal, and then the second answer
         let output = std::fs::read_to_string(root.path().join("try.txt")).unwrap();
         let refusals = output
@@ -7399,8 +7402,7 @@ impl Propose {
         git(d, &["clone", "-q", "origin.git", "work"]);
         let work = d.join("work");
         std::fs::write(work.join("README.md"), "the records\n").unwrap();
-        git(&work, &["add", "README.md"]);
-        git(&work, &["commit", "-q", "-m", "first"]);
+        commit_all(&work, "first");
         git(&work, &["push", "-q", "origin", "HEAD:main"]);
         std::fs::write(d.join("calls.log"), "").unwrap();
         Propose { dir }
