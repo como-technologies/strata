@@ -11,7 +11,8 @@
 # The comment starts with the marker <!-- strata -->. A later run finds the comment by that marker
 # and updates it, so a pull request carries one strata comment that follows each push. The label
 # (default repave) is added when summary.maxImpact is at or above the threshold (default repave)
-# and removed otherwise.
+# and removed otherwise. An empty label, or one of only spaces, stops the script with exit 2 before
+# any call.
 # --dry-run prints the comment and the change to the label, and calls no host.
 #
 # --repave asks Palette if the change repaves the cluster, as `strata compare --repave` does, and
@@ -117,7 +118,8 @@ host() { local what=$1; shift; "${host_kind}_$what" "$@"; }
 refs=()
 pr=""
 repo="${GITHUB_REPOSITORY:-}"
-label="repave"
+default_label=repave
+label=$default_label
 threshold="repave"
 repave=""
 dry=""
@@ -147,6 +149,8 @@ else
   [ ${#refs[@]} -eq 2 ] || die "usage: pr-comment.sh <A> <B> [--pr N] [--repo OWNER/REPO] [--host github|gitlab] [--label NAME] [--threshold LEVEL] [--repave] [--dry-run]
        pr-comment.sh --preflight FILE [--pr N] [--repo OWNER/REPO] [--host github|gitlab] [--dry-run]"
 fi
+# the host makes no label with an empty name
+[ -n "${label//[[:space:]]/}" ] || die "the label is empty; give --label the name of a label, such as $default_label"
 
 # The CI variables name the host when nothing else does.
 if [ -z "$host_kind" ]; then

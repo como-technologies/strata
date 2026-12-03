@@ -9,7 +9,8 @@
 # 'releases/**/*.json'.
 #
 # A record can pin a pack of a registry behind the newest version that it can move to. Each such
-# pack has one open issue labeled NAME (default strata-behind). The marker
+# pack has one open issue labeled NAME (default strata-behind). An empty label, or one of only
+# spaces, stops the script with exit 2 before any call. The marker
 # <!-- strata-behind: <pack> <registry uid> --> on the first line of its body finds it. The first
 # run that finds the pack behind opens the issue, and each later run updates it. The first run
 # where each pin of the pack is current closes it with a comment.
@@ -186,7 +187,8 @@ host() { local what=$1; shift; "${host_kind}_$what" "$@"; }
 # ---- arguments -------------------------------------------------------------------------------
 patterns=()
 repo="${GITHUB_REPOSITORY:-}"
-label="strata-behind"
+default_label=strata-behind
+label=$default_label
 label_description="strata: a pack version that a newer version of the registry replaces"
 dry=""
 host_kind=""
@@ -206,6 +208,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#patterns[@]} -gt 0 ] || die "usage: upstream-report.sh <record or pattern>... [--repo OWNER/REPO] [--host github|gitlab] [--label NAME] [--no-impact] [--save FILE] [--dry-run]"
+# a run finds its issues by the label, and the host makes no label with an empty name
+[ -n "${label//[[:space:]]/}" ] || die "the label is empty; give --label the name of a label, such as $default_label"
 
 # The CI variables name the host when nothing else does.
 if [ -z "$host_kind" ]; then

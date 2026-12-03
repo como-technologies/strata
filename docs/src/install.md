@@ -141,29 +141,38 @@ its repositories must allow `actions/checkout` and `sigstore/cosign-installer`.
 `observer-propose.yml`, `observer-publish.yml`, and `preflight-comment.yml`
 install no binary: each one runs one script from the tag.
 
-A call must give each required input, but GitHub accepts an empty value. So the
-first step of each reusable workflow that takes `strata-version` checks its
-required inputs:
+A call must give each required input, but GitHub accepts an empty value. A call
+can also give an empty value to an input with a default. So the first step of
+each reusable workflow that takes `strata-version` checks its required inputs.
+It also checks each input that names a label, a directory, a namespace, the
+records, or a threshold:
 
 | Workflow | The inputs that the first step checks |
 | --- | --- |
-| `comment.yml` | `a`, `b`, `strata-version` |
-| `merge-gate.yml` | `records`, `strata-version` |
-| `observer-propose.yml` | `strata-version` |
-| `observer-publish.yml` | `strata-version` |
+| `comment.yml` | `a`, `b`, `label`, `threshold`, `strata-version` |
+| `merge-gate.yml` | `records`, `rollback-label`, `strata-version` |
+| `observer-propose.yml` | `dir`, `namespace`, `strata-version` |
+| `observer-publish.yml` | `records`, `namespace`, `strata-version` |
 | `preflight-comment.yml` | `strata-version` |
-| `preflight.yml` | `source`, `strata-version` |
+| `preflight.yml` | `source`, `out`, `strata-version` |
 | `promote-gate.yml` | `records`, `strata-version` |
 | `retire-gate.yml` | `version`, `strata-version` |
-| `upstream.yml` | `records`, `strata-version` |
-| `verify.yml` | `records`, `strata-version` |
+| `upstream.yml` | `records`, `label`, `strata-version` |
+| `verify.yml` | `records`, `label`, `strata-version` |
 
 When such an input is empty, or holds only spaces and new lines, the job stops
 with exit `2` before its first checkout. The log and an annotation of the run
 name the input and the form of its value, such as `releases/**/*.json`. The
-message for `strata-version` gives the tag of the release as its example.
+message for an input with a default gives that default as its example. The
+message for `strata-version` gives the tag of the release.
 Without this check, an empty `strata-version` checks out the default branch of
-this repository, and not a release.
+this repository, and not a release. An empty label is the name of no label: see
+[Pull request comments](./automation/pr-comments.md#options).
+
+`strata-version` takes a tag, and not `latest`, because the workflow file comes
+from the tag of the `uses` line. With `latest`, the first step stops the job
+with exit `2`, and its message gives the tag of the release as an example. The
+installer and the GitLab drop-in take `latest`.
 
 ## Check an install
 

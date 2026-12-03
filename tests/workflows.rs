@@ -6,6 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
+use strata::reference::LATEST;
+
 use crate::common::{
     BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, INSTALL_PAGE, INSTALLING_WORKFLOWS, KNURL_PAGE,
     LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, book_file, calls_in, code_spans, executable,
@@ -886,6 +888,46 @@ fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
         .collect()
 }
 
+/// The first step of the reusable workflow `file`, which checks its inputs. `doc` is the workflow.
+fn input_check<'a>(file: &str, doc: &'a serde_yaml::Value) -> &'a serde_yaml::Value {
+    let check = steps(doc).next().expect("a workflow has steps");
+    assert!(
+        check["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("check the input")),
+        "{file}: the check of the inputs is not the first step"
+    );
+    check
+}
+
+/// The inputs of the reusable workflow `doc` that the step `check` reads, in the order of the
+/// file. Each one comes with the variable of the step that holds it.
+fn checked_inputs<'a>(
+    doc: &'a serde_yaml::Value,
+    check: &'a serde_yaml::Value,
+) -> Vec<(&'a str, &'a str)> {
+    doc["on"]["workflow_call"]["inputs"]
+        .as_mapping()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, _)| name.as_str())
+        .filter_map(|input| {
+            check["env"]
+                .as_mapping()
+                .into_iter()
+                .flatten()
+                .find(|(_, value)| value.as_str() == Some(input_expression(input).as_str()))
+                .and_then(|(variable, _)| variable.as_str())
+                .map(|variable| (input, variable))
+        })
+        .collect()
+}
+
+/// True when the input `name` names a label, such as `label` or `rollback-label`.
+fn names_a_label(name: &str) -> bool {
+    name == "label" || name.ends_with("-label")
+}
+
 /// The reusable workflows of `.github/workflows/` that take the input [`STRATA_VERSION`], in
 /// order. The list holds each workflow of [`INSTALLING_WORKFLOWS`], so it is never empty.
 fn workflows_with_strata_version() -> Vec<String> {
@@ -923,37 +965,42 @@ fn example_in_message<'a>(out: &'a str, input: &str) -> &'a str {
         .1
 }
 
-/// A call can give an empty value to a required input. The first step of each workflow that takes
-/// [`STRATA_VERSION`] runs with each required input empty, and with only spaces and a new line.
-/// The inputs before it have the example of their message. The step stops the job with exit 2,
-/// and names the input. The step passes with the example of each input. The example of
-/// [`STRATA_VERSION`] is the tag of this release.
+/// A call can give an empty value to an input. The first step of each workflow that takes
+/// [`STRATA_VERSION`] checks each required input, and each input that names a label. The step runs
+/// with each input that it checks empty, and with only spaces and a new line. The inputs before it
+/// have the example of their message. The step stops the job with exit 2, and names the input. The
+/// step passes with the example of each input. The example of [`STRATA_VERSION`] is the tag of
+/// this release, and the example of an input with a default is its default.
 #[test]
-fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_checkout_and_names_the_input()
-{
+fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_checkout_and_names_it() {
     let tag = format!("v{}", version_of("Cargo.toml"));
     for file in workflows_with_strata_version() {
         let file = file.as_str();
         let doc = workflow(file);
-        let check = steps(&doc).next().expect("a workflow has steps");
+        let check = input_check(file, &doc);
         let step = check["name"].as_str().unwrap_or_default();
-        assert!(
-            step.starts_with("check the input"),
-            "{file}: the check of the inputs is not the first step"
-        );
-        let inputs = required_inputs(&doc);
-        assert!(!inputs.is_empty(), "{file} has no required input to check");
+        let checked = checked_inputs(&doc, check);
+        let inputs = &doc["on"]["workflow_call"]["inputs"];
+        let must: Vec<&str> = required_inputs(&doc)
+            .into_iter()
+            .chain(
+                inputs
+                    .as_mapping()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(name, _)| name.as_str())
+                    .filter(|name| names_a_label(name)),
+            )
+            .collect();
+        assert!(!must.is_empty(), "{file} has no input to check");
+        for input in must {
+            assert!(
+                checked.iter().any(|(name, _)| *name == input),
+                "{file}: the step {step} does not read the input {input}"
+            );
+        }
         let mut examples: Vec<(&str, String)> = Vec::new();
-        for input in inputs {
-            let variable = check["env"]
-                .as_mapping()
-                .into_iter()
-                .flatten()
-                .find(|(_, value)| value.as_str() == Some(input_expression(input).as_str()))
-                .and_then(|(name, _)| name.as_str())
-                .unwrap_or_else(|| {
-                    panic!("{file}: the step {step} does not read the input {input}")
-                });
+        for (input, variable) in checked {
             let given: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
             let stop = |empty: &str| {
                 let mut env = given.clone();
@@ -975,6 +1022,12 @@ fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_checkout_an
                     "{file}: the example is not the tag of this release"
                 );
             }
+            if let Some(default) = inputs[input]["default"].as_str() {
+                assert_eq!(
+                    example, default,
+                    "{file}: the example of {input} is not its default"
+                );
+            }
             examples.push((variable, example));
         }
         let env: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
@@ -987,9 +1040,44 @@ fn a_reusable_workflow_with_an_empty_required_input_stops_before_the_checkout_an
     }
 }
 
+/// No tag is [`LATEST`], so a checkout of it finds no ref. The first step of each workflow that
+/// takes [`STRATA_VERSION`] runs with [`LATEST`] in that input, and a value in each other input that
+/// it checks. The step stops the job with exit 2. Its one line names the input and [`LATEST`], and
+/// gives the tag of this release as its example.
+#[test]
+fn a_reusable_workflow_with_strata_version_latest_stops_before_the_checkout_and_names_the_input() {
+    let tag = format!("v{}", version_of("Cargo.toml"));
+    for file in workflows_with_strata_version() {
+        let file = file.as_str();
+        let doc = workflow(file);
+        let check = input_check(file, &doc);
+        let step = check["name"].as_str().unwrap_or_default();
+        let env: Vec<(&str, &str)> = checked_inputs(&doc, check)
+            .into_iter()
+            .map(|(input, variable)| {
+                let value = if input == STRATA_VERSION { LATEST } else { "x" };
+                (variable, value)
+            })
+            .collect();
+        let run = run_step(file, step, &env, &[]);
+        let out = text(&run.output.stdout);
+        assert_eq!(run.output.status.code(), Some(2), "{file}: {out}");
+        let input = STRATA_VERSION;
+        let prefix = format!("::error::The input {input} ");
+        let example = format!(", such as \"{tag}\".\n");
+        assert!(
+            out.lines().count() == 1
+                && out.starts_with(&prefix)
+                && out.contains(LATEST)
+                && out.ends_with(&example),
+            "{file}: {out}"
+        );
+    }
+}
+
 /// The section "The reusable workflows" of the install page has a table of the inputs that the
-/// first step of each workflow checks. The test reads the table and the required inputs of each
-/// workflow that takes [`STRATA_VERSION`].
+/// first step of each workflow checks. The test reads the table and the inputs that the first step
+/// of each workflow that takes [`STRATA_VERSION`] reads.
 #[test]
 fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_checks() {
     let section = page_section(&book_file(INSTALL_PAGE), "### The reusable workflows");
@@ -1007,9 +1095,9 @@ fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_
         .into_iter()
         .map(|file| {
             let doc = workflow(&file);
-            let inputs = required_inputs(&doc)
+            let inputs = checked_inputs(&doc, input_check(&file, &doc))
                 .into_iter()
-                .map(str::to_string)
+                .map(|(input, _)| input.to_string())
                 .collect();
             (file, inputs)
         })
