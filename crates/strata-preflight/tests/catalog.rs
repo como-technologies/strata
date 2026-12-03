@@ -34,7 +34,7 @@ use strata_preflight::probe::{
 };
 use strata_preflight::report;
 use strata_preflight::rule::{
-    Catalog, Check, Evidence, EvidenceKind, ExecCheck, Owner, PaletteCheck, Rule, Severity,
+    Catalog, Check, Evidence, EvidenceKind, ExecCheck, Owner, PaletteCheck, Rule, Severity, Status,
 };
 use strata_preflight::world;
 
@@ -521,6 +521,15 @@ const SSH_KEY_FORMAT: &str = "ssh-key-format";
 /// The rule of the IAM roles for the service accounts of EKS. Its check fails an empty policy ARN.
 const EKS_IRSA_ROLES: &str = "eks-irsa-roles";
 
+/// The rule of the cloud types of each pack, which the catalog of Palette gives.
+const PACK_CLOUD_SUPPORT: &str = "pack-cloud-support";
+
+/// The rule of a worker pool that skips the Kubernetes upgrade.
+const SKIP_K8S_UPGRADE: &str = "skip-k8s-upgrade";
+
+/// The rule of strata that proposes the CSI pack of GKE.
+const GKE_CSI_BUILTIN: &str = "gke-csi-builtin";
+
 /// The rows of the catalog of #91, in the order of its three comments. A row that
 /// `ANSWERED_BY_THE_ROUTE` names is not here.
 const ISSUE_IDS: &[&str] = &[
@@ -598,18 +607,18 @@ const ISSUE_IDS: &[&str] = &[
     "eks-version-not-offered",
     "eks-addon-version",
     "ccm-version",
-    "pack-cloud-support",
+    PACK_CLOUD_SUPPORT,
     "engine-repave-rules",
     "eks-repave-answers",
     "gke-repave-answers",
-    "skip-k8s-upgrade",
+    SKIP_K8S_UPGRADE,
     // storage and CSI
     "csi-crash-after-running",
     "eks-default-storageclass",
     "eks-csi-iam",
     "kms",
     "eks-encryption-fixed",
-    "gke-csi-builtin",
+    GKE_CSI_BUILTIN,
     "storageclass-immutable",
     "pvc-lb-leftover",
     // images and registries
@@ -1541,7 +1550,7 @@ fn when_of(rule: &Rule, doc: serde_json::Value, jq: &Jq) -> serde_json::Value {
 #[test]
 fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that_takes_the_flag() {
     let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("skip-k8s-upgrade").unwrap();
+    let rule = catalog.rule(SKIP_K8S_UPGRADE).unwrap();
     for engine in ["aws", "gcp", "azure", "maas", "vsphere", "edge"] {
         assert!(rule.applies_to(engine), "{engine}");
     }
@@ -1564,8 +1573,10 @@ fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that
         if noted {
             assert_eq!(
                 out.messages,
-                ["worker pool worker-pool sets skipK8sUpgrade enabled: a Kubernetes bump does \
-                  not roll this pool, so the repave level of strata does not hold for it"]
+                [
+                    "worker pool worker-pool sets skipK8sUpgrade enabled: a Kubernetes bump does \
+                  not roll this pool, so the repave level of strata does not hold for it"
+                ]
             );
         } else {
             assert_eq!(out.verdict, Verdict::Passed, "pool {pool}, {value}");
@@ -1596,9 +1607,11 @@ fn maas_os_image_reads_the_image_annotations_and_not_the_name_or_the_version_of_
     let doc = derived_again(&doc);
     assert_eq!(
         outcome_of(rule, doc, &jq).messages,
-        ["OS pack ubuntu-maas of profile maas-stack gives the image u-1604-0-k-1323-0: Palette \
+        [
+            "OS pack ubuntu-maas of profile maas-stack gives the image u-1604-0-k-1323-0: Palette \
           maps u-1804, u-2004, u-2204, and u-2404 to a MAAS base image, and refuses \
-          u-1604-0-k-1323-0 with \"unsupported image\""]
+          u-1604-0-k-1323-0 with \"unsupported image\""
+        ]
     );
 
     // an empty annotation of the Kubernetes pack is missing
@@ -1608,9 +1621,11 @@ fn maas_os_image_reads_the_image_annotations_and_not_the_name_or_the_version_of_
     let doc = derived_again(&doc);
     assert_eq!(
         outcome_of(rule, doc, &jq).messages,
-        ["OS pack ubuntu-maas of profile maas-stack: the image annotations k8s_version of the OS \
+        [
+            "OS pack ubuntu-maas of profile maas-stack: the image annotations k8s_version of the OS \
           and Kubernetes packs are missing or empty, so Palette names no image, and the cluster \
-          stops in Provisioning with MissingPackImageAnnotations"]
+          stops in Provisioning with MissingPackImageAnnotations"
+        ]
     );
 
     // with no pack document, nothing shows the annotations
@@ -1623,8 +1638,10 @@ fn maas_os_image_reads_the_image_annotations_and_not_the_name_or_the_version_of_
     let doc = fixture::load(&fixture_path("maas", "byoi-no-override.json")).unwrap();
     assert_eq!(
         outcome_of(rule, doc, &jq).messages,
-        ["OS pack generic-byoi of profile maas-stack lacks pack.osImageOverride: Palette refuses \
-          it with \"generic-byoi pack requires osImageOverride\""]
+        [
+            "OS pack generic-byoi of profile maas-stack lacks pack.osImageOverride: Palette refuses \
+          it with \"generic-byoi pack requires osImageOverride\""
+        ]
     );
 }
 
@@ -1666,8 +1683,10 @@ fn edge_two_node_finds_k3s_by_the_engine_annotation_of_a_pack_and_not_by_its_nam
     // with the mode off, a priority on a host of any pool is refused
     assert_eq!(
         messages("two-node-off-worker-priority.json"),
-        ["twoNodeCandidatePriority is set on 1 host and isTwoNodeCluster is off: Palette refuses \
-          it with TwoNodeClusterNotEnabled"]
+        [
+            "twoNodeCandidatePriority is set on 1 host and isTwoNodeCluster is off: Palette refuses \
+          it with TwoNodeClusterNotEnabled"
+        ]
     );
 }
 
@@ -1678,19 +1697,25 @@ fn edge_two_node_finds_k3s_by_the_engine_annotation_of_a_pack_and_not_by_its_nam
 #[test]
 fn gke_csi_builtin_is_a_rule_of_strata_that_follows_the_cloud_types_of_the_pack_catalog() {
     let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("gke-csi-builtin").unwrap();
-    assert_eq!(rule.status.as_str(), "proposed");
-    assert!(rule.what.starts_with("This is a rule of strata"), "{}", rule.what);
+    let rule = catalog.rule(GKE_CSI_BUILTIN).unwrap();
+    assert_eq!(rule.status, Status::Proposed);
+    assert!(
+        rule.what.starts_with("This is a rule of strata"),
+        "{}",
+        rule.what
+    );
     let jq = Jq::new();
     let load = |file: &str| fixture::load(&fixture_path("gke", file)).unwrap();
     assert_eq!(
         outcome_of(rule, load("portworx-csi.json"), &jq).messages,
-        ["pack csi-portworx-generic@3.6.0 is a CSI pack that the catalog takes for GKE: Palette \
+        [
+            "pack csi-portworx-generic@3.6.0 is a CSI pack that the catalog takes for GKE: Palette \
           installs it beside the Persistent Disk CSI driver of GKE, and strata proposes \
-          gke-csi-gcp-driver"]
+          gke-csi-gcp-driver"
+        ]
     );
     assert_eq!(when_of(rule, load("second-csi.json"), &jq), false);
-    let support = catalog.rule("pack-cloud-support").unwrap();
+    let support = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
     assert_eq!(
         outcome_of(support, load("second-csi.json"), &jq).messages,
         ["pack csi-gcp-driver@1.15.4 of profile strata-live-profile supports gcp, not gke"]
@@ -1785,14 +1810,18 @@ fn edge_overlay_cidr_reads_an_ipv6_cidr_and_names_the_refusal_of_an_ipv6_vip() {
     };
     assert_eq!(
         messages("overlay-ipv6-cidr.json"),
-        ["controlPlaneEndpoint.host 100.64.128.1 is outside the overlay CIDR fd00:64::/64: \
-          Palette refuses the create with IPNotWithinCidrRange"]
+        [
+            "controlPlaneEndpoint.host 100.64.128.1 is outside the overlay CIDR fd00:64::/64: \
+          Palette refuses the create with IPNotWithinCidrRange"
+        ]
     );
     assert_eq!(
         messages("overlay-ipv6-vip.json"),
-        ["controlPlaneEndpoint.host fd00:64::1 is an IPv6 address: the validate route and the \
+        [
+            "controlPlaneEndpoint.host fd00:64::1 is an IPv6 address: the validate route and the \
           create refuse an IPv6 control plane endpoint with the overlay network \
-          (EdgeNativeConfigNotSupported)"]
+          (EdgeNativeConfigNotSupported)"
+        ]
     );
 }
 
@@ -3264,10 +3293,10 @@ fn the_shared_definitions_in_a_reproduce_line_give_the_answer_of_the_engine() {
         "::ffff:10.1.1.1",
         "fd00::zz",
         "1:2:3:4:5:6:7:8:9",
-        "lab",
-        "lab.example.com.",
+        "ntp",
+        "ntp.example.com.",
         "_srv.lab",
-        "lab example",
+        "ntp example",
         "",
     ]
     .map(|text| serde_json::json!(text));

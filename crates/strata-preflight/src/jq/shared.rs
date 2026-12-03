@@ -80,6 +80,17 @@ mod tests {
     use crate::jq::Jq;
     use serde_json::json;
 
+    /// The names of [`SHARED`], in the order of the table.
+    const NAMES: [&str; 5] = {
+        let [a, b, c, d, e] = SHARED;
+        [a.0, b.0, c.0, d.0, e.0]
+    };
+
+    /// The text of the shared definition `name`.
+    fn text_of(name: &str) -> &'static str {
+        SHARED.iter().find(|(n, _)| *n == name).unwrap().1
+    }
+
     #[test]
     fn each_shared_definition_parses_to_one_definition() {
         assert_eq!(defs().count(), SHARED.len());
@@ -92,18 +103,22 @@ mod tests {
     /// put the definitions in the order of the table.
     #[test]
     fn a_program_gets_each_definition_that_it_names_and_each_one_that_those_name_in_order() {
-        let text = |name: &str| SHARED.iter().find(|(n, _)| *n == name).unwrap().1;
+        let [or_cluster, annotations, ipv4, ipv6, dns] = NAMES;
         assert_eq!(
-            named_by(".host | is_dns_name"),
-            [text("is_ipv4"), text("is_dns_name")]
+            named_by(&format!(".host | {dns}")),
+            [text_of(ipv4), text_of(dns)]
         );
         assert_eq!(
-            named_by("is_ipv6 or is_ipv4"),
-            [text("is_ipv4"), text("is_ipv6")]
+            named_by(&format!("{ipv6} or {ipv4}")),
+            [text_of(ipv4), text_of(ipv6)]
         );
         assert_eq!(
-            named_by(r#"layer_annotations("os")"#),
-            [text("layer_annotations")]
+            named_by(&format!(".cluster | {or_cluster}(.x)")),
+            [text_of(or_cluster)]
+        );
+        assert_eq!(
+            named_by(&format!("{annotations}(\"os\")")),
+            [text_of(annotations)]
         );
         assert!(named_by(".entity.spec").is_empty());
         for (at, (name, text)) in SHARED.iter().enumerate() {
@@ -114,32 +129,84 @@ mod tests {
 
     #[test]
     fn the_address_definitions_read_an_address_as_palette_reads_it() {
+        let [_, _, ipv4, ipv6, dns] = NAMES;
         let jq = Jq::new();
         let is = |definition: &str, text: &str| {
             jq.first("t", definition, &json!(text), None).unwrap() == json!(true)
         };
         for text in ["10.10.154.252", "0.0.0.0", "255.255.255.255"] {
-            assert!(is("is_ipv4", text), "{text}");
+            assert!(is(ipv4, text), "{text}");
         }
-        for text in ["256.1.1.1", "010.1.1.1", "1.1.1", "1.1.1.1.1", "1.1.1.1/24", "", "::1"] {
-            assert!(!is("is_ipv4", text), "{text}");
+        for text in [
+            "256.1.1.1",
+            "010.1.1.1",
+            "1.1.1",
+            "1.1.1.1.1",
+            "1.1.1.1/24",
+            "",
+            "::1",
+        ] {
+            assert!(!is(ipv4, text), "{text}");
         }
-        for text in ["::", "::1", "fd00::154", "1:2:3:4:5:6:7:8", "::ffff:10.1.1.1", "FE80::1"] {
-            assert!(is("is_ipv6", text), "{text}");
+        for text in [
+            "::",
+            "::1",
+            "fd00::154",
+            "1:2:3:4:5:6:7:8",
+            "::ffff:10.1.1.1",
+            "FE80::1",
+        ] {
+            assert!(is(ipv6, text), "{text}");
         }
-        for text in ["fd00::zz", "1::2::3", "1:2:3:4:5:6:7:8:9", "fe80::1%eth0", ":1", "1:", "1.2.3.4"] {
-            assert!(!is("is_ipv6", text), "{text}");
+        for text in [
+            "fd00::zz",
+            "1::2::3",
+            "1:2:3:4:5:6:7:8:9",
+            "fe80::1%eth0",
+            ":1",
+            "1:",
+            "1.2.3.4",
+        ] {
+            assert!(!is(ipv6, text), "{text}");
         }
-        for text in ["lab", "lab.example.com", "lab.example.com.", "_srv.lab", "a-.b", "999.1.1.1"] {
-            assert!(is("is_dns_name", text), "{text}");
+        for text in [
+            "ntp",
+            "ntp.example.com",
+            "ntp.example.com.",
+            "_srv.ntp",
+            "a-.b",
+            "999.1.1.1",
+        ] {
+            assert!(is(dns, text), "{text}");
         }
-        for text in ["", "-lab", "10.1.1.1", "lab..example", "lab example", "fd00::1", &"a".repeat(64)] {
-            assert!(!is("is_dns_name", text), "{text}");
+        for text in [
+            "",
+            "-ntp",
+            "10.1.1.1",
+            "ntp..example",
+            "ntp example",
+            "fd00::1",
+            &"a".repeat(64),
+        ] {
+            assert!(!is(dns, text), "{text}");
         }
     }
 
     #[test]
+    fn or_cluster_gives_the_value_of_the_cluster_for_an_empty_or_missing_field() {
+        let [or_cluster, ..] = NAMES;
+        let jq = Jq::new();
+        let program = format!(". as $w | .pool | {or_cluster}($w.cluster)");
+        let take = |world: serde_json::Value| jq.first("t", &program, &world, None).unwrap();
+        assert_eq!(take(json!({"pool": "p", "cluster": "c"})), json!("p"));
+        assert_eq!(take(json!({"pool": "", "cluster": "c"})), json!("c"));
+        assert_eq!(take(json!({"cluster": "c"})), json!("c"));
+        assert_eq!(take(json!({"pool": ""})), json!(""));
+    }
+
+    #[test]
     fn layer_annotations_gives_the_annotations_of_the_first_pack_of_the_layer() {
+        let [_, annotations, ..] = NAMES;
         let world = json!({
             "profiles": [{"packs": [
                 {"layer": "os", "packUid": "os-1"},
@@ -152,12 +219,12 @@ mod tests {
             },
         });
         let jq = Jq::new();
-        let annotations = |layer: &str| {
-            jq.first("t", &format!("layer_annotations(\"{layer}\")"), &world, None)
+        let of = |layer: &str| {
+            jq.first("t", &format!("{annotations}(\"{layer}\")"), &world, None)
                 .unwrap()
         };
-        assert_eq!(annotations("os"), json!({"os_version": "u-2204"}));
-        assert_eq!(annotations("k8s"), json!({}));
-        assert_eq!(annotations("csi"), json!({}));
+        assert_eq!(of("os"), json!({"os_version": "u-2204"}));
+        assert_eq!(of("k8s"), json!({}));
+        assert_eq!(of("csi"), json!({}));
     }
 }
