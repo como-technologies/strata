@@ -2213,7 +2213,7 @@ fn stuck_cluster_routes(routes: &Path, kubeconfig: bool) {
     )
     .unwrap();
     std::fs::write(
-        routes.join("v1_events_components_spectrocluster_c-1"),
+        routes.join(Stage::route_key(&cluster_events_route("c-1"))),
         r#"{"items":[{"reason":"CSIInstallFailed","message":"CSI install failed"}]}"#,
     )
     .unwrap();
@@ -2224,6 +2224,17 @@ fn stuck_cluster_routes(routes: &Path, kubeconfig: bool) {
         )
         .unwrap();
     }
+}
+
+/// The stand-in `curl` with the routes `routes` got the GET of the events of the cluster `uid`,
+/// with a page of 100 events.
+fn assert_asked_a_page_of_100_events(routes: &Path, uid: &str) {
+    let key = Stage::route_key(&cluster_events_route(uid));
+    let request = std::fs::read_to_string(routes.join(format!("sent/GET_{key}.request"))).unwrap();
+    assert!(
+        request.contains("query=limit=100"),
+        "Palette answers 500 for more than 100 events a page: {request}"
+    );
 }
 
 fn run_live(script: &str, args: &[&str], root: &Path, extra: &[(&str, &str)]) -> Output {
@@ -2325,11 +2336,7 @@ fn tenant_sh_diagnose_saves_what_holds_a_cluster_without_keeping_its_kubeconfig(
         !kubeconfig_request.contains(JSON_TYPE),
         "asked for JSON, Palette answers {{\"Reader\":{{}}}} instead of the kubeconfig: {kubeconfig_request}"
     );
-    let events_request = sent("GET_v1_events_components_spectrocluster_c-1.request");
-    assert!(
-        events_request.contains("query=limit=100"),
-        "Palette answers 500 for more than 100 events a page: {events_request}"
-    );
+    assert_asked_a_page_of_100_events(&root.path().join("routes"), "c-1");
     let kubectl = std::fs::read_to_string(root.path().join("kubectl.log")).unwrap();
     assert!(
         kubectl.contains("-n cluster-c-1 logs deploy/palette-controller-manager --all-containers"),
@@ -2637,7 +2644,7 @@ fn tenant_sh_cluster_shows_the_latest_events_of_a_cluster_that_is_not_settled() 
     )
     .unwrap();
     std::fs::write(
-        routes.join("v1_events_components_spectrocluster_c-1"),
+        routes.join(Stage::route_key(&cluster_events_route("c-1"))),
         r#"{"items":[
             {"metadata":{"creationTimestamp":"2026-09-17T03:44:39.000Z"},"reason":"Deleted","message":"Cluster barney has been deleted"},
             {"metadata":{"creationTimestamp":"2026-09-17T03:44:36.000Z"},"reason":"SuccessfulDeleteSecurityGroup","message":"Deleted cluster managed SecurityGroup \"sg-1\""},
@@ -2652,6 +2659,35 @@ fn tenant_sh_cluster_shows_the_latest_events_of_a_cluster_that_is_not_settled() 
         text(&o.stdout),
         "barney c-1: Deleting\n  not done: DeProvisionDone: ApplyingClusterSpec\n  event 03:44:36 SuccessfulDeleteSecurityGroup: Deleted cluster managed SecurityGroup \"sg-1\"\n  event 03:44:39 Deleted: Cluster barney has been deleted\n  event 03:44:39 SuccessfulDeleteVPC: Deleted managed VPC \"vpc-1\"\n",
         "the three latest events, oldest first, show a deletion that is moving"
+    );
+    assert_asked_a_page_of_100_events(&routes, "c-1");
+}
+
+/// `api.sh events` reads the events of a cluster from `events_route` of `palette-curl.sh`: one page
+/// of 100 events. With no cluster, it prints its usage and exits 2.
+#[test]
+fn api_sh_events_gets_a_page_of_100_events_of_the_cluster_from_events_route() {
+    let root = tempfile::tempdir().unwrap();
+    let routes = root.path().join("routes");
+    std::fs::create_dir_all(&routes).unwrap();
+    let events = r#"{"items":[{"reason":"one event"}]}"#;
+    std::fs::write(
+        routes.join(Stage::route_key(&cluster_events_route("c-1"))),
+        events,
+    )
+    .unwrap();
+
+    let o = run_live("api.sh", &["events", "c-1"], root.path(), &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(text(&o.stdout), events);
+    assert_asked_a_page_of_100_events(&routes, "c-1");
+
+    let o = run_live("api.sh", &["events"], root.path(), &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
+    assert!(
+        text(&o.stderr).contains("usage: api.sh events CLUSTER_UID"),
+        "{}",
+        text(&o.stderr)
     );
 }
 
@@ -5473,17 +5509,14 @@ exit 0
 /// sync ends at once. The wait for the clear of the flag ends at once. The profile that pins the
 /// pack under a floating tag moves at once.
 fn registry_stage(more: serde_json::Value) -> Stage {
-    let mut outputs = serde_json::json!({
+    let outputs = serde_json::json!({
         "project_uid": "p-1", "cluster_uid": "c-a", "region": "us-east-2",
         "aws_profile": "spectro-admin", "owned_registry_uid": "reg-1",
         "owned_registry_name": "strata-live-registry", "owned_registry_host": "host.example",
         "owned_repository": "host.example/strata/strata-live-pack",
         "owned_pack_name": "strata-live-pack", "owned_profile_uid": "own-1",
     });
-    for (k, v) in more.as_object().unwrap() {
-        outputs[k] = v.clone();
-    }
-    let mut stage = Stage::new(outputs);
+    let mut stage = Stage::new(merged(outputs, more));
     fake_bin(stage.root.path(), &[("aws", FAKE_AWS), ("oras", FAKE_ORAS)]);
     std::fs::write(stage.path("aws/list-images"), "[]\n").unwrap();
     // the profile route of the stand-in keeps the flag, so the wait for the clear ends at once
@@ -9370,10 +9403,7 @@ fn validate_packs_sh_stage_7_sends_the_update_of_a_move_that_adds_a_required_var
     let compared = serde_json::json!({
         "paletteValidation": {"clusterUid": FRED_UID, "accepts": true},
         "updateChecks": {"requiredVariables": {"code": INVALID_VARIABLE_CODE, "names": ["owner"]}}});
-    let refused = error_body(
-        INVALID_VARIABLE_CODE,
-        "spectrocluster variable is invalid due to default value can't be empty for required variable 'owner'",
-    );
+    let refused = error_body(INVALID_VARIABLE_CODE, &required_variable_message("owner"));
     let (stage, steps) = move_stage(&VARIABLES_MOVE, &compared, 500, &refused);
     assert!(!steps.contains("FAIL"), "{steps}");
     passed(
@@ -9391,7 +9421,7 @@ fn validate_packs_sh_stage_7_sends_the_update_of_a_move_that_adds_a_required_var
     replaced_with(&stage, &VARIABLES_MOVE);
 
     // the refusal names another variable: the check fails
-    let other = refused.replace("'owner'", "'region'");
+    let other = error_body(INVALID_VARIABLE_CODE, &required_variable_message("region"));
     let (_, steps) = move_stage(&VARIABLES_MOVE, &compared, 500, &other);
     failed(&steps, &["variables-refused"]);
 }
@@ -11944,16 +11974,17 @@ case "$1" in
     echo uid-1 > "$obs/uid" ;;
   detach) rm -f "$obs/attached" "$obs/replicas" "$obs/uid" ;;
   delete) rm -f "$obs/profile.exists"; echo "deleted profile $2" ;;
+  events)
+    [ "$2" = c-a ] || { echo "api.sh: no cluster $2" >&2; exit 2; }
+    echo '{"items":[
+      {"metadata":{"creationTimestamp":"2099-01-01T00:00:00.000Z"},"reason":"after","message":"an event after the edit"},
+      {"metadata":{"creationTimestamp":"2001-01-01T00:00:00.000Z"},"reason":"before","message":"an event before the run"}]}' ;;
   get)
     case "$2" in
       /v1/spectroclusters/c-a)
         echo '{"status":{"packs":[
           {"name":"barney-config","profileUid":"hp-1","condition":{"type":"Ready","status":"True"}},
           {"name":"strata-live-config","profileUid":"ad-1","condition":{"type":"Ready","status":"True"}}]}}' ;;
-      "/v1/events/components/spectrocluster/c-a?limit=100")
-        echo '{"items":[
-          {"metadata":{"creationTimestamp":"2099-01-01T00:00:00.000Z"},"reason":"after","message":"an event after the edit"},
-          {"metadata":{"creationTimestamp":"2001-01-01T00:00:00.000Z"},"reason":"before","message":"an event before the run"}]}' ;;
       *) echo "api.sh: no route $2" >&2; exit 2 ;;
     esac ;;
   *) echo "api.sh: no stand-in for $1" >&2; exit 2 ;;
@@ -12631,8 +12662,7 @@ fn masked_stage(runs: &str, variables: &serde_json::Value, compared: &serde_json
     let bin = stage.path("masked-bin");
     std::fs::create_dir_all(&bin).unwrap();
     executable(&bin.join("kubectl"), FAKE_KUBECTL_MASKED);
-    let path = format!("{}:{}", bin.display(), path_with(&stage.path("bin")));
-    stage.env("PATH", &path);
+    stage.bin_first(&bin);
     stage.env("FAKE_MASKED", masked.to_str().unwrap());
     stage.env("PROPAGATION_MINUTES", "1");
     stage
@@ -12843,9 +12873,7 @@ fn masked_default_sh_fails_the_move_that_palette_refuses_and_deletes_the_version
         stage.path(&format!("routes/{key}.refusal")),
         error_body(
             INVALID_VARIABLE_CODE,
-            &format!(
-                "spectrocluster variable is invalid due to default value can't be empty for required variable '{MASKED_VARIABLE}'"
-            ),
+            &required_variable_message(MASKED_VARIABLE),
         ),
     )
     .unwrap();
@@ -14733,17 +14761,40 @@ fn no_file_of_the_live_example_reads_a_pull_token_or_makes_a_pull_secret() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-/// The id and the expected exit of each check that a script runs: the two words after `check` on
-/// each line that starts with it.
+/// The id and the expected exit of each check that the script `script` of `examples/live/` runs,
+/// from [`checks_of`].
 fn script_checks(script: &str) -> Vec<(String, String)> {
-    repo_file(&format!("examples/live/{script}"))
-        .lines()
-        .filter_map(|l| l.trim_start().strip_prefix("check "))
-        .filter_map(|rest| {
-            let mut words = rest.split_whitespace().map(str::to_string);
-            Some((words.next()?, words.next()?))
-        })
-        .collect()
+    checks_of(&repo_file(&format!("examples/live/{script}")))
+}
+
+/// The two words after each command `check` of the shell text `code`, in the order of the text. A
+/// command starts a line that is no comment, or follows a word of [`a_command_follows`].
+fn checks_of(code: &str) -> Vec<(String, String)> {
+    let mut checks = Vec::new();
+    for line in code_lines(code) {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        for (at, word) in words.iter().enumerate() {
+            let starts = at == 0 || a_command_follows(words[at - 1]);
+            if *word == "check"
+                && starts
+                && let [id, want, ..] = &words[at + 1..]
+            {
+                checks.push((id.to_string(), want.to_string()));
+            }
+        }
+    }
+    checks
+}
+
+/// True when a command of the shell can follow the word `word` on its line. Such a word is an
+/// operator such as `||`, or a keyword such as `then`. It can also end with `;`, or with the `)` of
+/// a case pattern.
+fn a_command_follows(word: &str) -> bool {
+    word.ends_with([';', ')'])
+        || [
+            "||", "&&", "!", "{", "(", "if", "then", "elif", "else", "do", "while", "until",
+        ]
+        .contains(&word)
 }
 
 /// The ids of the checks that a script runs, in the order of [`script_checks`].
@@ -14771,6 +14822,51 @@ fn assert_page_names_each_check(script: &str) {
     in_script.sort();
     on_page.sort();
     assert_eq!(in_script, on_page, "{script}");
+}
+
+/// A check can start its line, follow `||` or `&&`, or follow the pattern of a case. A word
+/// `check` in a text or in a comment starts no check.
+#[test]
+fn the_reader_of_the_checks_finds_a_check_after_a_list_operator_or_a_case_pattern_and_none_in_a_text()
+ {
+    let code = r#"check first 0 'the first check' -- true
+  [ -z "$N" ] || check after-or 0 "$ref deleted" -- "$live/api.sh" delete "$N"
+  [ -n "$N" ] && check after-and '?' 'a check after a test' -- true
+  aws|eks) check in-case 0 "the inventory" -- true ;;
+  said="the value that the check wants"
+  # check in-comment 0 'a comment'
+echo "== 5: delete both versions and check the baseline"
+"#;
+    let found = checks_of(code);
+    let found: Vec<(&str, &str)> = found
+        .iter()
+        .map(|(id, want)| (id.as_str(), want.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("first", "0"),
+            ("after-or", "0"),
+            ("after-and", "'?'"),
+            ("in-case", "0"),
+        ]
+    );
+}
+
+/// `masked-default.sh` and `observer-clusters.sh` each run a check after `||`, and the page names
+/// it.
+#[test]
+fn the_page_of_live_runs_names_each_check_of_masked_default_sh_and_of_observer_clusters_sh() {
+    for (script, after_or) in [
+        ("masked-default.sh", "masked-delete"),
+        ("observer-clusters.sh", "filter-delete"),
+    ] {
+        assert!(
+            script_check_ids(script).iter().any(|id| id == after_or),
+            "{script} lacks {after_or}"
+        );
+        assert_page_names_each_check(script);
+    }
 }
 
 #[test]
@@ -19517,7 +19613,6 @@ fn pebbles_profiles() -> Vec<(&'static str, &'static str, Vec<String>)> {
 /// The OpenTofu outputs of wilma and pebbles at their baseline. wilma also runs the profile of the
 /// tenant.
 fn boundary_outputs() -> serde_json::Value {
-    let mut outputs = platform_outputs();
     let on: serde_json::Map<String, serde_json::Value> = pebbles_profiles()
         .into_iter()
         .map(|(key, uid, _)| (key.to_string(), serde_json::json!(uid)))
@@ -19539,9 +19634,8 @@ fn boundary_outputs() -> serde_json::Value {
         "set_selector": format!("{TAG_PREFIX}hub=wilma"),
         "workload_profile_names": ["pebbles-release", "pebbles-apps", "wilma-data", "wilma-control"],
     });
-    let map = outputs.as_object_mut().unwrap();
-    map.extend(extra.as_object().unwrap().clone());
-    map["on_cluster"]["shared"] = serde_json::json!(SHARED_UID);
+    let mut outputs = merged(platform_outputs(), extra);
+    outputs["on_cluster"]["shared"] = serde_json::json!(SHARED_UID);
     outputs
 }
 
