@@ -273,10 +273,21 @@ no tag. So strata cannot find such a key or such a `kind`.
 
 So each mask that reads keys refuses a text that can hold the tag. They are the
 masks of the values of a pack and of a cluster group, and of the content of a
-manifest. A text can hold the tag when it holds `!!binary`, a verbatim tag
-`!<`, a `%TAG` directive, or `!!` and a `%`. A `%` can write a letter of a tag
-with an escape. The parser gives no tag, so strata also refuses the tag on a
-value.
+manifest. The parser gives no tag, so strata also refuses the tag on a value.
+
+Strata reads each tag token as YAML reads it. A tag token starts with `!` at
+the start of a line, or after a blank, a quote, `,`, `[`, `]`, `{`, `}`, `?`,
+or `:`. It stops at the next of these characters, or at the end of the line. A
+text can hold the tag when it holds one of these:
+
+- the tag token `!!binary`;
+- a tag token that starts with `!!` and holds a `%`, because a `%` can write a
+  letter of a tag with an escape;
+- a verbatim tag token, which starts with `!<`;
+- a `%TAG` directive at the start of a line.
+
+So a `!!` in a comment and a `%` in a value, such as `25%`, do not stop a
+record. A comment that holds such a tag token stops it.
 
 A record of such a text gives `serialize`, which names the pack, the manifest,
 or the values of the cluster group. `--raw-dir` and `save_dir` save no file. A

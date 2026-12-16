@@ -14,16 +14,45 @@ use crate::error::Result;
 /// The tag of binary data, in the short form that a text writes most often.
 pub(super) const BINARY_TAG: &str = "!!binary";
 
+/// The line breaks of go-yaml: a line feed, a carriage return, and the Unicode breaks NEL, LS, and
+/// PS.
+const LINE_BREAKS: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+
+/// The byte order mark. go-yaml skips it at the start of a line.
+const BOM: char = '\u{feff}';
+
+/// The characters that start and stop a tag token in a line. go-yaml can read a tag after each of
+/// them: a blank, the byte order mark, a quote, an indicator of a flow collection, `?`, and `:`.
+/// The tag of binary data holds none of them, so a stop in a tag cannot hide the tag.
+const TOKEN_BOUNDS: [char; 12] = [' ', '\t', BOM, '"', '\'', ',', '[', ']', '{', '}', '?', ':'];
+
 /// True when `text` can hold a node with the tag of binary data.
 ///
-/// A text can write the tag as [`BINARY_TAG`], or as a verbatim tag, `!<...>`. A `%TAG` directive
-/// can give a handle the prefix of the tag. A `%` after the handle `!!` can write a letter of
-/// `binary` with an escape, such as `%61`. So the result can be true for text with no such tag.
+/// The check reads each tag token as YAML reads it. A tag token starts with `!` at the start of a
+/// line or after a [bound](TOKEN_BOUNDS). It stops at the next bound or at the end of the line.
+/// The result is true for each of these:
+///
+/// - the tag token [`BINARY_TAG`];
+/// - a tag token that starts with `!!` and holds a `%`, which can write a letter of `binary` with an
+///   escape, such as `%61`;
+/// - a verbatim tag token, which starts with `!<`;
+/// - a `%TAG` directive at the start of a line, which can give a handle the prefix of the tag.
+///
+/// So a `!!` and a `%` in two tokens, or in a word, give false. The result can be true for a text
+/// with no such tag, such as a comment that holds a tag token.
 pub(super) fn can_hold_binary(text: &str) -> bool {
-    text.contains(BINARY_TAG)
-        || text.contains("!<")
-        || text.contains("%TAG")
-        || (text.contains("!!") && text.contains('%'))
+    text.split(LINE_BREAKS).any(|line| {
+        line.trim_start_matches(BOM).starts_with("%TAG")
+            || line.split(TOKEN_BOUNDS).any(is_binary_tag)
+    })
+}
+
+/// True when `token`, a token of a line, is a tag that can name binary data: see
+/// [`can_hold_binary`].
+fn is_binary_tag(token: &str) -> bool {
+    token == BINARY_TAG
+        || token.starts_with("!<")
+        || (token.starts_with("!!") && token.contains('%'))
 }
 
 /// An error when `text`, which `what` names, can hold a node with the tag of binary data: see

@@ -1399,6 +1399,12 @@ fn binary_forms() -> Vec<String> {
     ]
 }
 
+/// Texts with `!!` in one token and a `%` in another token. They hold no tag of binary data.
+const TWO_TOKENS: [&str; 2] = [
+    "# IMPORTANT!! read the notes\nreplicas: 2\nmaxUnavailable: 25%\n",
+    "a: !!str x\nb: 50%\n",
+];
+
 #[test]
 fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
     let forms = binary_forms();
@@ -1408,14 +1414,37 @@ fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
         let read = untagged_documents(content).is_some();
         assert_eq!(read, i + 1 < forms.len(), "{content}");
     }
-    for (text, binary) in [
-        ("kind: ConfigMap\nbinaryData:\n  key: aGk=\n", false),
-        ("a: !custom x\nb: 50%\n", false),
-        ("a: Hello!\nb: 50%\n", false),
-        // a `%` can be the escape of a letter of a tag after `!!`
-        ("a: !!str x\nb: 50%\n", true),
+    // the check reads each tag token, so a `!!` and a `%` in two tokens give false
+    for text in TWO_TOKENS {
+        assert!(!binary::can_hold_binary(text), "{text:?}");
+    }
+    let tag = binary::BINARY_TAG;
+    for text in [
+        "kind: ConfigMap\nbinaryData:\n  key: aGk=\n",
+        "a: !custom x\nb: 50%\n",
+        "a: Hello!\nb: 50%\n",
+        "# keep this!!\nshare: 25%\n",
+        "a: !!str 50%\n",
+        &format!("a: x{tag}\n"),
+        "a: x%TAG\n",
     ] {
-        assert_eq!(binary::can_hold_binary(text), binary, "{text:?}");
+        assert!(!binary::can_hold_binary(text), "{text:?}");
+    }
+    let kind = format!("{tag} {KIND_BASE64}");
+    for text in [
+        // a `%` can be the escape of a letter of a tag after `!!`
+        "a: !!str%20 x\n",
+        // go-yaml reads a tag after each bound of a token, and after each line break
+        &format!("{{a: 1,{kind}: x}}\n"),
+        &format!("{{?{kind}: x}}\n"),
+        &format!("[{kind}]\n"),
+        &format!("{{\"a\":{kind}}}\n"),
+        &format!("a: 1\r{kind}: x\n"),
+        &format!("a: 1\u{2028}{kind}: x\n"),
+        &format!("\u{feff}{kind}: x\n"),
+        &format!("\u{feff}%TAG !e! {YAML_TAG_PREFIX}\n"),
+    ] {
+        assert!(binary::can_hold_binary(text), "{text:?}");
     }
 }
 
@@ -1456,6 +1485,24 @@ fn a_text_that_can_hold_the_tag_of_binary_data_gives_serialize_in_each_mask_that
         crate::snapshot::policy::group_fields(&json!({"values": values})).map(|v| v.to_string()),
         GROUP_VALUES,
     );
+}
+
+#[test]
+fn a_bang_bang_and_a_percent_in_two_tokens_give_no_error_in_each_mask_that_reads_keys() {
+    for values in TWO_TOKENS {
+        let raw = published_profile("grafana", values);
+        assert_eq!(record_of(&raw).unwrap().packs[0].values, values);
+        save_and_load(&raw).unwrap();
+        masked_draft("grafana", values, SCHEMA_FIELD).unwrap();
+        saved_group_values(values, Path::new("cluster-group.json")).unwrap();
+        crate::snapshot::policy::group_fields(&json!({"values": values})).unwrap();
+        let content = format!("kind: ConfigMap\n{values}");
+        let raw = manifest_profile(&content);
+        record_of(&raw).unwrap();
+        save_and_load(&raw).unwrap();
+        let raw = manifest_cluster(&content);
+        mask_cluster(&mut raw.cluster.clone(), &mut raw.manifests.clone()).unwrap();
+    }
 }
 
 #[test]
