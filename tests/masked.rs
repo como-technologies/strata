@@ -1,6 +1,7 @@
 //! A published pack value whose schema format is `password`: Palette serves `********` in place
-//! of the secret. A pack gives each masked value from its values, and `same-release`, `compare`,
-//! and `verify` say that an equal root does not show an equal secret.
+//! of the secret. Strata writes the same mask over each value of a Secret in a manifest. A pack
+//! gives each masked value from its values and its manifests. `same-release`, `compare`, and
+//! `verify` say that an equal root does not show an equal secret.
 
 use serde_json::{Value, json};
 
@@ -12,8 +13,8 @@ use strata::term::progress::Progress;
 
 use crate::common;
 use common::{
-    no_manifests, no_variables, profile_document, serve_profile, snapshot_of, template,
-    write_record,
+    manifests_answer, no_manifests, no_variables, profile_document, serve_profile, snapshot_of,
+    template, write_record,
 };
 
 const PROFILE: &str = "64f0000000000000000000d2";
@@ -41,6 +42,12 @@ fn published_for(user: &str) -> MemoryApi {
         {"name": "cert-manager", "layer": "addon", "type": "spectro",
          "tag": "1.0.0", "version": "1.0.0", "packUid": CERTS,
          "registryUid": "r1", "digest": "sha256:bb", "values": certs}]);
+    serve_packs(packs, no_manifests())
+}
+
+/// Palette with one published version of [`PROFILE`] whose template holds `packs`. `manifests` is
+/// the answer of `packs/manifests`.
+fn serve_packs(packs: Value, manifests: Value) -> MemoryApi {
     let document = profile_document(
         PROFILE,
         "barney",
@@ -52,7 +59,7 @@ fn published_for(user: &str) -> MemoryApi {
         MemoryApi::new(),
         PROFILE,
         document,
-        no_manifests(),
+        manifests,
         no_variables(),
     )
 }
@@ -273,4 +280,79 @@ fn verify_of_many_records_with_full_gives_a_drifted_row_the_unified_text_and_wit
         "{text}"
     );
     assert!(text.contains("     adminPassword: '********'\n"), "{text}");
+}
+
+const SECRETS: &str = "64f0000000000000000000e4";
+const SECRET_PATH: &str = "manifests[name=db].stringData.token";
+const SECRET_NOTE: &str = "pack addon/secrets has a masked value at \
+                           manifests[name=db].stringData.token: an equal root does not show an \
+                           equal secret";
+
+/// Palette with one published version: the manifest pack `secrets`, whose manifest `db` holds a
+/// Secret with `token` in `stringData`. Palette serves the content with no mask.
+fn published_secret(token: &str) -> MemoryApi {
+    let content = format!(
+        "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData:\n  token: {token}\n"
+    );
+    let manifest = json!({"name": "db", "uid": "64f0000000000000000000f1", "digest": "d1"});
+    let packs = json!([
+        {"name": "secrets", "layer": "addon", "type": "manifest", "tag": "", "version": "",
+         "packUid": SECRETS, "registryUid": "", "values": "", "manifests": [manifest]}]);
+    let mut served = manifest.clone();
+    served["content"] = json!(content);
+    let entry = json!({"metadata": {"name": "secrets", "uid": SECRETS},
+        "spec": {"name": "secrets", "layer": "addon", "values": "", "manifests": [served]},
+        "status": {}});
+    serve_packs(packs, manifests_answer(vec![entry]))
+}
+
+/// The criterion of #1122: a value of a Secret in a manifest is a masked value too. Two records
+/// whose Secret differs have one root, and `same-release`, `compare`, and `verify` name the path of
+/// the value under its manifest.
+#[test]
+fn same_release_compare_and_verify_name_a_masked_value_of_a_secret_in_a_manifest() {
+    let a = snapshot_of(&published_secret("s3cr3t-of-dev"), PROFILE).unwrap();
+    let b = snapshot_of(&published_secret("s3cr3t-of-prod"), PROFILE).unwrap();
+    assert_eq!(a.root, b.root, "the root covers the token of stringData");
+    assert_eq!(pack(&a, "secrets").masked_paths(), [SECRET_PATH]);
+
+    let chain = ops::same_release(
+        &[
+            ("a.json".to_string(), a.clone()),
+            ("b.json".to_string(), b.clone()),
+        ],
+        Policy::Exact,
+        "t1",
+    );
+    assert!(chain.same);
+    assert_eq!(
+        chain.pairs[0].masked,
+        [MaskedPack {
+            key: "addon/secrets".to_string(),
+            paths: vec![SECRET_PATH.to_string()],
+        }]
+    );
+
+    let d = diff::compute(&a, &b, "t1", None);
+    assert!(d.same);
+    let secrets = d.packs.iter().find(|p| p.name == "secrets").unwrap();
+    assert_eq!(secrets.masked, [SECRET_PATH]);
+    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    assert!(
+        text.contains(&format!("note       {SECRET_NOTE}\n")),
+        "compare of the pack secrets names no note of {SECRET_PATH}"
+    );
+
+    let palette = Palette::new(published_secret("s3cr3t-of-prod"));
+    let v = ops::verify(&a, &palette, "t1", &Progress::silent()).unwrap();
+    assert!(v.unchanged);
+    let text = common::terminal()
+        .render(&v.diff, &a, &v.live, false)
+        .unwrap();
+    assert!(
+        text.contains(&format!(
+            "\n      masked: {SECRET_PATH}: the record holds ******** in place of the secret\n"
+        )),
+        "verify of the pack secrets names no line of {SECRET_PATH}"
+    );
 }

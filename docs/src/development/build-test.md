@@ -895,12 +895,19 @@ the sample. The rule reads the message of `assert_eq!`, and not its two values.
 So `assert_eq!` of a masked text and the text that the test expects gives no
 alert.
 
+The same rule holds for each other test that checks a text for a secret. An
+example is a test of `strata-report-endpoint` that makes sure that a refusal
+does not repeat a value of the body. The message names the field or the
+sample, and does not print the text. A loop over the secrets of such a test
+names its variable `clear`, and not `secret`.
+
 The job `the test of the rule rust/cleartext-logging` runs the copy on the crate
 that `scripts/dev/codeql-rule.sh crate` writes. Its lines send a uid, the name of
 an account, a field `uid`, the result of `name_or_uid`, and the API key to
 `println!`. Its asserts send the result of `mask_secret` to a message, and name
 the sample and a key in a second message. `assert_eq!` takes the result as a
-value.
+value. The last assert checks a refusal that holds the API key, and its message
+names the field.
 
 Then `codeql-rule.sh check` reads the results. It passes only when they hold one
 rule with the id and the tag `strata`, and two alerts. One alert is on the line

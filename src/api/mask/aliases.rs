@@ -9,27 +9,25 @@
 //! over each one. Each mask of strata that reads YAML text does this. They are the masks of the
 //! values of a pack and of a cluster group, of the fields of a schema, and of a manifest.
 
-use super::{Tree, documents_yaml, serialize_error, untagged_documents};
+use super::{BOM, LINE_BREAKS, Tree, documents_yaml, serialize_error, untagged_documents};
 use crate::error::Result;
 
-/// The characters after which a `*` starts a node, with spaces or tabs between. They are each line
-/// break of YAML, and each indicator of YAML that a node can follow.
-const BEFORE_NODE: [char; 11] = [
-    '\n', '\r', '\u{85}', '\u{2028}', '\u{2029}', '-', '?', ':', '[', '{', ',',
-];
+/// The indicators of YAML that a node can follow, with spaces or tabs between.
+const NODE_INDICATORS: [char; 6] = ['-', '?', ':', '[', '{', ','];
 
 /// True when `text` can hold an alias, `*name`, which is a copy of the node of the anchor `&name`.
 ///
-/// An alias starts a node. So strata reads each `*` at the start of the text, or after a character
-/// of [`BEFORE_NODE`], as an alias. A byte order mark counts as a space. A scalar can hold a `*`
-/// there too, so the result can be true for text with no alias.
+/// An alias starts a node. So strata reads each `*` at the start of the text, or after a line break
+/// of [`LINE_BREAKS`] or an indicator of [`NODE_INDICATORS`], as an alias. Spaces or tabs can come
+/// between. A byte order mark counts as a space. A scalar can hold a `*` there too, so the result
+/// can be true for text with no alias.
 pub(super) fn can_hold_alias(text: &str) -> bool {
     text.match_indices('*').any(|(at, _)| {
-        let before = text[..at].trim_end_matches([' ', '\t', '\u{feff}']);
+        let before = text[..at].trim_end_matches([' ', '\t', BOM]);
         before
             .chars()
             .next_back()
-            .is_none_or(|c| BEFORE_NODE.contains(&c))
+            .is_none_or(|c| LINE_BREAKS.contains(&c) || NODE_INDICATORS.contains(&c))
     })
 }
 

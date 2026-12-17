@@ -12,7 +12,10 @@ use super::{IMAGE_ID_ANNOTATION, PROVIDER_TYPE_ANNOTATION};
 use crate::api::mask::MASKED;
 use crate::api::{PROFILE_TEMPLATE, TIER_INSTALL_ORDER};
 use crate::closed_set::{ClosedSet, Open, impl_closed_set};
-use crate::content::canon::{canon_yaml_hashed, canonical_json, hash_yaml, sha256_hex};
+use crate::content::canon::{
+    Canon, canon_yaml, canon_yaml_hashed, canonical_json, hash_yaml, sha256_hex,
+};
+use crate::diff::leaf::{manifest_paths_of_text, paths_of_text};
 use crate::json::{
     arr, first_nonempty, flag, opt_set, opt_str, opt_text, set_at, str_at, text, value_at,
 };
@@ -274,14 +277,24 @@ impl Pack {
     }
 
     /// The path of each masked value, sorted, in the form of [`crate::diff::leaf_diff`]: each
-    /// value of [`Pack::values_canon`] that is the text `********`.
+    /// value of [`Pack::values_canon`] that is the text `********`. Each such value in the content
+    /// of a manifest gives a path under the manifest, such as `manifests[name=db].data.token`.
     ///
     /// Palette writes that text over a value whose schema format is `password`. Strata writes it
-    /// over the console address of a pack of virtual machines. So the root covers the mask and not
-    /// the secret. A record holds no list of the paths, because the
-    /// values give them. A record of strata 0.25 and before holds `masked`, and strata ignores it.
+    /// over a value whose key names a password, and over the console address of a pack of virtual
+    /// machines. It also writes it over each value of a Secret in a manifest. So the root covers the
+    /// mask and not the secret. A record holds no list of the paths, because the values and the manifests give
+    /// them. A record of strata 0.25 and before holds `masked`, and strata ignores it.
     pub fn masked_paths(&self) -> Vec<String> {
-        crate::diff::leaf::paths_of_text(&self.values_canon, MASKED)
+        let mut paths = paths_of_text(&self.values_canon, MASKED);
+        // a manifest with no mask in its text needs no read
+        for m in self.manifests.iter().filter(|m| m.content.contains(MASKED)) {
+            if let Canon::Parsed(content) = canon_yaml(&m.content) {
+                paths.extend(manifest_paths_of_text(&m.name, &content, MASKED));
+            }
+        }
+        paths.sort();
+        paths
     }
 
     /// The machine image that the pack names in its annotation `imageId`, when it names one.

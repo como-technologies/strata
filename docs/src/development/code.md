@@ -220,6 +220,8 @@ adds to the Rust files and the Go files. A package tree is the directory of a
 - Each string const of Rust and of Go.
 - Each route: a text that starts with `ROUTE_PREFIX` of `strata::api`, `/v1/`.
   A method and a space can come before it, as in `DELETE /v1/...`.
+- Each `char` const and each const array of `char` of Rust: a set of characters,
+  such as the line breaks of a parser.
 
 The check reads a word of capital letters as the method of a route, so it keeps
 no list of the methods. `strata::api::Method` holds only the methods that strata
@@ -249,10 +251,15 @@ A finding is one of these:
    so a body with the same text in another form is no copy. The tests cannot
    name that `pub(crate)` function, so they call `in_project` of
    `tests/common/mod.rs`, their one copy.
+5. A set of characters that the change adds is a copy of another set of its tree.
+   The two sets hold the same characters, or they both hold a character that is
+   not ASCII, such as the byte order mark. A character literal that is not ASCII
+   on an added line is a copy of each set that holds it. An ASCII character, such
+   as `:`, is in the sets of many rules, so it alone makes no copy.
 
-A const or a function of the kinds 3 and 4 is a copy also when neither of the
-two can name the other. Two private items of two modules are such a copy. Move
-the value or the body to one place that both can name.
+A finding of the kinds 3, 4, and 5 is a copy also when neither of the two can
+name the other. Two private items of two modules are such a copy. Move the
+value, the body, or the set to one place that both can name.
 
 The route helpers of the tests, `tests/common/palette.rs`, name each route of
 Palette again on purpose. A test reads no route from the code under test, so
@@ -408,7 +415,8 @@ ASD-STE100.
   again. A read that two checks of one target share is one helper of the target, such as
   `tagged_documents` of `fuzz/src/mask.rs`.
 - The message of an assert in a test of a mask names the sample and the key, and not the masked
-  text: see [CodeQL](./build-test.md#codeql).
+  text. The message of an assert that checks another text for a secret names the field or the
+  sample, and not the text: see [CodeQL](./build-test.md#codeql).
 - Put a helper that two test files use in `tests/common/mod.rs`. Compare
   against the `const` of the crate, not against a copy of its text. A test that
   pins the text of a schema id on purpose can stay, with a comment that says so.

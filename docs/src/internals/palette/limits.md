@@ -221,6 +221,13 @@ the run shows a fact beside the rule, and not the rule itself.
   [A Secret in the content of a manifest](profiles.md#a-secret-in-the-content-of-a-manifest).
   When Palette masks such a value too, the content holds `********` already,
   and the mask of strata changes nothing.
+- **A macro in the values of a cluster group.** Palette gives
+  `spec.clustersConfig.values` of a group to each virtual cluster as the group
+  holds them, and resolves no macro in them.
+  `GET /v1/clustergroups/<uid>/packs/resolvedValues` resolves the macros of the
+  packs of the pinned profiles, and does not read the values of the group. So a
+  record of a group holds no digest of a macro of its values: see
+  [The config that a cluster group gives](../../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
 - **The variables in the pack values of a cluster.** Palette writes the value
   of a variable into the pack values of a cluster on one condition. The request
   sets `resolvePackValues` on `GET /v1/spectroclusters/{uid}`, or

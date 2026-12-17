@@ -388,10 +388,16 @@ fn a_report_with_another_field_is_refused_and_nothing_is_written() {
             .as_str()
             .unwrap()
             .contains("is not in the list"),
-        "{answer}"
+        "the answer for the field name is not the fixed text"
     );
-    assert!(!answer.to_string().contains("payments-prod"));
-    assert!(!answer.to_string().contains("name"), "{answer}");
+    assert!(
+        !answer.to_string().contains("payments-prod"),
+        "the answer for the field name repeats its value"
+    );
+    assert!(
+        !answer.to_string().contains("name"),
+        "the answer for the field name names the field"
+    );
     assert!(
         state.lock().unwrap().calls.is_empty(),
         "the endpoint did not even read the issues"
@@ -412,12 +418,15 @@ fn a_field_of_the_wrong_type_is_refused_and_the_answer_never_repeats_its_value()
         let (status, answer) = raw_post(&running.address, JSON_TYPE, &report_text(&[with]));
         assert_eq!(status, 422, "{field}");
         let text = answer.to_string();
-        for secret in ["hunter2", "my-secret-token", "payments-prod"] {
-            assert!(!text.contains(secret), "{text}");
+        for clear in ["hunter2", "my-secret-token", "payments-prod"] {
+            assert!(
+                !text.contains(clear),
+                "the answer for the field {field} repeats a value of the body"
+            );
         }
         assert!(
             text.contains("has the wrong type, at line 1 column"),
-            "{text}"
+            "the answer for the field {field} is not the fixed text"
         );
     }
     assert!(state.lock().unwrap().calls.is_empty());

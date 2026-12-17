@@ -13,8 +13,9 @@ Three more objects of Palette hold profiles, and strata records each:
   [A profile runs on edge hosts](../../use-cases/edge-hosts.md).
 - `clustergroup:<group>` records the profiles that a cluster group pins for its
   virtual clusters, and names the virtual clusters in `members[]`. The record
-  says `kind: clusterGroup`. With `--macros`, it also holds the digests of the
-  macro values that Palette gives for the group: see [Macros](cluster.md#macros).
+  says `kind: clusterGroup`. With `--macros`, it also holds the digest of each
+  macro that its packs use, from the values that Palette gives for the group:
+  see [Macros](cluster.md#macros).
   See [A cluster group pins a profile](../../use-cases/cluster-groups.md).
 - `appprofile:<name>@<version>` records an app profile: each tier is a pack in
   the layer `app`, and the properties of a tier are its params. `source.type`
@@ -61,8 +62,14 @@ have no schema. So strata finds a secret by its key. Strata writes `********`
 over each value whose key ends with `password`, in capitals or not, at each
 depth. Strata does not mask an empty value, a map, a list, or a value that holds
 a variable or a user macro, `{{.spectro.macro.NAME}}`. A macro keeps its name,
-so `--macros` keeps the digest of its value. Here the values of the group hold
-`database.password`:
+so the record shows which macro a value names.
+
+The record holds no digest of a macro of the values of the group, also with
+`--macros`. `--macros` digests the macros of the values and the manifests of the
+packs alone. The code of Palette resolves no macro in the values of a group: see
+[What the source of Palette says](../../internals/palette/limits.md#what-the-source-of-palette-says).
+
+Here the values of the group hold `database.password`:
 
 ```text
 {{#include ../../output/group-policy-values.txt}}

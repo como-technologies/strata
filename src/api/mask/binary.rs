@@ -8,18 +8,11 @@
 //! So each mask of strata that reads keys refuses a text that can hold the tag: see
 //! [`no_binary_tag`]. Strata then writes no record and saves no file of the text.
 
-use super::serialize_error;
+use super::{BOM, LINE_BREAKS, serialize_error};
 use crate::error::Result;
 
 /// The tag of binary data, in the short form that a text writes most often.
 pub(super) const BINARY_TAG: &str = "!!binary";
-
-/// The line breaks of go-yaml: a line feed, a carriage return, and the Unicode breaks NEL, LS, and
-/// PS.
-const LINE_BREAKS: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
-
-/// The byte order mark. go-yaml skips it at the start of a line.
-const BOM: char = '\u{feff}';
 
 /// The characters that start and stop a tag token in a line. go-yaml can read a tag after each of
 /// them: a blank, the byte order mark, a quote, an indicator of a flow collection, `?`, and `:`.

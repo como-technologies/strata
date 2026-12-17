@@ -141,11 +141,31 @@ fn flatten(v: &Value, path: &mut Vec<Segment>, out: &mut Leaves) {
 /// The path of each leaf of `v` that is the text `text`, sorted, in the form of [`leaf_diff`].
 /// A document that is the text itself has no path, so it gives none.
 pub(crate) fn paths_of_text(v: &Value, text: &str) -> Vec<String> {
+    paths_of_text_under(Vec::new(), v, text)
+}
+
+/// [`paths_of_text`] of `v`, the content of the manifest `name`, each one under the item of the
+/// manifest in the list `manifests`, such as `manifests[name=db].stringData.token`.
+pub(crate) fn manifest_paths_of_text(name: &str, v: &Value, text: &str) -> Vec<String> {
+    let under = vec![
+        // the key of the manifests of a pack in a record
+        Segment::Key("manifests".to_string()),
+        Segment::Named {
+            name: name.to_string(),
+        },
+    ];
+    paths_of_text_under(under, v, text)
+}
+
+/// [`paths_of_text`] of `v`, each path after the segments `under`. A document that is the text
+/// itself gives no path.
+fn paths_of_text_under(mut under: Vec<Segment>, v: &Value, text: &str) -> Vec<String> {
+    let depth = under.len();
     let mut leaves = Leaves::new();
-    flatten(v, &mut Vec::new(), &mut leaves);
+    flatten(v, &mut under, &mut leaves);
     leaves
         .into_iter()
-        .filter(|(path, (_, x))| !path.is_empty() && x.as_str() == Some(text))
+        .filter(|(_, (segments, x))| segments.len() > depth && x.as_str() == Some(text))
         .map(|(path, _)| path)
         .collect()
 }

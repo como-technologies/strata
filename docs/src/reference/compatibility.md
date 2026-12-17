@@ -1221,6 +1221,32 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.41.0: changes that need action
+
+Release 0.41.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`same-release`, `compare`, and `verify` name a masked value of a Secret in a
+  manifest.** The path is under the manifest, such as
+  `manifests[name=db].stringData.token`. See
+  [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - `masked` of a pack of `compare --json`, and `pairs[].masked[].paths` of
+    `same-release --json`, hold such a path. So a pack with no mask in its
+    values can have `masked` now.
+  - A script that reads each path as a path of the values must skip a path
+    that starts with `manifests[name=`.
+  - Release 0.40.0 named only the masked values in the values of a pack.
+
+### For a user of the library of strata
+
+- **`snapshot::Pack::masked_paths` gives the masked values of the manifests
+  too.** Each one has a path under its manifest, as above. No signature
+  changes.
+
 ## Release 0.40.0: changes that need action
 
 Release 0.40.0 is a minor release, so it can change the API of the library. This
@@ -1303,10 +1329,14 @@ field, a value, an input, or an option is in the sections above.
     record change. `verify` of an older such record shows a change.
 - **The masks of a cluster group and of a pack keep a user macro.** An example
   is `adminPassword: '{{.spectro.macro.db_admin}}'`. The name of a macro is no
-  secret, so `snapshot --macros` keeps the digest of its value. See
+  secret. In the values of a pack, `snapshot --macros` keeps the digest of its
+  value. See
   [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
+  A record of a cluster group shows the name of the macro, with no digest: see
+  [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
   - Releases 0.20.0 to 0.39.0 wrote `********` over such a value of a cluster
-    group. So a record of such a group held no digest of the macro.
+    group. So a record of such a group did not show which macro the value
+    names.
   - The `valuesHash` of such a group covers the macro now, so the `hash` of the
     tier `policy` changes.
 - **A pack whose values the parser cannot read gives `serialize` when they can

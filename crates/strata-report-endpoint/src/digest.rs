@@ -158,6 +158,9 @@ mod tests {
         let digest = counted.digest("k", &report("hunter2")).unwrap();
         counted.note(digest, Instant::now());
         let shown = format!("{counted:?}");
-        assert!(!shown.contains("hunter2"), "{shown}");
+        assert!(
+            !shown.contains("hunter2"),
+            "the Debug text of the table holds the value of the report"
+        );
     }
 }

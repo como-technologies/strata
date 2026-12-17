@@ -9,8 +9,9 @@
 # `crate` writes a small crate to DIR. Its main function sends a uid, the name of an account, a
 # field `uid`, and the result of `name_or_uid` to `println!`. It also sends the API key of Palette.
 # Then it sends the result of `mask_secret`, a function of a mask, to the message of an assert.
-# The next assert names the sample and a key in place of it, as a test of a mask does. The last
-# line gives the result to `assert_eq!` as a value.
+# The next assert names the sample and a key in place of it, as a test of a mask does. Then
+# `assert_eq!` takes the result as a value. The last assert checks a refusal that holds the API key.
+# Its message names the field, as a test of the report endpoint does.
 # Each line of src/main.rs that sends a value ends with `// alert` or `// no alert`.
 #
 # `check` reads SARIF, the results of CodeQL on the crate in DIR. The results must hold one rule
@@ -74,6 +75,10 @@ fn main() {
     assert!(masked.is_empty(), "{masked}"); // alert
     assert!(masked.is_empty(), "the mask of {values:?} keeps the key password"); // no alert
     assert_eq!(masked, values, "the mask of {values:?} changes the values"); // no alert
+    let field = args.next().unwrap_or_default();
+    let refusal = format!("the field {field} has the wrong type: {api_key}");
+    let clear = api_key.as_str();
+    assert!(!refusal.contains(clear), "the refusal of the field {field} repeats its value"); // no alert
 }
 EOF
 }

@@ -44,6 +44,13 @@ pub(crate) const PASSWORD: &str = "password";
 /// holds the key. When a list is under the key, each map of the list gives its entries.
 const MERGE_KEY: &str = "<<";
 
+/// The line breaks of go-yaml: a line feed, a carriage return, and the Unicode breaks NEL, LS, and
+/// PS. [`binary`] and [`aliases`] read a text with them, as go-yaml reads it.
+const LINE_BREAKS: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+
+/// The byte order mark. go-yaml skips it at the start of a line, so a mask reads it as a blank.
+const BOM: char = '\u{feff}';
+
 /// The length of a long secret, in characters. A shorter secret can be a part of a word.
 const LONG_SECRET: usize = 16;
 
@@ -393,8 +400,9 @@ fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
 /// [`holds_secret`] covers, and that holds no user macro.
 ///
 /// A user macro, `{{.spectro.macro.NAME}}`, names a value that Palette gives when it applies the
-/// profile. The name is no secret. So it keeps its text, and `snapshot --macros` keeps the digest
-/// of its value: see [`macro_names`].
+/// profile. The name is no secret, so it keeps its text. In the values of a pack,
+/// `snapshot --macros` keeps the digest of its value: see [`macro_names`]. Palette resolves no
+/// macro in the values of a cluster group, so a record of a group shows only the name.
 fn is_secret_value(value: &impl ScalarText) -> bool {
     holds_secret(value)
         && value
