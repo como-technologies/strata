@@ -765,6 +765,20 @@ update, and `capa-stack-release-behind` compares the release in the tag with
 `--release`. See
 [After an upgrade of Palette](../../use-cases/stop-a-build.md#after-an-upgrade-of-palette).
 
+## The API server behind an internal load balancer
+
+Palette takes the create of a cluster whose API server is behind an internal
+load balancer. A live run shows what the build does next:
+
+| Cloud | The body | The build |
+| --- | --- | --- |
+| AWS | `controlPlaneLoadBalancer` is `internal` | The cluster stays `Provisioning` for one hour. The condition `ControlPlaneNodeAdditionDone` stays `False`, with the reason `LaunchControlPlaneNode`. |
+| EKS | `controlPlaneLoadBalancer` is `internal`, and `endpointAccess.public` is `true` | The cluster gets to `Running`. |
+
+`api-endpoint-reach` stops both bodies before the build. On EKS, that answer is
+wrong. [api-server-reach.sh](../../development/live-runs.md#api-server-reachsh)
+gives the checks.
+
 ## A cluster on GCP
 
 A GCP cluster takes its node image from the project `spectro-image-build` of
