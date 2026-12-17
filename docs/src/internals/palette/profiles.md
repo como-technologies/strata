@@ -1028,10 +1028,10 @@ one side does not hold: see [the codes](../../commands/compare/repave.md). So
 the code of Palette shows no repave for the body of a swap too, and a live run
 shows it.
 
-`compare --repave` sends the earlier body, with the uid of each other profile of
-the cluster, when the move keeps the name and the version of each OS and
-Kubernetes pack. That body gives the values of the cluster to the variables of
-the two sides: see
+`compare --repave` sends the earlier body when the move keeps the name and the
+version of each OS and Kubernetes pack. Its body also names each other profile
+of the cluster by its uid. That body gives the values of the cluster to the
+variables of the two sides: see
 [The variables of the two sides](./validate-routes.md#the-variables-of-the-two-sides).
 
 ## A variable in a field that repaves
@@ -1067,6 +1067,7 @@ Palette compares the command of 1.0.1 with no value for the variable, and says
 repave. The body of a swap gives the variable its default, `600`, so Palette
 says no repave. See
 [The variables of the two sides](./validate-routes.md#the-variables-of-the-two-sides).
+
 No run applies such a version to a cluster, so no run shows which answer the
 nodes follow. `compare --repave` marks the key of such an answer
 `from a variable`: see

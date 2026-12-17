@@ -58,7 +58,8 @@ const K8S_REPAVE_KEYS: &[&str] = &[
 pub(super) const VARIABLE_PREFIX: &str = ".spectro.var.";
 
 /// The answer of Palette to `request`, as JSON. `None` when `request` is no question of the
-/// repave route of a cluster, or when the tenant holds a file for the route or no cluster.
+/// repave route of a cluster. Also `None` when the tenant holds a file for the route, or no
+/// cluster.
 pub(super) fn answered(root: &Path, request: &Request) -> Option<Vec<u8>> {
     if request.method != "POST" {
         return None;

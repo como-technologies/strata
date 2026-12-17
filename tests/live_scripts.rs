@@ -6280,7 +6280,7 @@ fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_with
         r#"{"metadata":{"name":"fred"},"status":{"state":"Running"},
             "spec":{"clusterProfileTemplates":[{"uid":"r-1"},{"uid":"ad-1"}]}}"#,
     );
-    // the run goes on to stage 10, which edits 1.0.1 through the API
+    // the run reaches stage 10, which edits 1.0.1 through the API
     answer_stage_10(&mut stage);
     let validate = cluster_validate_repave_route("c-a");
     stage.route(
@@ -6572,8 +6572,8 @@ const VMO_CLUSTER: &str = r#"{"spec":{"clusterProfileTemplates":[
     {"uid":"p-vma","packs":[{"name":"vm-migration-assistant","tag":"1.2.0","type":"spectro","values":"c: 3\n"}]}]}}"#;
 
 /// A stage for stage 9 of `repave.sh` on the cluster `v-1`, with the document `cluster`. The
-/// summary gives the console address, and [`fake_console_forward`] answers at it. The run goes on
-/// to stage 10: see [`answer_stage_10`].
+/// summary gives the console address, and [`fake_console_forward`] answers at it. The run reaches
+/// stage 10 too: see [`answer_stage_10`].
 fn vmo_stage(cluster: &str) -> Stage {
     let mut stage = Stage::new(stage_10_outputs());
     answer_stage_10(&mut stage);

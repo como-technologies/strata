@@ -959,8 +959,7 @@ cluster A, and `AWS_PROFILE` to read the EC2 instances. It edits the release
 version and the add-on version in place, asks Palette with `compare --repave`,
 and puts each edit back. Cluster A takes no update. Stage 7 asks Palette with
 `compare --validate`. Stage 8 changes version 1.0.1, which nothing runs,
-through OpenTofu, and puts it back. Stage 10 edits version 1.0.1 in place, and
-puts it back.
+through OpenTofu, stage 10 changes it in place, and each puts it back.
 
 Stage 9 runs only with `VMO_CLUSTER=<uid>` of a cluster with the pack
 `virtual-machine-orchestrator` and no cluster template. It moves the console of
@@ -999,7 +998,7 @@ console forwards to the mark until Palette starts the forward service again.
 | `validate-usage`, `validate-usage-says` | 2, 0 | #134: two profile versions and no cluster are a usage error for `--validate`. |
 | `var-record-before`, `var-command` | 0 | #132: the Kubernetes pack of 1.0.1 has the kubeadm command `chmod 600 /var/lib/kubelet/config.yaml` |
 | `var-record`, `var-in-values` | 0 | #132: with `next_variable` and `next_variable_in_values`, 1.0.1 has the profile variable `strata_mode`, default `600`, and the command reads it in place of `600` |
-| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.40.0 and before sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. No result yet for the new body. |
+| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.40.0 and before sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. No result yet: no live window ran stage 8 with the new body. |
 | `var-none`, `var-default` | ? | #132: `tenant.sh repave` with `REPAVE_FORM=replace` sends the earlier body: the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1. With no variables, and with `strata_mode` `600`, Palette says repave: `PackValuesUpdated` for `kubeadmconfig.postKubeadmCommands` (recorded 1, 1) |
 | `var-control`, `var-control-says` | 1, 0 | #132: the same earlier body with `strata_mode` `644`: Palette says repave for `kubeadmconfig.postKubeadmCommands` |
 | `var-swap` | ? | #864: `tenant.sh repave` sends the body of a swap. It has the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. The code of Palette shows the same answer as `var-strata`. A live run gave `0`: Palette says no repave, as for `var-strata`. |

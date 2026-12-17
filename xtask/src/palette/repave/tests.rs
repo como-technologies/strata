@@ -49,7 +49,7 @@ fn k8s_values(command: &str) -> String {
 /// The value that the cluster gives `max_age`. Its default is another value.
 const CLUSTER_MAX_AGE: &str = "90";
 
-/// Publish the version `uid` of the profile `lab-stack` in `tenant`, with the packs of the OS, the
+/// Publish the version `uid` of the profile `lab-stack` in `tenant`. It has a pack of the OS, the
 /// Kubernetes, and the CNI layer, and the variable `max_age` with the default `30`.
 fn publish(tenant: &Tenant, uid: &str, version: &str, k8s: (&str, &str), cni: &str) {
     let packs = [
@@ -177,7 +177,7 @@ fn a_move_to_a_version_with_the_same_text_and_a_variable_of_the_cluster_repaves_
     };
     let keys = |k: &[&str]| k.iter().map(|k| k.to_string()).collect::<Vec<_>>();
 
-    // the same OS and Kubernetes text, and another CNI value: strata names the profile that the
+    // the same OS and Kubernetes text, and another CNI value. strata names the profile that the
     // cluster runs, so the variable gets the value of the cluster on both sides (#1134)
     let r = ask(SAME);
     assert!(!r.required, "{:?}", r.reasons);
@@ -213,7 +213,7 @@ fn a_move_to_a_version_with_the_same_text_and_a_variable_of_the_cluster_repaves_
         "Pack 'kubernetes' is upgraded '1.30.4' -> '1.31.0'"
     );
 
-    // the body that names the version by its uid alone gives each variable its default, so the
+    // the body that names the version by its uid alone gives each variable its default. So the
     // same text repaves at the key that reads the variable, as on the host
     let doc = document(&tenant, &cluster_route(CLUSTER));
     let same = record(&tenant, dir.path(), Some(SAME));

@@ -91,7 +91,8 @@ mod code_span;
 // at `cloud_account_route`.
 //
 // The test of the stand-in uses `aws_validate_route`. The chapter `loop` gives the answer of a
-// body with no fault with `no_create_results`.
+// body with no fault with `no_create_results`. The test of the repave route of the stand-in
+// publishes its profiles with `PackFixture`.
 #[path = "../../tests/common/palette.rs"]
 #[allow(dead_code)]
 mod common_palette;
