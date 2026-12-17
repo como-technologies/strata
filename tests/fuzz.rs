@@ -12,6 +12,7 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 use strata::api::{MemoryApi, Palette};
+use strata::diff::Full;
 use strata::ops;
 use strata::reference::Ref;
 use strata::snapshot::Snapshot;
@@ -388,7 +389,7 @@ fn a_diff_of_two_junk_records_answers() {
             for &format in strata::render::Format::ALL {
                 let out =
                     strata::render::renderer(format, strata::term::color::Paint::off(), false)
-                        .render(&d, a, b, true);
+                        .render(&d, a, b, Full::Lines);
                 assert!(out.is_ok(), "seed {} pair {i}: {format:?} render", seed());
             }
         }

@@ -604,6 +604,50 @@ fn compare_json_with_full_carries_the_unified_text_and_without_it_carries_none()
 }
 
 #[test]
+fn compare_with_full_shows_a_long_value_whole_and_without_it_cuts_the_value() {
+    let fx = fixtures();
+    // a value of 265 characters, as a content of a file of kubeadmconfig
+    let long = "y".repeat(263);
+    let mut b = common::read_json(Path::new(&fx.b));
+    let k8s = b["packs"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|p| p["name"] == "kubernetes")
+        .unwrap();
+    k8s["valuesCanon"]["content"] = serde_json::json!(long);
+    k8s["valuesHash"] = serde_json::json!("another hash");
+    k8s["hash"]["node"] = serde_json::json!("another node");
+    let edited = Path::new(&fx.b).with_file_name("long.json");
+    common::write_record(&edited, &b);
+    let edited = edited.to_str().unwrap();
+
+    let cut = run(&["compare", &fx.b, edited]).out;
+    assert!(
+        cut.contains("+ content: \"yyy") && cut.contains("(265 chars, see --full)"),
+        "{cut}"
+    );
+    let whole = run(&["compare", &fx.b, edited, "--full"]).out;
+    assert!(
+        whole.contains(&format!("+ content: \"{long}\"\n")),
+        "{whole}"
+    );
+    assert!(!whole.contains("see --full"), "{whole}");
+    let markdown = run(&["compare", &fx.b, edited, "--full", "--format", "markdown"]).out;
+    assert!(
+        markdown.contains(&format!("+ content: \"{long}\"\n")),
+        "{markdown}"
+    );
+}
+
+#[test]
+fn compare_no_comments_without_full_exits_2_and_names_full() {
+    let refused = run(&["compare", "a.json", "b.json", "--no-comments"]);
+    assert_eq!(refused.code, 2, "{}", refused.err);
+    assert!(refused.err.contains("--full"), "{}", refused.err);
+}
+
+#[test]
 fn compare_json_with_full_gives_a_manifest_that_one_side_added_or_removed_its_text() {
     let fx = fixtures();
     let forward: serde_json::Value =
@@ -619,7 +663,7 @@ fn compare_json_with_full_gives_a_manifest_that_one_side_added_or_removed_its_te
     assert_eq!(op, "changed");
     assert!(text.starts_with("--- a: addon/prometheus-operator manifest extra-rules\n+++ b: addon/prometheus-operator manifest extra-rules\n"), "{text}");
     assert!(
-        text.contains("-          for: 5m\n\\ No newline at end of file\n+          for: 10m\n"),
+        text.contains("-          for: 5m\n+          for: 10m\n") && !text.contains("No newline"),
         "{text}"
     );
 

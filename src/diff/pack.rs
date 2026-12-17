@@ -459,7 +459,7 @@ pub struct ValuesDiff {
     pub added_count: usize,
     /// Leaves removed.
     pub removed_count: usize,
-    /// The leaves, sorted by path.
+    /// The leaves, in the order of their paths: see [`leaf_diff`].
     pub diff: Vec<Leaf>,
     /// With `compare --json --full`, when the values changed: the unified diff of the raw text of
     /// the values, as `--full` prints it. The text holds the mask that Palette writes over a secret.

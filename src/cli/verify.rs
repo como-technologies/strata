@@ -39,7 +39,8 @@ pub(crate) fn cmd_verify(a: &VerifyArgs) -> Result<ExitCode> {
     let palette = connect(progress, scope)?;
     let v = ops::verify_with(&recorded, &palette, &now_utc(), &options, &progress)?;
     let renderer = a.out.renderer();
-    print!("{}", renderer.render(&v.diff, &recorded, &v.live, a.full)?);
+    let full = diff::Full::of_flags(a.full, false);
+    print!("{}", renderer.render(&v.diff, &recorded, &v.live, full)?);
     if let Some(line) = renderer.verdict(&v.diff) {
         println!("{line}");
     }

@@ -2,12 +2,13 @@
 
 use serde_json::Value;
 
-use super::notes::{tag_rename, tier_path};
+use super::notes::{FROM_VARIABLE, tag_rename, tier_path};
 use super::{count_of, short_digest, show, shown};
+use crate::api::mask::holds_variable;
 use crate::closed_set::ClosedSet;
 use crate::diff::{
-    ChangeFlag, ClusterValueChange, Diff, Leaf, ManifestChange, Op, PackDiff, Status, Summary,
-    ValuesDiff, VariableSummary, VariablesByName,
+    ChangeFlag, ClusterValueChange, Diff, Full, Leaf, ManifestChange, Op, PackDiff, Status,
+    Summary, ValuesDiff, VariableSummary, VariablesByName,
 };
 use crate::term::color::Paint;
 use crate::text::terminal_text;
@@ -56,14 +57,15 @@ pub(crate) fn status_mark(status: Status) -> &'static str {
 }
 
 /// The lines of the leaves that differ in the tiers of `d`, each with the path inside its tier.
-pub(crate) fn tier_op_lines(d: &Diff) -> Vec<OpLine> {
+/// `full` gives the length of a value: see [`show`].
+pub(crate) fn tier_op_lines(d: &Diff, full: Full) -> Vec<OpLine> {
     d.cluster_tiers
         .iter()
         .filter(|t| !t.same)
         .flat_map(|t| {
             t.diff
                 .iter()
-                .map(|l| OpLine::leaf(&tier_path(&t.tier, &l.path), l))
+                .map(move |l| OpLine::leaf(&tier_path(&t.tier, &l.path), l, full))
         })
         .collect()
 }
@@ -125,20 +127,38 @@ impl OpLine {
     }
 
     /// The line of a leaf at `path`: the path of the leaf alone, or inside its variable or its
-    /// tier.
-    pub(crate) fn leaf(path: &str, l: &Leaf) -> Self {
-        Self::new(l.op, path, &shown(l.old.as_ref()), &shown(l.new.as_ref()))
+    /// tier. `full` gives the length of a value: see [`show`].
+    ///
+    /// A value that reads a profile variable on side B, and not on side A, has [`FROM_VARIABLE`]
+    /// after it. An example is `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
+    pub(crate) fn leaf(path: &str, l: &Leaf, full: Full) -> Self {
+        let mut new = shown(l.new.as_ref(), full);
+        if l.op == Op::Changed && reads_variable(l.new.as_ref()) && !reads_variable(l.old.as_ref())
+        {
+            new.push_str(&format!(" ({FROM_VARIABLE})"));
+        }
+        Self::new(l.op, path, &shown(l.old.as_ref(), full), &new)
     }
 
-    /// The line of a value that a cluster gives a variable, at `<profile>.<name>`.
-    pub(crate) fn cluster_value(c: &ClusterValueChange) -> Self {
+    /// The line of a value that a cluster gives a variable, at `<profile>.<name>`. `full` gives
+    /// the length of a value: see [`show`].
+    pub(crate) fn cluster_value(c: &ClusterValueChange, full: Full) -> Self {
         Self::new(
             c.op,
             &variable_path(&c.profile, &c.name),
-            &cluster_value(&c.old, c.sensitive),
-            &cluster_value(&c.new, c.sensitive),
+            &cluster_value(&c.old, c.sensitive, full),
+            &cluster_value(&c.new, c.sensitive, full),
         )
     }
+}
+
+/// True when the leaf value `v` reads a profile variable, `{{.spectro.var.NAME}}`. A list or a
+/// map reads one when a text in it does.
+fn reads_variable(v: Option<&Value>) -> bool {
+    v.is_some_and(|v| match v {
+        Value::String(s) => holds_variable(s),
+        other => holds_variable(&other.to_string()),
+    })
 }
 
 /// `IDENTITY UPSTREAM AUTHORED`, only the flags that are set, uncolored; a renamed tag in place of
@@ -325,10 +345,11 @@ pub(crate) fn variable_path(profile: &str, name: &str) -> String {
     format!("{profile}.{name}")
 }
 
-/// A cluster value as the reports print it: quoted, or `(sensitive)`.
-fn cluster_value(value: &Option<String>, sensitive: bool) -> String {
+/// A cluster value as the reports print it: quoted, or `(sensitive)`. `full` gives the length of
+/// a value: see [`show`].
+fn cluster_value(value: &Option<String>, sensitive: bool, full: Full) -> String {
     match value {
-        Some(v) => show(&Value::from(v.as_str())),
+        Some(v) => show(&Value::from(v.as_str()), full),
         None if sensitive => "(sensitive)".to_string(),
         None => "null".to_string(),
     }
@@ -346,7 +367,42 @@ pub(crate) fn traits_suffix(v: &VariableSummary) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+    use crate::diff::leaf_diff;
+
+    #[test]
+    fn a_value_that_becomes_a_variable_ends_with_the_mark_of_a_variable() {
+        let variable = "{{.spectro.var.cluster_id}}";
+        let d = leaf_diff(
+            &json!({"cluster": {"id": 0, "name": "{{ .spectro.var.name }}", "x": 1}}),
+            &json!({"cluster": {"id": variable, "name": "{{.spectro.var.other}}", "y": variable}}),
+        );
+        let lines: Vec<(String, String)> = d
+            .iter()
+            .map(|l| {
+                let line = OpLine::leaf(&l.path, l, Full::Off);
+                (line.path, line.new)
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (
+                    "cluster.id".to_string(),
+                    format!("\"{variable}\" ({FROM_VARIABLE})")
+                ),
+                // a variable before and after, an added value, and a removed value have no mark
+                (
+                    "cluster.name".to_string(),
+                    "\"{{.spectro.var.other}}\"".to_string()
+                ),
+                ("cluster.x".to_string(), "null".to_string()),
+                ("cluster.y".to_string(), format!("\"{variable}\"")),
+            ]
+        );
+    }
 
     #[test]
     fn a_part_that_moved_is_changed_and_one_that_did_not_is_unchanged() {

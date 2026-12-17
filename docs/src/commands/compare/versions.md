@@ -22,7 +22,10 @@ Read the report from the top:
 4. `variables`: the profile variables.
 5. One line for each pack, in layer order. A changed pack shows its
    [change flags](../../reference/impact.md): `IDENTITY`, `UPSTREAM`, `AUTHORED`.
-   Below it are the changed values and the impact on running clusters.
+   Below it are the changed values and the impact on running clusters. A value
+   that reads a profile variable on side B, and not on side A, ends with
+   `(from a variable)`. The cluster gives the value of the variable, so the
+   report cannot give it.
 
 Here a value of the CSI pack changed. The impact is `cluster-wide`: each node
 gets the change.
@@ -35,9 +38,33 @@ gets the change.
 {{#include ../../output/compare-full.txt}}
 ```
 
-The text report cuts a long value. `--full` and the JSON document keep each full
-value. [Report formats](../../reference/formats.md#the-terminal-report) gives the
+The text report cuts a long value. With `--full`, the report shows each value
+whole, and the JSON document always does.
+[Report formats](../../reference/formats.md#the-terminal-report) gives the
 length at which the report cuts.
+
+Each text of the diff ends with a line break. So when one side ends with a line
+break and the other does not, the diff does not show the last line as removed
+and added again.
+
+`--no-comments` with `--full` omits each line that is only a comment or only
+blanks, on each side. The values of a pack often hold more lines of comments
+than values. Here the values of `aws-stack@1.1.2` change one value of the pack
+`csi-aws-ebs` that the registry gives. The diff of `--full` holds three lines of
+comments:
+
+```text
+{{#include ../../output/pack-layer-full-diff.txt}}
+```
+
+With `--no-comments`, each line of the diff is a value:
+
+```text
+{{#include ../../output/pack-layer-no-comments-diff.txt}}
+```
+
+The option reads each line as text, also a line in a block of text such as a
+script. The numbers in each `@@` line count the lines that the diff keeps.
 
 With `--json`, `--full` puts the same text in the field `unified`. It is one
 string. Without `--full`, the document has no `unified`. A pack with changed

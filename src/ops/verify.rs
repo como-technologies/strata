@@ -12,7 +12,7 @@ use crate::api::{Palette, PaletteApi};
 use crate::closed_set::impl_closed_set;
 use crate::closed_set::legend::{Described, legend};
 use crate::diff::{
-    self, ClusterProfileOverwritten, Diff, ImageIdChange, ImpactLevel, InvalidPack, Verify,
+    self, ClusterProfileOverwritten, Diff, Full, ImageIdChange, ImpactLevel, InvalidPack, Verify,
     VerifyStatus,
 };
 use crate::error::{Error, ErrorDocument, Result, found};
@@ -711,7 +711,7 @@ where
     match verify_with(&recorded, palette, checked_at, options, progress) {
         Ok(mut v) => {
             if options.full {
-                v.diff.fill_unified(&recorded, &v.live);
+                v.diff.fill_unified(&recorded, &v.live, Full::Lines);
             }
             VerifiedRecord::checked(path, &recorded, scope, v)
         }

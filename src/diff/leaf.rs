@@ -1,14 +1,14 @@
-//! The leaf comparison: each scalar of two JSON documents, by its path.
-
-use std::collections::BTreeMap;
+//! The leaf comparison: each value of two JSON documents that differs, by its path.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use super::zip_by_key;
 use crate::closed_set::impl_closed_set;
 use crate::closed_set::legend::Described;
+use crate::content::canon::canonical_json;
 use crate::json::value_at;
 
 /// What happened to one leaf or manifest.
@@ -39,13 +39,17 @@ impl Described for Op {
     }
 }
 
-/// One scalar (or empty container) that differs.
+/// One value that differs at one path.
+///
+/// Each side holds a scalar or an empty container. A scalar or an empty container against a list
+/// or a map with items is one change too. Each side then holds its whole value.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Leaf {
     /// What happened.
     pub op: Op,
-    /// Dotted path; array items as `[i]`, or `[name=<value>]` when every item has a unique name
+    /// Dotted path; array items as `[i]`, or `[name=<value>]` when every item has a unique name.
+    /// An item that only A holds has its index in A, and each other item its index in B
     pub path: String,
     /// The same path as segments, in order
     pub segments: Vec<Segment>,
@@ -59,7 +63,11 @@ pub struct Leaf {
 
 /// One step of the path of a leaf. JSON writes a key as text, an index as an integer, and a named
 /// item as an object with its `name`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+///
+/// The segments sort as the paths do. A key sorts by its text, an index by its number, and a
+/// named item by its name. So `images[4]` comes before `images[10]`. A key comes
+/// before an index, and an index before a named item, as in the text of a path.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
 pub enum Segment {
@@ -105,10 +113,20 @@ fn name_keys(items: &[Value]) -> Option<Vec<String>> {
     Some(names)
 }
 
-type Leaves = BTreeMap<String, (Vec<Segment>, Value)>;
+/// The segments of each leaf of one document, with its value.
+type Leaves<'a> = Vec<(Vec<Segment>, &'a Value)>;
 
-/// Put each leaf of `v` in `out`, by its rendered path. `path` holds the segments down to `v`.
-fn flatten(v: &Value, path: &mut Vec<Segment>, out: &mut Leaves) {
+/// True when `v` is a list or a map with items. Each other value is a leaf.
+fn has_items(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => !m.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        _ => false,
+    }
+}
+
+/// Put each leaf of `v` in `out`. `path` holds the segments down to `v`.
+fn flatten<'a>(v: &'a Value, path: &mut Vec<Segment>, out: &mut Leaves<'a>) {
     match v {
         Value::Object(m) if !m.is_empty() => {
             for (k, x) in m {
@@ -132,9 +150,7 @@ fn flatten(v: &Value, path: &mut Vec<Segment>, out: &mut Leaves) {
                 }
             }
         }
-        _ => {
-            out.insert(render_path(path), (path.clone(), v.clone()));
-        }
+        _ => out.push((path.clone(), v)),
     }
 }
 
@@ -163,174 +179,143 @@ fn paths_of_text_under(mut under: Vec<Segment>, v: &Value, text: &str) -> Vec<St
     let depth = under.len();
     let mut leaves = Leaves::new();
     flatten(v, &mut under, &mut leaves);
+    leaves.sort_by(|(p, _), (q, _)| p.cmp(q));
     leaves
         .into_iter()
-        .filter(|(_, (segments, x))| segments.len() > depth && x.as_str() == Some(text))
-        .map(|(path, _)| path)
+        .filter(|(segments, x)| segments.len() > depth && x.as_str() == Some(text))
+        .map(|(segments, _)| render_path(&segments))
         .collect()
 }
 
-/// Every scalar or empty container that differs between two JSON documents, sorted by path.
+/// The leaf of `op` at `segments`, with the value of each side that holds one.
+fn leaf(op: Op, segments: Vec<Segment>, old: Option<&Value>, new: Option<&Value>) -> Leaf {
+    Leaf {
+        op,
+        path: render_path(&segments),
+        segments,
+        old: old.cloned(),
+        new: new.cloned(),
+    }
+}
+
+/// Each leaf of `v`, the value at `path` that only one side holds. `removed` is true for a value
+/// of side A, and false for a value of side B.
+fn one_side(removed: bool, v: &Value, path: &mut Vec<Segment>, out: &mut Vec<Leaf>) {
+    let mut leaves = Leaves::new();
+    flatten(v, path, &mut leaves);
+    out.extend(leaves.into_iter().map(|(segments, x)| {
+        if removed {
+            leaf(Op::Removed, segments, Some(x), None)
+        } else {
+            leaf(Op::Added, segments, None, Some(x))
+        }
+    }));
+}
+
+/// The leaves at `path` of the value of each side that holds one.
+fn sides(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<Segment>, out: &mut Vec<Leaf>) {
+    match (a, b) {
+        (Some(x), Some(y)) => walk(x, y, path, out),
+        (Some(x), None) => one_side(true, x, path, out),
+        (None, Some(y)) => one_side(false, y, path, out),
+        (None, None) => {}
+    }
+}
+
+/// Each leaf that differs between `a` and `b`, the values at `path`, into `out`: see
+/// [`leaf_diff`].
+fn walk(a: &Value, b: &Value, path: &mut Vec<Segment>, out: &mut Vec<Leaf>) {
+    if a == b {
+        return;
+    }
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) if has_items(a) && has_items(b) => {
+            for (key, p, q) in zip_by_key(x, y) {
+                path.push(Segment::Key(key.clone()));
+                sides(p, q, path, out);
+                path.pop();
+            }
+        }
+        (Value::Array(x), Value::Array(y)) if has_items(a) && has_items(b) => {
+            list_walk(x, y, path, out);
+        }
+        _ => match (has_items(a), has_items(b)) {
+            // a map against a list: the leaves of each side
+            (true, true) => {
+                one_side(true, a, path, out);
+                one_side(false, b, path, out);
+            }
+            // an empty document against a document with items: the items alone
+            (true, false) if path.is_empty() => one_side(true, a, path, out),
+            (false, true) if path.is_empty() => one_side(false, b, path, out),
+            _ => out.push(leaf(Op::Changed, path.clone(), Some(a), Some(b))),
+        },
+    }
+}
+
+/// Each leaf that differs between the lists `x` and `y`, the lists at `path`, into `out`.
+///
+/// Two lists whose items each have a unique `name` pair the items by name. Two other lists pair
+/// their equal items in order, by the longest common run of the Myers diff. Between two runs, the
+/// items of each side pair by place, and the rest are removed or added.
+fn list_walk(x: &[Value], y: &[Value], path: &mut Vec<Segment>, out: &mut Vec<Leaf>) {
+    if let (Some(p), Some(q)) = (name_keys(x), name_keys(y)) {
+        for (name, a, b) in zip_by_key(p.into_iter().zip(x), q.into_iter().zip(y)) {
+            path.push(Segment::Named { name });
+            sides(a, b, path, out);
+            path.pop();
+        }
+        return;
+    }
+    // two equal items have one canonical text, also with their keys in another order
+    let texts = |items: &[Value]| -> Vec<String> { items.iter().map(canonical_json).collect() };
+    for op in capture_diff_slices(Algorithm::Myers, &texts(x), &texts(y)) {
+        let (tag, old, new) = op.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            continue;
+        }
+        // the diff gives ranges inside the two lists, so each get gives a slice
+        let p = x.get(old.clone()).unwrap_or_default();
+        let q = y.get(new.clone()).unwrap_or_default();
+        for k in 0..p.len().max(q.len()) {
+            let (a, b) = (p.get(k), q.get(k));
+            let index = if b.is_none() {
+                old.start + k
+            } else {
+                new.start + k
+            };
+            path.push(Segment::Index(index));
+            sides(a, b, path, out);
+            path.pop();
+        }
+    }
+}
+
+/// Every value that differs between two JSON documents, in the order of the paths.
 ///
 /// The steps:
 ///
-/// 1. Flatten each document to its leaves, one entry for each path. A scalar and an empty object
-///    or list are leaves. A list of objects that all have a unique `name` is addressed by name.
-///    Any other list is addressed by index.
-/// 2. Pair the leaves of `a` and `b` by path.
-/// 3. A path on both sides with different values is `Changed`. A path on one side is `Removed` (A)
-///    or `Added` (B). A path with equal values is no leaf.
+/// 1. Walk the two documents from the root, one path at a time. Two equal values give no leaf.
+/// 2. Two maps pair their keys. A key that one side holds gives each leaf under it: `Removed` for
+///    side A, or `Added` for side B.
+/// 3. Two lists whose items each have a unique `name` pair the items by name. Two other lists pair
+///    their equal items by the longest common run. Between two runs, the items pair by place, and
+///    the rest are removed or added. An item that only side A holds has its index in A, and each
+///    other item its index in B.
+/// 4. Two scalars or empty containers are one `Changed` leaf. So is a scalar or an empty container
+///    against a list or a map with items: an empty list that gets an item is one change.
+/// 5. At the root, an empty document against a document with items gives the leaves of the items
+///    alone. A map against a list gives the leaves of each side, at each path.
+/// 6. The leaves sort by their segments, so an index sorts as a number.
 ///
-/// The name address is the rule that matters. An item inserted in a list of named items is one
-/// `Added` leaf. The items after it do not shift, and they do not show as changed.
+/// The pairs of the lists are the rule that matters. An item inserted in a list is one `Added`
+/// item. The items after it do not shift, and they do not show as changed.
 pub fn leaf_diff(a: &Value, b: &Value) -> Vec<Leaf> {
-    let (mut la, mut lb) = (Leaves::new(), Leaves::new());
-    flatten(a, &mut Vec::new(), &mut la);
-    flatten(b, &mut Vec::new(), &mut lb);
-    // An empty or scalar document on one side against a structured document on the other reads
-    // as additions or removals of the structure, not as a change at the root path.
-    if la.keys().chain(lb.keys()).any(|k| !k.is_empty()) {
-        la.remove("");
-        lb.remove("");
-    }
     let mut out = Vec::new();
-    for (path, x, y) in zip_by_key(la, lb) {
-        match (x, y) {
-            (Some((segments, x)), Some((_, y))) => {
-                if x != y {
-                    out.push(Leaf {
-                        op: Op::Changed,
-                        path,
-                        segments,
-                        old: Some(x),
-                        new: Some(y),
-                    });
-                }
-            }
-            (Some((segments, x)), None) => out.push(Leaf {
-                op: Op::Removed,
-                path,
-                segments,
-                old: Some(x),
-                new: None,
-            }),
-            (None, Some((segments, y))) => out.push(Leaf {
-                op: Op::Added,
-                path,
-                segments,
-                old: None,
-                new: Some(y),
-            }),
-            (None, None) => {}
-        }
-    }
+    walk(a, b, &mut Vec::new(), &mut out);
+    out.sort_by(|p, q| p.segments.cmp(&q.segments));
     out
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn paths_of_text_gives_each_leaf_that_is_the_text_in_the_form_of_leaf_diff() {
-        let v = json!({
-            "auth": {"password": "********", "user": "fred"},
-            "users": [{"name": "barney", "token": "********"}],
-            "keys": ["********", "*********"],
-            "count": 8
-        });
-        assert_eq!(
-            paths_of_text(&v, "********"),
-            ["auth.password", "keys[0]", "users[name=barney].token"]
-        );
-        assert!(paths_of_text(&json!("********"), "********").is_empty());
-        assert!(paths_of_text(&Value::Null, "********").is_empty());
-    }
-
-    #[test]
-    fn leaf_diff_reports_changed_added_removed_and_keeps_false_and_null() {
-        let a = json!({"x": {"on": true, "n": null, "gone": 1}, "list": [1, 2]});
-        let b = json!({"x": {"on": false, "n": null, "new": "v"}, "list": [1, 2, 3]});
-        let d = leaf_diff(&a, &b);
-        let paths: Vec<(Op, &str)> = d.iter().map(|l| (l.op, l.path.as_str())).collect();
-        assert_eq!(
-            paths,
-            vec![
-                (Op::Added, "list[2]"),
-                (Op::Removed, "x.gone"),
-                (Op::Added, "x.new"),
-                (Op::Changed, "x.on"),
-            ]
-        );
-    }
-
-    #[test]
-    fn arrays_of_named_objects_are_addressed_by_name() {
-        let a = json!({"env": [{"name": "A", "value": "1"}, {"name": "B", "value": "2"}]});
-        let b = json!({"env": [{"name": "Z", "value": "0"}, {"name": "A", "value": "1"}, {"name": "B", "value": "3"}]});
-        let d = leaf_diff(&a, &b);
-        let paths: Vec<(Op, &str)> = d.iter().map(|l| (l.op, l.path.as_str())).collect();
-        assert_eq!(
-            paths,
-            vec![
-                (Op::Changed, "env[name=B].value"),
-                (Op::Added, "env[name=Z].name"),
-                (Op::Added, "env[name=Z].value"),
-            ]
-        );
-        assert_eq!(
-            d[0].segments,
-            vec![
-                Segment::Key("env".into()),
-                Segment::Named { name: "B".into() },
-                Segment::Key("value".into())
-            ]
-        );
-    }
-
-    #[test]
-    fn a_segment_is_text_for_a_key_an_integer_for_an_index_and_an_object_for_a_named_item() {
-        let listed = leaf_diff(&json!({"a": [1, 2]}), &json!({"a": [1, 3]}));
-        let named = leaf_diff(
-            &json!({"e": [{"name": "A", "v": 1}]}),
-            &json!({"e": [{"name": "A", "v": 2}]}),
-        );
-        assert_eq!(
-            serde_json::to_value(&listed[0].segments).unwrap(),
-            json!(["a", 1])
-        );
-        assert_eq!(
-            serde_json::to_value(&named[0].segments).unwrap(),
-            json!(["e", {"name": "A"}, "v"])
-        );
-        let read: Vec<Segment> = serde_json::from_value(json!(["e", 0, {"name": "A"}])).unwrap();
-        assert_eq!(
-            read,
-            [
-                Segment::Key("e".into()),
-                Segment::Index(0),
-                Segment::Named { name: "A".into() }
-            ]
-        );
-    }
-
-    #[test]
-    fn empty_or_null_root_against_structure_shows_only_the_structure() {
-        for empty in [json!({}), json!(null), json!([])] {
-            let d = leaf_diff(&empty, &json!({"a": {"b": 1}}));
-            assert_eq!(d.len(), 1, "from {empty}");
-            assert_eq!((d[0].op, d[0].path.as_str()), (Op::Added, "a.b"));
-            let d = leaf_diff(&json!({"a": {"b": 1}}), &empty);
-            assert_eq!((d[0].op, d[0].path.as_str()), (Op::Removed, "a.b"));
-        }
-    }
-
-    #[test]
-    fn empty_containers_are_leaves() {
-        let d = leaf_diff(&json!({"a": {}}), &json!({"a": []}));
-        assert_eq!(d.len(), 1);
-        assert_eq!(d[0].op, Op::Changed);
-    }
-}
+mod tests;

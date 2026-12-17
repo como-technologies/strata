@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use strata::diff::Side;
+use strata::diff::{Full, Side};
 use strata::error::Result;
 use strata::ops;
 use strata::reference::Ref;
@@ -51,6 +51,7 @@ pub(crate) fn cmd_compare(a: &CompareArgs) -> Result<ExitCode> {
             d.update_checks = ops::update_checks(&sa, &sb)?;
         }
     }
-    print!("{}", a.out.renderer().render(&d, &sa, &sb, a.full)?);
+    let full = Full::of_flags(a.full, a.no_comments);
+    print!("{}", a.out.renderer().render(&d, &sa, &sb, full)?);
     Ok(exit_for(d.nothing_differs()))
 }

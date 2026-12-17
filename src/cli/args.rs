@@ -283,9 +283,13 @@ pub(crate) struct CompareArgs {
     /// profile version, cluster:<cluster> holds only the profile that the version replaces, as
     /// cluster:<cluster>/<profile> does. Beside a cluster group, it holds the profiles of the group
     pub(crate) b: String,
-    /// Also print the unified diffs of the values and the manifests
+    /// Also print the unified diffs of the values and the manifests, and print each long value
+    /// whole
     #[arg(long)]
     pub(crate) full: bool,
+    /// With --full: omit from the unified diffs each line that is only a comment or only blanks
+    #[arg(long, requires = "full")]
+    pub(crate) no_comments: bool,
     /// Ask Palette if the change repaves the cluster side. One side must be a cluster. The other
     /// side is a profile version, or the update that waits for the cluster (cluster:<c>@pending).
     /// With the pack virtual-machine-orchestrator, spectro-vm-dashboard, or
@@ -437,7 +441,8 @@ pub(crate) struct VerifyArgs {
     /// Accept a pack with no upstream digest: exit 0 and not 1, and still name it
     #[arg(long)]
     pub(crate) allow_no_digest: bool,
-    /// Also give the unified diffs of the values and of each manifest of a drifted record
+    /// Also give the unified diffs of the values and of each manifest of a drifted record, and give
+    /// each long value whole
     #[arg(long)]
     pub(crate) full: bool,
     #[command(flatten)]

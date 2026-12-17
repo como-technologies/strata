@@ -12,9 +12,10 @@ use crate::snapshot::{PendingUpdate, Source, Tier};
 use crate::text::{and_list, dash, plural};
 
 /// True when the two sides are releases of each other: two profile-shaped sides, or two versions
-/// of one pack. A pack against a profile, or one pack against another pack, is a comparison a
-/// reader can ask for, and no cluster can make that transition. The pack rows and the impact then
-/// describe a move that cannot happen.
+/// of one pack. A reader can compare a pack with a profile, or one pack with another pack, and no
+/// cluster can make that transition. Between two packs, the pack rows
+/// and the impact then describe a move that cannot happen. Beside a pack, a profile holds the
+/// layer of that pack alone, with no impact: see [`Diff::pack_side`].
 pub(crate) fn releases_of_each_other(d: &Diff) -> bool {
     match (&d.a.pack, &d.b.pack) {
         (None, None) => true,
@@ -23,10 +24,23 @@ pub(crate) fn releases_of_each_other(d: &Diff) -> bool {
     }
 }
 
-/// The note for a comparison whose two sides are not releases of each other.
+/// The note for a comparison whose two sides are not releases of each other. Beside a pack, it
+/// says that the other side holds the layer of the pack alone.
 fn cross_kind_note(d: &Diff) -> Option<String> {
     if releases_of_each_other(d) {
         return None;
+    }
+    if let Some(pack) = d.pack_side() {
+        let (side, other) = if d.a.pack.is_some() {
+            ("A", "B")
+        } else {
+            ("B", "A")
+        };
+        return Some(format!(
+            "side {side} is a pack: side {other} and its root hold only the pack {} and the \
+             variables that its values use. No cluster makes this move, so no impact shows",
+            pack.name
+        ));
     }
     Some(
         "the two sides are not releases of each other, so the added and removed packs, and the \
@@ -321,8 +335,9 @@ fn palette_repave_lines(d: &Diff) -> Vec<String> {
 }
 
 /// The mark of a key of a reason whose value comes from a profile variable: see
-/// [`PaletteRepaveReason::variable_keys`].
-const FROM_VARIABLE: &str = "from a variable";
+/// [`PaletteRepaveReason::variable_keys`]. A changed value that reads a variable on side B alone
+/// has it too.
+pub(super) const FROM_VARIABLE: &str = "from a variable";
 
 /// One reason of Palette for a repave: `PackValuesUpdated kubernetes
 /// (kubeadmconfig.postKubeadmCommands)`. A key from a variable has [`FROM_VARIABLE`] after it.

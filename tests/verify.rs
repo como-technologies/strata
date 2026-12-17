@@ -17,7 +17,7 @@ use strata::api::codes::{
 };
 use strata::api::{AuditKind, MemoryApi, Method, Palette, RawProfile};
 use strata::closed_set::{ClosedSet, Open};
-use strata::diff::{ChangeFlag, Side, VerifyStatus, VersionMove};
+use strata::diff::{ChangeFlag, Full, Side, VerifyStatus, VersionMove};
 use strata::error::{Error, FailureClass};
 use strata::json::str_at;
 use strata::model::cloud::{CLOUD_ALL, CLOUD_CUSTOM, Cloud};
@@ -95,7 +95,7 @@ fn verify_reports_a_deleted_version_as_gone_and_not_as_an_error() {
         "each pack of the record is removed"
     );
     let r = common::terminal();
-    let text = r.render(&v.diff, &recorded, &v.live, false).unwrap();
+    let text = r.render(&v.diff, &recorded, &v.live, Full::Off).unwrap();
     assert!(!text.contains("edited in place"), "{text}");
     let verdict = r.verdict(&v.diff).unwrap();
     assert!(
@@ -818,7 +818,7 @@ fn an_unavailable_variables_endpoint_is_recorded_and_reported() {
     // the roots differ for an infrastructure reason, and the report must say which
     let d = ops::compare(&a, &b, "t1");
     assert!(!d.same, "a missing endpoint changes the root");
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(
         text.contains("side B: Palette did not serve the variables endpoint"),
         "{text}"
@@ -1349,7 +1349,9 @@ fn two_profiles_with_the_same_manifest_content_are_one_release_whatever_uid_pale
         .find(|p| p.name == "prometheus-operator")
         .unwrap();
     assert!(prom.identity && prom.minted_uid_only, "{prom:?}");
-    let text = common::terminal().render(&d, &one, &two, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &one, &two, Full::Off)
+        .unwrap();
     assert!(
         text.contains("the roots differ only by the packUid that Palette mints: the same content"),
         "{text}"
@@ -1427,14 +1429,18 @@ fn a_pack_whose_only_difference_is_a_uid_that_palette_mints_has_no_impact() {
         (ImpactLevel::None, "")
     );
     assert_eq!(d.summary.max_impact, ImpactLevel::None);
-    let text = common::terminal().render(&d, &one, &two, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &one, &two, Full::Off)
+        .unwrap();
     assert!(
         text.lines()
             .any(|l| l.contains("prometheus-operator") && l.ends_with("IDENTITY")),
         "{text}"
     );
     assert!(!text.contains("impact:"), "{text}");
-    let md = common::markdown().render(&d, &one, &two, false).unwrap();
+    let md = common::markdown()
+        .render(&d, &one, &two, Full::Off)
+        .unwrap();
     assert!(!md.contains("in-place"), "{md}");
 
     // a changed manifest still has the impact of its layer
@@ -1476,7 +1482,9 @@ fn two_profiles_that_pin_one_pack_build_under_different_tag_names_are_the_same_c
         assert_eq!(os.impact.text, "none (tag renamed, same pack build)");
         assert_eq!(d.summary.max_impact, ImpactLevel::None);
 
-        let text = common::terminal().render(&d, &a, &retagged, false).unwrap();
+        let text = common::terminal()
+            .render(&d, &a, &retagged, Full::Off)
+            .unwrap();
         assert!(text.contains(&format!("tag 22.04 -> {tag}")), "{text}");
         assert!(
             text.lines()
@@ -1494,12 +1502,14 @@ fn two_profiles_that_pin_one_pack_build_under_different_tag_names_are_the_same_c
             "{text}"
         );
         assert!(!text.contains("repave"), "{text}");
-        let md = common::markdown().render(&d, &a, &retagged, false).unwrap();
+        let md = common::markdown()
+            .render(&d, &a, &retagged, Full::Off)
+            .unwrap();
         assert!(md.contains(&format!("tag 22.04 → {tag}")), "{md}");
         assert!(md.contains("**Result:** SAME CONTENT"), "{md}");
         let json: Value = serde_json::from_str(
             &render::renderer(Format::Json, Paint::off(), true)
-                .render(&d, &a, &retagged, false)
+                .render(&d, &a, &retagged, Full::Off)
                 .unwrap(),
         )
         .unwrap();
@@ -1621,7 +1631,9 @@ fn an_os_pack_from_another_registry_at_the_same_version_is_no_node_repave() {
     assert!(os.identity && os.upstream && !os.authored, "{os:?}");
     assert_eq!(os.impact.level, ImpactLevel::Sync);
     assert_eq!(d.summary.max_impact, ImpactLevel::Sync);
-    let text = common::terminal().render(&d, &a, &moved, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &a, &moved, Full::Off)
+        .unwrap();
     assert!(
         text.contains(
             "impact: the same version from another pack reference, applied on next profile sync"
@@ -1654,7 +1666,7 @@ fn verify_reports_a_tag_renamed_in_place_as_drift_with_no_node_impact() {
     assert!(v.diff.same_content);
     assert_eq!(v.diff.summary.max_impact, ImpactLevel::None);
     let text = common::terminal()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     assert!(text.contains("tag 22.04 -> LTS__22.04"), "{text}");
     assert!(
@@ -1973,14 +1985,14 @@ fn the_heading_of_a_record_of_two_profiles_gives_the_count_of_the_profiles() {
 
     let (terminal, markdown) = (common::terminal(), common::markdown());
     let d = ops::compare(&selected, &merged, "t1");
-    let text = terminal.render(&d, &selected, &merged, false).unwrap();
+    let text = terminal.render(&d, &selected, &merged, Full::Off).unwrap();
     let heading = text.lines().next().unwrap();
     assert!(
         heading.starts_with("lab-profile@1.3.0 on cluster lab-cluster (uid ")
             && heading.contains("  ->  2 profiles on cluster lab-cluster (uid "),
         "{heading}"
     );
-    let md = markdown.render(&d, &selected, &merged, false).unwrap();
+    let md = markdown.render(&d, &selected, &merged, Full::Off).unwrap();
     assert!(
         md.contains(
             "### lab-profile@1.3.0 on cluster lab-cluster → 2 profiles on cluster lab-cluster\n"
@@ -2107,7 +2119,7 @@ fn a_compare_against_a_cluster_gives_the_consumers_of_the_profile_side_alone() {
     );
     let text = |a: &Snapshot, b: &Snapshot| {
         let d = ops::compare(a, b, "t1");
-        common::terminal().render(&d, a, b, false).unwrap()
+        common::terminal().render(&d, a, b, Full::Off).unwrap()
     };
 
     // Palette does not list this cluster for the version: no arrow, and the count of the cluster
@@ -2147,7 +2159,7 @@ fn a_compare_against_a_cluster_gives_the_consumers_of_the_profile_side_alone() {
     // The markdown report drops the row of counts for the same reason.
     let d = ops::compare(&recorded, &on_cluster, "t1");
     let md = common::markdown()
-        .render(&d, &recorded, &on_cluster, false)
+        .render(&d, &recorded, &on_cluster, Full::Off)
         .unwrap();
     assert!(!md.contains("| consumers |"), "{md}");
     assert!(
@@ -2738,7 +2750,7 @@ fn verify_and_compare_do_not_compare_a_policy_field_that_strata_could_not_read_a
     assert_eq!(v.status, VerifyStatus::Unchanged);
     assert!(policy_diff(&v.diff).same, "{:?}", policy_diff(&v.diff).diff);
     let text = common::terminal()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     assert!(text.contains(&format!("note       {note}\n")), "{text}");
     assert_eq!(text.matches(&note).count(), 1, "{text}");
@@ -2747,7 +2759,9 @@ fn verify_and_compare_do_not_compare_a_policy_field_that_strata_could_not_read_a
     let live = snapshot_cluster(&forbidden, None).unwrap();
     let d = ops::compare(&live, &live, "t1");
     assert!(policy_diff(&d).same);
-    let md = common::markdown().render(&d, &live, &live, false).unwrap();
+    let md = common::markdown()
+        .render(&d, &live, &live, Full::Off)
+        .unwrap();
     assert_eq!(
         md.matches(&format!("**Note:** {note}\n")).count(),
         1,
@@ -2786,7 +2800,7 @@ fn the_note_of_a_part_of_a_cluster_that_palette_refuses_gives_the_words_and_the_
     let text_of = |recorded: &Snapshot, api: MemoryApi| {
         let v = ops::verify(recorded, &Palette::new(api), "t1", &Progress::silent()).unwrap();
         common::terminal()
-            .render(&v.diff, recorded, &v.live, false)
+            .render(&v.diff, recorded, &v.live, Full::Off)
             .unwrap()
     };
 
@@ -6081,6 +6095,11 @@ fn a_candidate_built_from_real_registry_responses_has_the_root_of_the_published_
 /// Registry responses for every pack of fixture `b`, so a candidate that spells out b's values
 /// and manifests resolves to b's packs.
 fn serve_registry_for_b(dir: &Path) -> MemoryApi {
+    serve_registry_for_b_with(dir, |_| "registry: defaults".to_string())
+}
+
+/// [`serve_registry_for_b`], with the values that `values` gives the pack ref of each pack of b.
+fn serve_registry_for_b_with(dir: &Path, values: fn(&Value) -> String) -> MemoryApi {
     let profile = read_json(&dir.join("b").join("profile.json"));
     let manifests = read_json(&dir.join("b").join("manifests.json"));
     let mut api = MemoryApi::new();
@@ -6099,7 +6118,7 @@ fn serve_registry_for_b(dir: &Path) -> MemoryApi {
             pack["version"].as_str().unwrap(),
             uid,
             entry["spec"]["digest"].as_str().unwrap_or_default(),
-            "registry: defaults",
+            &values(pack),
         )
         .summary(&[]);
         let entity =
@@ -6113,6 +6132,90 @@ fn serve_registry_for_b(dir: &Path) -> MemoryApi {
         );
     }
     api
+}
+
+/// `api` with the registry listing that names the Public Repo, which a `pack:` record reads.
+fn listed(api: MemoryApi) -> MemoryApi {
+    api.with(
+        REGISTRY_LISTING,
+        serde_json::json!({"items": [{"name": "Public Repo", "uid": "reg-public", "kind": "pack"}]}),
+    )
+}
+
+#[test]
+fn a_pack_beside_a_profile_compares_its_layer_alone_with_no_impact_and_exits_by_that_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let profile = ops::snapshot_from_dir(&dir.path().join("b"), "b", "t0").unwrap();
+    let k8s = profile
+        .packs
+        .iter()
+        .find(|p| p.name == "kubernetes")
+        .unwrap();
+    let pack_ref = format!("pack:kubernetes@{}", k8s.version);
+
+    // the registry gives the values of the profile: the layer is the pack
+    let same = listed(serve_registry_for_b_with(dir.path(), |p| {
+        p["values"].as_str().unwrap().into()
+    }));
+    let pack = snapshot_of(&same, &pack_ref).unwrap();
+    for (a, b) in [(&pack, &profile), (&profile, &pack)] {
+        let d = ops::compare(a, b, "t1");
+        let names: Vec<&str> = d.packs.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["kubernetes"], "only the layer of the pack");
+        assert!(d.same && d.nothing_differs(), "the exit follows the layer");
+        assert_eq!(d.root_a, d.root_b);
+    }
+
+    // the registry gives other values: one changed pack, with no impact
+    let other = listed(serve_registry_for_b(dir.path()));
+    let pack = snapshot_of(&other, &pack_ref).unwrap();
+    let d = ops::compare(&pack, &profile, "t1");
+    assert_eq!(d.packs.len(), 1);
+    assert_eq!(d.packs[0].status, strata::diff::Status::Changed);
+    assert!(d.packs[0].authored);
+    assert_eq!(d.packs[0].impact.level, ImpactLevel::None);
+    assert!(d.packs[0].impact.text.is_empty());
+    assert_eq!(d.summary.max_impact, ImpactLevel::None);
+    assert!(!d.nothing_differs());
+    let text = common::terminal()
+        .render(&d, &pack, &profile, Full::Off)
+        .unwrap();
+    assert!(
+        text.contains(
+            "side A is a pack: side B and its root hold only the pack kubernetes and the \
+             variables that its values use. No cluster makes this move, so no impact shows"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("impact:"), "{text}");
+    assert!(!text.contains("not releases of each other"), "{text}");
+}
+
+#[test]
+fn a_pack_beside_a_profile_lists_only_the_variables_that_the_values_of_its_layer_use() {
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let mut profile = ops::snapshot_from_dir(&dir.path().join("b"), "b", "t0").unwrap();
+    assert!(profile.variables.len() > 1, "b has variables");
+    let used = profile.variables[0].name.clone();
+    let k8s = profile
+        .packs
+        .iter_mut()
+        .find(|p| p.name == "kubernetes")
+        .unwrap();
+    k8s.values = format!("{}\nid: \"{{{{.spectro.var.{used}}}}}\"\n", k8s.values);
+    let api = listed(serve_registry_for_b(dir.path()));
+    let pack = snapshot_of(&api, &format!("pack:kubernetes@{}", k8s.version)).unwrap();
+    let d = ops::compare(&pack, &profile, "t1");
+    let added: Vec<&str> = d
+        .variables
+        .by_name
+        .added
+        .iter()
+        .map(|v| v.name.as_str())
+        .collect();
+    assert_eq!(added, [used.as_str()]);
 }
 
 #[test]
@@ -6669,21 +6772,21 @@ fn two_clusters_on_one_release_with_different_values_compare_identical_and_show_
     );
 
     let text = common::terminal()
-        .render(&d, &dev, &staging, false)
+        .render(&d, &dev, &staging, Full::Off)
         .unwrap();
     assert!(
         text.contains(r#"~ lab-profile.cluster_env: "dev" -> "staging""#),
         "{text}"
     );
     let md = common::markdown()
-        .render(&d, &dev, &staging, false)
+        .render(&d, &dev, &staging, Full::Off)
         .unwrap();
     assert!(
         md.contains("- lab-profile.cluster_env: \"dev\"\n+ lab-profile.cluster_env: \"staging\"\n"),
         "the markdown diff style: {md}"
     );
     let json = render::renderer(Format::Json, Paint::off(), true)
-        .render(&d, &dev, &staging, false)
+        .render(&d, &dev, &staging, Full::Off)
         .unwrap();
     assert!(json.contains("\"clusterVariables\""));
     assert!(!json.contains(SECRET_VALUE));
@@ -6709,7 +6812,7 @@ fn the_unified_text_of_two_clusters_holds_no_value_of_a_cluster_variable() {
     let b = cluster_snapshot(dir.path(), "cluster-b");
     let d = ops::compare(&a, &b, "t1");
     let json = render::renderer(Format::Json, Paint::off(), true)
-        .render(&d, &a, &b, true)
+        .render(&d, &a, &b, Full::Lines)
         .unwrap();
     let doc: Value = serde_json::from_str(&json).unwrap();
     assert!(
@@ -7199,13 +7302,17 @@ fn compare_names_a_profile_uid_that_names_two_versions_whatever_the_roots() {
         })
         .collect();
     assert_eq!(overwritten, [(UID_A, "lab-profile", "1.2.0", "1.3.0")]);
-    let text = common::terminal().render(&d, &a, &renamed, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &a, &renamed, Full::Off)
+        .unwrap();
     assert!(text.contains("IDENTICAL"), "{text}");
     assert!(
         text.contains(&format!("uid {UID_A} is lab-profile@1.2.0 on one side and lab-profile@1.3.0 on the other: the version was overwritten in place")),
         "{text}"
     );
-    let md = common::markdown().render(&d, &a, &renamed, false).unwrap();
+    let md = common::markdown()
+        .render(&d, &a, &renamed, Full::Off)
+        .unwrap();
     assert!(md.contains("the version was overwritten in place"), "{md}");
     let json: Value = serde_json::to_value(&d).unwrap();
     assert_eq!(json["overwrittenInPlace"][0]["versionB"], "1.3.0", "{json}");
@@ -7265,14 +7372,18 @@ fn compare_says_when_both_sides_are_one_profile_version_with_different_content()
     let d = ops::compare(&a, &edited, "t2");
     assert!(!d.same);
     assert!(d.edited_in_place, "one uid and version, two contents");
-    let text = common::terminal().render(&d, &a, &edited, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &a, &edited, Full::Off)
+        .unwrap();
     assert!(
         text.contains(&format!(
             "both sides are lab-profile@1.2.0 (uid {UID_A}): the version was edited in place"
         )),
         "{text}"
     );
-    let md = common::markdown().render(&d, &a, &edited, false).unwrap();
+    let md = common::markdown()
+        .render(&d, &a, &edited, Full::Off)
+        .unwrap();
     assert!(md.contains("the version was edited in place"), "{md}");
 
     let b = ops::snapshot_from_dir(&dir.path().join("b"), "b", "t0").unwrap();
@@ -7312,7 +7423,9 @@ fn a_pack_that_only_one_side_has_carries_the_impact_of_its_layer() {
     assert_eq!(removed.impact.text, "node repave (os pack removed)");
 
     // the terminal report gives the impact under the pack line
-    let text = common::terminal().render(&d, &a, &swapped, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &a, &swapped, Full::Off)
+        .unwrap();
     assert!(text.contains("node repave (os pack added)"), "{text}");
 }
 
@@ -9592,14 +9705,18 @@ fn list_and_compare_name_a_cluster_that_is_behind() {
     .unwrap();
     let now = snapshot_cluster(&api, None).unwrap();
     let d = ops::compare(&before, &now, "t1");
-    let text = common::terminal().render(&d, &before, &now, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &before, &now, Full::Off)
+        .unwrap();
     assert!(
         text.contains(
             "note       cluster lab-cluster is behind: Palette says an update of lab-addons waits for it, since 2026-09-24T23:55:02.083Z\n"
         ),
         "{text}"
     );
-    let md = common::markdown().render(&d, &before, &now, false).unwrap();
+    let md = common::markdown()
+        .render(&d, &before, &now, Full::Off)
+        .unwrap();
     assert!(
         md.contains("**Note:** cluster lab-cluster is behind"),
         "{md}"
@@ -9607,12 +9724,14 @@ fn list_and_compare_name_a_cluster_that_is_behind() {
     // a side read when nothing waited gets no note
     let d = ops::compare(&before, &before, "t1");
     let text = common::terminal()
-        .render(&d, &before, &before, false)
+        .render(&d, &before, &before, Full::Off)
         .unwrap();
     assert!(!text.contains("is behind"), "{text}");
     // two records of one cluster that is behind get one note
     let d = ops::compare(&now, &now, "t1");
-    let text = common::terminal().render(&d, &now, &now, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &now, &now, Full::Off)
+        .unwrap();
     assert_eq!(text.matches("is behind").count(), 1, "{text}");
 }
 
@@ -9786,7 +9905,7 @@ fn a_cluster_record_holds_the_error_of_the_route_of_the_repave_and_verify_names_
     let v = ops::verify(&before, &Palette::new(api), "t1", &Progress::silent()).unwrap();
     assert_eq!(v.status, VerifyStatus::Unchanged);
     let text = common::terminal()
-        .render(&v.diff, &before, &v.live, false)
+        .render(&v.diff, &before, &v.live, Full::Off)
         .unwrap();
     let note = "a repave of cluster lab-cluster waits for approval (strata could not read its \
                 reasons: HTTP 403: forbidden). Palette refuses an update of its profiles until a \
@@ -9867,7 +9986,7 @@ fn an_older_record_with_the_read_errors_of_a_cluster_in_two_fields_loads_into_er
         )
         .unwrap();
         common::terminal()
-            .render(&v.diff, recorded, &v.live, false)
+            .render(&v.diff, recorded, &v.live, Full::Off)
             .unwrap()
     };
     let text = verified(&loaded);
@@ -9910,7 +10029,7 @@ fn the_diff_and_the_summary_hold_the_read_errors_of_a_cluster_in_errors_and_not_
     // `compare --format json`: the older record is side a
     let diff = ops::compare(&older, &current, "t1");
     let json = render::renderer(Format::Json, Paint::off(), true)
-        .render(&diff, &older, &current, false)
+        .render(&diff, &older, &current, Full::Off)
         .unwrap();
     let json: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(json["schema"], strata::diff::DIFF_SCHEMA);
@@ -9983,12 +10102,16 @@ fn compare_and_verify_name_the_repave_that_waits_for_approval() {
 
     let d = ops::compare(&before, &now, "t1");
     assert!(d.same);
-    let text = common::terminal().render(&d, &before, &now, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &before, &now, Full::Off)
+        .unwrap();
     assert!(text.contains(&format!("note       {note}\n")), "{text}");
-    let md = common::markdown().render(&d, &before, &now, false).unwrap();
+    let md = common::markdown()
+        .render(&d, &before, &now, Full::Off)
+        .unwrap();
     assert!(md.contains(&format!("**Note:** {note}\n")), "{md}");
     let json = render::renderer(Format::Json, Paint::off(), false)
-        .render(&d, &before, &now, false)
+        .render(&d, &before, &now, Full::Off)
         .unwrap();
     let json: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(json["b"]["cluster"]["repavePending"], true);
@@ -10002,18 +10125,20 @@ fn compare_and_verify_name_the_repave_that_waits_for_approval() {
     let v = ops::verify(&before, &Palette::new(api), "t1", &Progress::silent()).unwrap();
     assert_eq!(v.status, VerifyStatus::Unchanged);
     let text = common::terminal()
-        .render(&v.diff, &before, &v.live, false)
+        .render(&v.diff, &before, &v.live, Full::Off)
         .unwrap();
     assert!(text.contains(&format!("note       {note}\n")), "{text}");
 
     // a side with no repave that waits gets no note, and two sides that say the same get one
     let d = ops::compare(&before, &before, "t1");
     let text = common::terminal()
-        .render(&d, &before, &before, false)
+        .render(&d, &before, &before, Full::Off)
         .unwrap();
     assert!(!text.contains("a repave of"), "{text}");
     let d = ops::compare(&now, &now, "t1");
-    let text = common::terminal().render(&d, &now, &now, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &now, &now, Full::Off)
+        .unwrap();
     assert_eq!(text.matches("a repave of").count(), 1, "{text}");
 }
 
@@ -10219,7 +10344,7 @@ fn a_pack_with_no_digest_makes_verify_unverified_and_names_the_pack() {
     .unwrap();
     assert_eq!(v.status, VerifyStatus::Unchanged);
     let text = common::terminal()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     assert!(
         text.contains("note       pack os/ubuntu-aws has no upstream digest: Palette gives none, so a change of the archive does not show\n"),
@@ -10323,9 +10448,9 @@ fn each_report_says_in_the_same_words_that_the_values_did_not_parse() {
     assert!(metrics.values.changed && !metrics.values.parseable);
     let sentence =
         "values changed (not parseable as YAML on one side); use --full for a unified diff";
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(text.contains(sentence), "{text}");
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     assert!(md.contains(&sentence.replace("--full", "`--full`")), "{md}");
     // same-release says it in the same words, with no flag
     let c = ops::same_release(&chain_input(dir.path(), &["a", "b"]), Policy::Exact, "t1");
@@ -10354,8 +10479,8 @@ fn each_report_states_the_upstream_digest_of_a_pack_in_the_same_line() {
             .map(|l| l.trim().replace('`', ""))
             .collect()
     };
-    let terminal = common::terminal().render(&d, &a, &b, false).unwrap();
-    let markdown = common::markdown().render(&d, &a, &b, false).unwrap();
+    let terminal = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
+    let markdown = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     assert_eq!(
         line(&terminal),
         [
@@ -10392,7 +10517,7 @@ fn same_release_names_a_manifest_as_the_pack_names_it_and_the_change_as_the_docu
     // the markdown of the diff names the manifest and the change in the same words
     let (a, b) = (&records[0].1, &records[1].1);
     let d = strata::diff::compute(a, b, "t1", None);
-    let md = common::markdown().render(&d, a, b, false).unwrap();
+    let md = common::markdown().render(&d, a, b, Full::Off).unwrap();
     assert!(md.contains("- manifest `ExtraRules` changed\n"), "{md}");
 }
 
@@ -10456,7 +10581,7 @@ fn the_markdown_of_a_verify_states_the_status_in_the_word_of_the_verdict() {
     let word = verdict.split(':').next().unwrap();
     assert_eq!(word, "DRIFT", "{verdict}");
     let md = common::markdown()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     assert!(
         md.contains(&format!("**Verify:** `{word}` for uid")),
@@ -10508,12 +10633,12 @@ fn compare_names_a_pack_with_no_digest_beside_its_line() {
     assert_eq!(d.upstream_unknown, ["os/ubuntu-aws"]);
     let os = d.packs.iter().find(|p| p.name == "ubuntu-aws").unwrap();
     assert!(os.upstream_unknown);
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(
         text.contains("upstream unknown: no digest, so a change of the archive does not show"),
         "{text}"
     );
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     assert!(
         md.contains("**Note:** pack os/ubuntu-aws has no upstream digest"),
         "{md}"
@@ -10611,7 +10736,7 @@ fn every_report_names_the_macros_the_content_uses() {
     assert_eq!(a.macros(), ["region"]);
     let d = ops::compare(&a, &a, "t1");
     assert_eq!(d.macros, ["region"]);
-    let text = common::terminal().render(&d, &a, &a, false).unwrap();
+    let text = common::terminal().render(&d, &a, &a, Full::Off).unwrap();
     assert!(
         text.contains("note       the content uses macro region: the root covers its name and not its value, so an edit of a macro does not show\n"),
         "{text}"
@@ -11050,7 +11175,7 @@ fn a_repave_with_no_os_or_kubernetes_change_in_the_table_gets_one_note_that_name
     d.summary.max_impact = ImpactLevel::ClusterWide;
     d.palette_repave = Some(r);
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     // the key from a variable has its mark on the line of Palette
     assert!(
@@ -11074,7 +11199,7 @@ fn a_repave_with_no_os_or_kubernetes_change_in_the_table_gets_one_note_that_name
     );
     let json: Value = serde_json::from_str(
         &render::renderer(Format::Json, Paint::off(), false)
-            .render(&d, &cluster, &target, false)
+            .render(&d, &cluster, &target, Full::Off)
             .unwrap(),
     )
     .unwrap();
@@ -11091,7 +11216,7 @@ fn a_repave_with_no_os_or_kubernetes_change_in_the_table_gets_one_note_that_name
         ImpactLevel::Repave,
     ));
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(
         text.contains(
@@ -11137,7 +11262,7 @@ fn compare_asks_palette_and_names_a_disagreement_with_the_impact_table() {
     d.summary.max_impact = ImpactLevel::InPlace;
     d.palette_repave = Some(r);
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(
         text.contains(&format!(
@@ -11344,7 +11469,7 @@ fn compare_asks_the_template_route_for_a_cluster_that_a_cluster_template_governs
 
     d.palette_repave = Some(r);
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(!text.contains(&render::palette_line("no repave")), "{text}");
     assert!(
@@ -11360,7 +11485,7 @@ fn compare_asks_the_template_route_for_a_cluster_that_a_cluster_template_governs
     );
     let json: Value = serde_json::from_str(
         &render::renderer(Format::Json, Paint::off(), false)
-            .render(&d, &cluster, &target, false)
+            .render(&d, &cluster, &target, Full::Off)
             .unwrap(),
     )
     .unwrap();
@@ -11644,7 +11769,7 @@ fn compare_validate_prints_each_error_of_palette_and_keeps_the_exit_of_the_compa
 
     d.palette_validation = Some(v);
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(
         text.contains(&format!(
@@ -11657,7 +11782,7 @@ fn compare_validate_prints_each_error_of_palette_and_keeps_the_exit_of_the_compa
     );
     let json: Value = serde_json::from_str(
         &render::renderer(Format::Json, Paint::off(), false)
-            .render(&d, &cluster, &target, false)
+            .render(&d, &cluster, &target, Full::Off)
             .unwrap(),
     )
     .unwrap();
@@ -11679,7 +11804,7 @@ fn compare_validate_prints_each_error_of_palette_and_keeps_the_exit_of_the_compa
         Some(ops::palette_validation(&Palette::new(&api), &cluster, &target).unwrap());
     assert!(d.palette_validation.as_ref().unwrap().answer.accepts());
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(
         text.contains(&format!("{}\n", render::palette_line("accepts"))),
@@ -11870,7 +11995,7 @@ fn compare_validate_names_the_required_variables_that_the_move_adds_and_a_skip_o
 
     // each check is a note of the head, and the answer of Palette is the last line
     let text = common::terminal()
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(
         text.contains(&format!(
@@ -11883,7 +12008,7 @@ fn compare_validate_names_the_required_variables_that_the_move_adds_and_a_skip_o
         "{text}"
     );
     let md = render::renderer(Format::Markdown, Paint::off(), false)
-        .render(&d, &cluster, &target, false)
+        .render(&d, &cluster, &target, Full::Off)
         .unwrap();
     assert!(
         md.contains("**Note:** the move adds the required variables db_password and owner"),
@@ -11891,7 +12016,7 @@ fn compare_validate_names_the_required_variables_that_the_move_adds_and_a_skip_o
     );
     let json: Value = serde_json::from_str(
         &render::renderer(Format::Json, Paint::off(), false)
-            .render(&d, &cluster, &target, false)
+            .render(&d, &cluster, &target, Full::Off)
             .unwrap(),
     )
     .unwrap();
@@ -12100,9 +12225,9 @@ fn compare_names_the_change_of_the_image_id_of_the_os_pack_when_the_roots_are_eq
     assert!(!d.nothing_differs(), "compare exits 1 for it");
     let note = "pack os/ubuntu-aws names image ami-0aaa on one side and ami-0bbb on the other: \
                 the root does not cover the annotations";
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(text.contains(&format!("note       {note}")), "{text}");
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     assert!(md.contains(&format!("**Note:** {note}")), "{md}");
     let json = serde_json::to_value(&d).unwrap();
     assert_eq!(
@@ -12563,7 +12688,7 @@ fn compare_names_the_override_that_a_person_sets_on_a_pool_and_the_root_stays() 
         "pools[name=worker-pool].overrideHealthCheckConfiguration"
     );
     let text = common::terminal()
-        .render(&d, &before, &after, false)
+        .render(&d, &before, &after, Full::Off)
         .unwrap();
     assert!(
         text.contains("+ shape.pools[name=worker-pool].overrideHealthCheckConfiguration:"),
@@ -12626,7 +12751,7 @@ fn compare_names_the_tier_and_the_field_that_differ_and_a_pack_behind_its_profil
         (behind.declared.as_str(), behind.running.as_str()),
         (declared.as_str(), "0.0.1")
     );
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(text.contains("policy CHANGED"), "{text}");
     assert!(
         text.contains("~ shape.pools[name=worker-pool].size: 2 -> 3"),
@@ -12663,16 +12788,16 @@ fn compare_and_verify_of_one_cluster_that_runs_behind_print_its_note_one_time() 
     let d = ops::compare(&a, &b, "t1");
     let sides: Vec<Side> = d.running_behind.iter().map(|r| r.side).collect();
     assert_eq!(sides, [Side::A, Side::B]);
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert_eq!(text.matches(&note).count(), 1, "{text}");
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     assert_eq!(md.matches(&note).count(), 1, "{md}");
 
     // a record of the cluster when it already ran behind, against the cluster now
     let v = ops::verify(&a, &Palette::new(api), "t1", &Progress::silent()).unwrap();
     assert_eq!(v.diff.running_behind.len(), 2);
     let text = common::terminal()
-        .render(&v.diff, &a, &v.live, false)
+        .render(&v.diff, &a, &v.live, Full::Off)
         .unwrap();
     assert_eq!(text.matches(&note).count(), 1, "{text}");
 }
@@ -13256,7 +13381,7 @@ fn compare_of_two_pack_versions_names_the_images_and_the_charts_that_moved() {
     );
     assert_eq!(d.summary.images_changed, 3);
     assert_eq!(d.summary.charts_changed, 1);
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(text.contains("AUTHORED IMAGES CHARTS"), "{text}");
     assert!(
         text.contains(
@@ -13279,7 +13404,9 @@ fn compare_of_two_pack_versions_names_the_images_and_the_charts_that_moved() {
     // zero reads `no charts` here, as it does in each other line of a report
     let mut no_chart = d.clone();
     no_chart.summary.charts_changed = 0;
-    let text = common::terminal().render(&no_chart, &a, &b, false).unwrap();
+    let text = common::terminal()
+        .render(&no_chart, &a, &b, Full::Off)
+        .unwrap();
     assert!(
         text.contains("images     3 images, no charts changed in 1 pack"),
         "{text}"
@@ -14722,7 +14849,9 @@ fn an_app_profile_record_holds_each_tier_as_a_pack() {
         serde_json::to_value(&web.param_changes).unwrap(),
         serde_json::json!([{"op": "changed", "name": "replicas", "old": "2", "new": "3"}])
     );
-    let text = common::terminal().render(&d, &app, &now, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &app, &now, Full::Off)
+        .unwrap();
     assert!(text.contains("      ~ param replicas: 2 -> 3\n"), "{text}");
 }
 
@@ -14810,7 +14939,7 @@ fn web_lines(a: &Snapshot, b: &Snapshot) -> String {
         web.authored && web.params_changed && !web.identity,
         "{web:?}"
     );
-    let text = common::terminal().render(&d, a, b, false).unwrap();
+    let text = common::terminal().render(&d, a, b, Full::Off).unwrap();
     let tier = text.find("] web ").unwrap_or_else(|| panic!("{text}"));
     text[tier..].to_string()
 }
@@ -16962,7 +17091,9 @@ fn a_bump_gives_a_renamed_tag_as_the_flag_identity_and_not_as_the_words_of_the_r
         p["tag"] = Value::from("LTS__22.04")
     });
     let d = ops::compare(&a, &retagged, "t1");
-    let text = common::terminal().render(&d, &a, &retagged, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &a, &retagged, Full::Off)
+        .unwrap();
     assert!(text.contains("tag 22.04 -> LTS__22.04"), "{text}");
 
     // the text of the diff names the two tags in place of IDENTITY; the bump keeps the flag
@@ -18695,7 +18826,7 @@ fn compare_marks_an_invalid_pack_on_its_line_and_counts_it_in_the_summary() {
     let valid = common::snapshot_of_at(&serve_invalid(dir.path(), false), UID_A, "t0").unwrap();
     let invalid = common::snapshot_of_at(&serve_invalid(dir.path(), true), UID_A, "t1").unwrap();
     let terminal = |d: &strata::diff::Diff, a: &Snapshot, b: &Snapshot| {
-        common::terminal().render(d, a, b, false).unwrap()
+        common::terminal().render(d, a, b, Full::Off).unwrap()
     };
     let d = ops::compare(&valid, &invalid, "t2");
     assert!(
@@ -18714,7 +18845,7 @@ fn compare_marks_an_invalid_pack_on_its_line_and_counts_it_in_the_summary() {
         "{text}"
     );
     let md = common::markdown()
-        .render(&d, &valid, &invalid, false)
+        .render(&d, &valid, &invalid, Full::Off)
         .unwrap();
     assert!(md.contains(&format!("unchanged **{mark}**")), "{md}");
     let json = serde_json::to_value(&d).unwrap();
@@ -18787,7 +18918,7 @@ fn verify_reports_each_pack_that_palette_marks_invalid_now_and_keeps_the_status_
         "{verdict}"
     );
     let report = common::terminal()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     assert!(
         report.contains(&format!("INVALID on side B: {INVALID_REASON}")),
@@ -19171,7 +19302,7 @@ fn a_tier_of_a_later_release_compares_by_its_fields_and_verify_names_it_and_does
             .all(|t| t.tier.as_str() != "network")
     );
     let text = common::terminal()
-        .render(&v.diff, &read, &v.live, false)
+        .render(&v.diff, &read, &v.live, Full::Off)
         .unwrap();
     assert!(
         text.contains(&format!(
@@ -19231,7 +19362,7 @@ fn markdown_that_quotes(message: &str, start: &str) -> [String; 3] {
     let recorded = snapshot_cluster(&api, None).unwrap();
     let v = ops::verify(&recorded, &Palette::new(api), "t1", &Progress::silent()).unwrap();
     let note = common::markdown()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     assert!(
         note.contains(&format!(
@@ -19373,7 +19504,7 @@ fn the_diff_of_full_shows_each_line_of_the_diff_on_its_own_line_after_a_lone_car
     let d = ops::compare(&a, &b, "t1");
     let lines = concat!(r"+# \u{1b}[31mred\u{1b}[0m over\r", "\n+back\n+next\n");
     for renderer in [common::terminal(), common::markdown()] {
-        let text = renderer.render(&d, &a, &b, true).unwrap();
+        let text = renderer.render(&d, &a, &b, Full::Lines).unwrap();
         assert!(text.contains(lines), "{lines:?} in\n{text}");
     }
 }
@@ -19415,7 +19546,7 @@ fn the_diff_of_full_writes_a_key_and_a_manifest_name_with_a_line_end_on_one_head
             format!("--- a: {key} manifest {manifest}\n+++ b: {key} manifest {manifest}\n"),
         ];
         for renderer in [common::terminal(), common::markdown()] {
-            let text = renderer.render(&d, &a, &b, true).unwrap();
+            let text = renderer.render(&d, &a, &b, Full::Lines).unwrap();
             for header in &headers {
                 assert!(text.contains(header.as_str()), "{header:?} in\n{text}");
             }
@@ -19424,7 +19555,7 @@ fn the_diff_of_full_writes_a_key_and_a_manifest_name_with_a_line_end_on_one_head
         // the field `unified` of the JSON starts with the same two header lines
         let json: Value = serde_json::from_str(
             &render::renderer(Format::Json, Paint::off(), true)
-                .render(&d, &a, &b, true)
+                .render(&d, &a, &b, Full::Lines)
                 .unwrap(),
         )
         .unwrap();
@@ -19464,7 +19595,7 @@ fn the_markdown_of_a_pack_shows_each_control_character_of_the_answer_as_an_escap
         p["values"] = values(r#""\e[31mred\e[0m over\rback\nnext": 1"#);
     });
     let d = ops::compare(&a, &b, "t1");
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     let key = strata::text::terminal_text(common::ANSWER_CONTROLS);
     assert!(md.contains(&format!("```diff\n+ {key}: 1\n```\n")), "{md}");
     common::assert_answer_controls_as_text(&md);
@@ -19475,7 +19606,7 @@ fn the_markdown_of_a_pack_shows_each_control_character_of_the_answer_as_an_escap
         p["values"] = values(&format!("# {}", common::ANSWER_CONTROLS));
     });
     let d = ops::compare(&a, &b, "t1");
-    let md = common::markdown().render(&d, &a, &b, true).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Lines).unwrap();
     common::assert_answer_controls_as_markdown(&md);
     let summary = md
         .lines()
@@ -19499,7 +19630,7 @@ fn the_fold_of_a_pack_holds_no_mention_and_no_link_to_an_issue_from_a_tag_of_the
         p["values"] = Value::from("kubeadmconfig: [\n");
     });
     let d = ops::compare(&a, &b, "t1");
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     let summary = md
         .lines()
         .find(|l| l.starts_with("<details><summary><code>ubuntu-aws</code> tag 22.04 -&gt; "))
@@ -19644,7 +19775,7 @@ fn the_markdown_of_full_keeps_a_line_of_three_backticks_of_the_values_in_its_blo
     };
     let (a, b) = (snapshot("tags-a", "true"), snapshot("tags-b", "false"));
     let d = ops::compare(&a, &b, "t1");
-    let md = common::markdown().render(&d, &a, &b, true).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Lines).unwrap();
     assert!(md.contains("\n   ```\n"), "the values hold the line\n{md}");
     assert!(md.contains("````diff\n"), "{md}");
     let outside = common::outside_code_blocks(&md);
@@ -19669,7 +19800,7 @@ fn the_markdown_of_the_consumers_line_shows_the_name_of_the_profile_as_text() {
     let on_cluster = snapshot_cluster(&api, None).unwrap();
     let d = ops::compare(&recorded, &on_cluster, "t1");
     let md = common::markdown()
-        .render(&d, &recorded, &on_cluster, false)
+        .render(&d, &recorded, &on_cluster, Full::Off)
         .unwrap();
     let tags = strata::text::html_text(common::ANSWER_TAGS);
     // the name ends with a `>`, so the `@` of the version can start a mention, and it gets a space
@@ -19702,7 +19833,7 @@ fn the_markdown_of_a_tag_a_layer_and_a_project_shows_the_text_of_the_answer_as_t
         "{:?}",
         d.packs[os]
     );
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     let tags = strata::text::html_text(common::ANSWER_TAGS);
     assert!(
         md.contains(&format!(" | tag 22.04 → {tags} AUTHORED | ")),
@@ -19720,7 +19851,9 @@ fn the_markdown_of_a_tag_a_layer_and_a_project_shows_the_text_of_the_answer_as_t
     doc["packs"][os]["layer"] = Value::from(common::ANSWER_TAGS);
     doc["b"]["projectUid"] = Value::from(common::ANSWER_TAGS);
     let edited: strata::diff::Diff = serde_json::from_value(doc).unwrap();
-    let md = common::markdown().render(&edited, &a, &b, false).unwrap();
+    let md = common::markdown()
+        .render(&edited, &a, &b, Full::Off)
+        .unwrap();
     assert!(
         md.contains(&format!("| `~` | {tags} | `ubuntu-aws` |")),
         "{md}"

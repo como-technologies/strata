@@ -9,7 +9,9 @@ Arguments:
 
 Options:
       --full
-          Also print the unified diffs of the values and the manifests
+          Also print the unified diffs of the values and the manifests, and print each long value whole
+      --no-comments
+          With --full: omit from the unified diffs each line that is only a comment or only blanks
       --repave
           Ask Palette if the change repaves the cluster side. One side must be a cluster. The other side is a profile version, or the update that waits for the cluster (cluster:<c>@pending). With the pack virtual-machine-orchestrator, spectro-vm-dashboard, or vm-migration-assistant on either side, Palette can save the address that the console of that pack forwards to. The question can move that address
       --validate

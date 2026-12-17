@@ -4,8 +4,8 @@
 use serde_json::{Value, json};
 use strata::api::{MemoryApi, Palette};
 use strata::candidate::Candidate;
-use strata::diff::Status;
 use strata::diff::VerifyStatus;
+use strata::diff::{Full, Status};
 use strata::error::Error;
 use strata::ops;
 use strata::snapshot::{Snapshot, Template, UpstreamSource};
@@ -236,7 +236,7 @@ fn a_record_of_the_draft_verifies_against_the_version_once_the_draft_is_publishe
     // a version and its draft: not an edit in place
     let d = ops::compare(&version, &draft, "t1");
     assert!(!d.edited_in_place);
-    let text = r.render(&d, &version, &draft, false).unwrap();
+    let text = r.render(&d, &version, &draft, Full::Off).unwrap();
     assert!(
         text.contains(&format!(
             "{DRAFT_PROFILE_UID}@draft is the draft of lab-profile@1.0.0 (uid {DRAFT_PROFILE_UID}): its publish makes this change"

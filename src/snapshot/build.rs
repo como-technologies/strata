@@ -11,7 +11,10 @@ use super::cluster::{
 };
 use super::pack::Pack;
 use super::variable::{Variable, hash_of};
-use super::{Consumers, SNAPSHOT_SCHEMA, Snapshot, Source, SubjectKind, Template, Tool, macros_of};
+use super::{
+    Consumers, SNAPSHOT_SCHEMA, Snapshot, Source, SubjectKind, Template, Tool, macros_of,
+    variable_names,
+};
 use crate::api::mask::packs::mask_profile;
 use crate::api::registry::registry_name;
 use crate::api::{CLUSTER_TEMPLATE, PROFILE_TEMPLATE, RawCluster, RawProfile};
@@ -223,6 +226,32 @@ impl Snapshot {
             variables_hash,
             packs,
         }
+    }
+
+    /// The record of the layer of the pack `name` alone: that pack, and the variables that its
+    /// values use. The source stays.
+    ///
+    /// The root covers only these, as the root of a `pack:` record covers its one pack. So beside
+    /// the record of that pack version, an equal root says that the layer holds the pack as the
+    /// registry gives it. A record with no pack of that name gives a record with no pack.
+    pub(crate) fn layer(&self, name: &str) -> Snapshot {
+        let packs: Vec<Pack> = self
+            .packs
+            .iter()
+            .filter(|p| p.name == name)
+            .cloned()
+            .collect();
+        let used: BTreeSet<String> = packs
+            .iter()
+            .flat_map(|p| variable_names(&p.values))
+            .collect();
+        let variables = self
+            .variables
+            .iter()
+            .filter(|v| used.contains(&v.name))
+            .cloned()
+            .collect();
+        Snapshot::assemble(self.source.clone(), variables, packs)
     }
 
     /// A snapshot for each profile that a cluster applies, from one read of the cluster, in the

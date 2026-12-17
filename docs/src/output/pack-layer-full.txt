@@ -1,0 +1,24 @@
+$ strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.2 --full
+'pack:Public Repo/csi-aws-ebs@1.65.0' (uid 6aa410ec144aaec79d547a9e)  ->  aws-stack@1.1.2 (uid 64e0000000000000000000d4)
+root       2aa9e638cf78 -> a30ebc12de43   CHANGED
+note       side A is a pack: side B and its root hold only the pack csi-aws-ebs and the variables that its values use. No cluster makes this move, so no impact shows
+consumers  aws-stack@1.1.2 has no consumers
+
+  variables unchanged
+
+  1 pack: 1 changed, 0 added, 0 removed, 0 unchanged
+~ [csi  ] csi-aws-ebs                1.65.0             AUTHORED
+      values: 1 changed, 0 added, 0 removed
+        ~ charts.aws-ebs-csi-driver.storageClasses[name=spectro-storage-class].reclaimPolicy: "Delete" -> "Retain"
+
+--- a: csi/csi-aws-ebs values
++++ b: csi/csi-aws-ebs values
+@@ -28,7 +28,7 @@
+           # defaults to WaitForFirstConsumer
+         volumeBindingMode: WaitForFirstConsumer
+         # defaults to Delete
+-        reclaimPolicy: Delete
++        reclaimPolicy: Retain
+         parameters:
+           # File system type: xfs, ext2, ext3, ext4
+           csi.storage.k8s.io/fstype: "ext4"

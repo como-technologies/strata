@@ -157,13 +157,40 @@ fix the registry or its credentials in Palette, and verify again after the next
 sync. See
 [The sync of the registry of a pack record](../commands/verify.md#the-sync-of-the-registry-of-a-pack-record).
 
+## 5. Compare a pack version with its layer in a profile
+
+A profile can change the values that the registry gives a pack. To see what the
+profile changes, compare the pack version with the profile version. Beside a
+pack, strata reads only the layer of that pack, and the variables that its
+values use. The root of the profile side covers only these, as the root of a
+pack record covers its one pack:
+
+```text
+{{#include ../output/pack-layer.txt}}
+```
+
+Exit `0`: the layer holds the pack as the registry gives it. The exit follows
+the layer, so a loop over the packs of a profile with `set -e` goes on.
+`aws-stack@1.1.2` changes one value of the pack:
+
+```text
+{{#include ../output/pack-layer-changed.txt}}
+```
+
+Exit `1`: the layer differs from the pack. A pack version is no release of a
+profile, and no cluster makes this move, so the report gives no impact. A value
+of the profile that reads a profile variable ends with `(from a variable)`.
+`--full --no-comments` gives the text of the change with no line of comments:
+see [See the full diff](../commands/compare/versions.md#see-the-full-diff).
+
 ## What a pack record does not carry
 
 A pack has no profile variables, so the reports say nothing about variables when
 both sides are packs. A pack record holds the values the registry ships, and
 not the values a profile sets on top of them. It holds no manifests and no
-params, because those belong to a profile. To compare what a profile does with a
-pack, compare the profile versions: [Review a change before you publish it](./review.md).
+params, because those belong to a profile. To see what a profile does with a
+pack, compare the pack version with the profile version, as in step 5. To
+compare two profile versions, see [Review a change before you publish it](./review.md).
 
 ## What to do
 
