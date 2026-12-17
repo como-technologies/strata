@@ -69,23 +69,6 @@ state_in_listing() { entries "$1" | jq -r 'first | .status.state // "absent"'; }
 consumer_of() { jq --arg c "$C" '[.. | objects | select(.uid? == $c)]' "$1"; }
 has_consumer() { [ "$(consumer_of "$1" | jq length)" != 0 ]; }
 no_consumer() { ! has_consumer "$1"; }
-# wait_gone: wait up to forty minutes until the cluster document is gone, or reports Deleted;
-# print each state on the way
-wait_gone() {
-  local doc state last=""
-  for _ in $(seq 1 80); do
-    if doc=$("$live/api.sh" get "/v1/spectroclusters/$C" 2> /dev/null); then
-      state=$(jq -r '.status.state // ""' <<<"$doc")
-      [ "$state" = "$last" ] || { echo "$(date -u +%TZ) $state"; last=$state; }
-      [ "$state" = Deleted ] && return 0
-    else
-      echo "$(date -u +%TZ) the document is gone"
-      return 0
-    fi
-    sleep 30
-  done
-  return 1
-}
 state_has_no_cluster() { ! "$live/tf.sh" state list | command grep -qE "spectrocloud_cluster_(aws|gcp)"; }
 
 # ---- 1. the value of the variable changes --------------------------------------------------------
@@ -146,7 +129,7 @@ check consumers-deleting 1 "consumers, while the cluster goes: exit 1, the versi
   "$strata" consumers "$AD" --json
 check consumers-shows-deleting 0 "#66: consumers lists the cluster with the state Deleting" -- \
   jq -e --arg c "$C" '.consumers | map(select(.uid == $c)) | first | .state == "Deleting"' consumers-deleting.out
-wait_gone | tee -a steps.log || die "cluster $C is not gone after forty minutes"
+wait_cluster_gone "$C" | tee -a steps.log || die "cluster $C is not gone after forty minutes"
 check doc-after 0 "GET /v1/spectroclusters/<uid> still answers after the deletion" -- "$live/api.sh" get "/v1/spectroclusters/$C"
 check doc-after-deleted 0 "#66: the document reports the state Deleted" -- jq -e '.status.state == "Deleted"' doc-after.out
 check verify-deleted 1 "#139: verify of the record from before the deletion: DRIFT, exit 1" -- \

@@ -1489,9 +1489,9 @@ fn kms_fails_a_disabled_key_that_the_list_of_keys_holds() {
     }
 }
 
-/// `ssh-key-format` skips an SSH key that holds the marker `autogenerate`, in lower case, on
-/// vSphere alone. The vSphere routes skip the marker, and the Edge and MAAS routes refuse it with
-/// `SshKeyValidationFailure` (#1116). The rule fails the marker in another case on each engine.
+/// The test gives the clean fixture of vSphere, MAAS, and Edge an SSH key with the marker
+/// `autogenerate`, in lower case and in mixed case. `ssh-key-format` must pass the lower case
+/// marker on vSphere, and fail each other key with its message.
 #[test]
 fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
     const LOWER: &str = "ops:autogenerate:rsa:4096:";

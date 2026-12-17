@@ -450,12 +450,15 @@ live-validate-route bodies: build
 live-route-bodies bodies: build
     examples/live/route-bodies.sh {{bodies}}
 
-# The API server behind an internal load balancer: one cluster for each case, from a body of
-# BODIES with one fault. It watches the build, deletes the cluster, and reads the inventory. The
-# clusters cost money until their delete (#1117)
+# The case of ENGINE (aws, eks, or aks) builds one cluster from the body of ENGINE in BODIES, with
+# one fault. It watches the build, deletes the cluster, and reads the inventory. The cluster costs
+# money until its delete. The lab builds the profiles of one cloud at a time, so each engine needs
+# its own run, with just live-down between two runs.
+
+# The API server behind an internal load balancer: one cluster of ENGINE, deleted after its watch (#1117)
 [group('live checks')]
-live-api-server-reach bodies: build
-    examples/live/api-server-reach.sh {{bodies}}
+live-api-server-reach engine bodies: build
+    examples/live/api-server-reach.sh {{engine}} {{bodies}}
 
 # The profile export checks: the export of each version of the example, read as a candidate;
 # each request is a GET, no cluster, no cost (#156)

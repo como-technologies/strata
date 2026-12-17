@@ -1292,20 +1292,21 @@ profile of each case above.
 
 ## api-server-reach.sh
 
-The script creates clusters, and the cloud bills each cluster until its delete. It asks whether
+The script creates a cluster, and the cloud bills the cluster until its delete. It asks whether
 Palette builds a cluster whose API server is behind an internal load balancer (#1117).
-`api-endpoint-reach` and `azure-private-api-server` failed such an entity before the build. Each
-case creates one cluster through the API, from the clean body of its engine with one fault. It
-watches the build, deletes the cluster, and reads the inventory of the cloud.
+`api-endpoint-reach` and `azure-private-api-server` failed such an entity before the build. A run
+makes the case of one engine: `aws`, `eks`, or `aks`. The case creates one cluster through the
+API, from the clean body of the engine with one fault. It watches the build, deletes the cluster,
+and reads the inventory of the cloud.
 
-It needs the key, a directory with the body of a create for each engine, and the cloud accounts
-that the bodies name. The AKS case needs a cloud account of Azure, which the lab does not have. A
-case whose body is not in the directory is skipped, and `steps.log` names it. The lab builds the
-profiles of one cloud at a time, so each engine needs its own run, with `just live-down` between
-the two runs.
+The lab builds the profiles of one cloud at a time, so each engine needs its own run, with
+`just live-down` between two runs. A run needs the key, a directory with the body of a create of
+its engine, and the cloud account that the body names. A run with no engine, another engine, or no
+body of its engine stops with exit `2` before the first request. The AKS case needs a cloud
+account of Azure, which the lab does not have.
 
 In a live window, the script runs after the checks that keep the baseline, and before the
-destructive ones. It builds its own clusters beside the lab and deletes them, so it needs no clean
+destructive ones. It builds its own cluster beside the lab and deletes it, so it needs no clean
 state. After the run, each rule follows the result: a case that reaches `Running` shows that its
 rule gives a wrong `FAIL`.
 
