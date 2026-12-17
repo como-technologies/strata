@@ -1757,6 +1757,28 @@ facts:
     rules:
       - capa-manual-stack
 
+  # ---- clusters.md: The API server behind an internal load balancer
+
+  - id: api-server-internal-lb
+    kind: behavior
+    reads:
+      fields:
+        - spec.cloudConfig.controlPlaneLoadBalancer
+        - spec.cloudConfig.endpointAccess.public
+      values:
+        status.state: [Provisioning, Running]
+    live:
+      - api-server-reach.sh:aws-internal-lb-rule
+      - api-server-reach.sh:eks-internal-lb-rule
+      - api-server-reach.sh:aws-internal-lb-create
+      - api-server-reach.sh:eks-internal-lb-create
+      - api-server-reach.sh:aws-internal-lb-running
+      - api-server-reach.sh:eks-internal-lb-running
+    pages:
+      - internals/palette/clusters.md#the-api-server-behind-an-internal-load-balancer
+    rules:
+      - api-endpoint-reach
+
   # ---- clusters.md: A cluster on GCP
 
   - id: gcp-node-image
