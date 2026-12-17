@@ -704,18 +704,22 @@ live example only through a release of the provider that uses it. Do these steps
    registry lists, so that each file holds the hashes of each platform:
 
    ```bash
-   v=0.30.7
+   v=0.30.9
    platforms=$(curl -s https://registry.opentofu.org/v1/providers/spectrocloud/spectrocloud/versions \
      | jq -r --arg v "$v" '.versions[] | select(.version == $v) | .platforms[] | "-platform=\(.os)_\(.arch)"')
    for m in terraform terraform-platform; do
      sed -i '/^provider "registry.opentofu.org\/spectrocloud\/spectrocloud"/,/^}/d' examples/live/$m/.terraform.lock.hcl
+     tofu -chdir=examples/live/$m get
      tofu -chdir=examples/live/$m providers lock $platforms registry.opentofu.org/spectrocloud/spectrocloud
    done
    ```
 
    The `sed` removes the entry of the old version. Without it, `tofu` refuses the new version.
-   Git ignores the lock file of `terraform-version/`.
-5. In each module, run `tofu init -backend=false -lockfile=readonly`, and then `tofu validate`.
+   `tofu get` installs the modules of `terraform-platform/`. Without them, `tofu providers lock`
+   stops with "This module is not yet installed".
+5. In `terraform/` and `terraform-platform/`, run `tofu init -backend=false -lockfile=readonly`.
+   Git ignores the lock file of `terraform-version/`, so there run `tofu init -backend=false`, which
+   writes it. Then run `tofu validate` in each module.
 6. List the facts that the release can change, and their live checks, in
    [The release of the provider](./live-runs.md#the-release-of-the-provider). The live window of
    the lead runs them on the release. Then the page states each result.

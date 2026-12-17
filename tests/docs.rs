@@ -17,7 +17,7 @@ use common::{
     OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER,
     PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
     block_sentences, book_file, cells, code_of, code_spans, comment_blocks, comment_lines,
-    first_cells, gitlab_drop_in, go_line, has_a_result, headings, marks_of, name_char,
+    first_cells, gitlab_drop_in, go_line, has_a_result, headings, live_script, marks_of, name_char,
     observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
     rows_with_a_result, schema, script, section, sentences, strings, table_rows, toml_entries,
     toml_table, toml_value, version_of, walk, without_code, without_link_targets, word_faults,
@@ -3976,7 +3976,8 @@ fn the_pages_state_the_results_of_platform_sh_in_the_third_live_window_of_wave_1
 /// The second live window of Wave 18 ran the live example and the scripts of its facts on
 /// provider 0.30.7, on AWS alone (#939, #999). The test reads the result of each row of "The
 /// release of the provider" in `live-runs.md`. It also reads the pages that named a result of
-/// 0.30.1.
+/// 0.30.1. The example now pins 0.30.9, and the pages give the code of 0.30.9 where it does the
+/// same (#1132, #1136).
 #[test]
 fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
     let passed = [
@@ -4027,16 +4028,21 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
         .into_iter()
         .chain(others.map(|(start, _)| start))
         .collect();
-    assert_eq!(table_rows(release, "|").len(), named.len(), "{release}");
+    assert_eq!(
+        table_rows(release, "| Fact or rule |").len(),
+        named.len(),
+        "{release}"
+    );
     // each page, the words of a result or of a part with no result, and the words that are gone
     let pages: [(&str, &[&str], &[&str]); 5] = [
         (
             LIVE_RUNS_PAGE,
             &[
-                "A live window ran the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and `contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970). No fact of Palette changed on this release.",
-                "The code of 0.30.7 does not read it either. `eks.sh` has no result on 0.30.7: see [The release of the provider](#the-release-of-the-provider).",
+                "No live window has run the example on 0.30.9 yet. The last window ran the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and `contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970). No fact of Palette changed on 0.30.7.",
+                "The code of 0.30.9 does not read it either. `eks.sh` has no result on 0.30.7: see [The release of the provider](#the-release-of-the-provider).",
             ],
             &[
+                "The code of 0.30.7 does not read",
                 "the facts below have no result yet",
                 "the example and the scripts of the facts below on 0.30.7",
                 "Provider 0.30.1 does not read `cloud_config.azs` of an EKS cluster back",
@@ -4044,13 +4050,16 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
         ),
         (
             PALETTE_PROFILES_PAGE,
-            &["A live run of provider 0.30.1 shows it, and the code of 0.30.7 does the same."],
-            &["not the new value (provider 0.30.1)."],
+            &["A live run of provider 0.30.1 shows it, and the code of 0.30.9 does the same."],
+            &[
+                "not the new value (provider 0.30.1).",
+                "the code of 0.30.7 does the same.",
+            ],
         ),
         (
             PALETTE_CLUSTERS_PAGE,
             &[
-                "Provider 0.30.1 and 0.30.7 send a new version of a profile in that form.",
+                "Provider 0.30.1 and 0.30.7 send a new version of a profile in that form, and the code of 0.30.9 does the same.",
                 "After the change of a field, `compare` of the cluster copy finds no change",
                 "No check runs `compare` after the delete.",
             ],
@@ -4069,13 +4078,44 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
         (
             LIVE_EXAMPLE_PAGE,
             &[
-                "Live runs of provider 0.29.7 and 0.30.1 show it, and the code of 0.30.7 does the same.",
+                "Live runs of provider 0.29.7 and 0.30.1 show it, and the code of 0.30.9 does the same.",
                 "during the create also ends the apply in this way. The code of the provider shows it; no live run shows it yet.",
             ],
-            &["(provider 0.29.7 and 0.30.1)"],
+            &[
+                "(provider 0.29.7 and 0.30.1)",
+                "the code of 0.30.7 does the same.",
+            ],
         ),
     ];
     pages_say(&pages);
+}
+
+/// "The release of the provider" in `live-runs.md` lists each change of a release after the last
+/// live window (#1136). Each change names the live script that shows it on the release. Each script
+/// that a row names is a script of the live example, and each recipe is a recipe of the justfile.
+#[test]
+fn each_change_of_a_release_of_the_provider_names_a_live_script_that_exists() {
+    let runs = read(&docs().join(LIVE_RUNS_PAGE));
+    let release = section(&runs, "## The release of the provider");
+    let changes = table_rows(release, "| Release |");
+    assert!(!changes.is_empty(), "{release}");
+    for row in &changes {
+        let named = code_spans(&row[3]);
+        assert!(
+            !named.is_empty(),
+            "the change {:?} names no live script",
+            row[1]
+        );
+        for name in named {
+            match name.strip_prefix("just ") {
+                Some(name) => assert!(!recipe(name).is_empty(), "no recipe {name:?}"),
+                None => {
+                    let file = name.split_whitespace().next().unwrap_or_default();
+                    assert!(live_script(file).is_file(), "no live script {file:?}");
+                }
+            }
+        }
+    }
 }
 
 /// Each page of the observer has a title of its own, and the page and `SUMMARY.md` give it the same.

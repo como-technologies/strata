@@ -3,7 +3,7 @@ terraform {
   required_providers {
     spectrocloud = {
       source  = "spectrocloud/spectrocloud"
-      version = "0.30.7"
+      version = "0.30.9"
     }
     aws = {
       source  = "hashicorp/aws"
