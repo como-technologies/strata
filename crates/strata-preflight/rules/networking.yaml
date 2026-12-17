@@ -610,11 +610,15 @@ rules:
     what: |
       An internal load balancer, a private endpoint, or a firewall without port 6443 keeps the
       Palette pilot from the cluster. The pivot then fails, and the build waits.
+      A live run shows that an AWS cluster with an internal `controlPlaneLoadBalancer` stays
+      `Provisioning`. An EKS cluster with the same field and a public endpoint gets to `Running`.
+      So on EKS the check reads `endpointAccess` alone.
     check:
       kind: static
       expr: |
         .entity.spec.cloudConfig as $c
-        | [ (if ($c.controlPlaneLoadBalancer // "") == "internal" then "controlPlaneLoadBalancer is internal: the pilot needs a route to it, such as a private gateway" else empty end),
+        | [ (if .cloud != "eks" and ($c.controlPlaneLoadBalancer // "") == "internal"
+             then "controlPlaneLoadBalancer is internal: the pilot cannot reach the API server, and the cluster stays Provisioning. The pilot needs a route to it, such as a private gateway" else empty end),
             (if .cloud == "eks" and ($c.endpointAccess.private // false)
                 and (($c.endpointAccess | if has("public") then .public else true end) | not)
              then "endpointAccess is private alone: the pilot needs a private gateway or a route to the VPC" else empty end) ]
@@ -625,9 +629,14 @@ rules:
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/data-center/maas/architecture/
         note: the pilot reaches each cluster through its API server
+      - kind: run
+        ref: "#1117"
+        note: an AWS cluster with controlPlaneLoadBalancer internal stays Provisioning; an EKS cluster with controlPlaneLoadBalancer internal and a public endpoint gets to Running
     tests:
       - fault: fixtures/eks/private-endpoint.json
         clean: fixtures/eks/clean.json
+      - fault: fixtures/aws/internal-lb.json
+        clean: fixtures/eks/internal-lb-public.json
 
   - id: eks-public-cidrs
     title: The public endpoint CIDRs hold the NAT addresses and the Palette addresses

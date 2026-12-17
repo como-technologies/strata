@@ -1294,7 +1294,7 @@ profile of each case above.
 
 The script creates clusters, and the cloud bills each cluster until its delete. It asks whether
 Palette builds a cluster whose API server is behind an internal load balancer (#1117).
-`api-endpoint-reach` and `azure-private-api-server` fail such an entity before the build. Each
+`api-endpoint-reach` and `azure-private-api-server` failed such an entity before the build. Each
 case creates one cluster through the API, from the clean body of its engine with one fault. It
 watches the build, deletes the cluster, and reads the inventory of the cloud.
 
@@ -1311,9 +1311,9 @@ rule gives a wrong `FAIL`.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
-| `aws-internal-lb-rule`, `eks-internal-lb-rule`, `aks-internal-lb-rule` | ? | #1117: what `api-endpoint-reach` or `azure-private-api-server` answers for the body of the case, before the build. `api-endpoint-reach` gives `FAIL` for the AWS case and for the EKS case. The AKS case has no run, because the lab has no cloud account of Azure. |
+| `aws-internal-lb-rule`, `eks-internal-lb-rule`, `aks-internal-lb-rule` | ? | #1117: what `api-endpoint-reach` or `azure-private-api-server` answers for the body of the case, before the build. In the live run, `api-endpoint-reach` gave `FAIL` for the AWS case and for the EKS case. Then the rule followed the result of the build, and it gives `FAIL` for the AWS case alone. The AKS case has no run, because the lab has no cloud account of Azure. |
 | `aws-internal-lb-create`, `eks-internal-lb-create`, `aks-internal-lb-create` | ? | #1117: whether Palette takes the create of the case. Palette takes the create of the AWS case and of the EKS case. |
-| `aws-internal-lb-running`, `eks-internal-lb-running`, `aks-internal-lb-running` | ? | #1117: whether the build of the case reaches `Running`. `0` is `Running`, and `1` is another state after the watch. The AWS cluster stays `Provisioning` for the hour of the watch. The EKS cluster gets to `Running`, so the `FAIL` of `api-endpoint-reach` on EKS is wrong. |
+| `aws-internal-lb-running`, `eks-internal-lb-running`, `aks-internal-lb-running` | ? | #1117: whether the build of the case reaches `Running`. `0` is `Running`, and `1` is another state after the watch. The AWS cluster stays `Provisioning` for the hour of the watch. The EKS cluster gets to `Running`, so `api-endpoint-reach` gives no `FAIL` for the EKS case. |
 | `aws-internal-lb-deleted`, `eks-internal-lb-deleted`, `aks-internal-lb-deleted` | 0 | the delete of the cluster of the case ends within forty minutes |
 | `aws-internal-lb-inventory`, `eks-internal-lb-inventory` | 0 | the inventory of the cluster of the case in AWS is 0 on every line |
 

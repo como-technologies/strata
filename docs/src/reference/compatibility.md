@@ -1534,6 +1534,16 @@ field, a value, an input, or an option is in the sections above.
     `vsphere-placement-fields` gave `FAIL` for such a field.
   - `rules[].title`, `rules[].check`, and `rules[].what` of `--rules --json` hold the new texts
     and programs.
+- **`api-endpoint-reach` of `strata preflight` does not read `controlPlaneLoadBalancer` on EKS.**
+  See
+  [The API server behind an internal load balancer](../internals/palette/clusters.md#the-api-server-behind-an-internal-load-balancer).
+  - A live run shows that an EKS cluster with an internal load balancer and a public endpoint
+    gets to `Running`. So such a cluster gives `PASS`. Before, it gave `FAIL`. An EKS endpoint
+    that is private alone still gives `FAIL`.
+  - The message for an internal load balancer on AWS says that the cluster stays
+    `Provisioning`.
+  - `rules[].check`, `rules[].what`, and `rules[].evidence` of `--rules --json` hold the new
+    program, text, and live run.
 - **After a restart, the pill of the content check gives the time of the row.** It does so
   on a `lost` or a `stale` page. The time is that of the last good check of a cluster of a set,
   as the splash and the bar give it. A `lost` page says "Palette lost · content checked" with the

@@ -530,6 +530,9 @@ const SKIP_K8S_UPGRADE: &str = "skip-k8s-upgrade";
 /// The rule of strata that proposes the CSI pack of GKE.
 const GKE_CSI_BUILTIN: &str = "gke-csi-builtin";
 
+/// The rule of the route from the pilot to the API server of the cluster.
+const API_ENDPOINT_REACH: &str = "api-endpoint-reach";
+
 /// The rows of the catalog of #91, in the order of its three comments. A row that
 /// `ANSWERED_BY_THE_ROUTE` names is not here.
 const ISSUE_IDS: &[&str] = &[
@@ -579,7 +582,7 @@ const ISSUE_IDS: &[&str] = &[
     "eks-public-subnet-mapping",
     "lb-subnet-tags",
     "sg-name-collision",
-    "api-endpoint-reach",
+    API_ENDPOINT_REACH,
     "eks-public-cidrs",
     "agent-egress",
     "proxy-no-proxy",
@@ -1821,6 +1824,45 @@ fn edge_overlay_cidr_reads_an_ipv6_cidr_and_names_the_refusal_of_an_ipv6_vip() {
             "controlPlaneEndpoint.host fd00:64::1 is an IPv6 address: the validate route and the \
           create refuse an IPv6 control plane endpoint with the overlay network \
           (EdgeNativeConfigNotSupported)"
+        ]
+    );
+}
+
+/// `api-endpoint-reach` gives no `FAIL` for an EKS cluster with an internal
+/// `controlPlaneLoadBalancer` and a public endpoint. A live run shows that such a cluster gets to
+/// `Running` (#1117). The rule still fails an endpoint that is private alone.
+#[test]
+fn api_endpoint_reach_passes_an_eks_cluster_with_an_internal_load_balancer_and_a_public_endpoint() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(API_ENDPOINT_REACH).unwrap();
+    let jq = Jq::new();
+    let public = fixture::load(&fixture_path("eks", "internal-lb-public.json")).unwrap();
+    let out = outcome_of(rule, public.clone(), &jq);
+    assert_eq!(out.verdict, Verdict::Passed, "{:?}", out.messages);
+
+    let mut private = public;
+    private["entity"]["spec"]["cloudConfig"]["endpointAccess"]["public"] = serde_json::json!(false);
+    private["entity"]["spec"]["cloudConfig"]["endpointAccess"]["private"] = serde_json::json!(true);
+    assert_eq!(
+        outcome_of(rule, private, &jq).messages,
+        [
+            "endpointAccess is private alone: the pilot needs a private gateway or a route to the VPC"
+        ]
+    );
+}
+
+/// `api-endpoint-reach` fails an AWS cluster with an internal `controlPlaneLoadBalancer`. Its
+/// message gives the state of the build that a live run shows: `Provisioning` (#1117).
+#[test]
+fn api_endpoint_reach_fails_an_aws_cluster_with_an_internal_load_balancer_and_names_its_state() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(API_ENDPOINT_REACH).unwrap();
+    let doc = fixture::load(&fixture_path("aws", "internal-lb.json")).unwrap();
+    assert_eq!(
+        outcome_of(rule, doc, &Jq::new()).messages,
+        [
+            "controlPlaneLoadBalancer is internal: the pilot cannot reach the API server, and the \
+             cluster stays Provisioning. The pilot needs a route to it, such as a private gateway"
         ]
     );
 }
@@ -3342,7 +3384,7 @@ fn the_ledger_ends_with_the_run_of_the_plan_of_the_live_window_of_wave_14() {
         [
             "worker-cpu-floor",
             "palette-validate",
-            "api-endpoint-reach",
+            API_ENDPOINT_REACH,
             "account-missing",
             "instance-offering",
             "iaas-pod-identity"
