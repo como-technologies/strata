@@ -1683,15 +1683,36 @@ fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that
 
 /// The test runs `maas-os-image` on three fixtures of a `generic-byoi` OS pack. The pack has the five
 /// image annotations of the pack of Spectro Cloud, no image annotation, or no annotation and no
-/// `osImageOverride`.
+/// `osImageOverride`. The pack with the annotations also runs with three other sets of its values.
+/// Two sets name a file of an image with no release of Ubuntu, with the `osName` `Ubuntu` and with
+/// `rhel`. One set names an image of MAAS with no file.
 #[test]
-fn maas_os_image_reads_the_image_annotations_of_generic_byoi_and_maps_no_release_for_it() {
+fn maas_os_image_reads_the_image_annotations_of_generic_byoi_and_no_release_in_its_image() {
     let catalog = catalog::builtin().unwrap();
     let rule = catalog.rule("maas-os-image").unwrap();
     let jq = Jq::new();
     let load = |file: &str| fixture::load(&fixture_path("maas", file)).unwrap();
     let out = outcome_of(rule, load("byoi-annotations.json"), &jq);
     assert_eq!(out.verdict, Verdict::Passed, "{:?}", out.messages);
+    for (image, os, version) in [
+        (
+            "https://images.example.com/u-1604-0-k-1323-0.tar.gz",
+            "Ubuntu",
+            "xenial",
+        ),
+        (
+            "https://images.example.com/rocky-92-0-k-1285-0.tar.gz",
+            "rhel",
+            "9",
+        ),
+        ("rocky-92-0-k-1285-0", "rhel", "9"),
+    ] {
+        let mut doc = load("byoi-annotations.json");
+        doc["profiles"][0]["packs"][0]["valuesCanon"]["pack"] =
+            serde_json::json!({"osImageOverride": image, "osName": os, "osVersion": version});
+        let out = outcome_of(rule, doc, &jq);
+        assert_eq!(out.verdict, Verdict::Passed, "{image}: {:?}", out.messages);
+    }
     let missing = "OS pack generic-byoi of profile maas-stack: the image annotations os_version, \
                    os_spectro_version, k8s_version, k8s_spectro_version of the OS and Kubernetes \
                    packs are missing or empty, so Palette names no image, and the cluster stops in \

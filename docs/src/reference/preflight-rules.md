@@ -175,7 +175,12 @@ pack. The code of Palette shows each case below; no live run shows them yet.
 - `maas-os-image` names the image from the annotations `os_version`,
   `os_spectro_version`, `k8s_version`, and `k8s_spectro_version`. The name and
   the version of the OS pack play no part. It reads the annotations of a
-  `generic-byoi` pack too, and maps no release of Ubuntu for that pack.
+  `generic-byoi` pack too, and it does not map the name of the image of that
+  pack. The build takes that name from `pack.osImageOverride`. When
+  `pack.osName` is `ubuntu`, and the name holds `u-1804`, `u-2004`, `u-2204`, or
+  `u-2404`, the build maps the name to the base image of that release. In each
+  other case, the base image is `<osName>/<osVersion>`. So the build refuses no
+  name of a `generic-byoi` image for its release.
 - `skip-k8s-upgrade` reads the flag of a worker pool of AWS, GCP, Azure, MAAS,
   vSphere, and Edge, with the value `enabled`. Palette refuses the flag on a
   control plane pool, and on EKS, AKS, and GKE, with `InvalidParam`.

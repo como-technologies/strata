@@ -13,7 +13,11 @@
 # of a create of ENGINE, ENGINE-clean.json, as validate-route.sh reads it. The case of each engine:
 #   aws  aws-internal-lb  an AWS cluster with controlPlaneLoadBalancer internal
 #   eks  eks-internal-lb  an EKS cluster with controlPlaneLoadBalancer internal
-#   aks  aks-internal-lb  an AKS cluster with an internal load balancer for the API server
+#   aks  aks-internal-lb  an AKS cluster with apiServerAccessProfile.enablePrivateCluster true
+#
+# The AKS build reads apiServerAccessProfile.enablePrivateCluster for a private API server. Only
+# the build of Azure reads infraLBConfig.apiServerLB. The code of Palette shows it; no live run
+# shows it yet.
 #
 # The case creates a cluster, and the cloud bills the cluster until its delete. The watch stops
 # after REACH_LIMIT seconds, 3600 by default. Then the case deletes the cluster, and waits up to
@@ -28,7 +32,7 @@ script=api-server-reach
 case "${1:-}" in
   -h | --help) usage; exit 0 ;;
   aws | eks) rule=api-endpoint-reach edit='.spec.cloudConfig.controlPlaneLoadBalancer = "internal"' ;;
-  aks) rule=azure-private-api-server edit='.spec.cloudConfig.infraLBConfig = {apiServerLB: {type: "Internal"}}' ;;
+  aks) rule=azure-private-api-server edit='.spec.cloudConfig.apiServerAccessProfile.enablePrivateCluster = true' ;;
   *) usage >&2; exit 2 ;;
 esac
 [ $# = 2 ] || { usage >&2; exit 2; }

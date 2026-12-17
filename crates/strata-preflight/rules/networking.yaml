@@ -970,9 +970,10 @@ rules:
       annotation of the account when the world has one. For AKS, a private cluster with a custom
       `privateDNSZone` needs the name `private.<region>.azmk8s.io`.
 
-      No live run shows the build of an AKS cluster with an internal load balancer of the API
-      server yet: the lab has no cloud account of Azure. When the lab has one, a live run builds
-      such a cluster, and the rule follows its result.
+      No live run shows the build of an AKS cluster with a private API server yet: the lab has no
+      cloud account of Azure. The AKS build reads `apiServerAccessProfile.enablePrivateCluster` for
+      a private API server. The code of Palette shows it; no live run shows it yet. When the lab
+      has one, a live run builds such a cluster, and the rule follows its result.
     check:
       kind: static
       expr: |

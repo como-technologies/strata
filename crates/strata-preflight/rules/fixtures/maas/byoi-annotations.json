@@ -1,6 +1,6 @@
 {
   "_base": "byoi-clean.json",
-  "_note": "a generic-byoi OS pack with the five annotations of an image, as the pack of Spectro Cloud has them: the image step passes, and the build maps no release of Ubuntu",
+  "_note": "a generic-byoi OS pack with the five annotations of an image, as the pack of Spectro Cloud has them: the image step passes, and the build refuses no name of the image for its release",
   "_patch": {
     "packs": {
       "pk-os-byoi": {
