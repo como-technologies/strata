@@ -1742,7 +1742,7 @@ fn a_set_of_characters_with_the_rule_of_another_set_is_a_copy() {
         [
             "src/aliases.rs:1 [const] BEFORE_NODE = ['\\n', '\\r', '\\u{85}', '\\u{2028}', '\\u{2029}', '-', ':']: the rule of LINE_BREAKS (src/binary.rs:1)",
             "src/aliases.rs:5 [const] ENDS = ['\\r', '\\n']: the rule of LINE_ENDS (src/text.rs:1)",
-            "src/aliases.rs:10 [char] '\\u{feff}': '\\u{feff}' is a character of BOM (src/binary.rs:2)",
+            "src/aliases.rs:10 [character] '\\u{feff}': '\\u{feff}' is a character of BOM (src/binary.rs:2)",
         ]
     );
     assert!(skipped.is_empty(), "{skipped:?}");

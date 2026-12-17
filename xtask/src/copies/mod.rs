@@ -144,7 +144,7 @@ impl fmt::Display for Place {
             Place::Literal(class) => class.fmt(f),
             Place::Const => f.write_str("const"),
             Place::Helper => f.write_str("helper"),
-            Place::Char => f.write_str("char"),
+            Place::Char => f.write_str("character"),
         }
     }
 }
