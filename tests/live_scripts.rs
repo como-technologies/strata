@@ -1445,7 +1445,7 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
 }
 
 #[test]
-fn common_sh_defines_its_six_functions_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
+fn common_sh_defines_its_seven_functions_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
  {
     // lib.sh stops on a stale binary of strata. common.sh is for a script that runs no strata, so
     // it holds no check
@@ -1468,8 +1468,8 @@ fn common_sh_defines_its_six_functions_and_nothing_else_and_it_prints_nothing_wh
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         text(&o.stdout),
-        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\ndeclare -f var\n\
-         declare -f var_or_default\nThe demo of common.sh.\n\n  demo.sh\n"
+        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f prefixed_name\ndeclare -f usage\n\
+         declare -f var\ndeclare -f var_or_default\nThe demo of common.sh.\n\n  demo.sh\n"
     );
     assert_eq!(text(&o.stderr), "demo: it failed\n");
 }
@@ -7314,6 +7314,12 @@ fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
         .iter()
         .map(|name| format!("var_or_default {name}"))
         .collect();
+    common_sh(tfvars, &calls)
+}
+
+/// The output of the lines `calls`, which call the functions of `common.sh`, with the file of
+/// variables `tfvars`.
+fn common_sh(tfvars: &Path, calls: &[String]) -> String {
     let o = Command::new("bash")
         .arg("-c")
         .arg(format!(
@@ -7446,6 +7452,93 @@ fn no_live_script_gives_a_variable_the_default_name_of_a_cluster_of_the_variable
                 }
                 let code = std::fs::read_to_string(&path).unwrap();
                 for line in code_lines(&code).filter(|line| gives_value(line, &name)) {
+                    copies.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(copies.is_empty(), "{copies:#?}");
+}
+
+/// The end of each name that OpenTofu builds from `name_prefix` in `terraform/`, after the prefix,
+/// such as `-addon` of `${var.name_prefix}-addon`. A name that holds another expression, such as
+/// `-oci-${each.key}`, is out.
+fn names_after_prefix() -> std::collections::BTreeSet<String> {
+    let mark = "${var.name_prefix}";
+    let mut names = std::collections::BTreeSet::new();
+    for path in walk(&live_script("terraform")) {
+        if path.extension().is_none_or(|e| e != "tf") {
+            continue;
+        }
+        let code = std::fs::read_to_string(&path).unwrap();
+        for (at, _) in code.match_indices(mark) {
+            let rest = &code[at + mark.len()..];
+            let end = rest
+                .find(|c: char| !name_char(c) && !['-', '/'].contains(&c))
+                .unwrap_or(rest.len());
+            if end > 0 && !rest[end..].starts_with("${") {
+                names.insert(rest[..end].to_string());
+            }
+        }
+    }
+    names
+}
+
+/// `prefixed_name` of `common.sh` builds a name that OpenTofu builds from `name_prefix`: from the
+/// prefix of `terraform.tfvars`, or else from the default of `terraform/variables.tf` (#1120).
+#[test]
+fn prefixed_name_builds_a_name_of_opentofu_from_name_prefix() {
+    let default = variable_default("terraform", "name_prefix").expect("a default");
+    let dir = tempfile::tempdir().unwrap();
+    let tfvars = dir.path().join("terraform.tfvars");
+    for (vars, prefix) in [
+        ("", default.as_str()),
+        ("name_prefix = \"pebbles\"\n", "pebbles"),
+    ] {
+        std::fs::write(&tfvars, vars).unwrap();
+        let calls = ["prefixed_name addon", "prefixed_name eks"].map(str::to_string);
+        assert_eq!(
+            common_sh(&tfvars, &calls),
+            format!("{prefix}-addon\n{prefix}-eks\n"),
+            "{vars:?}"
+        );
+    }
+}
+
+/// With the prefix `pebbles` in `terraform.tfvars`, who.sh names its add-on `pebbles-addon`, as
+/// OpenTofu does. So a script takes the name from `prefixed_name`, and not from a copy (#1120).
+#[test]
+fn who_sh_names_the_add_on_from_the_prefix_of_the_variables_of_opentofu() {
+    let mut stage = no_audit_stage();
+    let tfvars = stage.path("terraform.tfvars");
+    std::fs::write(&tfvars, "name_prefix = \"pebbles\"\n").unwrap();
+    stage.env("TFVARS", tfvars.to_str().unwrap());
+    stage.run("who.sh", &["3"]);
+    let summary = std::fs::read_to_string(stage.path("out/summary.md")).unwrap();
+    assert!(summary.contains("`pebbles-addon@1.0.0`"), "{summary}");
+}
+
+/// No live script writes a name that OpenTofu builds from `name_prefix`, such as
+/// `strata-live-addon`. Each script builds the name with `prefixed_name` of `common.sh` (#1120).
+#[test]
+fn no_live_script_writes_a_name_that_opentofu_builds_from_name_prefix() {
+    let prefix = variable_default("terraform", "name_prefix").expect("a default");
+    let names: Vec<String> = names_after_prefix()
+        .iter()
+        .map(|name| format!("{prefix}{name}"))
+        .collect();
+    for end in ["-addon", "-profile", "-registries", "-eks"] {
+        assert!(names.contains(&format!("{prefix}{end}")), "{names:?}");
+    }
+    let mut copies = Vec::new();
+    for dir in ["examples/live", "deploy"] {
+        for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
+            if path.extension().is_none_or(|e| e != "sh") {
+                continue;
+            }
+            let code = std::fs::read_to_string(&path).unwrap();
+            for line in code_lines(&code) {
+                if names.iter().any(|name| whole_word(line, name, &['-'])) {
                     copies.push(format!("{}: {line}", path.display()));
                 }
             }

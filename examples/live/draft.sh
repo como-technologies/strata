@@ -20,7 +20,7 @@ script=draft
 case "${1:-}" in "") ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
 
-addon=strata-live-addon
+addon=$(prefixed_name addon)
 unpublished=strata-live-unpublished
 
 run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/draft}

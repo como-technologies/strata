@@ -25,8 +25,8 @@ from=${1:-1}
 [ -x "$strata" ] || die "no strata binary at $strata"
 gate=$(cd "$live/../.." && pwd)/scripts/ci/merge-gate.sh
 
-profile=strata-live-profile
-addon=strata-live-addon
+profile=$(prefixed_name profile)
+addon=$(prefixed_name addon)
 older=1.0.0
 newer=1.0.1
 

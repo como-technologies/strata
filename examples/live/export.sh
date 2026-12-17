@@ -30,7 +30,7 @@ script=export
 [ -x "$strata" ] || die "no strata binary at $strata"
 
 stage=${1:-all}
-profiles=${PROFILES:-strata-live-profile@1.0.0 strata-live-registries@1.0.0 strata-live-addon@1.0.0}
+profiles=${PROFILES:-$(prefixed_name profile)@1.0.0 $(prefixed_name registries)@1.0.0 $(prefixed_name addon)@1.0.0}
 
 run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/export}
 mkdir -p "$run" && cd "$run" || exit 2

@@ -1,8 +1,8 @@
 # The functions that the scripts of examples/live/ and deploy/ share: `die`, `usage`, `pages`,
-# `aws_text`, `var`, and `var_or_default`. Source it after you set `script` to the name of the
-# script. It runs nothing and checks nothing, so a script that does not run strata can source it
-# alone. lib.sh adds a check for a stale binary, which such a script does not need. The scripts of
-# scripts/ci/ stand alone, so they do not source it.
+# `aws_text`, `var`, `var_or_default`, and `prefixed_name`. Source it after you set `script` to the
+# name of the script. It runs nothing and checks nothing, so a script that does not run strata can
+# source it alone. lib.sh adds a check for a stale binary, which such a script does not need. The
+# scripts of scripts/ci/ stand alone, so they do not source it.
 
 # die MESSAGE: print the message with the name of the script, and stop with exit code 2
 die() { echo "$script: $*" >&2; exit 2; }
@@ -65,3 +65,8 @@ var_or_default() {
       "${2:-$(dirname "${BASH_SOURCE[0]}")/terraform}/variables.tf")
   echo "$value"
 }
+
+# prefixed_name NAME: the name that OpenTofu builds from the variable name_prefix and NAME, such as
+# strata-live-addon for addon. It reads name_prefix with var_or_default, so no script keeps a copy
+# of a name of the configuration.
+prefixed_name() { echo "$(var_or_default name_prefix)-$1"; }

@@ -36,7 +36,7 @@ V=1.0.0
 # registry that terraform.tfvars names. The release packs are in two registries of this tenant,
 # Public Repo and Palette Registry, with two archives each (packs.sh, registries-differ), so the
 # csi pack is the two-archive leaf.
-R=strata-live-registries
+R=$(prefixed_name registries)
 two=$(out csi_pack_name)
 two_version=$(out csi_version)
 

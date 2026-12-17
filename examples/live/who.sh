@@ -26,7 +26,7 @@ from=${1:-1}
 case "$from" in 1|2|3) ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
 
-addon=strata-live-addon
+addon=$(prefixed_name addon)
 
 run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/who}
 mkdir -p "$run" && cd "$run" || exit 2
