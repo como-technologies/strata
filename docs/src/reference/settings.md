@@ -24,7 +24,7 @@ setting. The state folder follows the same rule: with no absolute `HOME` and no
 | `PALETTE_PROJECT_UID` | tenant scope | The project, by uid. An empty value is no uid, also when `~/.palette.env` sets one. `PALETTE_PROJECT` then decides. |
 | `PALETTE_PROJECT` | tenant scope | The project, by name, when `PALETTE_PROJECT_UID` is not set. An empty value is tenant scope, also when `~/.palette.env` sets a name. An unknown name is the error `project-not-found`, which lists the projects that the key can see. |
 | `STRATA_RETRIES` | `3` | The number of retries after HTTP 5xx, HTTP 429, or a transport error. Strata sends no other request again, and no 5xx that is a [refusal of Palette](./errors.md#refusals-that-strata-does-not-send-again). |
-| `STRATA_MAX_RETRY_AFTER` | `300` | The longest `Retry-After` wait, in seconds. A longer one is the error `retry-after-too-long`, while a retry remains. On the last attempt, the error is `api`. |
+| `STRATA_MAX_RETRY_AFTER` | `300` | The longest `Retry-After` wait, in seconds. A longer one is the error `retry-after-too-long`, while a retry remains. On the last attempt, the error is `api`. A longer wait stops the command at once, so a scheduled job stops early, and can run again at a later time. |
 | `STRATA_QUIET` | not set | Any value stops the progress messages of strata, as `--quiet` does. The scripts in `scripts/ci/` ignore it: the notes of a script state its result. Environment only. |
 | `STRATA_REPORT` | not set | `1` sends the [report of the unknown values](./report.md#send-the-report-by-itself) at the end of a run that wrote a line to the log. `0` sends nothing and asks nothing. Any other value sends nothing, and strata prints a warning. With no value, a run in a terminal asks one time. |
 | `STRATA_REPORT_URL` | the endpoint of the maintainers, which the release names | The address that receives the report. Set it to send to another endpoint. |
@@ -62,6 +62,40 @@ project from the environment.
 
 A ref can name its own project, `project:<project>/<ref>`, with the uid or the
 name of the project. It has priority over each option. See [Refs](./refs.md).
+
+## A uid and a name
+
+Set a uid and a name together and the uid decides, so the name changes nothing.
+When the two name two projects, strata answers for the uid and writes a warning
+to standard error first:
+
+```text
+{{#include ../output/configure-two-projects.txt}}
+```
+
+The warning costs one project listing, and only when both are set. It says
+nothing when the two agree, which is the common setting: the playground prints
+both lines. A name that no project matches is a warning too, and not an error,
+because a stale variable that decides nothing must not fail a command.
+
+`-q` and `STRATA_QUIET` hide the warning, and skip the listing that finds it.
+The warning is for the person at the terminal. With `--json` strata writes the
+error as one JSON object on standard error. A caller that reads that stream
+passes `-q` to keep it clean. A warning there breaks the caller.
+
+A name in `~/.palette.env` under a uid in the environment is the fallback at
+work, so that pair is silent. The pair that gets the warning is the other way
+round: a name you type for one command, under a uid that file has held for
+months.
+
+## The project of a record
+
+A snapshot file records the project uid. `strata verify` checks each record in
+its own project, so one scheduled job checks the records of all projects. A
+record from tenant scope has no project uid, so `verify` checks it in the
+configured project. `behind` and `consumers` read a record in its project in
+the same way. `verify --project` is the one exception: it checks each record in
+the project of the flag.
 
 ## The address in a pipeline
 

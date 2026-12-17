@@ -1,0 +1,9 @@
+$ PALETTE_PROJECT_UID=64f20000000000000000a0d1 PALETTE_PROJECT=prod strata list projects
+strata: looking up project prod
+strata: warning: PALETTE_PROJECT_UID is 64f20000000000000000a0d1 and PALETTE_PROJECT is 'prod', which is 64f20000000000000000a0f1. A uid has priority, so this answers for 64f20000000000000000a0d1. Clear one of the two: `PALETTE_PROJECT_UID= PALETTE_PROJECT=prod` asks for the project you named.
+strata: listing projects
+project dev (uid 64f20000000000000000a0d1)
+
+2 projects
+  dev   64f20000000000000000a0d1
+  prod  64f20000000000000000a0f1

@@ -12,6 +12,15 @@ error kinds do not. See [Versions and compatibility](../reference/compatibility.
 | `1` | Different, drifted, unverified, behind, or in use. |
 | `2` | Strata could not answer. Treat it as a failed job, never as "no change". |
 
+| Exit | `compare` | `same-release` | `verify` | `consumers` | `behind` |
+| --- | --- | --- | --- | --- | --- |
+| `0` | identical | each pair or label passes | each record unchanged | nothing the key can read uses it | no pin is behind |
+| `1` | different | a pair or a label fails | a record drifted, or is unverified | a cluster or an edge host uses it | a pin is behind |
+| `2` | error | error, or strata cannot read a project or a version of `--labels` | strata cannot check a record | nothing found, and a reading failed | strata cannot check a pin |
+
+`list`, `packs`, `snapshot`, `candidate`, `report`, and `schema` exit `0`, or `2` on an
+error.
+
 `strata preflight` follows the same rule: `0` when no counted check failed,
 `1` when one failed or the readiness is under `--ready`, `2` when it could not
 answer. See [Preflight in a pipeline](./preflight.md).

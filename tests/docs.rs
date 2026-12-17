@@ -182,7 +182,7 @@ fn no_tracked_file_names_the_host_of_a_private_pages_site() {
 fn the_readme_and_the_book_give_one_install_command_with_curl_and_no_token() {
     let readme = common::code_blocks(&common::page_section("README.md", "## Install"), "bash");
     let book = common::code_blocks(
-        &common::page_section(&book_file(INSTALL_PAGE), "### One command"),
+        &common::page_section(&book_file(INSTALL_PAGE), "## One command"),
         "bash",
     );
     assert_eq!(readme.first(), book.first(), "the README and install.md");
@@ -1131,10 +1131,12 @@ fn the_rust_comments_that_the_style_review_of_wave_11_named_keep_to_25_words() {
 #[test]
 fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
     let install = book_file(INSTALL_PAGE);
+    let install_cases = book_file(common::INSTALL_CASES_PAGE);
     let build_test = book_file(BUILD_TEST_PAGE);
     let live_runs = book_file(LIVE_RUNS_PAGE);
     let phrases = [
         (install.as_str(), "and goes on"),
+        (install_cases.as_str(), "and goes on"),
         (build_test.as_str(), "leave it out"),
         (live_runs.as_str(), "turns the markdown report"),
         (live_runs.as_str(), "checks out the caller"),
@@ -1158,7 +1160,7 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
 
 /// The pages that Wave 8 touched. The style review of Wave 8 found sentences of more than 25
 /// words and blocks of more than six sentences in them.
-const WAVE_8_PAGES: [&str; 31] = [
+const WAVE_8_PAGES: [&str; 32] = [
     DRIFT_ISSUES_PAGE,
     GATES_PAGE,
     GITLAB_PAGE,
@@ -1180,6 +1182,7 @@ const WAVE_8_PAGES: [&str; 31] = [
     DOCUMENTATION_PAGE,
     LIVE_RUNS_PAGE,
     INSTALL_PAGE,
+    common::INSTALL_CASES_PAGE,
     PALETTE_PACKS_PAGE,
     PALETTE_PROFILES_PAGE,
     CANDIDATE_FILE_PAGE,
@@ -2619,7 +2622,7 @@ fn a_block_is_one_item_of_a_numbered_list_a_star_list_or_a_quote_and_one_paragra
 /// reusable workflows has its own block, and it holds the sentence of the step alone.
 #[test]
 fn the_block_of_a_numbered_step_does_not_hold_the_next_step() {
-    let page = read(&docs().join(INSTALL_PAGE));
+    let page = read(&docs().join(common::INSTALL_CASES_PAGE));
     let step = block(&page, "into `.strata`");
     assert!(
         step.starts_with("It checks out this repository at the tag"),
