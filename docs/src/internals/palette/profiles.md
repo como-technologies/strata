@@ -186,7 +186,9 @@ of each manifest, and the pack of each template.
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root
 does not move. See
-[What the root does not cover](../hashes.md#what-the-root-does-not-cover). The
+[What the root does not cover](../hashes.md#what-the-root-does-not-cover).
+`same-release`, `compare`, and `verify` name the path of each masked value
+under its manifest, such as `manifests[name=db].stringData.token`. The
 root of a version whose manifests hold such a value changes in release 0.40.0:
 see
 [Release 0.40.0](../../reference/compatibility.md#release-0400-changes-that-need-action).

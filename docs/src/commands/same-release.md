@@ -329,7 +329,8 @@ See
 
 ## A masked value
 
-A pack whose values hold `********` gets a line under its pair. The line is
+A pack whose values, or the content of one of its manifests, hold `********` gets
+a line under its pair. The line is
 `pack <key> has a masked value at <path>: an equal root does not show an equal secret`.
 It does not change the result, and `pairs[].masked` in the JSON gives the same
 fact. See [A secret changes in a pack value](../use-cases/masked-value.md).

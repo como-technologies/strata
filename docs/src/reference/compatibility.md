@@ -1330,6 +1330,12 @@ field, a value, an input, or an option is in the sections above.
     `root` of a record with such a value change, because the content holds the
     mask now. `verify` of an older such record shows a change. A new value of a
     Secret changes none of these hashes now.
+  - `same-release`, `compare`, and `verify` name the path of each such masked
+    value under its manifest, such as `manifests[name=db].stringData.token`.
+    The path is in `masked` of a pack of `compare --json`, and in
+    `pairs[].masked[].paths` of `same-release --json`. A script that reads each
+    path as a path of the values must skip a path that starts with
+    `manifests[name=`.
   - `notifications.json` of a cluster directory holds `********` in place of
     each `manifestDigest` and `appTierManifestDigest` of an event. An event
     gives no content, so strata masks each such digest. No record changes.

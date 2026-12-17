@@ -32,7 +32,7 @@ machine, with no key and no cost.
 
 The values of the pack hold `********`. The record holds no list of the masked
 paths: the values give them. `same-release`, `compare`, and `verify` find each
-path in the values.
+path in the values, and in the content of each manifest.
 
 ## 2. same-release passes the pair, and names the pack
 
@@ -90,7 +90,8 @@ It masks the console address of a pack of virtual machines too: see
 [The console address of a pack of virtual machines](../internals/palette/profiles.md#the-console-address-of-a-pack-of-virtual-machines).
 It masks each value of a Secret in the content of a manifest, and the digest of
 that manifest. A new value of such a Secret is then no change of the manifest.
-`same-release`, `compare`, and `verify` do not name it: see
+`same-release`, `compare`, and `verify` name its path under the manifest, such
+as `manifests[name=db].stringData.token`: see
 [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
 The rule for each hash is at
 [What the root does not cover](../internals/hashes.md#what-the-root-does-not-cover).
