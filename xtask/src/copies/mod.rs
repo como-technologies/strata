@@ -1,22 +1,26 @@
 //! The check of the copies of a change: `xtask copies BASE [HEAD]`.
 //!
-//! A change must not copy a value of a closed set, a const, a route, or a helper. The fix session
-//! and the verify of a pull request run this check, so they find the same copies. "The check of
-//! the copies" in `docs/src/development/code.md` states what a finding is.
+//! A change must not copy a value of a closed set, a const, a set of characters, a route, or a
+//! helper. The fix session and the verify of a pull request run this check, so they find the same
+//! copies. "The check of the copies" in `docs/src/development/code.md` states what a finding is.
 //!
 //! The check reads the tree of `HEAD` and the lines that `git diff BASE...HEAD` adds in the Rust
-//! and Go files. It lists the values of the closed sets and the string consts of each package
-//! tree: the directory of a `Cargo.toml` or of a `go.mod`. A finding is one of two kinds:
+//! and Go files. It lists the values of the closed sets, the string consts, and the sets of
+//! characters of each package tree: the directory of a `Cargo.toml` or of a `go.mod`. A finding is
+//! one of three kinds:
 //!
 //! 1. A string literal on an added line holds a value of a closed set or of a const that its file
 //!    reaches, or a route that another line of its tree holds.
 //! 2. A const, a function, or a route that the diff adds has its value or its body in another line
 //!    of its tree.
+//! 3. A set of characters that the diff adds, or a character on an added line, has the rule of
+//!    another set of its tree: see [`chars`].
 //!
 //! The class of a place says what a literal does there. Some classes are no findings, such as a
 //! JSON input of a test, the name of a case, and the label of a failure. The check lists them
 //! apart, with their class.
 
+mod chars;
 mod fresh;
 mod go;
 mod go_lex;
@@ -130,6 +134,8 @@ pub enum Place {
     Const,
     /// A function that the change adds.
     Helper,
+    /// A character literal that is not ASCII.
+    Char,
 }
 
 impl fmt::Display for Place {
@@ -138,6 +144,7 @@ impl fmt::Display for Place {
             Place::Literal(class) => class.fmt(f),
             Place::Const => f.write_str("const"),
             Place::Helper => f.write_str("helper"),
+            Place::Char => f.write_str("char"),
         }
     }
 }
@@ -212,6 +219,7 @@ pub fn check(repo: &Path, base: &str, head: &str) -> Result<Found, String> {
         .findings
         .extend(fresh::new_consts(&tree, &added_of, &reported));
     found.findings.extend(fresh::new_helpers(&tree, &added_of));
+    found.findings.extend(chars::char_copies(&tree, &added_of));
     found.findings.sort();
     found.findings.dedup();
     found.skipped.sort();

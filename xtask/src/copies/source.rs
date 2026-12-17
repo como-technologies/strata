@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
 
+use super::chars::Chars;
 use super::go::GoFile;
 use super::place::{Context, Literal, Roles, literals, role_of};
 use super::reach::{MAIN_FILE, Reach, RustPackage, rust_reach};
@@ -32,6 +33,8 @@ pub struct Source {
     pub shared: bool,
     pub literals: Vec<Literal>,
     pub funcs: Vec<Func>,
+    /// The sets of characters of a Rust file, and its other character literals.
+    pub chars: Chars,
 }
 
 /// The files of the tree of a commit, and each value that a declaration of the tree holds.
@@ -347,7 +350,11 @@ fn build(
         .iter()
         .map(|(path, root, file)| walk(path, root, file, &packages, &roles))
         .collect();
-    for ((path, root, file), (tests, literals)) in parsed.into_iter().zip(walked) {
+    for ((path, root, mut file), (tests, literals)) in parsed.into_iter().zip(walked) {
+        let chars = match &mut file {
+            Parsed::Rust(file, tokens) => Chars::of(std::mem::take(&mut file.sets), tokens),
+            Parsed::Go(_) => Chars::default(),
+        };
         let (lang, funcs, shared) = match file {
             Parsed::Rust(file, _) => (Lang::Rust, file.funcs, under(&path, SHARED_TESTS)),
             Parsed::Go(file) => {
@@ -363,6 +370,7 @@ fn build(
             shared,
             literals,
             funcs,
+            chars,
         });
     }
     tree

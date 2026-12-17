@@ -1679,3 +1679,71 @@ fn the_language_of_a_fenced_block_is_no_copy_of_a_variant_with_its_text() {
         ]
     );
 }
+
+/// A Rust file gives each `char` const and each const array or slice of `char` as a set of
+/// characters, with its first and its last line. A name in an array gives no character.
+#[test]
+fn a_rust_file_gives_each_char_const_and_each_const_array_of_char_as_a_set() {
+    let file = rust::read(
+        "const BOM: char = '\\u{feff}';\n\
+         pub(crate) const ENDS: [char; 2] = [\n    '\\n', '\\r',\n];\n\
+         const CUTS: &[char] = &[BOM, ':'];\n\
+         impl Tier {\n    const MARK: char = '*';\n}\n\
+         const NAME: &str = \"x\";\nconst SIZE: usize = 2;\n",
+    )
+    .unwrap();
+    let sets: Vec<(&str, &[char], usize, usize)> = file
+        .sets
+        .iter()
+        .map(|s| (s.name.as_str(), s.chars.as_slice(), s.line, s.last))
+        .collect();
+    assert_eq!(
+        sets,
+        [
+            ("BOM", &['\u{feff}'][..], 1, 1),
+            ("ENDS", &['\n', '\r'][..], 2, 4),
+            ("CUTS", &[':'][..], 5, 5),
+            ("Tier::MARK", &['*'][..], 7, 7),
+        ]
+    );
+}
+
+/// The criterion of #1122. A new set that holds a character of another set that is not ASCII is
+/// a copy, also when neither can name the other. So is a new set with the same characters. A set
+/// that holds the ASCII characters of another set and more is no copy. A character literal on an
+/// added line that is not ASCII is a copy of each set that holds it, and an ASCII one is none.
+#[test]
+fn a_set_of_characters_with_the_rule_of_another_set_is_a_copy() {
+    let repo = Repo::new();
+    rust_package(&repo);
+    repo.write(
+        "src/binary.rs",
+        "const LINE_BREAKS: [char; 5] = ['\\n', '\\r', '\\u{85}', '\\u{2028}', '\\u{2029}'];\n\
+         const BOM: char = '\\u{feff}';\n",
+    );
+    repo.write(
+        "src/text.rs",
+        "pub const LINE_ENDS: [char; 2] = ['\\n', '\\r'];\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "src/aliases.rs",
+        "const BEFORE_NODE: [char; 7] = [\n    '\\n', '\\r', '\\u{85}', '\\u{2028}', '\\u{2029}', '-', ':',\n];\n\n\
+         const ENDS: [char; 2] = ['\\r', '\\n'];\n\n\
+         const BLANKS: [char; 3] = ['\\n', '\\r', ' '];\n\n\
+         fn before(text: &str) -> &str {\n    text.trim_end_matches([' ', '\\t', '\\u{feff}']).trim_end_matches(':')\n}\n",
+    );
+    repo.commit("change");
+
+    let (findings, skipped) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "src/aliases.rs:1 [const] BEFORE_NODE = ['\\n', '\\r', '\\u{85}', '\\u{2028}', '\\u{2029}', '-', ':']: the rule of LINE_BREAKS (src/binary.rs:1)",
+            "src/aliases.rs:5 [const] ENDS = ['\\r', '\\n']: the rule of LINE_ENDS (src/text.rs:1)",
+            "src/aliases.rs:10 [char] '\\u{feff}': '\\u{feff}' is a character of BOM (src/binary.rs:2)",
+        ]
+    );
+    assert!(skipped.is_empty(), "{skipped:?}");
+}

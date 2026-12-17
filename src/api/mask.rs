@@ -44,6 +44,13 @@ pub(crate) const PASSWORD: &str = "password";
 /// holds the key. When a list is under the key, each map of the list gives its entries.
 const MERGE_KEY: &str = "<<";
 
+/// The line breaks of go-yaml: a line feed, a carriage return, and the Unicode breaks NEL, LS, and
+/// PS. [`binary`] and [`aliases`] read a text with them, as go-yaml reads it.
+const LINE_BREAKS: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+
+/// The byte order mark. go-yaml skips it at the start of a line, so a mask reads it as a blank.
+const BOM: char = '\u{feff}';
+
 /// The length of a long secret, in characters. A shorter secret can be a part of a word.
 const LONG_SECRET: usize = 16;
 

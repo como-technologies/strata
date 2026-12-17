@@ -62,10 +62,25 @@ pub enum Declared {
     List,
 }
 
+/// A set of characters that a Rust file declares: a `char` const, or a const array of `char`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CharSet {
+    /// The name in the code, such as `LINE_BREAKS`.
+    pub name: String,
+    /// The character of each literal of the set, in order. A name in the array, such as `BOM`,
+    /// gives none.
+    pub chars: Vec<char>,
+    /// The first and the last line of the declaration.
+    pub line: usize,
+    pub last: usize,
+}
+
 /// What a Rust file declares.
 #[derive(Debug, Default)]
 pub struct RustFile {
     pub values: Vec<RustValue>,
+    /// Each set of characters of the file.
+    pub sets: Vec<CharSet>,
     pub funcs: Vec<Func>,
     /// The lines of each item of test code.
     pub tests: TestLines,
@@ -319,6 +334,19 @@ impl Reader<'_> {
             self.value(name, text, line, Declared::Set, scope);
         }
     }
+
+    /// Note the const `name` as a set of characters when its type `ty` is `char` or an array of
+    /// `char`. `lines` are the first and the last line of the const.
+    fn char_set(&mut self, name: String, ty: &Type, expr: &Expr, (line, last): (usize, usize)) {
+        if holds_chars(ty) {
+            self.file.sets.push(CharSet {
+                name,
+                chars: const_chars(expr),
+                line,
+                last,
+            });
+        }
+    }
 }
 
 impl<'ast> Visit<'ast> for Reader<'_> {
@@ -382,6 +410,11 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         for (text, line) in const_texts(&item.expr) {
             self.value(item.ident.to_string(), text, line, declared, scope);
         }
+        let lines = (
+            item.const_token.span.start().line,
+            item.semi_token.span.end().line,
+        );
+        self.char_set(item.ident.to_string(), &item.ty, &item.expr, lines);
         visit::visit_item_const(self, item);
     }
 
@@ -395,6 +428,36 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         for (text, line) in const_texts(&item.expr) {
             self.value(name.clone(), text, line, declared, scope);
         }
+        let lines = (
+            item.const_token.span.start().line,
+            item.semi_token.span.end().line,
+        );
+        self.char_set(name, &item.ty, &item.expr, lines);
+    }
+}
+
+/// True for the type `char`, and for an array or a slice of `char`, also behind a reference.
+fn holds_chars(ty: &Type) -> bool {
+    match ty {
+        Type::Path(_) => type_name(ty).is_some_and(|name| name == "char"),
+        Type::Array(array) => holds_chars(&array.elem),
+        Type::Slice(slice) => holds_chars(&slice.elem),
+        Type::Reference(reference) => holds_chars(&reference.elem),
+        _ => false,
+    }
+}
+
+/// The character of each literal of a const: one character, or each character of an array or of
+/// a slice.
+fn const_chars(expr: &Expr) -> Vec<char> {
+    match expr {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Char(c) => vec![c.value()],
+            _ => Vec::new(),
+        },
+        Expr::Array(array) => array.elems.iter().flat_map(const_chars).collect(),
+        Expr::Reference(reference) => const_chars(&reference.expr),
+        _ => Vec::new(),
     }
 }
 
