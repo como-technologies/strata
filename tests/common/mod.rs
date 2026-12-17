@@ -1339,15 +1339,18 @@ pub fn manifest_content<'a>(snap: &'a strata::snapshot::Snapshot, name: &str) ->
         .map(|m| m.content.as_str())
 }
 
-/// Make sure that no file in `dir`, which a `save_dir` wrote, holds a text of `secrets`.
-pub fn assert_no_saved_file_holds(dir: &Path, secrets: &[&str]) {
+/// Make sure that no file in `dir`, which a `save_dir` wrote, holds a text of `clears`.
+///
+/// The message names the file and the text of the test, and not the text of the file: see "The
+/// rule rust/cleartext-logging" of `docs/src/development/build-test.md`.
+pub fn assert_no_saved_file_holds(dir: &Path, clears: &[&str]) {
     for file in fs::read_dir(dir).unwrap() {
         let path = file.unwrap().path();
         let text = fs::read_to_string(&path).unwrap();
-        for secret in secrets {
+        for clear in clears {
             assert!(
-                !text.contains(secret),
-                "{} holds {secret}: {text}",
+                !text.contains(clear),
+                "{} holds {clear:?} in clear",
                 path.display()
             );
         }

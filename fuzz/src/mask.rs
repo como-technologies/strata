@@ -80,17 +80,26 @@ pub(crate) fn mask_draft(values: &str, fields: &[String]) -> Option<String> {
     Some(in_profile.to_string())
 }
 
-/// The documents of `text`, each one with no tag, as the canonical form reads them. `None` when
-/// serde_yaml cannot read a document.
-fn documents(text: &str) -> Option<Vec<Yaml>> {
+/// The documents of `text`, as serde_yaml reads them, with each tag. `None` when serde_yaml cannot
+/// read a document. Each check of this file reads a text with it.
+fn tagged_documents(text: &str) -> Option<Vec<Yaml>> {
     serde_yaml::Deserializer::from_str(text)
-        .map(|doc| Yaml::deserialize(doc).map(no_tag))
+        .map(Yaml::deserialize)
         .collect::<Result<_, _>>()
         .ok()
 }
 
+/// The documents of `text`, each one with no tag, as the canonical form reads them. `None` when
+/// serde_yaml cannot read a document.
+fn documents(text: &str) -> Option<Vec<Yaml>> {
+    tagged_documents(text).map(|docs| docs.into_iter().map(no_tag).collect())
+}
+
 /// `doc` with no tag on a value or on a key. A map must keep each entry. So when two keys of a
 /// map differ only in a tag, each key of that map keeps its tag.
+///
+/// It is a second statement of `untagged` of the mask of strata, on purpose: see "Tests" in
+/// `docs/src/development/code.md`.
 fn no_tag(doc: Yaml) -> Yaml {
     match doc {
         Yaml::Tagged(tagged) => no_tag(tagged.value),
@@ -161,12 +170,12 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
     let Some(before) = documents(values) else {
         return;
     };
-    let after = documents(masked)
-        .unwrap_or_else(|| panic!("the mask broke the YAML of {values:?}:\n{masked}"));
+    let after =
+        documents(masked).unwrap_or_else(|| panic!("the mask broke the YAML of {values:?}"));
     assert_eq!(
         before.len(),
         after.len(),
-        "the mask changes the documents of {values:?}:\n{masked}"
+        "the mask changes the count of documents of {values:?}"
     );
     // A schema field with no name is no field: Palette omits it from the list of secrets.
     let secret: BTreeSet<Vec<String>> = fields
@@ -183,8 +192,7 @@ fn check_draft(values: &str, fields: &[String], masked: &str) {
     for (before, after) in before.iter().zip(&after) {
         let mut by_key = ByKey::default();
         let before = mask_by_key(before, &mut by_key);
-        let texts = (values, masked);
-        check_document(&leaves(&before), &leaves(after), &secret, &by_key, texts);
+        check_document(&leaves(&before), &leaves(after), &secret, &by_key, values);
     }
 }
 
@@ -233,7 +241,7 @@ fn mask_by_key(doc: &Yaml, found: &mut ByKey) -> Yaml {
 /// Make sure that `after`, the leaves of a masked document, are `before` with the mask over each
 /// secret and no other change. A secret is a scalar with text at a path of `secret`. A scalar with
 /// a `{{` can be a variable of the profile, which Palette leaves in clear, so the check allows
-/// both. `texts` gives the values and the masked values, for the messages.
+/// both. The messages name `values` and the path, and not the masked values.
 ///
 /// A merge key `<<` gives its map the entries of the maps under it. So a field with no merge key
 /// reaches a value under one, and the mask can change a list under a merge key. In a text with a
@@ -246,7 +254,7 @@ fn check_document(
     after: &[(Vec<String>, Yaml)],
     secret: &BTreeSet<Vec<String>>,
     by_key: &ByKey,
-    (values, masked): (&str, &str),
+    values: &str,
 ) {
     let paths = |leaves: &[(Vec<String>, Yaml)]| -> Vec<Vec<String>> {
         leaves.iter().map(|(path, _)| path.clone()).collect()
@@ -254,7 +262,7 @@ fn check_document(
     assert_eq!(
         paths(before),
         paths(after),
-        "the mask changes the shape of {values:?}:\n{masked}"
+        "the mask changes the shape of {values:?}"
     );
     let mask = Yaml::String(MASKED.to_string());
     let merged = |path: &[String]| path.iter().any(|key| key == "<<");
@@ -276,17 +284,17 @@ fn check_document(
         match text {
             Some(t) if reachable(path) && t.contains("{{") => assert!(
                 now == was || *now == mask,
-                "{path:?} of {values:?} became {now:?}"
+                "the mask changes {path:?} of {values:?} to a text that is not the mask"
             ),
             Some(_) if reachable(path) => assert_eq!(
                 *now, mask,
-                "the secret at {path:?} of {values:?} stays in clear:\n{masked}"
+                "the secret at {path:?} of {values:?} stays in clear"
             ),
             _ => assert!(
                 masks_only(was, now, &|t| merged(path)
                     || by_key.either.contains(t)
                     || (copies && covered.contains(t))),
-                "the mask changes {path:?} of {values:?}, which is no secret:\n{masked}"
+                "the mask changes {path:?} of {values:?}, which is no secret"
             ),
         }
     }
@@ -446,23 +454,32 @@ fn clear_passwords(doc: &Yaml, path: &str, out: &mut Vec<String>) {
     }
 }
 
+/// The paths that `find` puts into its list for each document of `text`. `None` when serde_yaml
+/// cannot read a document.
+fn paths_in(text: &str, find: impl Fn(&Yaml, &mut Vec<String>)) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for doc in tagged_documents(text)? {
+        find(&doc, &mut out);
+    }
+    Some(out)
+}
+
 /// Make sure that `saved` keeps no password of `values` in clear, when the parser reads `saved`.
 /// The values are the values of a cluster group or of a pack. The check holds for each key, also
 /// for a key that is not text. Such a key is a map or a list, such as a template with no quotes.
+///
+/// The message names `values` and the path of each password of `values`, and not `saved`.
 #[track_caller]
 fn check_group(values: &str, saved: &str) {
-    let docs: Option<Vec<Yaml>> = serde_yaml::Deserializer::from_str(saved)
-        .map(Yaml::deserialize)
-        .collect::<Result<_, _>>()
-        .ok();
-    let Some(docs) = docs else { return };
-    let mut clear = Vec::new();
-    for doc in &docs {
-        clear_passwords(doc, "", &mut clear);
-    }
+    let find = |doc: &Yaml, out: &mut Vec<String>| clear_passwords(doc, "", out);
+    let Some(clear) = paths_in(saved, find) else {
+        return;
+    };
+    // a text that serde_yaml cannot read has no path to name
     assert!(
         clear.is_empty(),
-        "the save of {values:?} keeps {clear:?} in clear:\n{saved}"
+        "the save of {values:?} keeps a password of {:?} in clear",
+        paths_in(values, find).unwrap_or_default()
     );
 }
 
@@ -620,6 +637,9 @@ fn unmasked_data(doc: &Yaml, path: &str, merged: bool, under_data: bool, out: &m
 /// Make sure that `saved`, a saved manifest whose content was `content`, keeps no value of a
 /// Secret in clear. serde_yaml reads it, and the check reads each merge key. Its digest stays only
 /// with its content.
+///
+/// The message names `content` and the path of each value of a Secret of `content`, and not the
+/// saved content.
 #[track_caller]
 fn check_manifest(content: &str, saved: &Value) {
     let text = saved["content"]
@@ -630,18 +650,15 @@ fn check_manifest(content: &str, saved: &Value) {
         saved["digest"], want,
         "the save of {content:?} keeps the wrong digest"
     );
-    let docs: Option<Vec<Yaml>> = serde_yaml::Deserializer::from_str(text)
-        .map(Yaml::deserialize)
-        .collect::<Result<_, _>>()
-        .ok();
-    let Some(docs) = docs else { return };
-    let mut clear = Vec::new();
-    for doc in &docs {
-        unmasked_data(doc, "", false, false, &mut clear);
-    }
+    let find = |doc: &Yaml, out: &mut Vec<String>| unmasked_data(doc, "", false, false, out);
+    let Some(clear) = paths_in(text, find) else {
+        return;
+    };
+    // a text that serde_yaml cannot read has no path to name
     assert!(
         clear.is_empty(),
-        "the save of {content:?} keeps {clear:?} in clear:\n{text}"
+        "the save of {content:?} keeps a value of a Secret of {:?} in clear",
+        paths_in(content, find).unwrap_or_default()
     );
 }
 

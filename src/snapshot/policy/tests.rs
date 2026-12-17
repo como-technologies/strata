@@ -162,7 +162,12 @@ fn values_with_an_integer_of_65_to_128_bits_hash_the_mask_and_not_the_password()
     let big = "22222222222222222222222";
     let config = |password: &str| json!({"values": format!("password: {password}\nsize: {big}\n")});
     let fields = group_fields(&config("s3cr3t")).unwrap();
-    assert!(fields.get(VALUES_PARSE_ERROR).is_none(), "{fields}");
+    // the message names the key, and not the masked fields: see "The rule rust/cleartext-logging"
+    // of `docs/src/development/build-test.md`
+    assert!(
+        fields.get(VALUES_PARSE_ERROR).is_none(),
+        "the record of the values with size {big} has {VALUES_PARSE_ERROR}"
+    );
     assert_eq!(fields["values"]["size"], big);
     assert_eq!(fields, group_fields(&config("an0ther")).unwrap());
 }
@@ -203,13 +208,21 @@ fn a_group_whose_values_the_parser_cannot_read_saves_no_file_and_the_error_names
         let dir = tempfile::tempdir().unwrap();
         let saved = dir.path().join("raw");
         let err = raw.save_dir(&saved, "t0").unwrap_err();
-        assert!(matches!(err, crate::Error::Serialize(_)), "{values}: {err}");
+        // each message names the values and the file, and not the error of the mask, which can
+        // quote the values
+        assert!(
+            matches!(err, crate::Error::Serialize(_)),
+            "the save of {values:?} gives no error serialize"
+        );
         let message = err.to_string();
         let file = saved.join(RawCluster::MARKER).display().to_string();
-        assert!(message.contains(&file), "{message}");
+        assert!(
+            message.contains(&file),
+            "the error of {values:?} does not name {file}"
+        );
         assert!(
             !message.contains("s3cr3t") && !message.contains("hunter2"),
-            "{message}"
+            "the error of {values:?} keeps the value of password or adminPassword in clear"
         );
         assert!(!saved.exists(), "{values}: the save wrote a file");
         // the record holds no values, and its hash covers the text
