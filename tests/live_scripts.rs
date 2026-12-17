@@ -11310,9 +11310,9 @@ fn api_server_reach_sh_records_a_build_that_is_not_running_and_fails_on_a_delete
     );
 }
 
-/// A run takes one engine of the cases and the directory of the bodies. A run with no engine, with
-/// the directory alone, with an engine that has no case, with two engines, or with no body of its
-/// engine stops with exit 2, and sends no request.
+/// A run takes one engine of the cases and the directory of the bodies. Each other set of arguments
+/// stops the run with exit 2, and sends no request. Such a set has no engine, the directory alone,
+/// an engine with no case, two engines, or no body of the engine.
 #[test]
 fn api_server_reach_sh_stops_before_a_request_without_one_engine_of_the_cases_and_its_body() {
     let stage = reach_stage(ClusterState::Running, true);

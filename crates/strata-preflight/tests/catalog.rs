@@ -721,9 +721,9 @@ fn a_check_that_the_validate_route_answers_is_not_a_rule_of_the_catalog() {
     assert!(back.is_empty(), "a copy of the route is back: {back:?}");
 }
 
-/// The test reads the `what` of `pack-cloud-support`. It must name the code of the refusal of a
-/// pack, the body of a profile of the cloud type `all` that the validate route takes (#415), and
-/// the refusal of a profile of another cloud type.
+/// The test reads the `what` of `pack-cloud-support`. It must name the code that refuses a pack,
+/// and the refusal of a profile of another cloud type. It must also name the body that the validate
+/// route takes: a profile of the cloud type `all` (#415).
 #[test]
 fn the_note_of_pack_cloud_support_names_the_answer_of_the_route_for_each_cloud_type_of_a_profile() {
     let catalog = catalog::builtin().unwrap();
@@ -1681,9 +1681,9 @@ fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that
     }
 }
 
-/// The test runs `maas-os-image` on three fixtures of a `generic-byoi` OS pack: with the five image
-/// annotations of the pack of Spectro Cloud, with no image annotation, and with no annotation and
-/// no `osImageOverride`.
+/// The test runs `maas-os-image` on three fixtures of a `generic-byoi` OS pack. The pack has the five
+/// image annotations of the pack of Spectro Cloud, no image annotation, or no annotation and no
+/// `osImageOverride`.
 #[test]
 fn maas_os_image_reads_the_image_annotations_of_generic_byoi_and_maps_no_release_for_it() {
     let catalog = catalog::builtin().unwrap();
@@ -1821,8 +1821,9 @@ fn edge_two_node_finds_k3s_by_the_engine_annotation_of_a_pack_and_not_by_its_nam
 }
 
 /// The test runs `edge-two-node` on the Edge fixtures of three control plane hosts and of two
-/// primary candidates, and on the clean two-node fixture with a priority on a worker host. Each
-/// message must name the code of the create, `ClusterCreationFailed`, and the code of its cause.
+/// primary candidates. It also runs the rule on the clean two-node fixture with a priority on a
+/// worker host. Each message must name the code of the create, `ClusterCreationFailed`, and the
+/// code of its cause.
 #[test]
 fn edge_two_node_names_the_code_of_the_create_and_the_code_of_its_cause() {
     let catalog = catalog::builtin().unwrap();
@@ -2000,7 +2001,7 @@ fn edge_overlay_cidr_reads_an_ipv6_cidr_and_names_the_refusal_of_an_ipv6_vip() {
 }
 
 /// The test runs `palette-validate` and `edge-vip-multi-node` on the Edge fixture with a
-/// `ddnsSearchDomain` that is not a DNS name, which the validate route of the fixture refuses with
+/// `ddnsSearchDomain` that is not a DNS name. The validate route of the fixture refuses it with
 /// `InvalidDNS`. Then it runs `edge-vip-multi-node` on the Edge fixture of the type `DDNS` with no
 /// host and no `ddnsSearchDomain`.
 #[test]
@@ -2028,7 +2029,7 @@ fn palette_validate_reports_the_refusal_of_an_edge_search_domain_that_edge_vip_m
 }
 
 /// The test runs `edge-overlay-cidr` on the clean overlay fixture of Edge with each host and CIDR of
-/// the table, and an IPv4-mapped IPv6 address in many of them. Each row gives the answer that the
+/// the table. Many of them hold an IPv4-mapped IPv6 address. Each row gives the answer that the
 /// rule must give: a pass, or the message of one refusal.
 #[test]
 fn edge_overlay_cidr_reads_an_ipv4_mapped_ipv6_host_and_cidr_as_their_ipv4_address() {

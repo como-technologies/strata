@@ -27,7 +27,7 @@
 #
 # Each case has two checks. `<case>` is that the route refuses the body. `<case>-says` is that the
 # refusal names the fault. A case that fails shows that the route does not answer the check, so
-# its rule stays in the catalog. One case expects the opposite result (#415): the route takes the
+# its rule stays in the catalog. One case expects the opposite result (#415). The route takes the
 # body of pack-cloud-support, because Palette checks no pack of a profile of the cloud type all.
 # Its `<case>` is that palette-validate passes, and its `<case>-says` is that the report holds no
 # message of palette-validate. The case palette-validate-edge-bad-domain asks about a check that
