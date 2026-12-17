@@ -4129,13 +4129,12 @@ fn the_pages_state_the_results_of_platform_sh_in_the_third_live_window_of_wave_1
     pages_say(&pages);
 }
 
-/// The second live window of Wave 18 ran the live example and the scripts of its facts on
-/// provider 0.30.7, on AWS alone (#939, #999). The test reads the result of each row of "The
-/// release of the provider" in `live-runs.md`. It also reads the pages that named a result of
-/// 0.30.1. The example now pins 0.30.9, and the pages give the code of 0.30.9 where it does the
-/// same (#1132, #1136).
+/// The second live window of Wave 22 ran the scripts of the facts on provider 0.30.9, on AWS,
+/// EKS, and GKE (#1132, #1136). The test reads the result of each row of "The release of the
+/// provider" in `live-runs.md`. It also reads the pages that named a result of 0.30.1 or 0.30.7,
+/// and give the code of 0.30.9 where it does the same.
 #[test]
-fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
+fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_9() {
     let passed = [
         "| The build and the baseline |",
         "| `version-bump-flag`, `version-bump-clone` |",
@@ -4145,29 +4144,25 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
         "| `template-lock-cluster-create`, ",
         "| `tag-stored-as-authored` |",
         "| The rule `provider-timeout-success` |",
+        "| `cluster-variable-change`, `delete-in-progress` |",
+        "| `cluster-group-config`, `cluster-group-limit-units` |",
+        "| The rule `provider-eks-azs` |",
+        "| The platform cluster |",
     ];
     rows_say(&passed, LIVE_RUN_PASSED);
     // the result of each other row, and the part of a row that has no live run
     let others = [
         (
             "| `cluster-variable-change`, `delete-in-progress` |",
-            "The fact holds: after the update, the audit log of cluster A has the entry of the change of the variables.",
-        ),
-        (
-            "| `cluster-group-config`, `cluster-group-limit-units` |",
-            "No result on 0.30.7: the virtual cluster of the group did not reach",
-        ),
-        (
-            "| The rule `provider-eks-azs` |",
-            "No result on 0.30.7: the window ran on AWS alone.",
+            "After the update, the audit log of cluster A has the entry of the change of the variables.",
         ),
         (
             "| The rule `provider-timeout-success` |",
-            "The code of the provider shows it; no live run shows it yet. `gke.sh` has no result on 0.30.7: the window ran on AWS alone.",
+            "`gke.sh` passed 15 checks, and failed 0. No pack went into the state `Error`.",
         ),
         (
-            "| The platform cluster |",
-            "No result on 0.30.7: four packs of the Bitnami registry pull images that Docker Hub no longer serves (#700).",
+            "| The rule `provider-timeout-success` |",
+            "The code of the provider shows it; no live run shows it yet.",
         ),
         (
             "| The standing profiles of the contract |",
@@ -4194,10 +4189,14 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
         (
             LIVE_RUNS_PAGE,
             &[
-                "No live window has run the example on 0.30.9 yet. The last window ran the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and `contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970). No fact of Palette changed on 0.30.7.",
-                "The code of 0.30.9 does not read it either. `eks.sh` has no result on 0.30.7: see [The release of the provider](#the-release-of-the-provider).",
+                "The last window ran the example on 0.30.9, on AWS, EKS, and GKE. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`, `platform.sh`, `preflight-plan.sh aws`, `eks.sh`, and `gke.sh`. It also ran the plan of `contract-profiles.sh up`. No fact of Palette changed on 0.30.9.",
+                "The code of 0.30.9 does not read it either. A live run of `eks.sh` on 0.30.9 passed: see [The release of the provider](#the-release-of-the-provider).",
+                "| Fact or rule | Live script | Result on 0.30.9 |",
             ],
             &[
+                "No live window has run the example on 0.30.9 yet.",
+                "`eks.sh` has no result on 0.30.7",
+                "lists what the next window runs.",
                 "The code of 0.30.7 does not read",
                 "the facts below have no result yet",
                 "the example and the scripts of the facts below on 0.30.7",

@@ -430,17 +430,17 @@ place.
 
 The audit checks read each page of the audit log of the cluster, from 10
 minutes before the run. A new entry is an entry whose uid the read before the
-change does not hold. In a live run, the log had the entry of the change. But
-the checks read one page of 100 entries, and a read of the kubeconfig was the
-newest entry, so both checks failed (#970).
+change does not hold. An earlier form read one page of 100 entries, and a read
+of the kubeconfig was the newest entry, so both checks failed (#970). A live
+run of this form passed both checks.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
 | `variables-before`, `copy-before`, `audits-before` | 0 | the cluster variables endpoint, a record of the cluster's copy of the add-on profile, and the audit entries of the cluster, before |
 | `variables-after`, `value-changed` | 0 | #66: after an apply that gives the variable the value `changed`, the endpoint gives that value |
 | `copy-after`, `copy-verify`, `copy-compare`, `copy-source-value` | 0 | #66: the record of the copy from before verifies, and the two records compare `IDENTICAL`. The record from after carries the value under `source.cluster.variables`, outside the root |
-| `audits-after`, `audit-records-change` | 0 | #66: the audit log has a new entry for the cluster. No result yet for this form of the check: no live window read each page of the log (#970) |
-| `audit-says` | 0 | #66: a new entry names who updated the cluster variables on the cluster. A later read of the kubeconfig can be newer than that entry. No result yet for this form of the check: no live window read each page of the log (#970) |
+| `audits-after`, `audit-records-change` | 0 | #66: the audit log has a new entry for the cluster. A live run passed |
+| `audit-says` | 0 | #66: a new entry names who updated the cluster variables on the cluster. A later read of the kubeconfig can be newer than that entry. A live run passed |
 | `listing-before`, `listing-has-cluster`, `consumers-before`, `consumers-has-cluster` | 0, 0, 1, 0 | the listing holds the cluster, and `consumers` lists it under the add-on version, with exit 1: the version has a consumer |
 | `record-before-delete` | 0 | a record of the cluster's copy of the add-on profile, before the deletion |
 | `delete` | 0 | #66: `DELETE /v1/spectroclusters/<uid>` |
@@ -998,15 +998,15 @@ console forwards to the mark until Palette starts the forward service again.
 | `validate-usage`, `validate-usage-says` | 2, 0 | #134: two profile versions and no cluster are a usage error for `--validate`. |
 | `var-record-before`, `var-command` | 0 | #132: the Kubernetes pack of 1.0.1 has the kubeadm command `chmod 600 /var/lib/kubelet/config.yaml` |
 | `var-record`, `var-in-values` | 0 | #132: with `next_variable` and `next_variable_in_values`, 1.0.1 has the profile variable `strata_mode`, default `600`, and the command reads it in place of `600` |
-| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.40.0 and before sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. No result yet: no live window ran stage 8 with the new body. |
+| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.40.0 and before sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. A live run gave 1, 0: Palette says repave, `required` true, for `kubeadmconfig.postKubeadmCommands`. `variableKeys` holds the key, and `agrees` is true. |
 | `var-none`, `var-default` | ? | #132: `tenant.sh repave` with `REPAVE_FORM=replace` sends the earlier body: the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1. With no variables, and with `strata_mode` `600`, Palette says repave: `PackValuesUpdated` for `kubeadmconfig.postKubeadmCommands` (recorded 1, 1) |
 | `var-control`, `var-control-says` | 1, 0 | #132: the same earlier body with `strata_mode` `644`: Palette says repave for `kubeadmconfig.postKubeadmCommands` |
-| `var-swap` | ? | #864: `tenant.sh repave` sends the body of a swap. It has the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. The code of Palette shows the same answer as `var-strata`. A live run gave `0`: Palette says no repave, as for `var-strata`. |
+| `var-swap` | ? | #864: `tenant.sh repave` sends the body of a swap. It has the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. The code of Palette gives it the answer that the body of strata 0.40.0 got. A live run gave `0`: Palette says no repave. |
 | `var-undone` | 0 | 1.0.1 is as before the stage: its record from before verifies |
 | `move-record-before` | 0 | a record of 1.0.1 before stage 10 |
-| `move-same`, `move-same-says` | 1, 0 | #1134: `compare --repave` of cluster A with 1.0.1, which has the OS and Kubernetes text of 1.0.0 and another CSI value. Strata sends 1.0.0 with `replaceWithProfile` 1.0.1 and the `packValues` of 1.0.1, and Palette says no repave: `required` false and `agrees` true. No result yet: no live window ran stage 10. |
+| `move-same`, `move-same-says` | 1, 0 | #1134: `compare --repave` of cluster A with 1.0.1, which has the OS and Kubernetes text of 1.0.0 and another CSI value. Strata sends 1.0.0 with `replaceWithProfile` 1.0.1 and the `packValues` of 1.0.1, and Palette says no repave: `required` false and `agrees` true. A live run gave this answer. |
 | `move-key-edit` | 0 | the Kubernetes pack of 1.0.1 gets one more kubeadm command, through the API |
-| `move-key`, `move-key-says` | 1, 0 | #1134: the same question with the edited 1.0.1: Palette says `repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands)`. No result yet: no live window ran stage 10. |
+| `move-key`, `move-key-says` | 1, 0 | #1134: the same question with the edited 1.0.1: Palette says `repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands)`. A live run gave this answer. |
 | `move-key-undo` | 0 | the Kubernetes pack of 1.0.1 back |
 | `move-undone` | 0 | 1.0.1 is as before stage 10: its record from before verifies |
 | `vmo-cluster`, `vmo-runs` | 0 | #717: the cluster runs `virtual-machine-orchestrator`, the values of the pack hold `consoleBaseAddress`, and no cluster template governs the cluster. No result yet: no live window ran stage 9. |
@@ -1024,8 +1024,9 @@ the kubeadm engine alone. The edit in place also opens an update notification fo
 In stage 8, `var-none`, `var-default`, and `var-control` give the same
 answer. So the value that the body gives a variable does not change the answer,
 and `compare --repave` sends no `variables[]`. The body of strata 0.40.0 and the
-earlier body of `tenant.sh` got two different answers for one move. This is the
-source for
+earlier body of `tenant.sh` got two different answers for one move. Strata now
+sends the earlier body, and a live run gives `var-strata` the answer of
+`var-none`. This is the source for
 [A variable in a field that repaves](../internals/palette/profiles.md#a-variable-in-a-field-that-repaves).
 
 ## registry-move-nodes.sh
@@ -2326,8 +2327,8 @@ wait: its object in Palette keeps its finalizer. So step 4 runs only with
 A live run of provider 0.30.1 shows that the provider does not read
 `cloud_config.azs` of an EKS cluster back. The field `azs` forces a new
 resource, so each plan after the create replaces the cluster. `cloud-eks.tf`
-ignores the field. The code of 0.30.9 does not read it either. `eks.sh` has no
-result on 0.30.7: see [The release of the provider](#the-release-of-the-provider).
+ignores the field. The code of 0.30.9 does not read it either. A live run of
+`eks.sh` on 0.30.9 passed: see [The release of the provider](#the-release-of-the-provider).
 
 ## gke.sh
 
@@ -2896,36 +2897,36 @@ create itself breaks it. The two new rules find the risk before the create. See
 
 ## The release of the provider
 
-The live example pins the Spectro Cloud provider at 0.30.9. No live window has
-run the example on 0.30.9 yet. The last window ran the example on 0.30.7, on
-AWS alone. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`,
-`cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`,
-`preflight-plan.sh aws`, and `contract-profiles.sh up`. `eks.sh` and `gke.sh`
-did not run (#970).
+The live example pins the Spectro Cloud provider at 0.30.9. The last window ran
+the example on 0.30.9, on AWS, EKS, and GKE. It ran `baseline.sh`,
+`in-place.sh`, `version-states.sh`, `cluster.sh`, `fleet.sh`,
+`cluster-group.sh`, `template.sh`, `tag-only.sh`, `platform.sh`,
+`preflight-plan.sh aws`, `eks.sh`, and `gke.sh`. It also ran the plan of
+`contract-profiles.sh up`.
 
-No fact of Palette changed on 0.30.7. After the window, the inventory found no
+No fact of Palette changed on 0.30.9. After the window, the inventory found no
 object of the example. [The changes of 0.30.8 and 0.30.9](#the-changes-of-0308-and-0309)
-lists what the next window runs.
+gives the result of each change.
 [What to do with a new release](./facts.md#what-to-do-with-a-new-release)
 says how to add the facts of a release to this table.
 
 These facts depend on what the provider sends, plans, or keeps in its state:
 
-| Fact or rule | Live script | Result on 0.30.7 |
+| Fact or rule | Live script | Result on 0.30.9 |
 |---|---|---|
-| The build and the baseline | `just live-up` builds the example through the provider. `baseline.sh` checks that a plan with the default variables changes nothing. `just live-profiles` builds the profiles again, with no cluster. | A live run passed. `just live-up` built the example and cluster A, with Kubernetes 1.35.8. The plan of `baseline.sh` changed nothing. `just live-profiles` built the profiles again, and each check of its `preflight.sh` passed. |
-| `version-bump-flag`, `version-bump-clone` | `in-place.sh off` and `in-place.sh on`. The checks `plan-no-change` and `plan-edit` record what the provider plans. | A live run passed: each check of `just live-session` passed. The recipe runs `verify.sh`, `in-place.sh off` and `on`, and `registry-move.sh`. `verify.sh` passed 39 of 39. |
-| `version-bump-skip-destroy` | Each script that applies with the flag on runs `hold_versions` first. No check bumps a version without it. | A live run passed: `in-place.sh on` runs `hold_versions`, and then bumps the add-on version with the flag on. The code of 0.30.7 still deletes a replaced version with the `skip_destroy` value of its state. |
+| The build and the baseline | `just live-up` builds the example through the provider. `baseline.sh` checks that a plan with the default variables changes nothing. `just live-profiles` builds the profiles again, with no cluster. | A live run passed. `just live-up` built the example and cluster A. The plan of `baseline.sh` changed nothing, and its 13 checks passed. `just live-profiles` built the profiles again. |
+| `version-bump-flag`, `version-bump-clone` | `in-place.sh off` and `in-place.sh on`. The checks `plan-no-change` and `plan-edit` record what the provider plans. | A live run passed: each check of `just live-session` passed, 163 checks. The recipe runs `verify.sh`, `in-place.sh off` and `on`, and `registry-move.sh`. |
+| `version-bump-skip-destroy` | Each script that applies with the flag on runs `hold_versions` first. No check bumps a version without it. | A live run passed: `in-place.sh on` runs `hold_versions`, and then bumps the add-on version with the flag on. The code of 0.30.9 still deletes a replaced version with the `skip_destroy` value of its state. |
 | `version-own-state`, `version-string-as-given` | `version-states.sh`, with the module `terraform-version/` | A live run passed: 32 checks passed, and 0 failed. |
-| `cluster-variable-change`, `delete-in-progress` | `cluster.sh`. It sets a variable of the add-on profile through the provider. The check `state-has-no-cluster` reads the state after the delete. | 28 checks passed, and 2 failed. `audit-records-change` and `audit-says` failed by faults of the test, not of the provider or of Palette (#970). The audit route gives 100 entries at most, and the log of cluster A held more. Also, a newer entry came after the change. The fact holds: after the update, the audit log of cluster A has the entry of the change of the variables. Each check of `delete-in-progress` passed. |
+| `cluster-variable-change`, `delete-in-progress` | `cluster.sh`. It sets a variable of the add-on profile through the provider. The check `state-has-no-cluster` reads the state after the delete. | A live run passed: 30 checks passed, and 0 failed. The audit checks read each page of the log. After the update, the audit log of cluster A has the entry of the change of the variables. |
 | `tags-are-labels` | `fleet.sh` | A live run passed: 27 checks passed, and 0 failed. |
-| `cluster-group-config`, `cluster-group-limit-units` | `cluster-group.sh`. It changes the CPU limit of the group through the provider. | No result on 0.30.7: the virtual cluster of the group did not reach `Running` on cluster A. The cause is on the side of Palette, not in the provider or in strata. A live window on an earlier release passed the script. |
+| `cluster-group-config`, `cluster-group-limit-units` | `cluster-group.sh`. It changes the CPU limit of the group through the provider. | A live run passed: 49 checks passed, and 0 failed. |
 | `template-lock-cluster-create`, `template-cluster-document`, `template-cluster-time-zone` | `template.sh`. It makes the template and a cluster in it through the provider. | A live run passed: 39 checks passed, and 0 failed. |
 | `tag-stored-as-authored` | `tag-only.sh` | A live run passed: 32 checks passed, and 0 failed. |
-| The rule `provider-eks-azs` | `eks.sh`, with `cloud = "eks"`. The code of 0.30.9 does not read `cloud_config.azs` back either, so `cloud-eks.tf` still ignores the field. | No result on 0.30.7: the window ran on AWS alone. |
-| The rule `provider-timeout-success` | `preflight-plan.sh aws --build`, and `gke.sh` | A live run passed: `preflight-plan.sh aws --build --down` passed 31 checks, and failed 0. No pack went into the state `Error`. From provider 0.30.6, such a pack also ends the apply with a warning and success. The code of the provider shows it; no live run shows it yet. `gke.sh` has no result on 0.30.7: the window ran on AWS alone. |
-| The platform cluster | `platform.sh`, with the module `terraform-platform/`. It reads the release profile of the example, so it runs before a step that destroys the example, such as `preflight-plan.sh --down`. | No result on 0.30.7: four packs of the Bitnami registry pull images that Docker Hub no longer serves (#700). |
-| The standing profiles of the contract | `contract-profiles.sh up` plans against the state of the profiles. | A live run gave a plan that adds and destroys nothing. It changes one text of the add-on manifest, because the example changed after the profiles were made. So the provider reads the standing profiles. |
+| The rule `provider-eks-azs` | `eks.sh`, with `cloud = "eks"`. The code of 0.30.9 does not read `cloud_config.azs` back either, so `cloud-eks.tf` still ignores the field. | A live run passed: `eks.sh` passed 16 checks, and failed 0. Its last check, `baseline`, shows that a plan after the create does not replace the cluster. |
+| The rule `provider-timeout-success` | `preflight-plan.sh aws --build`, and `gke.sh` | A live run passed: `preflight-plan.sh aws --build --down` passed 31 checks, and failed 0. `gke.sh` passed 15 checks, and failed 0. No pack went into the state `Error`. From provider 0.30.6, such a pack also ends the apply with a warning and success. The code of the provider shows it; no live run shows it yet. |
+| The platform cluster | `platform.sh`, with the module `terraform-platform/`. It reads the release profile of the example, so it runs before a step that destroys the example, such as `preflight-plan.sh --down`. | A live run passed: 33 checks passed, and 0 failed. |
+| The standing profiles of the contract | `contract-profiles.sh up` plans against the state of the profiles. | A live run gave a plan that adds and destroys nothing. It changes one text of the add-on manifest, as on 0.30.7, because the example changed after the profiles were made. So the provider reads the standing profiles. |
 
 The window does not run the checks of two facts, because their result does not
 depend on the provider. For `cluster-profile-order-append`, `order.sh 4` sends
@@ -2939,16 +2940,15 @@ create. The code of the provider shows it; no live run shows it yet.
 The code of 0.30.8 and 0.30.9 changes no request that the example sends, and
 shows no change of a fact of Palette. It changes these parts of the resources
 and the data sources that the example uses. The code of the provider shows each
-one; no live run shows it yet. The next window runs the live script of each part
-on 0.30.9, and the table above then gives each result on 0.30.9.
+one. The last column gives the result of the live script on 0.30.9.
 
-| Release | What the provider changes | What the example does | Live script |
-|---|---|---|---|
-| 0.30.8 | The update of an AWS cluster sends a machine pool when its `disk_size_gb` or its `additional_security_groups` changes. Before 0.30.8, the update sent no pool when only one of these fields changed. | The example sets neither field. The provider sends the default size, 65 GB, and reads `rootDeviceSize` back. So a plan after the create changes no pool while Palette gives 65 back. | `baseline.sh`, and `platform.sh` for the pools of the platform cluster |
-| 0.30.9 | A pack of the type `spectro`, `oci`, or `helm` can have no `uid` in its block. At the update of a profile, such a pack takes the uid of the tag that the update sends. Before 0.30.9, the pack kept the uid of the state, which can be the uid of the old tag. | Each such pack of the example sets `uid`, so the update sends the uid of the block, as on 0.30.7. A pack of the type `manifest` does not use this path. | `in-place.sh off`, and `tag-only.sh` |
-| 0.30.9 | When a cluster moves from `cluster_profile` to `cluster_template`, the plan asks Palette if the template can take the cluster. The plan fails when Palette says no. When Palette refuses the attach, the state keeps `cluster_profile`. | `template.sh` creates a cluster in the template, and moves no cluster that runs into a template. So the plan sends no such request. | `template.sh` |
-| 0.30.9 | The data source `spectrocloud_pack` gives the field `source`, and `pack_source` of `advance_filters` also takes `partner`. | The example sets no `advance_filters`, so the data source finds the same packs. | `just live-up` |
-| 0.30.9 | A failed update of `spectrocloud_cloudaccount_aws` keeps the values that the state held before the update. | The example makes the STS account of `cloud = "eks"` one time, and does not update it. | `eks.sh` |
+| Release | What the provider changes | What the example does | Live script | Result on 0.30.9 |
+|---|---|---|---|---|
+| 0.30.8 | The update of an AWS cluster sends a machine pool when its `disk_size_gb` or its `additional_security_groups` changes. Before 0.30.8, the update sent no pool when only one of these fields changed. | The example sets neither field. The provider sends the default size, 65 GB, and reads `rootDeviceSize` back. So a plan after the create changes no pool while Palette gives 65 back. | `baseline.sh`, and `platform.sh` for the pools of the platform cluster | A live run passed. The plan of `baseline.sh` changed nothing. No plan of `platform.sh` changed a pool. |
+| 0.30.9 | A pack of the type `spectro`, `oci`, or `helm` can have no `uid` in its block. At the update of a profile, such a pack takes the uid of the tag that the update sends. Before 0.30.9, the pack kept the uid of the state, which can be the uid of the old tag. | Each such pack of the example sets `uid`, so the update sends the uid of the block, as on 0.30.7. A pack of the type `manifest` does not use this path. | `in-place.sh off`, and `tag-only.sh` | A live run passed: `in-place.sh off` passed 53 checks, and `tag-only.sh` passed 32. |
+| 0.30.9 | When a cluster moves from `cluster_profile` to `cluster_template`, the plan asks Palette if the template can take the cluster. The plan fails when Palette says no. When Palette refuses the attach, the state keeps `cluster_profile`. | `template.sh` creates a cluster in the template, and moves no cluster that runs into a template. So the plan sends no such request. | `template.sh` | A live run passed: 39 checks passed, and 0 failed. |
+| 0.30.9 | The data source `spectrocloud_pack` gives the field `source`, and `pack_source` of `advance_filters` also takes `partner`. | The example sets no `advance_filters`, so the data source finds the same packs. | `just live-up` | A live run passed: `just live-up` built the example, and the plan of `baseline.sh` changed nothing. |
+| 0.30.9 | A failed update of `spectrocloud_cloudaccount_aws` keeps the values that the state held before the update. | The example makes the STS account of `cloud = "eks"` one time, and does not update it. | `eks.sh` | A live run passed: `just live-up` made the account one time, and `eks.sh` passed 16 checks. |
 
 ## What has no live run
 
