@@ -1221,6 +1221,32 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.41.0: changes that need action
+
+Release 0.41.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`same-release`, `compare`, and `verify` name a masked value of a Secret in a
+  manifest.** The path is under the manifest, such as
+  `manifests[name=db].stringData.token`. See
+  [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - `masked` of a pack of `compare --json`, and `pairs[].masked[].paths` of
+    `same-release --json`, hold such a path. So a pack with no mask in its
+    values can have `masked` now.
+  - A script that reads each path as a path of the values must skip a path
+    that starts with `manifests[name=`.
+  - Release 0.40.0 named only the masked values in the values of a pack.
+
+### For a user of the library of strata
+
+- **`snapshot::Pack::masked_paths` gives the masked values of the manifests
+  too.** Each one has a path under its manifest, as above. No signature
+  changes.
+
 ## Release 0.40.0: changes that need action
 
 Release 0.40.0 is a minor release, so it can change the API of the library. This
@@ -1334,12 +1360,6 @@ field, a value, an input, or an option is in the sections above.
     `root` of a record with such a value change, because the content holds the
     mask now. `verify` of an older such record shows a change. A new value of a
     Secret changes none of these hashes now.
-  - `same-release`, `compare`, and `verify` name the path of each such masked
-    value under its manifest, such as `manifests[name=db].stringData.token`.
-    The path is in `masked` of a pack of `compare --json`, and in
-    `pairs[].masked[].paths` of `same-release --json`. A script that reads each
-    path as a path of the values must skip a path that starts with
-    `manifests[name=`.
   - `notifications.json` of a cluster directory holds `********` in place of
     each `manifestDigest` and `appTierManifestDigest` of an event. An event
     gives no content, so strata masks each such digest. No record changes.
