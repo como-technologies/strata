@@ -335,6 +335,37 @@ fn the_key_of_a_map_and_the_index_of_a_value_of_a_test_are_json_and_a_rust_json_
     }
 }
 
+/// The criterion of #1120. A key of an object of a `json!` call is a key of a document, also in
+/// code that is no test. So `"name"` and `"message"` of a reason of the answer of
+/// `validate/repave` in the stand-in are no copy of a value of strata. A value of such an object,
+/// and a key of a map that is no `json!` object, keep the class of their place in such code.
+#[test]
+fn a_key_of_a_json_object_is_json_in_each_code_and_a_value_of_the_object_keeps_its_class() {
+    for code in [
+        "fn f() -> Value {\n    json!({\"mark\": name()})\n}\n",
+        "fn f() -> Value {\n    let side = |p| json!({\"mark\": p});\n    side(1)\n}\n",
+        "fn f() -> Value {\n    json!({\"pack\": {\"current\": 1, \"mark\": 2}})\n}\n",
+    ] {
+        for test in [false, true] {
+            assert_eq!(class_of_mark(Lang::Rust, code, test), Class::Json, "{code}");
+        }
+    }
+    for (lang, code, class) in [
+        (
+            Lang::Rust,
+            "fn f() -> Value {\n    json!({\"code\": \"mark\"})\n}\n",
+            Class::Other,
+        ),
+        (
+            Lang::Go,
+            "package p\nvar doc = map[string]any{\"mark\": 1}\n",
+            Class::Row(None),
+        ),
+    ] {
+        assert_eq!(class_of_mark(lang, code, false), class, "{code}");
+    }
+}
+
 /// The values of `pairs` that the literal of each case holds, each value with one holder, as the
 /// rule of the literals reads them. A case is a literal and the values that it holds.
 fn assert_held(pairs: &[&'static str], cases: &[(&str, &[&str])]) {
@@ -920,6 +951,47 @@ fn the_check_lists_each_copy_of_rust_and_each_const_and_helper_that_the_change_a
         [
             "tests/t.rs:4 [label] \"in-place\": in-place is the value of Tier::InPlace (src/lib.rs:5)",
             "tests/t.rs:5 [json] \"in-place\": in-place is the value of Tier::InPlace (src/lib.rs:5)",
+        ]
+    );
+}
+
+/// The criterion of #1120, from the lead's call on PR #1146. The stand-in answers `validate/repave`
+/// with `json!` objects, and their keys `name` and `message` have the text of a value of strata. A
+/// key of a `json!` object is a `[json]` place, so it is no copy. A `const` array that lists keys
+/// of a document of Palette, such as `cloud` of `K8S_REPAVE_KEYS`, is a list of consts. The check
+/// cannot tell such a key from a value of strata, so it lists the key that has the text of one.
+#[test]
+fn a_key_of_a_json_object_of_code_is_no_copy_and_a_const_array_of_keys_lists_such_a_key() {
+    let repo = Repo::new();
+    repo.write(Lang::Rust.root_file(), "[package]\nname = \"p\"\n");
+    repo.write(
+        "src/lib.rs",
+        "/// A closed set.\n#[derive(Serialize)]\n#[serde(rename_all = \"kebab-case\")]\npub enum Kind {\n    Cloud,\n    Name,\n}\n\n\
+         pub const LABEL_NAMES: [&str; 1] = [\"message\"];\n",
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "src/repave.rs",
+        "const REPAVE_KEYS: &[&str] = &[\"kubeadmconfig.files\", \"cloud\"];\n\n\
+         pub fn reason(code: &str, message: &str, name: &str) -> Value {\n\
+         \x20   let side = |n: &str| json!({\"name\": n});\n\
+         \x20   json!({\"code\": code, \"message\": message, \"pack\": side(name)})\n}\n",
+    );
+    repo.commit("change");
+
+    let (findings, skipped) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "src/repave.rs:1 [const] REPAVE_KEYS = \"cloud\": the value of Kind::Cloud (src/lib.rs:5)"
+        ]
+    );
+    assert_eq!(
+        skipped,
+        [
+            "src/repave.rs:4 [json] \"name\": name is the value of Kind::Name (src/lib.rs:6)",
+            "src/repave.rs:5 [json] \"message\": message is the value of LABEL_NAMES (src/lib.rs:9)",
         ]
     );
 }

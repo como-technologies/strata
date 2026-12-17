@@ -333,9 +333,12 @@ another module.
 
 The check cannot find the other values of the world outside strata, so it lists
 them. An example is the name of a program that a test gives to a helper, such
-as `command` of the stage of `tests/live_scripts.rs`. Name each one with its
-reason in the body of the pull request. The verify and the lead accept such a
-finding by this rule.
+as `command` of the stage of `tests/live_scripts.rs`. Another example is a key
+of a `const` array that lists the keys of a document of Palette, such as
+`cloud` of `K8S_REPAVE_KEYS` of the stand-in. Each string of the array is a
+const, so the check lists such a key when a value of strata has its text, such
+as `Kind::Cloud`. Name each one with its reason in the body of the pull
+request. The verify and the lead accept such a finding by this rule.
 
 The class of a place tells what the literal does there, such as `compare`,
 `call:HoldsAll`, or `row:want`. The command lists the places of these classes
@@ -343,7 +346,11 @@ apart, and they are no findings:
 
 - `json`: a JSON or a JS input of a test, or a key of a map literal of a test.
   The index of a value in a test is a key too, such as `"profiles"` of
-  `manifests["profiles"]`, because it reads a key of a document.
+  `manifests["profiles"]`, because it reads a key of a document. A key of an
+  object of a `json!` call is a key of a document in each code, also in code
+  that is no test. An example is the key `message` of a reason that the
+  stand-in writes in its answer to `validate/repave`. A value of such an object
+  keeps the class of its place.
 - `rules`: a YAML file of rules of a test.
 - `script`: a shell script of a test, such as a stand-in for a command.
 - `case`: the name of a case, an argument of `t.Run`, or a field `name` of a

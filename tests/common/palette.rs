@@ -2,8 +2,9 @@
 //!
 //! The crate names each route in a const of its own that is not public. So this file names the
 //! route again, in one place. `tests/common/mod.rs` re-exports it for the tests. The libraries
-//! of `benches/` and `fuzz/`, the tests of `strata-preflight`, and the unit tests of
-//! `src/api/http.rs` include it with `#[path]`. So no second list of the routes exists.
+//! of `benches/` and `fuzz/`, the tests of `strata-preflight`, the test of the knurl adapter in
+//! `crates/strata-knurl/`, and the unit tests of `src/api/http.rs` include it with `#[path]`. So
+//! no second list of the routes exists.
 //!
 //! The stand-in of `xtask/` builds the body of each error and the message of a denial with it, as
 //! the tests do. It also takes from it each route that it serves and that a helper here gives. So
