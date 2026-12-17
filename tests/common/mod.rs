@@ -1111,12 +1111,11 @@ pub const OBSERVER_SERVER_PAGE: &str = "development/observer-api.md";
 /// The page of the image and the manifests of the observer.
 pub const OBSERVER_DEPLOY_PAGE: &str = "development/observer-deploy.md";
 
+/// The page of the API of the observer, for a reader.
+pub const OBSERVER_API_PAGE: &str = "reference/observer-api.md";
+
 /// The pages that the observer adds to the book (#645): the service, the use case, and the API.
-pub const OBSERVER_PAGES: [&str; 3] = [
-    OBSERVER_PAGE,
-    OBSERVER_USE_CASE_PAGE,
-    "reference/observer-api.md",
-];
+pub const OBSERVER_PAGES: [&str; 3] = [OBSERVER_PAGE, OBSERVER_USE_CASE_PAGE, OBSERVER_API_PAGE];
 
 /// The five pages of the observer, in the book: the pages of `OBSERVER_PAGES` for a reader, and two
 /// for a maintainer.

@@ -440,11 +440,15 @@ ASD-STE100.
   package also reads has its const in `tests/common/pages.rs`, such as `LIVE_RUNS_PAGE`.
   Such a package is `xtask`, the unit tests of strata, `strata-fuzz`, or the tests of
   `strata-report-endpoint`. Each one includes that file, and reads no page as text.
+- `each_page_of_the_book_that_a_test_names_is_a_const` of `tests/docs.rs` makes sure that each
+  page that a file of `tests/` names is the text of a const.
 - `book_file` of `tests/common/pages.rs` gives the path of a page from the root of the
   repository. `repo_file`, `page_section`, and a list of the files of the repository read
   that path. Do not write the page again in that form.
-- `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
-  the root of the repository. A test reads the folder from it, and does not write it again.
+- `OUTPUT_FOLDER` of `tests/common/pages.rs` names the folder of the outputs of the book, from
+  the root of the repository. `output_file` of the same file gives the path of one output, such
+  as `docs/src/output/list.txt` for `list`. The tests, `xtask`, and `strata-fuzz` read the folder
+  and each output from the two. They do not write the folder again.
 - A test of another package uses a helper of `tests/common/` with `#[path]`. It does not copy the
   helper. Put such a helper in a file of its own, not in `mod.rs`, which only the root package
   uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_name.rs`, `code_span.rs`,
