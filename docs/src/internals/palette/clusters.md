@@ -462,7 +462,7 @@ profiles that the cluster has. Each new uid goes to the end, also when the
 body gives it first. A `PUT` drops each profile that its body does not name. A
 `PATCH` keeps them, and drops the profile that the field `replaceWithProfile`
 of an entry names. Provider 0.30.1 and 0.30.7 send a new version of a profile
-in that form.
+in that form, and the code of 0.30.9 does the same.
 
 So an added profile goes to the end of the list. A new version of the
 infrastructure profile has a new uid, so it goes to the end too. After that

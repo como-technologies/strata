@@ -2311,7 +2311,7 @@ wait: its object in Palette keeps its finalizer. So step 4 runs only with
 A live run of provider 0.30.1 shows that the provider does not read
 `cloud_config.azs` of an EKS cluster back. The field `azs` forces a new
 resource, so each plan after the create replaces the cluster. `cloud-eks.tf`
-ignores the field. The code of 0.30.7 does not read it either. `eks.sh` has no
+ignores the field. The code of 0.30.9 does not read it either. `eks.sh` has no
 result on 0.30.7: see [The release of the provider](#the-release-of-the-provider).
 
 ## gke.sh
@@ -2881,14 +2881,16 @@ create itself breaks it. The two new rules find the risk before the create. See
 
 ## The release of the provider
 
-The live example pins the Spectro Cloud provider at 0.30.7. A live window ran
-the example on 0.30.7, on AWS alone. It ran `baseline.sh`, `in-place.sh`,
-`version-states.sh`, `cluster.sh`, `fleet.sh`, `cluster-group.sh`,
-`template.sh`, `tag-only.sh`, `preflight-plan.sh aws`, and
-`contract-profiles.sh up`. `eks.sh` and `gke.sh` did not run (#970).
+The live example pins the Spectro Cloud provider at 0.30.9. No live window has
+run the example on 0.30.9 yet. The last window ran the example on 0.30.7, on
+AWS alone. It ran `baseline.sh`, `in-place.sh`, `version-states.sh`,
+`cluster.sh`, `fleet.sh`, `cluster-group.sh`, `template.sh`, `tag-only.sh`,
+`preflight-plan.sh aws`, and `contract-profiles.sh up`. `eks.sh` and `gke.sh`
+did not run (#970).
 
-No fact of Palette changed on this release. After the window, the inventory
-found no object of the example.
+No fact of Palette changed on 0.30.7. After the window, the inventory found no
+object of the example. [The changes of 0.30.8 and 0.30.9](#the-changes-of-0308-and-0309)
+lists what the next window runs.
 [What to do with a new release](./facts.md#what-to-do-with-a-new-release)
 says how to add the facts of a release to this table.
 
@@ -2905,7 +2907,7 @@ These facts depend on what the provider sends, plans, or keeps in its state:
 | `cluster-group-config`, `cluster-group-limit-units` | `cluster-group.sh`. It changes the CPU limit of the group through the provider. | No result on 0.30.7: the virtual cluster of the group did not reach `Running` on cluster A. The cause is on the side of Palette, not in the provider or in strata. A live window on an earlier release passed the script. |
 | `template-lock-cluster-create`, `template-cluster-document`, `template-cluster-time-zone` | `template.sh`. It makes the template and a cluster in it through the provider. | A live run passed: 39 checks passed, and 0 failed. |
 | `tag-stored-as-authored` | `tag-only.sh` | A live run passed: 32 checks passed, and 0 failed. |
-| The rule `provider-eks-azs` | `eks.sh`, with `cloud = "eks"`. The code of 0.30.7 does not read `cloud_config.azs` back either, so `cloud-eks.tf` still ignores the field. | No result on 0.30.7: the window ran on AWS alone. |
+| The rule `provider-eks-azs` | `eks.sh`, with `cloud = "eks"`. The code of 0.30.9 does not read `cloud_config.azs` back either, so `cloud-eks.tf` still ignores the field. | No result on 0.30.7: the window ran on AWS alone. |
 | The rule `provider-timeout-success` | `preflight-plan.sh aws --build`, and `gke.sh` | A live run passed: `preflight-plan.sh aws --build --down` passed 31 checks, and failed 0. No pack went into the state `Error`. From provider 0.30.6, such a pack also ends the apply with a warning and success. The code of the provider shows it; no live run shows it yet. `gke.sh` has no result on 0.30.7: the window ran on AWS alone. |
 | The platform cluster | `platform.sh`, with the module `terraform-platform/`. It reads the release profile of the example, so it runs before a step that destroys the example, such as `preflight-plan.sh --down`. | No result on 0.30.7: four packs of the Bitnami registry pull images that Docker Hub no longer serves (#700). |
 | The standing profiles of the contract | `contract-profiles.sh up` plans against the state of the profiles. | A live run gave a plan that adds and destroys nothing. It changes one text of the add-on manifest, because the example changed after the profiles were made. So the provider reads the standing profiles. |
@@ -2916,6 +2918,22 @@ the PATCH of the profiles itself. For `preflight-gap-route-callers`, `loop.sh`
 `preflight-live` calls the validate routes of Palette through strata, with no
 `tofu`. The fact states that the provider calls no validate route of a cluster
 create. The code of the provider shows it; no live run shows it yet.
+
+### The changes of 0.30.8 and 0.30.9
+
+The code of 0.30.8 and 0.30.9 changes no request that the example sends, and
+shows no change of a fact of Palette. It changes these parts of the resources
+and the data sources that the example uses. The code of the provider shows each
+one; no live run shows it yet. The next window runs the live script of each part
+on 0.30.9, and the table above then gives each result on 0.30.9.
+
+| Release | What the provider changes | What the example does | Live script |
+|---|---|---|---|
+| 0.30.8 | The update of an AWS cluster sends a machine pool when its `disk_size_gb` or its `additional_security_groups` changes. Before 0.30.8, the update sent no pool when only one of these fields changed. | The example sets neither field. The provider sends the default size, 65 GB, and reads `rootDeviceSize` back. So a plan after the create changes no pool while Palette gives 65 back. | `baseline.sh`, and `platform.sh` for the pools of the platform cluster |
+| 0.30.9 | At the update of a profile, a pack of the type `spectro`, `oci`, or `helm` with no `uid` in its block takes the uid of the tag that the update sends. Before 0.30.9, the pack kept the uid of the state, which can be the uid of the old tag. | Each such pack of the example sets `uid`, so the update sends the uid of the block, as on 0.30.7. A pack of the type `manifest` does not use this path. | `in-place.sh off`, and `tag-only.sh` |
+| 0.30.9 | When a cluster moves from `cluster_profile` to `cluster_template`, the plan asks Palette if the template can take the cluster. The plan fails when Palette says no. When Palette refuses the attach, the state keeps `cluster_profile`. | `template.sh` creates a cluster in the template, and moves no cluster that runs into a template. So the plan sends no such request. | `template.sh` |
+| 0.30.9 | The data source `spectrocloud_pack` gives the field `source`, and `pack_source` of `advance_filters` also takes `partner`. | The example sets no `advance_filters`, so the data source finds the same packs. | `just live-up` |
+| 0.30.9 | A failed update of `spectrocloud_cloudaccount_aws` keeps the values that the state held before the update. | The example makes the STS account of `cloud = "eks"` one time, and does not update it. | `eks.sh` |
 
 ## What has no live run
 
