@@ -333,12 +333,14 @@ another module.
 
 The check cannot find the other values of the world outside strata, so it lists
 them. An example is the name of a program that a test gives to a helper, such
-as `command` of the stage of `tests/live_scripts.rs`. Another example is a key
-of a `const` array that lists the keys of a document of Palette, such as
-`cloud` of `K8S_REPAVE_KEYS` of the stand-in. Each string of the array is a
-const, so the check lists such a key when a value of strata has its text, such
-as `Kind::Cloud`. Name each one with its reason in the body of the pull
-request. The verify and the lead accept such a finding by this rule.
+as `command` of the stage of `tests/live_scripts.rs`. Name each one with its
+reason in the body of the pull request. The verify and the lead accept such a
+finding by this rule.
+
+A `const` array that lists keys of a document of Palette holds such values, such
+as `cloud` of `K8S_REPAVE_KEYS` of the stand-in. Each string of the array is a
+const. So the check lists such a key when a value of strata has
+its text, such as `Kind::Cloud`.
 
 The class of a place tells what the literal does there, such as `compare`,
 `call:HoldsAll`, or `row:want`. The command lists the places of these classes
