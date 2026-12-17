@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::packs::{self, PACK_UID_AT, PackForm};
+use super::packs::{self, PackForm};
 use super::{PASSWORD, PROFILE_TEMPLATES, aliases, console, mask_values, readable};
 use crate::api::has_draft;
 use crate::closed_set::ClosedSet;
@@ -41,7 +41,8 @@ pub(super) fn is_password_format(format: &str) -> bool {
 pub(crate) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
     arr(pack, "/packValues")
         .iter()
-        .filter(|v| str_at(v, PACK_UID_AT) == uid)
+        // an entry of `packValues` names its pack as a pack of a template does
+        .filter(|v| str_at(v, PackForm::Template.uid_at()) == uid)
         .flat_map(|v| arr(v, "/schema"))
         .filter(|s| is_password_format(str_at(s, "/format")))
         .filter_map(|s| opt_text(s, "/name"))
@@ -73,7 +74,7 @@ pub(crate) fn cluster_pack_uids(cluster: &Value) -> Vec<String> {
 fn schema_uids<'a>(packs: impl Iterator<Item = &'a Value>) -> Vec<String> {
     let mut uids: Vec<String> = packs
         .filter(|pk| PackType::parse(str_at(pk, "/type")) != Some(PackType::Manifest))
-        .filter_map(|pk| opt_text(pk, PACK_UID_AT))
+        .filter_map(|pk| opt_text(pk, PackForm::Template.uid_at()))
         .collect();
     uids.sort();
     uids.dedup();
