@@ -15,12 +15,13 @@ use common::{
     GITHUB_DROP_IN, GITLAB_DROP_IN, GITLAB_PAGE, INSTALL_PAGE, INSTALLING_WORKFLOWS,
     LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE, MOST_WORDS, NO_RESULT_YET,
     OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER,
-    PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
+    PALETTE_API_PAGE, Part, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
     block_sentences, book_file, cells, code_of, code_spans, comment_blocks, comment_lines,
     first_cells, gitlab_drop_in, go_line, has_a_result, headings, live_script, marks_of, name_char,
-    observer_book_pages, observer_style_pages, one_line, output_file, recipe, repo_file, repo_yaml,
-    rows_with_a_result, schema, script, section, sentences, strings, table_rows, toml_entries,
-    toml_table, toml_value, version_of, walk, without_code, without_link_targets, word_faults,
+    observer_book_pages, observer_style_pages, one_line, output_file, parts, recipe, repo_file,
+    repo_yaml, rows_with_a_result, schema, script, section, sentences, strings, table_rows,
+    toml_entries, toml_table, toml_value, version_of, walk, without_code, without_link_targets,
+    word_faults,
 };
 use strata::TOOL_NAME;
 use strata::api::codes::{
@@ -1768,6 +1769,217 @@ fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_comman
         assert!(
             read(&docs().join(page)).contains(&link),
             "{page} does not link {link}"
+        );
+    }
+}
+
+// ---- the first three parts ---------------------------------------------------------------------
+
+/// The heading of `SUMMARY.md` that starts the part after the first three: the introduction,
+/// Getting started, and Commands. A new reader reads those three parts first.
+const FIRST_PARTS_END: &str = "# Use cases";
+
+/// The most sentences at the start of a page of the first three parts.
+const MOST_START_SENTENCES: usize = 3;
+
+/// The pages of the first three parts, in the order of `SUMMARY.md`.
+fn first_parts() -> Vec<String> {
+    let summary = read(&docs().join(SUMMARY_PAGE));
+    let (head, _) = summary
+        .split_once(&format!("\n{FIRST_PARTS_END}\n"))
+        .unwrap_or_else(|| panic!("SUMMARY.md has no part {FIRST_PARTS_END:?}"));
+    let pages: Vec<String> = head
+        .split("](./")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(')'))
+        .map(|(page, _)| page.to_string())
+        .collect();
+    assert!(pages.len() > 30, "the parse of SUMMARY.md broke: {pages:?}");
+    pages
+}
+
+/// What a reader meets on a page, in order, for the rules of the first three parts.
+#[derive(Debug, PartialEq)]
+enum Piece {
+    /// A heading, with its level and its line.
+    Heading(usize, String),
+    /// A table row, a diagram, or the line of an HTML tag, such as a callout: no prose.
+    Frame,
+    /// A paragraph on one line, and whether it is in the callout of a playground demo.
+    Prose { text: String, callout: bool },
+    /// A list item or a quote, on one line.
+    List(String),
+    /// A run of fenced blocks with only blank lines between them, such as a command and its
+    /// output.
+    Example,
+}
+
+/// The pieces of the markdown `page`, in order.
+fn pieces(page: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    // the text of the paragraph or of the list item that the next line can continue
+    let mut open: Option<(String, bool)> = None;
+    let mut callout = false;
+    let end = |open: &mut Option<(String, bool)>, out: &mut Vec<Piece>, callout: bool| {
+        out.extend(open.take().map(|(text, list)| match list {
+            true => Piece::List(text),
+            false => Piece::Prose { text, callout },
+        }));
+    };
+    for part in parts(page) {
+        let line = match part {
+            Part::Block(info) => {
+                end(&mut open, &mut out, callout);
+                if info == "mermaid" {
+                    out.push(Piece::Frame);
+                } else if out.last() != Some(&Piece::Example) {
+                    out.push(Piece::Example);
+                }
+                continue;
+            }
+            Part::Text(line) => line.trim(),
+        };
+        let marks = line.len() - line.trim_start_matches('#').len();
+        if line.is_empty() {
+            end(&mut open, &mut out, callout);
+        } else if marks > 0 && line[marks..].starts_with(' ') {
+            end(&mut open, &mut out, callout);
+            out.push(Piece::Heading(marks, line.to_string()));
+        } else if line.starts_with('|') || line.starts_with('<') {
+            end(&mut open, &mut out, callout);
+            callout = match line {
+                "</div>" => false,
+                _ => callout || line.starts_with("<div class=\"playground-demo\""),
+            };
+            out.push(Piece::Frame);
+        } else if list_marker(line) > 0 || line.starts_with('>') {
+            end(&mut open, &mut out, callout);
+            open = Some((line.to_string(), true));
+        } else if let Some((text, _)) = open.as_mut() {
+            text.push(' ');
+            text.push_str(line);
+        } else {
+            open = Some((line.to_string(), false));
+        }
+    }
+    end(&mut open, &mut out, callout);
+    out
+}
+
+/// The sentences of a piece of prose, or none.
+fn prose_sentences(piece: &Piece) -> usize {
+    match piece {
+        Piece::Prose { text, .. } | Piece::List(text) => sentences(text).len(),
+        _ => 0,
+    }
+}
+
+/// The faults of the page `page`, which `name` names, against the rules of the first three parts.
+/// The start is the prose after the title, up to the first heading or example, without a callout.
+fn first_part_faults(name: &str, page: &str) -> Vec<String> {
+    let pieces = pieces(page);
+    let mut bad = Vec::new();
+    let start: usize = pieces
+        .iter()
+        .skip_while(|p| !matches!(p, Piece::Heading(1, _)))
+        .skip(1)
+        .take_while(|p| !matches!(p, Piece::Heading(..) | Piece::Example))
+        .filter(|p| !matches!(p, Piece::Prose { callout: true, .. }))
+        .map(prose_sentences)
+        .sum();
+    if start > MOST_START_SENTENCES {
+        bad.push(format!(
+            "{name}: the start has {start} sentences, and {MOST_START_SENTENCES} at most"
+        ));
+    }
+    let mut heading = "the start";
+    let mut count = 0;
+    let mut last: Option<usize> = None;
+    for (at, piece) in pieces.iter().enumerate() {
+        match piece {
+            Piece::Heading(_, line) => {
+                heading = line;
+                count = 0;
+            }
+            Piece::Example => {
+                count += 1;
+                let place = format!("{name}, {heading}, example {count}");
+                let lead = at.checked_sub(1).map(|i| &pieces[i]);
+                if !matches!(lead, Some(p @ Piece::Prose { .. }) if prose_sentences(p) == 1) {
+                    bad.push(format!("{place}: no one sentence before it: {lead:?}"));
+                }
+                let between = last.map_or(0, |from| {
+                    pieces[from + 1..at]
+                        .iter()
+                        .filter(|p| matches!(p, Piece::Prose { .. } | Piece::List(_)))
+                        .count()
+                });
+                if between > 1 {
+                    bad.push(format!(
+                        "{place}: {} paragraphs stand between it and the output before it",
+                        between - 1
+                    ));
+                }
+                last = Some(at);
+            }
+            _ => {}
+        }
+    }
+    bad
+}
+
+#[test]
+fn the_rules_of_the_first_three_parts_find_a_long_start_a_long_lead_and_a_paragraph_between_two_outputs()
+ {
+    let good = "# T\n\nIt does one thing.\n\n<div class=\"playground-demo\">\n\nServe it.\nIt costs \
+                nothing.\n\n</div>\n\n## A\n\nLook at the line:\n\n```bash\nstrata x\n```\n\n\
+                ```text\nout\n```\n\n| a | b |\n| --- | --- |\n\n```mermaid\nflowchart LR\n```\n\n\
+                The next one, with `a. b` in it:\n\n```text\nout\n```\n";
+    assert_eq!(first_part_faults("good", good), Vec::<String>::new());
+
+    let bad = "# T\n\nOne. Two.\nThree. Four.\n\n```text\nout\n```\n\nIt shows this. Then \
+               this.\n\n```text\nout\n```\n\n## B\n\nA paragraph.\n\n- a list\n\nThe last \
+               one:\n\n```text\nout\n```\n";
+    let faults = first_part_faults("bad", bad);
+    assert_eq!(faults.len(), 4, "{faults:#?}");
+    assert!(
+        faults[0].starts_with("bad: the start has 4 sentences"),
+        "{faults:#?}"
+    );
+    assert!(
+        faults[1].starts_with("bad, # T, example 1: no one sentence"),
+        "{faults:#?}"
+    );
+    assert!(
+        faults[2].starts_with("bad, # T, example 2: no one sentence"),
+        "{faults:#?}"
+    );
+    assert!(
+        faults[3].starts_with("bad, ## B, example 1: 2 paragraphs stand between"),
+        "{faults:#?}"
+    );
+}
+
+/// A new reader reads the first three parts first (#1157). Each page of them starts with what it
+/// gives in three sentences or fewer. One sentence comes before each example, and no other
+/// paragraph stands between two outputs. "A page of the first three parts" of `documentation.md`
+/// gives the rules.
+#[test]
+fn each_page_of_the_first_three_parts_starts_short_and_gives_one_sentence_before_each_example() {
+    let faults: Vec<String> = first_parts()
+        .iter()
+        .flat_map(|page| first_part_faults(page, &read(&docs().join(page))))
+        .collect();
+    assert_no_faults(&faults);
+}
+
+/// A page that explains a flow, a set of steps, or parts that connect shows a diagram (#1157).
+#[test]
+fn the_loop_the_walkthrough_the_boundary_and_the_impact_levels_each_have_a_diagram() {
+    for page in [LOOP_PAGE, WALKTHROUGH_PAGE, BOUNDARY_PAGE, IMPACT_PAGE] {
+        assert!(
+            !common::code_blocks(&read(&docs().join(page)), "mermaid").is_empty(),
+            "{page} has no diagram"
         );
     }
 }

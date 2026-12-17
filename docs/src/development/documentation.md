@@ -77,6 +77,25 @@ its output and its options, and `SUMMARY.md` lists it under the command. A
 page in that directory is not a command page: `just docs-check` reads the help
 of the command page alone. `snapshot`, `compare`, and `preflight` are split.
 
+## A page of the first three parts
+
+A new reader reads the introduction, Getting started, and Commands first. So a
+page of these three parts keeps to these rules:
+
+| Part of the page | The rule |
+| --- | --- |
+| The start | It says what the page gives the reader, in three sentences or fewer. |
+| An example | One sentence before it says what to look at. Then the command and its output come. |
+| The text between two outputs | No paragraph: only a heading, a table, a diagram, or the one sentence of the next example. |
+| An edge case | It goes to a page of [More cases](../reference/cases/index.md), or to another page of a later part. The page keeps a link to it. |
+| A flow, a set of steps, or parts that connect | A `mermaid` diagram shows it. |
+| A list of rules | A table holds it. |
+
+`each_page_of_the_first_three_parts_starts_short_and_gives_one_sentence_before_each_example`
+of `tests/docs.rs` tests the start, the examples, and the text between two outputs. It reads the
+pages from `SUMMARY.md`, up to the heading `# Use cases`. A callout of the playground is not in
+the start.
+
 ## Serve a chapter, to try a command by hand
 
 ```bash

@@ -148,3 +148,23 @@ pub fn outside_code_blocks(markdown: &str) -> String {
         })
         .collect()
 }
+
+/// A part of a markdown text, in the order of the text.
+pub enum Part<'a> {
+    /// A line outside each fenced block.
+    Text(&'a str),
+    /// A whole fenced block, with the info string of its opening fence, such as `mermaid`.
+    Block(&'a str),
+}
+
+/// The parts of `markdown`: each line outside the fenced blocks, and each block as one part.
+pub fn parts(markdown: &str) -> Vec<Part<'_>> {
+    lines(markdown)
+        .into_iter()
+        .filter_map(|line| match line {
+            Line::Text(text) => Some(Part::Text(text)),
+            Line::Open { info, .. } => Some(Part::Block(info)),
+            Line::Code(_) | Line::Close => None,
+        })
+        .collect()
+}
