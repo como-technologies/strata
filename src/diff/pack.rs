@@ -92,7 +92,7 @@ impl VersionMove {
 pub enum ChangeFlag {
     /// The identity hash moved: the release points at another pack build.
     Identity,
-    /// The upstream hash moved: the content digest of the pack.
+    /// The upstream digest moved, and the version is the same: other content under one version.
     Upstream,
     /// The authored hash moved: the values, the attached manifests, or the params.
     Authored,
@@ -162,11 +162,14 @@ pub struct PackDiff {
     /// Side B; absent when the pack was removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub b: Option<PackSide>,
-    /// The identity hash moved.
+    /// The identity hash moved: the type, tag, version, pack uid, or registry uid differs.
     pub identity: bool,
-    /// The upstream hash moved.
+    /// The upstream digest moved, and the version is the same: other content under one version.
+    ///
+    /// A push again of the version does this. A new version moves the digest too, and does not
+    /// set this field. For a move of the digest, compare `upstream` of the sides `a` and `b`.
     pub upstream: bool,
-    /// The authored hash moved.
+    /// The authored hash moved: the values, the attached manifests, or the params differ.
     pub authored: bool,
     /// The params differ.
     pub params_changed: bool,
@@ -187,7 +190,7 @@ pub struct PackDiff {
     /// True when the version alone changed, and it keeps its numbers. The change is a renumber,
     /// see [`Renumber`](super::Renumber), from a pre-release to its final version, to another
     /// pre-release, or to other build data. The impact is then `none` with `renumber only`, and
-    /// `IDENTITY` and `UPSTREAM` still count. A move to other numbers, such as `20.04` to `24.04`,
+    /// `IDENTITY` still counts. A move to other numbers, such as `20.04` to `24.04`,
     /// keeps the impact of its layer. `compare` reads no archive, and the values do not always name
     /// the content.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -241,6 +244,14 @@ pub(crate) enum InvalidSides<'a> {
 }
 
 impl PackDiff {
+    /// True when the upstream digests of the two sides differ, also for a new version.
+    ///
+    /// [`PackDiff::upstream`] is true only when the version is the same. A pack on one side only
+    /// gives false.
+    pub(crate) fn digest_moved(&self) -> bool {
+        matches!((&self.a, &self.b), (Some(a), Some(b)) if a.upstream != b.upstream)
+    }
+
     /// The flags that moved, in the order of the legend.
     ///
     /// A renamed tag is `IDENTITY`, as the field `identity` says.
@@ -622,7 +633,9 @@ fn image_changes(x: &Pack, y: &Pack) -> Vec<ArtifactChange> {
 /// The diff of a pack that both sides hold: its status, its flags, its impact, and its changes.
 fn compared_pack_diff(key: &str, x: &Pack, y: &Pack) -> PackDiff {
     let identity = x.hash.identity != y.hash.identity;
-    let upstream = x.hash.upstream != y.hash.upstream;
+    // A new version is a new build, so its digest is new too. UPSTREAM is for other content
+    // under the same version, so a new version does not set it.
+    let upstream = x.hash.upstream != y.hash.upstream && x.version == y.version;
     let authored = x.hash.authored != y.hash.authored;
     let status = if x.hash.node == y.hash.node {
         Status::Unchanged
@@ -738,23 +751,4 @@ pub(super) fn presence_pack_diff(key: &str, pack: &Pack, added: bool) -> PackDif
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_text_of_a_change_flag_is_its_name_in_the_documents() {
-        for flag in [
-            ChangeFlag::Identity,
-            ChangeFlag::Upstream,
-            ChangeFlag::Authored,
-            ChangeFlag::Images,
-            ChangeFlag::Charts,
-        ] {
-            assert_eq!(
-                serde_json::to_value(flag).unwrap(),
-                Value::from(flag.as_str()),
-                "{flag:?}"
-            );
-        }
-    }
-}
+mod tests;

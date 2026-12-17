@@ -494,7 +494,7 @@ impl PairReasons {
         check: &mut CheckArchives<'_, E>,
     ) -> std::result::Result<(), E> {
         self.renumbers.push(Renumber::of(a.1, b.1));
-        if !pd.upstream && !pd.upstream_unknown {
+        if !pd.digest_moved() && !pd.upstream_unknown {
             return Ok(());
         }
         match check(a, b)? {

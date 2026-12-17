@@ -397,7 +397,7 @@ fn changed_profiles_report_every_kind_of_change() {
     assert!(has_line(t, "^consumers  0 -> 2 clusters"));
     assert!(has_line(
         t,
-        "^~ [k8s  ] kubernetes                 1.29.4 -> 1.30.2   IDENTITY UPSTREAM AUTHORED"
+        "^~ [k8s  ] kubernetes                 1.29.4 -> 1.30.2   IDENTITY AUTHORED"
     ));
     assert!(t.contains("~ kubeadmconfig.apiServer.extraArgs.audit-log-maxage: \"30\" -> \"90\""));
     assert!(t.contains("+ kubeadmconfig.apiServer.extraArgs.profiling: \"false\""));
@@ -530,7 +530,7 @@ fn markdown_report_has_table_and_details() {
         r.out
             .contains("| | layer | pack | version | change | impact |")
     );
-    assert!(r.out.contains("| `~` | k8s | `kubernetes` | 1.29.4 → 1.30.2 | IDENTITY UPSTREAM AUTHORED | node repave (Kubernetes version change) |"));
+    assert!(r.out.contains("| `~` | k8s | `kubernetes` | 1.29.4 → 1.30.2 | IDENTITY AUTHORED | node repave (Kubernetes version change) |"));
     assert!(r.out.contains(
         "<details><summary><code>kubernetes</code> values: 3 changed, 1 added, 0 removed</summary>"
     ));

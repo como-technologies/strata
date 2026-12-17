@@ -524,7 +524,7 @@ fn behind_names_what_the_move_to_the_newest_profile_version_does_as_compare_give
     let named: Vec<&str> = bump.flags.iter().map(|f| f.as_str()).collect();
     let flag_texts: Vec<&str> = flags.iter().map(|f| f.as_str()).collect();
     assert_eq!(named, flag_texts);
-    assert_eq!(named, ["IDENTITY", "UPSTREAM", "AUTHORED"]);
+    assert_eq!(named, ["IDENTITY", "AUTHORED"]);
     assert!(bump.palette_validation.is_none() && bump.palette_validation_error.is_none());
     assert!(
         api.posted().is_empty(),
@@ -542,10 +542,7 @@ fn behind_names_what_the_move_to_the_newest_profile_version_does_as_compare_give
     assert_eq!(keys, compared);
 
     let text = common::terminal().render_behind(&r, false).unwrap();
-    let line = format!(
-        "      bump to 1.4.0: {} IDENTITY UPSTREAM AUTHORED\n",
-        bump.impact
-    );
+    let line = format!("      bump to 1.4.0: {} IDENTITY AUTHORED\n", bump.impact);
     assert!(
         text.contains(&format!("      1.4.0 created {CREATED}\n{line}")),
         "the line comes under the time of the create: {text}"
@@ -553,7 +550,7 @@ fn behind_names_what_the_move_to_the_newest_profile_version_does_as_compare_give
     let markdown = common::markdown().render_behind(&r, false).unwrap();
     assert!(
         markdown.contains(&format!(
-            "| bump to 1.4.0: {} IDENTITY UPSTREAM AUTHORED |",
+            "| bump to 1.4.0: {} IDENTITY AUTHORED |",
             bump.impact
         )),
         "{markdown}"
@@ -567,7 +564,7 @@ fn behind_names_what_the_move_to_the_newest_profile_version_does_as_compare_give
         json!([
             {"key": "addon/dino-logs", "status": "removed", "from": "2.0.0"},
             {"key": "addon/fred-compositions", "status": "changed", "from": "0.1.0", "to": "0.2.0",
-                "flags": ["IDENTITY", "UPSTREAM"]},
+                "flags": ["IDENTITY"]},
             {"key": "addon/pebbles-dns", "status": "added", "to": "1.0.0"},
             {"key": "addon/wilma-values", "status": "changed", "from": "1.0.0", "to": "1.0.0",
                 "flags": ["AUTHORED"], "valuesChanged": true},
@@ -692,7 +689,7 @@ fn the_move_to_the_newest_profile_version_names_the_required_variables_that_it_a
     let text = common::terminal().render_behind(&r, false).unwrap();
     assert!(
         text.contains(&format!(
-            "{} IDENTITY UPSTREAM\n      {}\n      {SKIP_LINE}\n",
+            "{} IDENTITY\n      {}\n      {SKIP_LINE}\n",
             bump.impact,
             required_line("owner")
         )),

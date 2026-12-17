@@ -8,7 +8,7 @@ use crate::render::changes::{
     OpLine, VarLine, artifact_lines, op_mark, status_mark, status_word, traits_suffix,
     upstream_line, values_summary, values_unparsed_sentence, version_display,
 };
-use crate::render::notes::{ARCHIVE_CHANGE_HIDDEN, invalid_mark, tag_rename};
+use crate::render::notes::{ARCHIVE_CHANGE_HIDDEN, invalid_mark, same_build_text};
 use crate::term::color::Paint;
 use crate::text::terminal_text;
 
@@ -59,7 +59,7 @@ pub(super) fn variable_line(v: &VarLine<'_>, p: &Paint, full: Full) -> String {
 }
 
 fn flags(pd: &PackDiff, p: &Paint) -> String {
-    let rename = tag_rename(pd);
+    let rename = same_build_text(pd);
     pd.flags()
         .into_iter()
         .map(|f| match f {

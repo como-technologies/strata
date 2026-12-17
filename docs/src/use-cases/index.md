@@ -46,7 +46,8 @@ again and compares it with the record. These pages keep a release record at
 `runs/<cluster>.json`. The names are a choice of the team, not of strata.
 
 **A change flag** on a pack line says what moved. `IDENTITY` says the layer
-points at another pack build, `UPSTREAM` that the content digest moved, and
+points at another pack build, `UPSTREAM` that the content changed under the
+same version, and
 `AUTHORED` that the values changed. **An impact** says what the change does to a
 running node, from `none` up to `repave`, which replaces every node.
 [Impact](../reference/impact.md) gives each flag and each level.

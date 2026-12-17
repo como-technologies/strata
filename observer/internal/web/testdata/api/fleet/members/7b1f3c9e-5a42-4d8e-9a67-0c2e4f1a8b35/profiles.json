@@ -211,7 +211,6 @@
           "impact": "in-place",
           "flags": [
             "IDENTITY",
-            "UPSTREAM",
             "AUTHORED",
             "IMAGES",
             "CHARTS"
@@ -238,7 +237,6 @@
               "to": "38.1.0",
               "flags": [
                 "IDENTITY",
-                "UPSTREAM",
                 "AUTHORED",
                 "IMAGES",
                 "CHARTS"

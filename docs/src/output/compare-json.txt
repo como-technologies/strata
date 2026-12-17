@@ -5,7 +5,7 @@ $ strata compare aws-stack@1.0.0 aws-stack@1.1.0 --json | jq .summary
   "packsChanged": 4,
   "packsUnchanged": 1,
   "identityChanges": 4,
-  "upstreamChanges": 4,
+  "upstreamChanges": 0,
   "authoredChanges": 3,
   "variablesChanged": false,
   "imagesChanged": 30,

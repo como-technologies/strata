@@ -7,7 +7,7 @@ consumers  aws-stack@1.1.7 has no consumers
 
   5 packs: 1 changed, 0 added, 0 removed, 4 unchanged
   [os   ] ubuntu-aws                 24.04              unchanged
-~ [k8s  ] kubernetes                 1.36.2 -> 1.36.3   IDENTITY UPSTREAM
+~ [k8s  ] kubernetes                 1.36.2 -> 1.36.3   IDENTITY
       upstream digest: sha256:c4f7f20f40c7 -> sha256:4e3f771da105 (packRef.digest)
       impact: node repave (Kubernetes version change)
   [cni  ] cni-cilium-oss             1.20.1             unchanged

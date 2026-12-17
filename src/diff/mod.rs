@@ -190,9 +190,9 @@ impl Legend {
     /// The legend every document carries.
     pub fn standard() -> Legend {
         Legend {
-            identity: "The pack reference changed: name, layer, type, tag, version, packUid or registryUid. The release points at a different pack build.".into(),
-            upstream: "The digest on the pack reference changed: pack content moved under the hood, possibly under the same version. Which field fed it is hash.upstreamSource in the snapshot.".into(),
-            authored: "Profile-level configuration changed: the pack's values YAML (compared canonically, so formatting does not count), its attached manifests, or its params.".into(),
+            identity: "The pack reference changed: type, tag, version, packUid, or registryUid. The release points at another pack build. tagRenamed and mintedUidOnly mark a change with the same build.".into(),
+            upstream: "The digest on the pack reference changed, and the version is the same: other content under one version, as after a push again. A new version changes the digest too, and does not set UPSTREAM. Which field fed the digest is hash.upstreamSource in the snapshot.".into(),
+            authored: "The settings of the pack in the profile changed: its values YAML (compared canonically, so formatting does not count), its attached manifests, or its params. A new version that brings new values changes them too.".into(),
             images: "The image list that the values declare changed, pack.content.images: an image added, removed, or at another tag. A detail of AUTHORED. The list holds a tag and not a digest, so an image rebuilt under one tag does not show.".into(),
             charts: "The chart list that the values declare changed, pack.content.charts: a chart added, removed, or at another version. A detail of AUTHORED.".into(),
             impact: legend::<ImpactLevel>(),

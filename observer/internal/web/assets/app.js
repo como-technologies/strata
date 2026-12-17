@@ -129,8 +129,8 @@ const SEVERITY = [STATUS.DRIFT, STATUS.NEWER, STATUS.NOT_CHECKED, STATUS.NO_RECO
 // docs/src/reference/impact.md, and this table is their one copy on the page.
 const FLAG_WORDS = {
   IDENTITY: {when: "the type, tag, version, pack uid, or registry uid of the pack changes", means: "The release points at another pack build."},
-  UPSTREAM: {when: "the digest on the pack reference changes", means: "The content of the pack changed under the same version."},
-  AUTHORED: {when: "the values, the attached manifests, or the params change", means: "The configuration of the release changed."},
+  UPSTREAM: {when: "the digest on the pack reference changes, and the version is the same", means: "The content of the pack changed under the same version."},
+  AUTHORED: {when: "the values, the attached manifests, or the params change", means: "The settings of the pack in the profile changed."},
   IMAGES: {when: "the image list that the values declare, pack.content.images, changes", means: "An image was added, removed, or moved to another tag."},
   CHARTS: {when: "the chart list that the values declare, pack.content.charts, changes", means: "A chart was added, removed, or moved to another version."},
 };

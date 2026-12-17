@@ -85,8 +85,9 @@ comparison is:
 ```
 
 A reviewer needs the first two lines. The root changed, and the
-pack is `IDENTITY UPSTREAM AUTHORED`, so the build, its digest and its values
-all moved. The value lines below them say which.
+pack is `IDENTITY AUTHORED IMAGES`, so the build and its values moved. The
+line `upstream digest` gives the digest of the new build. The value lines
+below them say which values moved.
 
 Put it in the pull request with
 [`pr-comment.sh`](../automation/pr-comments.md). The script posts one comment on

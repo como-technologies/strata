@@ -440,7 +440,7 @@ fn compare_gives_a_renumber_that_keeps_its_numbers_no_impact_also_on_the_os_and_
     for key in ["os/ubuntu-aws", "k8s/kubernetes"] {
         let pd = d.packs.iter().find(|p| p.key == key).unwrap();
         assert!(
-            pd.renumbered && pd.identity && pd.upstream && !pd.authored,
+            pd.renumbered && pd.identity && !pd.upstream && !pd.authored,
             "{key}"
         );
         assert_eq!(pd.impact.level, ImpactLevel::None, "{key}");
@@ -539,7 +539,11 @@ fn an_os_pack_with_new_numbers_and_the_same_values_keeps_its_repave_and_same_rel
     );
     let d = diff::compute(&old, &new, "t1", None);
     let os = d.packs.iter().find(|p| p.key == "os/ubuntu-aws").unwrap();
-    assert!(!os.authored && os.upstream, "the same values, a new digest");
+    let (a, b) = (os.a.as_ref().unwrap(), os.b.as_ref().unwrap());
+    assert!(
+        !os.authored && !os.upstream && a.upstream != b.upstream,
+        "the same values, and a new digest with the new version: no UPSTREAM"
+    );
     assert!(
         !os.renumbered,
         "the numbers change: compare reads no archive"

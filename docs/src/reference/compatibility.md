@@ -15,7 +15,8 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Fourteen sections list the changes that need action. The newest are
+Fifteen sections list the changes that need action. The newest are
+[Release 0.42.0](#release-0420-changes-that-need-action),
 [Release 0.41.0](#release-0410-changes-that-need-action),
 [Release 0.40.0](#release-0400-changes-that-need-action),
 [Release 0.39.0](#release-0390-changes-that-need-action),
@@ -411,6 +412,12 @@ in `legend.status`, because the legend names each status. `strata-diff/1` has th
 After 0.36.0, `strata-chain/1` has the new fields `labels`, `projects`, and `unread`. Strata
 writes them only with `same-release --labels`, and the id stays. See
 [Release 0.37.0](#release-0370-changes-that-need-action).
+
+One value changes after 0.41.0 with no new id. In `strata-diff/1`, `packs[].upstream` is `true`
+only when the version is the same on the two sides. Before, a new version set it too, because
+its digest moves. `summary.upstreamChanges` and the `flags` of a bump in `strata-behind/1`
+follow it. The hashes and the root do not change.
+[Release 0.42.0](#release-0420-changes-that-need-action) gives the action.
 
 Four values change after 0.27.0 with no new id. A new id breaks each reader of the document
 for a case that is rare. [Release 0.28.0](#release-0280-changes-that-need-action) gives the
@@ -1226,6 +1233,33 @@ field that it does not know. `scripts/ci/merge-gate.sh` reads `versionMove`, and
 it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
+
+## Release 0.42.0: changes that need action
+
+Release 0.42.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **`UPSTREAM` lights only for other content under the same version.** A new
+  version, a moved floating tag, and a renumber give no `UPSTREAM`. They give
+  `IDENTITY`. The line `upstream digest` under the pack still shows the new
+  digest. See [The change flags](./impact.md#the-change-flags).
+  - A script that reads `packs[].upstream` of `compare --json` as a move of the
+    digest must compare `packs[].a.upstream` and `packs[].b.upstream`.
+  - The impact level of each change stays the same.
+  - Release 0.41.0 set `UPSTREAM` for each move of the digest.
+- **A pack uid that Palette mints prints `uid minted by Palette` in place of
+  `IDENTITY`.** The terminal and the markdown report print it.
+  `packs[].identity` and `packs[].mintedUidOnly` of the JSON stay.
+
+### For a user of the library of strata
+
+- **`diff::PackDiff::upstream` is `true` only when the version is the same.**
+  For a move of the digest, compare `upstream` of the two sides, `a` and `b`.
+  No signature changes.
 
 ## Release 0.41.0: changes that need action
 

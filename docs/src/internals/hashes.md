@@ -15,7 +15,9 @@ each pack, so a report can say which part of a pack changed:
 | `authored` | the canonical values, the content of each attached manifest, and the params | the configuration of the pack on the profile |
 
 The [change flags](../reference/impact.md) `IDENTITY`, `UPSTREAM`, and
-`AUTHORED` show which of the three hashes differ.
+`AUTHORED` show which of the three hashes differ. `UPSTREAM` shows a move of
+the upstream hash only when the version is the same: a new version always has
+a new digest.
 
 ## The node hash and the root
 

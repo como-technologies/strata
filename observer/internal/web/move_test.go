@@ -34,9 +34,11 @@ func TestThePageOfAProfileListsWhatTheMoveToItsNewestVersionChanges(t *testing.T
 	card := cardOf(t, page, moveCardHead)
 	mustHold(t, cardHead, card, moveCardHead+wilmaNewest+` <span class="sub">Created `,
 		"</h2>"+badge("y", "In place"))
-	for _, flag := range []string{docs.FlagIdentity, docs.FlagUpstream, docs.FlagAuthored, docs.FlagImages, docs.FlagCharts} {
+	for _, flag := range []string{docs.FlagIdentity, docs.FlagAuthored, docs.FlagImages, docs.FlagCharts} {
 		mustHold(t, "the flags", card, plainFlag("b", flag))
 	}
+	// A new version is a new build with a new digest, so UPSTREAM stays dim.
+	mustHold(t, "the dim flag", card, plainFlag("y off", docs.FlagUpstream))
 	mustHold(t, "the version change", rowWith(t, card, testkit.TraefikKey),
 		`<a href="`+traefikHash+`">`+testkit.TraefikKey+`</a>`, `<td>Changed</td>`, `38.0.1 &rarr; 38.1.0`, `<td>Change</td>`)
 	mustHold(t, "the values change", rowWith(t, card, testkit.VendorPack),

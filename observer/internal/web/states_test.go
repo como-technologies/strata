@@ -884,11 +884,10 @@ func TestAuthoredOpensManifestsWhenOnlyAManifestChanged(t *testing.T) {
 	mustHold(t, "the flag", page, flagLink(dexHash, dexPublished, "manifests", docs.FlagAuthored))
 	r := clickIn(t, dir, scratch, dexHash, "0", tabClick(dexPublished, "manifests"))
 	mustHold(t, "after a click on the flag", r.After, tabOn(dexPublished, "manifests"), dexManifest)
-	// The newer side of dex lights all five flags: three open a tab, and two stay plain.
+	// The newer side of dex is a new version: four flags light, and UPSTREAM stays dim. Three open a tab, and IDENTITY stays plain.
 	move := pageOf(t, crawl(t, devdata.StateOK), dexHash, variantOf(string(model.SideNewer), layoutUnified, "", ""))
-	for _, f := range []string{docs.FlagIdentity, docs.FlagUpstream} {
-		mustHold(t, f, move, plainFlag("b", f))
-	}
+	mustHold(t, docs.FlagIdentity, move, plainFlag("b", docs.FlagIdentity))
+	mustHold(t, docs.FlagUpstream, move, plainFlag("y off", docs.FlagUpstream))
 	for f, k := range map[string]string{docs.FlagAuthored: "values", docs.FlagImages: "images", docs.FlagCharts: "charts"} {
 		mustHold(t, f, move, flagLink(dexHash, dexMove, k, f))
 	}

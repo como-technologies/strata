@@ -7,9 +7,9 @@ pack. See [The hashes and the root](../internals/hashes.md).
 
 | Flag | Changes when | Meaning for the release |
 | --- | --- | --- |
-| `IDENTITY` | the type, tag, version, pack uid, or registry uid of the pack changes | The release points at another pack build. The name and the layer are the key of the pack, so a change to either gives an `ADDED` line and a `REMOVED` line. |
-| `UPSTREAM` | the digest on the pack reference changes | The content of the pack changed under the same version. A push again under that version does this, and a floating tag that the registry moved does it too. See [A pack version pushed again](../internals/palette/packs.md#a-pack-version-pushed-again) and [Tag names](../internals/palette/packs.md#tag-names). A pack whose `upstreamSource` is `none` never shows this flag. |
-| `AUTHORED` | the values, the attached manifests, or the params change | The configuration of the release changed. |
+| `IDENTITY` | the type, tag, version, pack uid, or registry uid of the pack changes | The release points at another pack build. The name and the layer are the key of the pack, so a change to either gives an `ADDED` line and a `REMOVED` line. A renamed tag of the same build prints `tag <a> -> <b>` in place of the flag. A pack uid that Palette mints prints `uid minted by Palette`. |
+| `UPSTREAM` | the digest on the pack reference changes, and the version is the same | The content of the pack changed under the same version. A push again does this: see [A pack version pushed again](../internals/palette/packs.md#a-pack-version-pushed-again). A new version is a new build with a new digest, so it gives `IDENTITY` and no `UPSTREAM`. A floating tag that moved names a new version too: see [Tag names](../internals/palette/packs.md#tag-names). The line `upstream digest` shows each new digest. A pack whose `upstreamSource` is `none` never shows this flag. |
+| `AUTHORED` | the values, the attached manifests, or the params change | The settings of the pack in the profile changed. A person does this, and so does a new version that brings new values. |
 | `IMAGES` | the image list that the values declare, `pack.content.images`, changes | An image was added, removed, or moved to another tag. It comes with `AUTHORED`: it says which part of the values moved, and a gate that reads `AUTHORED` still sees it. |
 | `CHARTS` | the chart list that the values declare, `pack.content.charts`, changes | A chart was added, removed, or moved to another version. It comes with `AUTHORED`, as `IMAGES` does. |
 
@@ -39,6 +39,7 @@ Other pack lines:
 | `ADDED` | The pack is only on the second side. |
 | `REMOVED` | The pack is only on the first side. |
 | `tag <a> -> <b>` | Only the tag name changed, for the same name, layer, type, version, pack uid, and registry uid. It replaces `IDENTITY`. |
+| `uid minted by Palette` | Only the pack uid changed, and Palette mints that uid for each profile. The content is the same. It replaces `IDENTITY`. |
 
 Under a pack that changed, a detail line names each image, chart, and param
 that moved:
@@ -143,7 +144,7 @@ layer, also on the OS and the Kubernetes layers. Only the pre-release or the
 build data of such a version changes, as from `1.65.0-rc.1` to `1.65.0`. A
 number that a version omits is `0`, as Palette reads it, so `1.2-rc.1` to
 `1.2.0` keeps its numbers too. The text is `none (renumber only)`, and `packs[].renumbered` in the JSON is `true`.
-The flags still show `IDENTITY`, and `UPSTREAM` for the new digest:
+The flags still show `IDENTITY`. A renumber is a new version, so it sets no `UPSTREAM`:
 
 ```text
 {{#include ../output/renumber-compare.txt}}

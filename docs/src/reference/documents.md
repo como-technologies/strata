@@ -279,7 +279,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     root covers the mask and not the secret. See
     [A secret changes in a pack value](../use-cases/masked-value.md).
   - `hash`: `identity`, `upstream`, `upstreamRaw`, `upstreamSource`,
-    `authored`, and `node`. `upstreamSource` is the field that gave `UPSTREAM`:
+    `authored`, and `node`. `upstreamSource` is the field that gave the upstream digest:
     `packRef.digest`, `packSummary.digest`, or `none`.
 
 A cluster record that covers two or more profiles joins their names and versions

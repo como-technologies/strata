@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::notes::{FROM_VARIABLE, tag_rename, tier_path};
+use super::notes::{FROM_VARIABLE, same_build_text, tier_path};
 use super::{count_of, short_digest, show, shown};
 use crate::api::mask::holds_variable;
 use crate::closed_set::ClosedSet;
@@ -165,7 +165,7 @@ fn reads_variable(v: Option<&Value>) -> bool {
 /// `IDENTITY UPSTREAM AUTHORED`, only the flags that are set, uncolored; a renamed tag in place of
 /// `IDENTITY`.
 pub(crate) fn plain_flags(pd: &PackDiff) -> String {
-    let rename = tag_rename(pd);
+    let rename = same_build_text(pd);
     pd.flags()
         .into_iter()
         .map(|f| match (f, &rename) {
@@ -187,7 +187,7 @@ pub(crate) fn upstream_line(pd: &PackDiff, p: &Paint, code: fn(&str) -> String) 
     let (Some(a), Some(b)) = (&pd.a, &pd.b) else {
         return None;
     };
-    pd.upstream.then(|| {
+    pd.digest_moved().then(|| {
         format!(
             "upstream digest: {} -> {} {}",
             p.red(&code(&short_digest(&a.upstream))),

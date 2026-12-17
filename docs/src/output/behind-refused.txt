@@ -6,7 +6,7 @@ $ strata behind refused/dev.json
       pinned by refused/dev.json (aws-stack@1.1.11)
 ~ [csi  ] 'pack:Public Repo/csi-aws-ebs@1.63.1'     behind: 1.65.0, 1.64.0
       1.65.0 listed since 2026-09-11T14:32:12.028Z
-      bump to 1.65.0: cluster-wide IDENTITY UPSTREAM AUTHORED IMAGES CHARTS
+      bump to 1.65.0: cluster-wide IDENTITY AUTHORED IMAGES CHARTS
       pinned by refused/dev.json (aws-stack@1.1.11)
       palette refuses: DependencyPackUpgradeNotSupported on cluster payments
   [k8s  ] 'pack:Public Repo/kubernetes@1.36.2'      current

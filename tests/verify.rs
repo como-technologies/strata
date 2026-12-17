@@ -1434,7 +1434,7 @@ fn a_pack_whose_only_difference_is_a_uid_that_palette_mints_has_no_impact() {
         .unwrap();
     assert!(
         text.lines()
-            .any(|l| l.contains("prometheus-operator") && l.ends_with("IDENTITY")),
+            .any(|l| l.contains("prometheus-operator") && l.ends_with("uid minted by Palette")),
         "{text}"
     );
     assert!(!text.contains("impact:"), "{text}");
@@ -8070,8 +8070,8 @@ fn comparing_two_pack_versions_says_what_changed_between_them() {
     let back = ops::compare(&new, &old, "t1");
     assert_eq!(back.packs[0].version_move, Some(VersionMove::Back));
     assert!(
-        pd.identity && pd.upstream && pd.authored,
-        "version, digest, and values all moved"
+        pd.identity && !pd.upstream && pd.authored,
+        "version, digest, and values all moved: a new version sets no UPSTREAM"
     );
     let paths: Vec<&str> = pd.values.diff.iter().map(|l| l.path.as_str()).collect();
     assert!(

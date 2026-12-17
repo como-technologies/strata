@@ -13,15 +13,15 @@ $ strata compare releases/1.0.0/dev.json candidate.json --format markdown
 
 | | layer | pack | version | change | impact |
 |---|---|---|---|---|---|
-| `~` | os | `ubuntu-aws` | 20.04 → 24.04 | IDENTITY UPSTREAM | node repave (OS image change) |
-| `~` | k8s | `kubernetes` | 1.35.3 → 1.36.2 | IDENTITY UPSTREAM AUTHORED IMAGES | node repave (Kubernetes version change) |
-| `~` | cni | `cni-cilium-oss` | 1.19.6 → 1.20.1 | IDENTITY UPSTREAM AUTHORED IMAGES | cluster-wide infra addon update |
-| `~` | csi | `csi-aws-ebs` | 1.63.1 → 1.65.0 | IDENTITY UPSTREAM AUTHORED IMAGES CHARTS | cluster-wide infra addon update |
+| `~` | os | `ubuntu-aws` | 20.04 → 24.04 | IDENTITY | node repave (OS image change) |
+| `~` | k8s | `kubernetes` | 1.35.3 → 1.36.2 | IDENTITY AUTHORED IMAGES | node repave (Kubernetes version change) |
+| `~` | cni | `cni-cilium-oss` | 1.19.6 → 1.20.1 | IDENTITY AUTHORED IMAGES | cluster-wide infra addon update |
+| `~` | csi | `csi-aws-ebs` | 1.63.1 → 1.65.0 | IDENTITY AUTHORED IMAGES CHARTS | cluster-wide infra addon update |
 | ` ` | addon | `cert-manager` | 1.21.1 | unchanged |  |
 
 **Images:** 30 images, 1 chart changed in 3 packs
 
-<details><summary><code>ubuntu-aws</code> IDENTITY UPSTREAM</summary>
+<details><summary><code>ubuntu-aws</code> IDENTITY</summary>
 
 upstream digest: `sha256:d7aee32a7be4` -> `sha256:2df05daa4eb4` (packRef.digest)
 

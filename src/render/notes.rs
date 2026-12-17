@@ -189,13 +189,20 @@ fn same_content_note(d: &Diff) -> Option<String> {
     }.to_string())
 }
 
-/// `tag 24.04 -> LTS__24.04`, for a pack whose identity moved only by its tag name.
-pub(crate) fn tag_rename(pd: &PackDiff) -> Option<String> {
+/// The text in place of `IDENTITY` for a pack whose build did not change.
+///
+/// `tag 24.04 -> LTS__24.04` is for a pack whose identity moved only by its tag name.
+/// `uid minted by Palette` is for a pack whose identity moved only by a pack uid that Palette
+/// mints.
+pub(crate) fn same_build_text(pd: &PackDiff) -> Option<String> {
     match (pd.tag_renamed, &pd.a, &pd.b) {
         (true, Some(a), Some(b)) => Some(format!("tag {} -> {}", a.tag, b.tag)),
-        _ => None,
+        _ => pd.minted_uid_only.then(|| MINTED_UID.to_string()),
     }
 }
+
+/// The text in place of `IDENTITY` for a pack uid that Palette mints for each profile.
+const MINTED_UID: &str = "uid minted by Palette";
 
 /// The note for the user macros the content uses.
 ///

@@ -32,9 +32,9 @@ serves every step.
 {{#include ../output/pack-compare.txt}}
 ```
 
-`IDENTITY` says the layer points at another pack build, `UPSTREAM` that the
-content digest moved, and `AUTHORED` that the values the registry ships
-changed. `IMAGES` says that the image list of the values changed: the `image`
+`IDENTITY` says the layer points at another pack build, and `AUTHORED` that
+the values the registry ships changed. A new version is a new build, so it sets
+no `UPSTREAM`: that flag is for other content under the same version. `IMAGES` says that the image list of the values changed: the `image`
 lines name each image that was added, removed, or moved to another tag, by its
 repository, and the `images` line under `root` counts them. The lines under the
 values name each changed key. Exit `1`: the versions differ.

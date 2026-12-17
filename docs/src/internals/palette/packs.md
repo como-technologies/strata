@@ -25,8 +25,8 @@ it needs.**
 
 - Each version of a pack has a uid and a digest of its own in the listing. A pin
   takes the digest of the version that its `packUid` names. So when a pin moves
-  to another version, its digest moves too, and `compare` shows
-  `IDENTITY UPSTREAM`.
+  to another version, its digest moves too. `compare` shows `IDENTITY` and the
+  line `upstream digest`.
 - A Helm digest is bare hex, with no `sha256:` prefix.
 - A chart in an OCI Helm registry that Palette reads itself is a pack of type
   `oci`. The example's own chart is in ECR. Its digest is the manifest digest of
@@ -376,7 +376,7 @@ beside the version `1.0.1`. A profile pins the pack under `1.0.x`. Then `1.0.2`
 is pushed, and the tag names it.
 
 Within ten minutes of the sync, the published profile moves. `verify` on a
-record of the profile from before reports `DRIFT` with `IDENTITY UPSTREAM`. The
+record of the profile from before reports `DRIFT` with `IDENTITY`: a new version. The
 move follows the tag, with no request from a person and no publish. A profile
 pinned to the exact version `1.0.0` does not move when `1.0.1` arrives.
 

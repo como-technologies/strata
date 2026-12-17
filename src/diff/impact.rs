@@ -81,7 +81,7 @@ pub struct Flags {
     pub identity: bool,
     /// The version moved: a part of the identity.
     pub version: bool,
-    /// The upstream hash moved.
+    /// The upstream digest moved, and the version is the same.
     pub upstream: bool,
     /// The authored hash moved.
     pub authored: bool,

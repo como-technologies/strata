@@ -491,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn an_upgraded_pin_has_the_build_of_its_version_in_the_listing_and_compare_shows_upstream() {
+    fn an_upgraded_pin_has_the_build_of_its_version_in_the_listing_and_compare_shows_its_digest() {
         let dir = tempfile::tempdir().unwrap();
         let tenant = Tenant::new(dir.path(), &crate::repository());
         tenant.registries("dev");
@@ -524,11 +524,11 @@ mod tests {
                 .iter()
                 .find(|p| p.name == "csi-aws-ebs")
                 .expect("a csi pack");
-            assert_eq!(
-                pack.flags(),
-                [ChangeFlag::Identity, ChangeFlag::Upstream],
-                "{version}"
-            );
+            // a new version is a new build: the digest moves, and UPSTREAM is for one version
+            assert_eq!(pack.flags(), [ChangeFlag::Identity], "{version}");
+            let sides = (pack.a.as_ref(), pack.b.as_ref());
+            let (a, b) = (sides.0.expect("side a"), sides.1.expect("side b"));
+            assert_ne!(a.upstream, b.upstream, "{version}");
         }
     }
 
