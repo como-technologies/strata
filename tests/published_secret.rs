@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 
 use strata::api::{MemoryApi, Palette};
+use strata::closed_set::ClosedSet;
 use strata::error::Error;
 use strata::model::cloud::CLOUD_ALL;
 use strata::model::profile_type::ProfileType;
