@@ -186,10 +186,10 @@ where each module goes. The Go code of the observer follows
 - strata runs on one thread. Do not add a thread, a lock, or `async` without a
   measured need.
 - A user of the library can share a value between threads. So a cache in a
-  public type that is `Sync`, such as the schemas of the packs in `Palette`,
-  goes behind a `Mutex`, not a `RefCell`. Its `entry` holds the lock during the
-  read of a schema. That read does not use the cache, so the lock cannot
-  deadlock, and two threads read a schema one time.
+  public type that is `Sync` goes behind a `Mutex`, not a `RefCell`. An example
+  is the cache of the schemas of the packs in `Palette`. Its `entry` holds the
+  lock during the read of a schema. That read does not use the cache, so the
+  lock cannot deadlock, and two threads read a schema one time.
 
 ## Functions and repetition
 

@@ -80,7 +80,7 @@ each pack that a record holds:
 - the templates of the update that waits for a cluster, which
   `cluster:<cluster>@pending` reads;
 - the packs of a candidate, and the answer of `packs/manifests` that strata
-  makes for it. The values of a candidate come from the file of a user, so a
+  makes for it. The values of a candidate come from the file of a user. So a
   value of the format `password` can be in clear under each key.
 
 The record of a pack of a registry, `pack:<name>@<version>`, gets no mask by
@@ -214,9 +214,9 @@ that `--raw-dir` saves hold the mask.
 The digest of a manifest is a digest of its content. So strata also writes
 `********` over each field that holds the digest of the content of a manifest
 whose content the mask changed. This holds for the record, the answer of
-`packs/manifests`, the answer of the route of each manifest, and the reference
-to the manifest in the pack of each template. It holds for a published version,
-a draft, a cluster, an edge host, and a cluster group.
+`packs/manifests`, and the answer of the route of each manifest. It holds for
+the reference to the manifest in the pack of each template too. It holds for a
+published version, a draft, a cluster, an edge host, and a cluster group.
 
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root

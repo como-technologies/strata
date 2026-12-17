@@ -1295,9 +1295,9 @@ field, a value, an input, or an option is in the sections above.
 - **Each record masks the password fields of the schema.** Strata reads the
   schema of each pack, and writes `********` over each such value. The route is
   `GET /v1/packs/{uid}`. This holds for a published version, a
-  draft, a cluster, an edge host, a cluster group, the update that waits for
-  a cluster, and a candidate. The record of a pack of a registry reads no
-  schema. See
+  draft, a cluster, an edge host, a cluster group, and the update that waits for
+  a cluster. It holds for a candidate too. The record of a pack of a registry
+  reads no schema. See
   [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
   - Release 0.40.0 masked only the packs of a draft by the schema. For each
     other pack, it kept the values as Palette served them.
@@ -1327,9 +1327,10 @@ field, a value, an input, or an option is in the sections above.
     `%`, such as `!!str%20`. Such a text now gives a record when its tag is not
     the tag of binary data.
 - **`--raw-dir` masks each field that holds the digest of the content of a
-  masked manifest.** This holds for the saved answers of a published version, a
-  draft, a cluster, an edge host, and a cluster group. See
+  Secret manifest.** See
   [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - This holds for the saved answers of a published version, a draft, a
+    cluster, an edge host, and a cluster group.
   - A directory that an earlier release saved can hold such a field in clear.
     Save it again with `--raw-dir`, and delete the old directory.
   - The record and its root do not change.
@@ -1390,9 +1391,9 @@ field, a value, an input, or an option is in the sections above.
   `Palette` stays `Sync` when its client is `Sync`, as `HttpApi` is.
 - **`candidate::resolve`, `ops::snapshot_from_candidate`, and
   `ops::snapshot_from_loaded` read the schema of each pack of a registry.** They
-  write the mask over each password field of the schema in `raw` of
-  `ResolvedCandidate` and in the record, as above. Such a pack with values that
-  the parser cannot read gives `Error::Serialize`. No signature changes.
+  mask each password field of the schema, as above. The mask is in `raw` of
+  `ResolvedCandidate` and in the record. Such a pack with values that the parser
+  cannot read gives `Error::Serialize`. No signature changes.
 - **`api::RawProfile::save_dir` and `api::RawCluster::save_dir` mask each field
   that holds the digest of the content of a masked manifest**, as `--raw-dir`
   does above. No signature changes.
