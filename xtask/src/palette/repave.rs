@@ -25,6 +25,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use serde_yaml::Value as Yaml;
+use strata::json::{arr, set_at, str_at};
 
 use super::{file_for, refusal_of, route_path};
 use crate::common_palette::{
@@ -32,6 +33,10 @@ use crate::common_palette::{
     variables_route,
 };
 use crate::server::Request;
+
+/// The key of the kubeadm commands that run after the init or the join of a node. A change of
+/// them repaves a cluster of the kubeadm engine.
+pub(crate) const POST_KUBEADM_COMMANDS: &str = "kubeadmconfig.postKubeadmCommands";
 
 /// The keys of the values of the Kubernetes pack whose change repaves a cluster of the kubeadm
 /// engine, as Palette lists them. A key of the change repaves when it starts with one of them.
@@ -44,13 +49,13 @@ const K8S_REPAVE_KEYS: &[&str] = &[
     "kubeadmconfig.kubeletExtraArgs",
     "kubeadmconfig.files",
     "kubeadmconfig.preKubeadmCommands",
-    "kubeadmconfig.postKubeadmCommands",
+    POST_KUBEADM_COMMANDS,
     "microk8sConfig.addons",
     "cloud",
 ];
 
 /// The prefix of the name of a profile variable in its macro, `{{ .spectro.var.NAME }}`.
-const VARIABLE_PREFIX: &str = ".spectro.var.";
+pub(super) const VARIABLE_PREFIX: &str = ".spectro.var.";
 
 /// The answer of Palette to `request`, as JSON. `None` when `request` is no question of the
 /// repave route of a cluster, or when the tenant holds a file for the route or no cluster.
@@ -76,53 +81,33 @@ pub(super) fn answered(root: &Path, request: &Request) -> Option<Vec<u8>> {
     let current: Vec<Value> = templates(&cluster)
         .iter()
         .flat_map(|t| {
-            resolved_packs(
-                items(&t["packs"]),
-                &cluster_values(&values, text(&t["uid"])),
-            )
+            let vars = cluster_values(&values, str_at(t, "/uid"));
+            resolved_packs(arr(t, "/packs"), &vars)
         })
         .collect();
     let target = target_packs(&cluster, &values, &body, &read);
     Some(answer(&current, &target).to_string().into_bytes())
 }
 
-/// The items of `v`, or none when `v` is no array.
-fn items(v: &Value) -> &[Value] {
-    v.as_array().map_or(&[], Vec::as_slice)
-}
-
-/// The text of `v`, or empty text when `v` is no string.
-fn text(v: &Value) -> &str {
-    v.as_str().unwrap_or_default()
-}
-
 /// The templates of the profiles that `cluster` runs.
 fn templates(cluster: &Value) -> &[Value] {
-    items(&cluster["spec"]["clusterProfileTemplates"])
+    arr(cluster, "/spec/clusterProfileTemplates")
+}
+
+/// Each pair of the text at `key` and the text at `value` of the items of `rows`.
+fn pairs(rows: &[Value], key: &str, value: &str) -> BTreeMap<String, String> {
+    rows.iter()
+        .map(|v| (str_at(v, key).to_string(), str_at(v, value).to_string()))
+        .collect()
 }
 
 /// The value of each variable that the cluster gives in the profile `uid`, by name. `values` is
 /// the answer of the variables route of the cluster.
 fn cluster_values(values: &Value, uid: &str) -> BTreeMap<String, String> {
-    items(values)
+    arr(values, "")
         .iter()
-        .filter(|p| text(&p["profileUid"]) == uid)
-        .flat_map(|p| items(&p["variables"]))
-        .map(|v| (text(&v["name"]).to_string(), text(&v["value"]).to_string()))
-        .collect()
-}
-
-/// The default of each variable of the published profile `profile`, the answer of its variables
-/// route, by name.
-fn default_values(profile: &Value) -> BTreeMap<String, String> {
-    items(&profile["variables"])
-        .iter()
-        .map(|v| {
-            (
-                text(&v["name"]).to_string(),
-                text(&v["defaultValue"]).to_string(),
-            )
-        })
+        .filter(|p| str_at(p, "/profileUid") == uid)
+        .flat_map(|p| pairs(arr(p, "/variables"), "/name", "/value"))
         .collect()
 }
 
@@ -150,15 +135,18 @@ fn resolved(values: &str, vars: &BTreeMap<String, String>) -> String {
     out
 }
 
+/// `pack` with `values` as its values.
+fn with_values(pack: &Value, values: &str) -> Value {
+    let mut pack = pack.clone();
+    set_at(&mut pack, &["values"], json!(values));
+    pack
+}
+
 /// `packs` with each variable of their values resolved with `vars`.
 fn resolved_packs(packs: &[Value], vars: &BTreeMap<String, String>) -> Vec<Value> {
     packs
         .iter()
-        .map(|p| {
-            let mut p = p.clone();
-            p["values"] = json!(resolved(text(&p["values"]), vars));
-            p
-        })
+        .map(|p| with_values(p, &resolved(str_at(p, "/values"), vars)))
         .collect()
 }
 
@@ -170,27 +158,31 @@ fn target_packs(
     body: &Value,
     read: &dyn Fn(&str) -> Option<Value>,
 ) -> Vec<Value> {
-    let mut named: BTreeMap<&str, &[Value]> = items(&body["profiles"])
+    let mut named: BTreeMap<&str, &[Value]> = arr(body, "/profiles")
         .iter()
-        .map(|p| (text(&p["uid"]), items(&p["packValues"])))
+        .map(|p| (str_at(p, "/uid"), arr(p, "/packValues")))
         .collect();
     let mut packs = Vec::new();
     for t in templates(cluster) {
-        let uid = text(&t["uid"]);
+        let uid = str_at(t, "/uid");
         let Some(sent) = named.remove(uid) else {
             continue;
         };
         let published = read(&profile_route(uid)).unwrap_or_default();
-        let own = copy_with_sent(items(&t["packs"]), sent, published_packs(&published));
+        let own = copy_with_sent(arr(t, "/packs"), sent, published_packs(&published));
         packs.extend(resolved_packs(&own, &cluster_values(values, uid)));
     }
     for (uid, sent) in named {
         let published = read(&profile_route(uid)).unwrap_or_default();
         let own: Vec<Value> = published_packs(&published)
             .iter()
-            .map(|p| with_sent_values(p, sent))
+            .map(|p| match sent_values(sent, str_at(p, "/name")) {
+                "" => p.clone(),
+                values => with_values(p, values),
+            })
             .collect();
-        let defaults = default_values(&read(&variables_route(uid)).unwrap_or_default());
+        let variables = read(&variables_route(uid)).unwrap_or_default();
+        let defaults = pairs(arr(&variables, "/variables"), "/name", "/defaultValue");
         packs.extend(resolved_packs(&own, &defaults));
     }
     packs
@@ -198,20 +190,14 @@ fn target_packs(
 
 /// The packs of the published profile `profile`.
 fn published_packs(profile: &Value) -> &[Value] {
-    items(&profile["spec"]["published"]["packs"])
+    arr(profile, "/spec/published/packs")
 }
 
-/// `pack` with the values that `sent` gives its name, when they are not empty.
-fn with_sent_values(pack: &Value, sent: &[Value]) -> Value {
-    let mut pack = pack.clone();
-    let values = sent
-        .iter()
-        .find(|s| s["name"] == pack["name"])
-        .map_or("", |s| text(&s["values"]));
-    if !values.is_empty() {
-        pack["values"] = json!(values);
-    }
-    pack
+/// The values that `sent` gives the pack `name`, or empty text.
+fn sent_values<'a>(sent: &'a [Value], name: &str) -> &'a str {
+    sent.iter()
+        .find(|s| str_at(s, "/name") == name)
+        .map_or("", |s| str_at(s, "/values"))
 }
 
 /// The packs of a profile that the cluster runs, from `copy`, the packs of the cluster, and
@@ -220,22 +206,20 @@ fn copy_with_sent(copy: &[Value], sent: &[Value], published: &[Value]) -> Vec<Va
     if sent.is_empty() {
         return copy.to_vec();
     }
-    let from_profile = |name: &Value| published.iter().find(|p| &p["name"] == name);
-    let mut packs = Vec::new();
-    for s in sent {
-        let held = copy.iter().find(|p| p["name"] == s["name"]);
-        let pack = match held {
-            Some(p) if s["tag"] == p["version"] => Some(p),
-            Some(p) => from_profile(&s["name"]).or(Some(p)),
-            None => from_profile(&s["name"]),
-        };
-        if let Some(pack) = pack {
-            let mut pack = pack.clone();
-            pack["values"] = s["values"].clone();
-            packs.push(pack);
-        }
-    }
-    packs
+    let named = |packs: &[Value], name: &str| -> Option<Value> {
+        packs.iter().find(|p| str_at(p, "/name") == name).cloned()
+    };
+    sent.iter()
+        .filter_map(|s| {
+            let name = str_at(s, "/name");
+            let pack = match named(copy, name) {
+                Some(p) if str_at(s, "/tag") == str_at(&p, "/version") => Some(p),
+                Some(p) => named(published, name).or(Some(p)),
+                None => named(published, name),
+            };
+            pack.map(|p| with_values(&p, str_at(s, "/values")))
+        })
+        .collect()
 }
 
 /// The answer of the route: one reason for the Kubernetes layer and one for the OS layer, when
@@ -244,7 +228,7 @@ fn answer(current: &[Value], target: &[Value]) -> Value {
     let reasons: Vec<Value> = ["k8s", "os"]
         .into_iter()
         .filter_map(|layer| {
-            let of = |packs: &'_ [Value]| packs.iter().find(|p| p["layer"] == layer).cloned();
+            let of = |packs: &[Value]| packs.iter().find(|p| str_at(p, "/layer") == layer).cloned();
             reason(layer, of(current), of(target))
         })
         .collect();
@@ -254,8 +238,9 @@ fn answer(current: &[Value], target: &[Value]) -> Value {
 /// The reason of Palette for the pack of `layer` on the two sides, or `None` when the layer does
 /// not repave. The message is the one that Palette writes for each code.
 fn reason(layer: &str, current: Option<Value>, target: Option<Value>) -> Option<Value> {
-    let name = |p: &Option<Value>| p.as_ref().map_or("", |p| text(&p["name"])).to_string();
-    let version = |p: &Option<Value>| p.as_ref().map_or("", |p| text(&p["version"])).to_string();
+    let at = |p: &Option<Value>, ptr: &str| p.as_ref().map_or("", |p| str_at(p, ptr)).to_string();
+    let name = |p: &Option<Value>| at(p, "/name");
+    let version = |p: &Option<Value>| at(p, "/version");
     let (code, message, keys) = match (&current, &target) {
         (None, None) => return None,
         (None, Some(_)) => (
@@ -263,12 +248,11 @@ fn reason(layer: &str, current: Option<Value>, target: Option<Value>) -> Option<
             format!("Pack '{}' is added", name(&target)),
             vec![],
         ),
-        (Some(_), None) => (
-            "PackRemoved",
-            format!("Pack '{}' is removed", name(&current)),
-            vec![],
-        ),
-        (Some(c), Some(t)) if c["version"] != t["version"] => {
+        (Some(_), None) => {
+            let message = format!("Pack '{}' is removed", name(&current));
+            ("PackRemoved", message, vec![])
+        }
+        (Some(_), Some(_)) if version(&current) != version(&target) => {
             let message = format!(
                 "Pack '{}' is upgraded '{}' -> '{}'",
                 name(&current),
@@ -278,7 +262,7 @@ fn reason(layer: &str, current: Option<Value>, target: Option<Value>) -> Option<
             ("PackUpgraded", message, vec![])
         }
         (Some(c), Some(t)) => {
-            let keys = changed_keys(text(&c["values"]), text(&t["values"]));
+            let keys = changed_keys(str_at(c, "/values"), str_at(t, "/values"));
             let repaves =
                 |k: &String| layer != "k8s" || K8S_REPAVE_KEYS.iter().any(|p| k.starts_with(p));
             if !keys.iter().any(repaves) {

@@ -68,7 +68,7 @@ use crate::tenant::{
 mod download;
 mod rbacs;
 mod reader;
-mod repave;
+pub(crate) mod repave;
 mod report;
 use reader::{accepts_json, file_reader};
 pub use report::REPORT_ENDPOINT;

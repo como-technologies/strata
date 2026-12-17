@@ -11061,10 +11061,13 @@ fn a_repave_with_no_os_or_kubernetes_change_in_the_table_gets_one_note_that_name
         "{text}"
     );
     // one note names the answer of Palette and the level of the table, and not the engine
-    let note = "note       Palette says repave for this cluster, and the impact table says \
-                cluster-wide, with no OS or Kubernetes change that repaves. Palette resolves \
-                each variable and each macro before it compares the values\n";
-    assert_eq!(text.matches(note).count(), 1, "{text}");
+    let note = format!(
+        "note       Palette says repave for this cluster, and the impact table says {}, with no \
+         OS or Kubernetes change that repaves. Palette resolves each variable and each macro \
+         before it compares the values\n",
+        ImpactLevel::ClusterWide.as_str()
+    );
+    assert_eq!(text.matches(&note).count(), 1, "{text}");
     assert!(
         !text.contains("does not describe its upgrade engine"),
         "{text}"
@@ -11092,9 +11095,8 @@ fn a_repave_with_no_os_or_kubernetes_change_in_the_table_gets_one_note_that_name
         .unwrap();
     assert!(
         text.contains(
-            "note       the impact table says repave, and Palette says no repave for this \
-             cluster: the table does not describe its upgrade engine"
-        ),
+            "note       the impact table says repave, and Palette says no repave for this cluster"
+        ) && text.contains("the table does not describe its upgrade engine"),
         "{text}"
     );
 }
@@ -11148,9 +11150,10 @@ fn compare_asks_palette_and_names_a_disagreement_with_the_impact_table() {
     );
     // the table finds no OS or Kubernetes change, so the note names the two answers (#1134)
     assert!(
-        text.contains(
-            "note       Palette says repave for this cluster, and the impact table says in-place"
-        ),
+        text.contains(&format!(
+            "note       Palette says repave for this cluster, and the impact table says {}",
+            ImpactLevel::InPlace.as_str()
+        )),
         "{text}"
     );
 

@@ -6274,19 +6274,14 @@ fn validate_packs_sh_creates_no_profile_unless_stage_4_is_given() {
 
 #[test]
 fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_without_its_value() {
-    let mut outputs = baseline_outputs();
-    outputs["next_profile_uid"] = "n-1".into();
-    let mut stage = Stage::new(outputs);
+    let mut stage = Stage::new(stage_10_outputs());
     stage.route(
         &cluster_route("c-a"),
         r#"{"metadata":{"name":"fred"},"status":{"state":"Running"},
             "spec":{"clusterProfileTemplates":[{"uid":"r-1"},{"uid":"ad-1"}]}}"#,
     );
-    stage.route(
-        &profile_route("n-1"),
-        r#"{"metadata":{"uid":"n-1"},"spec":{"published":{"packs":[{"name":"kubernetes","tag":"1.36.2",
-            "type":"spectro","layer":"k8s","values":"- 'chmod {{.spectro.var.strata_mode}} /var/lib/kubelet/config.yaml'\n"}]}}}"#,
-    );
+    // the run goes on to stage 10, which edits 1.0.1 through the API
+    answer_stage_10(&mut stage);
     let validate = cluster_validate_repave_route("c-a");
     stage.route(
         &validate,
@@ -6392,29 +6387,44 @@ fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_with
     );
 }
 
+/// The outputs of the live example for a run of `repave.sh` that reaches stage 10: the baseline,
+/// with version 1.0.1 as `n-1`.
+fn stage_10_outputs() -> serde_json::Value {
+    let mut outputs = baseline_outputs();
+    outputs["next_profile_uid"] = "n-1".into();
+    outputs
+}
+
+/// The answers of stage 10 of `repave.sh`, which each run from an earlier stage reaches too.
+/// Version 1.0.1 takes the edits of the stage. strata says no repave for 1.0.1, and repave at the
+/// kubeadm key for the edited 1.0.1. The stage puts 1.0.1 first, so the stage 8 question of strata,
+/// with cluster A first, gets its own answer.
+fn answer_stage_10(stage: &mut Stage) {
+    stage.published("n-1", KUBERNETES_PACK, "{}");
+    let compare = format!("compare n-1 {CLUSTER_PREFIX}c-a/strata-live-profile --repave");
+    stage.strata(
+        &format!("{compare} --json"),
+        1,
+        r#"{"paletteRepave":{"clusterUid":"c-a","required":false,"agrees":true}}"#,
+    );
+    stage.strata(
+        &compare,
+        1,
+        "root       aaa -> bbb   CHANGED\n\
+         palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands)\n",
+    );
+}
+
 #[test]
 fn repave_sh_stage_10_asks_palette_about_a_move_to_a_version_with_the_same_os_and_kubernetes_text()
 {
-    let mut outputs = baseline_outputs();
-    outputs["next_profile_uid"] = "n-1".into();
-    let mut stage = Stage::new(outputs);
+    let mut stage = Stage::new(stage_10_outputs());
     stage.route(
         &cluster_route("c-a"),
         r#"{"metadata":{"name":"fred"},"status":{"state":"Running"},
             "spec":{"clusterProfileTemplates":[{"uid":"r-1"},{"uid":"ad-1"}]}}"#,
     );
-    stage.published("n-1", KUBERNETES_PACK, "{}");
-    stage.strata(
-        "compare cluster:c-a/strata-live-profile n-1 --repave --json",
-        1,
-        r#"{"paletteRepave":{"clusterUid":"c-a","required":false,"agrees":true}}"#,
-    );
-    stage.strata(
-        "compare cluster:c-a/strata-live-profile n-1 --repave",
-        1,
-        "root       aaa -> bbb   CHANGED\n\
-         palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands)\n",
-    );
+    answer_stage_10(&mut stage);
 
     let (o, steps) = stage.run("repave.sh", &["10"]);
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
@@ -6562,9 +6572,11 @@ const VMO_CLUSTER: &str = r#"{"spec":{"clusterProfileTemplates":[
     {"uid":"p-vma","packs":[{"name":"vm-migration-assistant","tag":"1.2.0","type":"spectro","values":"c: 3\n"}]}]}}"#;
 
 /// A stage for stage 9 of `repave.sh` on the cluster `v-1`, with the document `cluster`. The
-/// summary gives the console address, and [`fake_console_forward`] answers at it.
+/// summary gives the console address, and [`fake_console_forward`] answers at it. The run goes on
+/// to stage 10: see [`answer_stage_10`].
 fn vmo_stage(cluster: &str) -> Stage {
-    let mut stage = Stage::new(baseline_outputs());
+    let mut stage = Stage::new(stage_10_outputs());
+    answer_stage_10(&mut stage);
     stage.env("VMO_CLUSTER", "v-1");
     stage.env("VMO_WAIT", "0");
     stage.route(&cluster_route("v-1"), cluster);
@@ -6595,7 +6607,8 @@ fn console_reads(stage: &Stage) -> Vec<String> {
 
 #[test]
 fn repave_sh_stage_9_reads_the_console_address_before_and_after_a_question_with_a_mark() {
-    let stage = Stage::new(baseline_outputs());
+    let mut stage = Stage::new(stage_10_outputs());
+    answer_stage_10(&mut stage);
     let (o, steps) = stage.run("repave.sh", &["9"]);
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert!(

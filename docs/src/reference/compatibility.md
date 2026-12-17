@@ -1267,6 +1267,26 @@ field, a value, an input, or an option is in the sections above.
     refuses it, and that no live run shows the build.
   - `rules[].title`, `rules[].engines`, `rules[].check`, `rules[].what`, `rules[].fix`, and
     `rules[].evidence` of `--rules --json` hold the new texts and programs.
+- **`compare --repave` sends another body for a move to another version.** The body names the
+  profile that the cluster runs, with the uid of the version in `replaceWithProfile` and each
+  pack of the version in `packValues`. The values are as the record holds them, with each
+  variable and macro as text. Palette then gives the values of the cluster to the variables of
+  the two sides. See [The body of a move](../commands/compare/repave.md#the-body-of-a-move).
+  - Before, the body named the version by its uid alone. Palette gave each variable of the
+    version its default. So a version with the OS and Kubernetes text of the cluster got a repave
+    at each key that reads a variable with another value on the cluster.
+  - When the move changes the version or the name of an OS or Kubernetes pack, the body names
+    the version by its uid, as before. Palette takes a pack with another tag from the profile that
+    the cluster runs, so only that body shows the new version.
+  - A version that reads a variable that the cluster does not give now can get a repave at that
+    key. The route of a cluster template takes the profiles by uid, as before.
+- **A key of the answer of Palette that reads a profile variable has a mark.** The `palette` line
+  gives `from a variable` after the key, and `paletteRepave.reasons[].variableKeys` lists the
+  key. See [A key from a variable](../commands/compare/repave.md#a-key-from-a-variable).
+- **A repave of Palette with a level below `may-repave` has a note of its own.** The note names
+  the answer of Palette and the level of the impact table, with no OS or Kubernetes change that
+  repaves. It replaces the note "the table does not describe its upgrade engine" for that case.
+  That note stays for a level of `repave` and no repave of Palette.
 
 ### For a user of the CI drop-ins
 
@@ -1625,26 +1645,6 @@ field, a value, an input, or an option is in the sections above.
   cycle runs on a `stale` page, the pill also gives that age after "last". Before, the menu said
   "Last good end" with "none yet", and the pill of a cycle that runs gave no age. See [The state
   of the page](../development/observer-api.md#the-state-of-the-page).
-- **`compare --repave` sends another body for a move to another version.** The body names the
-  profile that the cluster runs, with the uid of the version in `replaceWithProfile` and each
-  pack of the version in `packValues`. The values are as the record holds them, with each
-  variable and macro as text. Palette then gives the values of the cluster to the variables of
-  the two sides. See [The body of a move](../commands/compare/repave.md#the-body-of-a-move).
-  - Before, the body named the version by its uid alone. Palette gave each variable of the
-    version its default. So a version with the OS and Kubernetes text of the cluster got a repave
-    at each key that reads a variable with another value on the cluster.
-  - When the move changes the version or the name of an OS or Kubernetes pack, the body names
-    the version by its uid, as before. Palette takes a pack with another tag from the profile that
-    the cluster runs, so only that body shows the new version.
-  - A version that reads a variable that the cluster does not give now can get a repave at that
-    key. The route of a cluster template takes the profiles by uid, as before.
-- **A key of the answer of Palette that reads a profile variable has a mark.** The `palette` line
-  gives `from a variable` after the key, and `paletteRepave.reasons[].variableKeys` lists the
-  key. See [A key from a variable](../commands/compare/repave.md#a-key-from-a-variable).
-- **A repave of Palette with a level below `may-repave` has a note of its own.** The note names
-  the answer of Palette and the level of the impact table, with no OS or Kubernetes change that
-  repaves. It replaces the note "the table does not describe its upgrade engine" for that case.
-  That note stays for a level of `repave` and no repave of Palette.
 
 ### For a user of the CI drop-ins
 

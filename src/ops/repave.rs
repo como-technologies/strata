@@ -14,7 +14,7 @@ use crate::api::{Palette, PaletteApi};
 use crate::closed_set::Open;
 use crate::diff::{ImpactLevel, PaletteRepave, Side};
 use crate::error::{Error, Result};
-use crate::json::{arr, opt_str, str_at};
+use crate::json::{arr, opt_str, set_at, str_at};
 use crate::model::cluster_template::ClusterTemplateRef;
 use crate::model::layer::Layer;
 use crate::reference::{Ref, name_version};
@@ -26,20 +26,22 @@ fn pack_value(p: &Pack) -> Value {
     json!({"name": p.name, "tag": p.tag, "type": p.kind, "values": p.values})
 }
 
+/// One profile of the body of `validate/packs` and `validate/repave`: the uid, with `packs` in
+/// `packValues`. The entry names a profile with no `packValues` by its uid alone.
+fn profile_entry(uid: &str, packs: Option<Vec<Value>>) -> Value {
+    match packs {
+        Some(packs) => json!({"uid": uid, "packValues": packs}),
+        None => json!({"uid": uid}),
+    }
+}
+
 /// The body of `validate/packs` and `validate/repave`: one profile for each uid of `uids`, in
-/// order. `values_of` gives the `packValues` of a profile. The body names a profile with no
-/// `packValues` by its uid alone.
+/// order. `entry_of` gives the entry of a profile, such as [`profile_entry`].
 fn profiles_body<'a>(
     uids: impl IntoIterator<Item = &'a str>,
-    values_of: impl Fn(&str) -> Option<Vec<Value>>,
+    entry_of: impl Fn(&str) -> Value,
 ) -> Value {
-    let profiles: Vec<Value> = uids
-        .into_iter()
-        .map(|uid| match values_of(uid) {
-            Some(packs) => json!({"uid": uid, "packValues": packs}),
-            None => json!({"uid": uid}),
-        })
-        .collect();
+    let profiles: Vec<Value> = uids.into_iter().map(entry_of).collect();
     json!({ "profiles": profiles })
 }
 
@@ -55,7 +57,7 @@ pub fn validate_body(running: &[AppliedProfile], target: &Snapshot) -> Value {
     let pack_values = || -> Vec<Value> { target.packs.iter().map(pack_value).collect() };
     if running.iter().any(|p| p.uid == uid) {
         return profiles_body(running.iter().map(|p| p.uid.as_str()), |running_uid| {
-            (running_uid == uid).then(pack_values)
+            profile_entry(running_uid, (running_uid == uid).then(pack_values))
         });
     }
     let replaced = AppliedProfile::replaced_by(running, &target.source);
@@ -63,7 +65,7 @@ pub fn validate_body(running: &[AppliedProfile], target: &Snapshot) -> Value {
         .iter()
         .filter(|p| Some(p.uid.as_str()) != replaced.map(|r| r.uid.as_str()))
         .map(|p| p.uid.as_str());
-    profiles_body(std::iter::once(uid).chain(kept), |_| None)
+    profiles_body(std::iter::once(uid).chain(kept), |u| profile_entry(u, None))
 }
 
 /// The body of `validate/repave` for a move of the cluster `doc` to `target`. It names the profile
@@ -90,17 +92,15 @@ fn move_body(doc: &Value, target: &Snapshot) -> Value {
     let Some(replaced) = replaced else {
         return validate_body(&running, target);
     };
-    let profiles: Vec<Value> = running
-        .iter()
-        .map(|p| {
-            if p.uid != replaced.uid {
-                return json!({"uid": p.uid});
-            }
-            let packs: Vec<Value> = target.packs.iter().map(pack_value).collect();
-            json!({"uid": p.uid, "replaceWithProfile": uid, "packValues": packs})
-        })
-        .collect();
-    json!({ "profiles": profiles })
+    profiles_body(running.iter().map(|p| p.uid.as_str()), |running_uid| {
+        if running_uid != replaced.uid {
+            return profile_entry(running_uid, None);
+        }
+        let packs = target.packs.iter().map(pack_value).collect();
+        let mut entry = profile_entry(running_uid, Some(packs));
+        set_at(&mut entry, &["replaceWithProfile"], json!(uid));
+        entry
+    })
 }
 
 /// True when the OS and Kubernetes packs of `target` have the names and the versions of those
@@ -477,12 +477,13 @@ fn pending_body(doc: &Value, pending: &Snapshot, source: &ClusterSource) -> Resu
         running.iter().map(|r| r.uid.as_str()),
         |uid| {
             let covered = source.profiles.iter().any(|p| p.uid == uid);
-            covered
+            let packs = covered
                 .then(|| {
                     let current = AppliedProfile::template_packs(doc, uid);
                     pending_packs(current, &pending.packs, &new_packs)
                 })
-                .flatten()
+                .flatten();
+            profile_entry(uid, packs)
         },
     ))
 }
@@ -676,7 +677,10 @@ mod tests {
     #[test]
     fn a_body_names_a_profile_with_no_pack_values_by_its_uid_alone() {
         let body = profiles_body(["p1", "p2", "p3"], |uid| {
-            (uid == "p2").then(|| vec![json!({"name": "kubernetes"})])
+            profile_entry(
+                uid,
+                (uid == "p2").then(|| vec![json!({"name": "kubernetes"})]),
+            )
         });
         assert_eq!(
             body,

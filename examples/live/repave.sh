@@ -289,13 +289,13 @@ if stage 10 "a move of cluster A to 1.0.1, which has the OS and Kubernetes text 
   N=$(out next_profile_uid)
   check move-record-before 0 "a record of 1.0.1 before the stage" -- "$strata" snapshot "$N" -o move-before.json
   check move-same 1 "#1134: compare --repave of cluster A with 1.0.1: one CSI value differs" -- \
-    "$strata" compare "cluster:$C/$release" "$N" --repave --json
+    "$strata" compare "$N" "cluster:$C/$release" --repave --json
   check move-same-says 0 "#1134: strata names 1.0.0 with replaceWithProfile 1.0.1 and the packs of 1.0.1: Palette says no repave" -- \
     jq -e '.paletteRepave | .required == false and .agrees == true' move-same.out
   check move-key-edit 0 "the Kubernetes pack of 1.0.1 gets one more kubeadm command, through the API" -- \
     "$live/api.sh" edit "$N" "$kubeadm_from" "$kubeadm_to"
   check move-key 1 "#1134: compare --repave of cluster A with the edited 1.0.1" -- \
-    "$strata" compare "cluster:$C/$release" "$N" --repave
+    "$strata" compare "$N" "cluster:$C/$release" --repave
   check move-key-says 0 "#1134: Palette names the pack, the reason, and the key" -- \
     grep -qxF "$kubeadm_repave" move-key.out
   check move-key-undo 0 "the Kubernetes pack of 1.0.1 back" -- "$live/api.sh" edit "$N" "$kubeadm_to" "$kubeadm_from"

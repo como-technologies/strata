@@ -999,7 +999,7 @@ console forwards to the mark until Palette starts the forward service again.
 | `validate-usage`, `validate-usage-says` | 2, 0 | #134: two profile versions and no cluster are a usage error for `--validate`. |
 | `var-record-before`, `var-command` | 0 | #132: the Kubernetes pack of 1.0.1 has the kubeadm command `chmod 600 /var/lib/kubelet/config.yaml` |
 | `var-record`, `var-in-values` | 0 | #132: with `next_variable` and `next_variable_in_values`, 1.0.1 has the profile variable `strata_mode`, default `600`, and the command reads it in place of `600` |
-| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.39.0 sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. No result yet for the new body. |
+| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.40.0 and before sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. No result yet for the new body. |
 | `var-none`, `var-default` | ? | #132: `tenant.sh repave` with `REPAVE_FORM=replace` sends the earlier body: the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1. With no variables, and with `strata_mode` `600`, Palette says repave: `PackValuesUpdated` for `kubeadmconfig.postKubeadmCommands` (recorded 1, 1) |
 | `var-control`, `var-control-says` | 1, 0 | #132: the same earlier body with `strata_mode` `644`: Palette says repave for `kubeadmconfig.postKubeadmCommands` |
 | `var-swap` | ? | #864: `tenant.sh repave` sends the body of a swap. It has the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. The code of Palette shows the same answer as `var-strata`. A live run gave `0`: Palette says no repave, as for `var-strata`. |
@@ -1024,7 +1024,7 @@ the kubeadm engine alone. The edit in place also opens an update notification fo
 
 In stage 8, `var-none`, `var-default`, and `var-control` give the same
 answer. So the value that the body gives a variable does not change the answer,
-and `compare --repave` sends no `variables[]`. The body of strata 0.39.0 and the
+and `compare --repave` sends no `variables[]`. The body of strata 0.40.0 and the
 earlier body of `tenant.sh` got two different answers for one move. This is the
 source for
 [A variable in a field that repaves](../internals/palette/profiles.md#a-variable-in-a-field-that-repaves).

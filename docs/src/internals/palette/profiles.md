@@ -1050,7 +1050,7 @@ about such a move:
 
 | The body of the request | The answer of Palette |
 | --- | --- |
-| The uid of 1.0.1 in place of 1.0.0, and the uid of the add-on profile of the cluster, with no `packValues` and no `variables[]`. `compare --repave` of strata 0.39.0 sent this body. | No repave. |
+| The uid of 1.0.1 in place of 1.0.0, and the uid of the add-on profile of the cluster, with no `packValues` and no `variables[]`. `compare --repave` of strata 0.40.0 and before sent this body. | No repave. |
 | The body of a swap: the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. It has no `variables[]`. `tenant.sh repave` sends this body. | No repave. |
 | The earlier body of `tenant.sh repave`: one profile, the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1, with no `variables[]`. `compare --repave` now sends this body, with the uid of the add-on profile too. | Repave: `PackValuesUpdated`, `kubernetes`, `kubeadmconfig.postKubeadmCommands`. |
 | The same, with `strata_mode` `600`, the default | The same repave. |

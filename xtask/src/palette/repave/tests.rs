@@ -16,7 +16,7 @@ use crate::palette::serve_on;
 use crate::tenant::{Tenant, file_route, manifests_route, profile_route, variables_route};
 
 /// The project of the tenant.
-const PROJECT: &str = "dev";
+const PROJECT: &str = "p-repave";
 /// The cluster, which runs [`RUNS`].
 const CLUSTER: &str = "c1a5000000000000000000c9";
 /// The version that the cluster runs. Its Kubernetes pack reads the variable `max_age`.
@@ -31,10 +31,20 @@ const VARIABLE: &str = "64e0000000000000000001a3";
 /// Another version with another Kubernetes version.
 const BUMP: &str = "64e0000000000000000001a4";
 
-/// The values of the Kubernetes pack: an argument of the API server reads the variable `max_age`.
-const K8S_VALUES: &str = "kubeadmconfig:\n  apiServer:\n    extraArgs:\n      \
-                          audit-log-maxage: \"{{ .spectro.var.max_age }}\"\n  \
-                          postKubeadmCommands:\n    - echo one\n";
+/// The macro of the variable `max_age`.
+fn max_age() -> String {
+    format!("{{{{ {VARIABLE_PREFIX}max_age }}}}")
+}
+
+/// The values of the Kubernetes pack, with the kubeadm command `command`. An argument of the API
+/// server reads the variable `max_age`.
+fn k8s_values(command: &str) -> String {
+    format!(
+        "kubeadmconfig:\n  apiServer:\n    extraArgs:\n      audit-log-maxage: \"{}\"\n  \
+         postKubeadmCommands:\n    - {command}\n",
+        max_age()
+    )
+}
 
 /// The value that the cluster gives `max_age`. Its default is another value.
 const CLUSTER_MAX_AGE: &str = "90";
@@ -76,15 +86,14 @@ fn publish(tenant: &Tenant, uid: &str, version: &str, k8s: (&str, &str), cni: &s
 /// each other version is published.
 fn tenant(dir: &Path) -> Tenant {
     let tenant = Tenant::new(dir, Path::new("/nowhere"));
-    let k8s = |values: &str| ("1.30.4", values.to_string());
-    let key = K8S_VALUES.replace("echo one", "echo two");
-    let variable = K8S_VALUES.replace("echo one", "echo {{ .spectro.var.max_age }}");
+    let k8s = |command: &str| ("1.30.4", k8s_values(command));
+    let variable = format!("echo {}", max_age());
     for (uid, version, (k8s_version, values), cni) in [
-        (RUNS, "1.0.0", k8s(K8S_VALUES), "a: 1\n"),
-        (SAME, "1.0.1", k8s(K8S_VALUES), "a: 2\n"),
-        (KEY, "1.0.2", k8s(&key), "a: 1\n"),
+        (RUNS, "1.0.0", k8s("echo one"), "a: 1\n"),
+        (SAME, "1.0.1", k8s("echo one"), "a: 2\n"),
+        (KEY, "1.0.2", k8s("echo two"), "a: 1\n"),
         (VARIABLE, "1.0.3", k8s(&variable), "a: 1\n"),
-        (BUMP, "1.0.4", ("1.31.0", K8S_VALUES.to_string()), "a: 1\n"),
+        (BUMP, "1.0.4", ("1.31.0", k8s_values("echo one")), "a: 1\n"),
     ] {
         publish(&tenant, uid, version, (k8s_version, &values), cni);
     }
@@ -157,7 +166,7 @@ fn said(reasons: &[PaletteRepaveReason]) -> Vec<(String, String, Vec<String>, Ve
 #[test]
 fn a_move_to_a_version_with_the_same_text_and_a_variable_of_the_cluster_repaves_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let tenant = tenant(&dir.path().join("tenant"));
+    let tenant = tenant(&dir.path().join("served"));
     let api = client(tenant.root());
     let palette = Palette::new(&api);
     let cluster = record(&tenant, dir.path(), None);
@@ -179,13 +188,13 @@ fn a_move_to_a_version_with_the_same_text_and_a_variable_of_the_cluster_repaves_
         [(
             "PackValuesUpdated".into(),
             "kubernetes".into(),
-            keys(&["kubeadmconfig.postKubeadmCommands"]),
+            keys(&[POST_KUBEADM_COMMANDS]),
             vec![],
         )]
     );
     // a command that reads the variable gets the value of the cluster, and strata marks its key
     let r = ask(VARIABLE);
-    let key = keys(&["kubeadmconfig.postKubeadmCommands"]);
+    let key = keys(&[POST_KUBEADM_COMMANDS]);
     assert_eq!(
         said(&r.reasons),
         [(
@@ -256,7 +265,7 @@ fn a_profile_that_the_cluster_runs_takes_the_sent_values_over_its_copy() {
         json!({"name": "no-such-pack", "tag": "1.0.0", "values": "d: 1"}),
     ];
     let packs = copy_with_sent(&copy, &sent, &published);
-    let names: Vec<&str> = packs.iter().map(|p| text(&p["name"])).collect();
+    let names: Vec<&str> = packs.iter().map(|p| str_at(p, "/name")).collect();
     assert_eq!(names, ["kubernetes", "cni-calico"]);
     assert_eq!(packs[0]["version"], "1.30.4");
     // no pack values: the copy
