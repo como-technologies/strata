@@ -25,7 +25,7 @@ use strata::api::{RawCluster, RawProfile};
 use strata::ops;
 use strata::snapshot::{Snapshot, Tool};
 
-use crate::pages::{BUILD_TEST_PAGE, book_file};
+use crate::pages::{BUILD_TEST_PAGE, book_file, output_file};
 use crate::routes::error_body;
 use crate::support::{AT, cluster_files, profile_files, raw_profile, scratch, utf8};
 use crate::{
@@ -208,7 +208,7 @@ fn short(relative: &str) -> Option<Vec<u8>> {
 
 /// The output `name` of the book without its first line, which is the command that wrote it.
 fn book_output(name: &str) -> Vec<u8> {
-    let bytes = file(&format!("docs/src/output/{name}.txt"));
+    let bytes = file(&output_file(name));
     let start = bytes.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1);
     bytes[start..].to_vec()
 }

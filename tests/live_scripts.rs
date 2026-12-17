@@ -512,10 +512,20 @@ fn tenant_digest(args: &[&str], routes: &[(&str, &str)], envs: &[(&str, &str)]) 
     }
 }
 
-const HELM_REGISTRY: (&str, &str) = (
-    "v1_registries_helm_r-helm",
-    r#"{"spec":{"endpoint":"https://charts.example.com/repo","auth":{"type":"noAuth"}}}"#,
-);
+/// The document of the Helm registry `r-helm`, at the route file of [`helm_registry_key`].
+const HELM_REGISTRY: &str =
+    r#"{"spec":{"endpoint":"https://charts.example.com/repo","auth":{"type":"noAuth"}}}"#;
+
+/// The name of the route file of the Helm registry `r-helm`.
+fn helm_registry_key() -> String {
+    Stage::route_key(&registry_route(RegistryKind::Helm, "r-helm"))
+}
+
+/// The name of the route file of the OCI registry `r-oci` of the type `basic`.
+fn oci_basic_key() -> String {
+    Stage::route_key(&oci_registry_route("r-oci", "basic"))
+}
+
 /// The summary of the OCI registries: a registry of packs, `r-oci`, and a registry of charts,
 /// `r-charts`.
 const OCI_SUMMARY: &str = r#"{"items":[
@@ -532,9 +542,10 @@ fn oci_summary_key() -> String {
 #[test]
 fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_registry() {
     let summary = oci_summary_key();
+    let (helm, basic) = (helm_registry_key(), oci_basic_key());
     let d = tenant_digest(
         &["helm", "r-helm", "nginx", "25.1.5"],
-        &[HELM_REGISTRY],
+        &[(helm.as_str(), HELM_REGISTRY)],
         &[],
     );
     assert_eq!(d.out.status.code(), Some(0), "{}", text(&d.out.stderr));
@@ -561,10 +572,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
             (summary.as_str(), OCI_SUMMARY),
-            (
-                "v1_registries_oci_r-oci_basic",
-                r#"{"spec":{"baseContentPath":"/team/"}}"#,
-            ),
+            (basic.as_str(), r#"{"spec":{"baseContentPath":"/team/"}}"#),
         ],
         &[],
     );
@@ -583,7 +591,7 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
             (summary.as_str(), OCI_SUMMARY),
-            ("v1_registries_oci_r-oci_basic", r#"{"spec":{}}"#),
+            (basic.as_str(), r#"{"spec":{}}"#),
         ],
         &[],
     );
@@ -598,6 +606,8 @@ fn tenant_sh_digest_reads_the_chart_archive_and_the_pack_manifest_from_the_regis
 #[test]
 fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     let summary = oci_summary_key();
+    let (helm, basic) = (helm_registry_key(), oci_basic_key());
+    let refused = format!("{helm}.status");
     let expect_2 = |d: &Digest, needle: &str| {
         assert_eq!(d.out.status.code(), Some(2), "{}", text(&d.out.stdout));
         assert!(
@@ -612,7 +622,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     let d = tenant_digest(
         &["helm", "r-helm", "nginx", "25.1.5"],
         &[(
-            "v1_registries_helm_r-helm",
+            helm.as_str(),
             r#"{"spec":{"endpoint":"https://charts.example.com","auth":{"type":"basic"}}}"#,
         )],
         &[],
@@ -622,7 +632,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
 
     let d = tenant_digest(
         &["helm", "r-helm", "nginx", "25.1.5"],
-        &[HELM_REGISTRY],
+        &[(helm.as_str(), HELM_REGISTRY)],
         &[("FAKE_HELM_FAIL", "1")],
     );
     expect_2(
@@ -632,7 +642,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
 
     let d = tenant_digest(
         &["helm", "r-helm", "nginx", "25.1.5"],
-        &[HELM_REGISTRY, ("v1_registries_helm_r-helm.status", "500")],
+        &[(helm.as_str(), HELM_REGISTRY), (refused.as_str(), "500")],
         &[],
     );
     expect_2(&d, "HTTP 500");
@@ -671,7 +681,7 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
         &["oci", "r-oci", "argocd", "10.4.0.1"],
         &[
             (summary.as_str(), OCI_SUMMARY),
-            ("v1_registries_oci_r-oci_basic", r#"{"spec":{}}"#),
+            (basic.as_str(), r#"{"spec":{}}"#),
         ],
         &[("FAKE_CRANE_FAIL", "1")],
     );
@@ -681,38 +691,51 @@ fn tenant_sh_digest_exits_2_when_the_registry_cannot_be_read() {
     expect_2(&tenant_digest(&["git", "r", "n", "1"], &[], &[]), "usage");
 }
 
-/// The sync route of `reg-1` for `FAKE_API_CURL`: Palette refuses the first `$SYNC_REFUSALS`
-/// requests with HTTP 500 and `OciSyncInProgress`, and takes each request after them.
-const FAKE_SYNC_ROUTE: &str = r#"#!/usr/bin/env bash
-key=v1_registries_oci_reg-1_ecr_sync
+/// The sync of the ECR registry `reg-1`.
+fn ecr_sync_route() -> String {
+    registry_sync_route(&oci_registry_route("reg-1", "ecr"))
+}
+
+/// The sync route of `reg-1` for `FAKE_API_CURL`, at the route file `key`. Palette refuses the
+/// first `$SYNC_REFUSALS` requests with HTTP 500 and `OciSyncInProgress`, and takes each request
+/// after them.
+fn fake_sync_route(key: &str) -> String {
+    format!(
+        r#"#!/usr/bin/env bash
+key={key}
 n=$(cat "$FAKE_ROUTES/$key.calls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_ROUTES/$key.calls"
-if [ "$n" -le "${SYNC_REFUSALS:-0}" ]; then
+if [ "$n" -le "${{SYNC_REFUSALS:-0}}" ]; then
   echo 500 > "$FAKE_ROUTES/$key.status"
-  echo '{"code":"OciSyncInProgress","message":"another sync process is already in progress"}'
+  echo '{{"code":"OciSyncInProgress","message":"another sync process is already in progress"}}'
 else
   rm -f "$FAKE_ROUTES/$key.status"
-  echo '{}'
+  echo '{{}}'
 fi
-"#;
+"#
+    )
+}
 
 #[test]
 fn api_sh_sync_waits_while_a_sync_of_the_registry_runs_and_asks_again() {
     let root = tempfile::tempdir().unwrap();
     let routes = root.path().join("routes");
     std::fs::create_dir(&routes).unwrap();
-    executable(
-        &routes.join("v1_registries_oci_reg-1_ecr_sync.sh"),
-        FAKE_SYNC_ROUTE,
-    );
+    let key = Stage::route_key(&ecr_sync_route());
+    executable(&routes.join(format!("{key}.sh")), &fake_sync_route(&key));
     // each read of the sync status gives a new run time, so the sync ends at once
     executable(
-        &routes.join("v1_registries_oci_reg-1_ecr_sync_status.sh"),
+        &routes.join(format!(
+            "{}.sh",
+            Stage::route_key(&registry_sync_status_route(&oci_registry_route(
+                "reg-1", "ecr"
+            )))
+        )),
         "#!/usr/bin/env bash\necho \"{\\\"status\\\":\\\"Completed\\\",\\\"lastRunTime\\\":\\\"$(date +%s%N)\\\"}\"\n",
     );
     let log = root.path().join("curl.log");
     let sync = |refusals: &str| {
         std::fs::write(&log, "").unwrap();
-        let _ = std::fs::remove_file(routes.join("v1_registries_oci_reg-1_ecr_sync.calls"));
+        let _ = std::fs::remove_file(routes.join(format!("{key}.calls")));
         run_live(
             "api.sh",
             &["sync-oci", "reg-1"],
@@ -720,12 +743,8 @@ fn api_sh_sync_waits_while_a_sync_of_the_registry_runs_and_asks_again() {
             &[("SYNC_WAIT", "0"), ("SYNC_REFUSALS", refusals)],
         )
     };
-    let posts = || {
-        lines_of(&log)
-            .iter()
-            .filter(|l| l.as_str() == "POST /v1/registries/oci/reg-1/ecr/sync")
-            .count()
-    };
+    let post = format!("{} {}", Method::Post, ecr_sync_route());
+    let posts = || lines_of(&log).iter().filter(|l| **l == post).count();
 
     // two refusals: the third request is taken, and the sync ends
     let o = sync("2");
@@ -748,17 +767,9 @@ fn api_sh_sync_waits_while_a_sync_of_the_registry_runs_and_asks_again() {
     );
 
     // each other refusal is an error at once
-    std::fs::remove_file(routes.join("v1_registries_oci_reg-1_ecr_sync.sh")).unwrap();
-    std::fs::write(
-        routes.join("v1_registries_oci_reg-1_ecr_sync"),
-        r#"{"code":"OciRegistryNotFound"}"#,
-    )
-    .unwrap();
-    std::fs::write(
-        routes.join("v1_registries_oci_reg-1_ecr_sync.status"),
-        "500",
-    )
-    .unwrap();
+    std::fs::remove_file(routes.join(format!("{key}.sh"))).unwrap();
+    std::fs::write(routes.join(&key), r#"{"code":"OciRegistryNotFound"}"#).unwrap();
+    std::fs::write(routes.join(format!("{key}.status")), "500").unwrap();
     let o = sync("0");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
     assert_eq!(posts(), 1);
@@ -920,6 +931,18 @@ jq -s '.[0] * {{listmeta: .[1].listmeta}}' "$FAKE_ROUTES/page-${{offset}}.json" 
     );
 }
 
+/// The queries of the pages of the pack listing at `offsets`, one on each line, of the pack `name`
+/// or of each pack. The stand-in of [`packs_pages`] keeps the queries in this form.
+fn pack_page_queries(name: Option<&str>, offsets: &[usize]) -> String {
+    offsets
+        .iter()
+        .map(|&offset| {
+            let route = pack_page_route(name, offset);
+            format!("{}\n", route.split_once('?').map_or("", |(_, query)| query))
+        })
+        .collect()
+}
+
 #[test]
 fn api_sh_packs_where_reads_a_page_at_a_time_and_stops_at_the_first_pack_that_matches() {
     let root = tempfile::tempdir().unwrap();
@@ -948,7 +971,7 @@ fn api_sh_packs_where_reads_a_page_at_a_time_and_stops_at_the_first_pack_that_ma
     );
     assert_eq!(
         text(&std::fs::read(routes.join("queries")).unwrap()),
-        "limit=100&offset=0\nlimit=100&offset=100\n",
+        pack_page_queries(None, &[0, 100]),
         "the page at offset 200 is not read: the match is on the page at offset 100"
     );
 }
@@ -978,7 +1001,7 @@ fn api_sh_packs_where_limits_the_listing_to_a_name_and_exits_1_when_no_pack_matc
     assert_eq!(text(&o.stdout), "", "no pack, no line");
     assert_eq!(
         text(&std::fs::read(routes.join("queries")).unwrap()),
-        "filters=spec.name=gloo&limit=100&offset=0\nfilters=spec.name=gloo&limit=100&offset=100\n",
+        pack_page_queries(Some("gloo"), &[0, 100]),
         "the name goes to Palette, and each page is read"
     );
 }
@@ -1002,8 +1025,9 @@ fn api_sh_packs_where_exits_2_when_palette_refuses_a_page() {
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
     assert!(
         text(&o.stderr).contains(&format!(
-            "{} {PACKS}?limit=100&offset=0 answered HTTP 500",
-            Method::Get
+            "{} {} answered HTTP 500",
+            Method::Get,
+            pack_page_route(None, 0)
         )),
         "{}",
         text(&o.stderr)
@@ -1031,7 +1055,11 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
         serde_json::json!({"items": [listed_pack("gloo", "1.2.18", "reg-pub")]}),
         serde_json::json!({}),
     );
-    std::fs::write(routes.join("v1_clusterprofiles"), r#"{"uid":"prof-9"}"#).unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(PROFILES)),
+        r#"{"uid":"prof-9"}"#,
+    )
+    .unwrap();
     std::fs::write(
         routes.join(Stage::route_key(&publish_route("prof-9"))),
         "{}",
@@ -1044,7 +1072,7 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
     .unwrap();
     let values = root.path().join("values.yaml");
     std::fs::write(&values, "a: 1\n").unwrap();
-    let sent = || read_json(&routes.join("sent/POST_v1_clusterprofiles"));
+    let sent = || read_json(&routes.join(Stage::sent_key(Method::Post.as_str(), PROFILES)));
 
     // pin-profile: the pack that the registry lists gives its uid, and the profile has the cloud
     let o = run_live(
@@ -1114,7 +1142,8 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
     );
 
     // a registry that lists no such version: exit 2, and no profile
-    let before = calls.matches("POST /v1/clusterprofiles").count();
+    let create = format!("{} {PROFILES}", Method::Post);
+    let before = calls.matches(&create).count();
     let o = run_live(
         "api.sh",
         &["probe-profile", "gloo", "reg-pub", "9.9.9"],
@@ -1128,7 +1157,7 @@ fn api_sh_pin_profile_and_probe_profile_send_the_same_shape_of_add_on_profile() 
         text(&o.stderr)
     );
     let calls = std::fs::read_to_string(root.path().join("curl.log")).unwrap();
-    assert_eq!(calls.matches("POST /v1/clusterprofiles").count(), before);
+    assert_eq!(calls.matches(&create).count(), before);
 }
 
 /// A script that uses the helpers of lib.sh the way a script of the live example does. It prints
@@ -1445,7 +1474,7 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
 }
 
 #[test]
-fn common_sh_defines_its_six_functions_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
+fn common_sh_defines_its_seven_functions_and_nothing_else_and_it_prints_nothing_when_a_script_sources_it()
  {
     // lib.sh stops on a stale binary of strata. common.sh is for a script that runs no strata, so
     // it holds no check
@@ -1468,8 +1497,8 @@ fn common_sh_defines_its_six_functions_and_nothing_else_and_it_prints_nothing_wh
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         text(&o.stdout),
-        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f usage\ndeclare -f var\n\
-         declare -f var_or_default\nThe demo of common.sh.\n\n  demo.sh\n"
+        "declare -f aws_text\ndeclare -f die\ndeclare -f pages\ndeclare -f prefixed_name\ndeclare -f usage\n\
+         declare -f var\ndeclare -f var_or_default\nThe demo of common.sh.\n\n  demo.sh\n"
     );
     assert_eq!(text(&o.stderr), "demo: it failed\n");
 }
@@ -1616,12 +1645,13 @@ fn the_functions_of_common_sh_are_defined_there_alone_and_the_scripts_that_use_t
 /// key, and HTTP 500 to a call with an `ApiKey` header.
 fn release_route(routes: &Path) {
     std::fs::create_dir_all(routes).unwrap();
+    let key = Stage::route_key(PALETTE_RELEASE);
     std::fs::write(
-        routes.join("v1_mgmt_app_version"),
+        routes.join(&key),
         r#"{"version":{"installedVersion":"4.10.17-patch.1"}}"#,
     )
     .unwrap();
-    std::fs::write(routes.join("v1_mgmt_app_version.keyed.status"), "500").unwrap();
+    std::fs::write(routes.join(format!("{key}.keyed.status")), "500").unwrap();
 }
 
 /// The key of Palette is in no argument of `curl`. A process shows its arguments in
@@ -1799,7 +1829,7 @@ fn builds_a_path_under(line: &str, folders: &[String]) -> bool {
 fn builds_a_registry_path(line: &str) -> bool {
     let folders: Vec<String> = RegistryKind::ALL
         .iter()
-        .map(|kind| format!("/v1/registries/{}/", kind.as_str()))
+        .map(|kind| format!("{}/", registries_route(*kind)))
         .collect();
     builds_a_path_under(line, &folders)
 }
@@ -1915,8 +1945,11 @@ fn api_sh_app_version_sends_no_key_and_no_project_header_with_no_key() {
     let root = tempfile::tempdir().unwrap();
     let routes = root.path().join("routes");
     release_route(&routes);
-    let request =
-        || std::fs::read_to_string(routes.join("sent/GET_v1_mgmt_app_version.request")).unwrap();
+    let file = format!(
+        "{}.request",
+        Stage::sent_key(Method::Get.as_str(), PALETTE_RELEASE)
+    );
+    let request = || std::fs::read_to_string(routes.join(&file)).unwrap();
 
     let o = run_live("api.sh", &["app-version", "--no-key"], root.path(), &[]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
@@ -1932,7 +1965,10 @@ fn api_sh_app_version_sends_no_key_and_no_project_header_with_no_key() {
     let o = run_live("api.sh", &["app-version"], root.path(), &[]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
     assert!(
-        text(&o.stderr).contains("GET /v1/mgmt/app/version answered HTTP 500"),
+        text(&o.stderr).contains(&format!(
+            "{} {PALETTE_RELEASE} answered HTTP 500",
+            Method::Get
+        )),
         "{}",
         text(&o.stderr)
     );
@@ -2005,10 +2041,16 @@ fn api_sh_get_status_prints_the_status_and_the_body_of_each_answer_and_exits_0()
 fn api_sh_registry_path_prints_the_path_of_each_kind_and_refuses_another_kind() {
     let root = tempfile::tempdir().unwrap();
     for (kind, path) in [
-        ("oci-ecr", "/v1/registries/oci/r-1/ecr"),
-        ("oci-basic", "/v1/registries/oci/r-1/basic"),
-        ("helm", "/v1/registries/helm/r-1"),
-        ("pack", "/v1/registries/pack/r-1"),
+        ("oci-ecr", oci_registry_route("r-1", "ecr")),
+        ("oci-basic", oci_registry_route("r-1", "basic")),
+        (
+            RegistryKind::Helm.as_str(),
+            registry_route(RegistryKind::Helm, "r-1"),
+        ),
+        (
+            RegistryKind::Pack.as_str(),
+            registry_route(RegistryKind::Pack, "r-1"),
+        ),
     ] {
         let o = run_live("api.sh", &["registry-path", kind, "r-1"], root.path(), &[]);
         assert_eq!(o.status.code(), Some(0), "{kind}: {}", text(&o.stderr));
@@ -2047,7 +2089,7 @@ fn release_sh_expects_the_release_with_no_key_and_a_refusal_with_the_key() {
     // Palette answers a call with the key too: the run fails on the refusal
     let stage = Stage::new(baseline_outputs());
     release_route(&stage.path("routes"));
-    std::fs::remove_file(stage.path("routes/v1_mgmt_app_version.keyed.status")).unwrap();
+    std::fs::remove_file(stage.answer_file(PALETTE_RELEASE, ".keyed.status")).unwrap();
     let (o, steps) = stage.run("release.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
     failed(&steps, &["release-with-key"]);
@@ -2055,7 +2097,7 @@ fn release_sh_expects_the_release_with_no_key_and_a_refusal_with_the_key() {
     // Palette refuses a call with no key: the run fails on the release
     let stage = Stage::new(baseline_outputs());
     release_route(&stage.path("routes"));
-    std::fs::write(stage.path("routes/v1_mgmt_app_version.status"), "500").unwrap();
+    std::fs::write(stage.answer_file(PALETTE_RELEASE, ".status"), "500").unwrap();
     let (o, steps) = stage.run("release.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
     failed(&steps, &["release-no-key"]);
@@ -4114,6 +4156,13 @@ impl Stage {
         format!("sent/{method}_{}", Self::route_key(path))
     }
 
+    /// The file under `routes` of the route `path`, with `end` after its key. With the end `.sh`, a
+    /// script writes the answer. With `.status`, the file holds the status of the answer.
+    fn answer_file(&self, path: &str, end: &str) -> PathBuf {
+        self.path("routes")
+            .join(format!("{}{end}", Self::route_key(path)))
+    }
+
     /// Palette answers `path`, such as `/v1/spectroclusters/c-a`, with `body` and status 200.
     fn route(&self, path: &str, body: &str) {
         std::fs::write(
@@ -5268,13 +5317,9 @@ fn pool_entity() -> serde_json::Value {
             "isControlPlane": false, "labels": ["worker"]}})
 }
 
-/// The pool `worker-pool` of the cloud config `cc-1` of [`pool_stage`]. Only `tiers.sh` sends it, so
-/// no helper of the routes gives it, and it starts from [`cloud_config_route`].
+/// The pool `worker-pool` of the cloud config `cc-1` of [`pool_stage`].
 fn worker_pool_route() -> String {
-    format!(
-        "{}/machinePools/worker-pool",
-        cloud_config_route(Cloud::Aws.as_str(), "cc-1")
-    )
+    machine_pool_route(Cloud::Aws.as_str(), "cc-1", "worker-pool")
 }
 
 /// A stage of tiers.sh stage 7. Cluster A has the cloud config `cc-1`, whose worker pool takes
@@ -5457,7 +5502,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
     let mut stage = Stage::new(serde_json::json!({"project_uid": "p-1"}));
     // each create gives the next uid: ap-1, then ap-2
     executable(
-        &stage.path("routes/v1_appProfiles.sh"),
+        &stage.answer_file(APP_PROFILES, ".sh"),
         "#!/usr/bin/env bash\nn=$(( $(cat \"$FAKE_ROUTES/n\" 2> /dev/null || echo 0) + 1 ))\necho $n > \"$FAKE_ROUTES/n\"\necho \"{\\\"uid\\\":\\\"ap-$n\\\"}\"\n",
     );
     stage.route(
@@ -5505,7 +5550,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
         ],
     );
     let creates: Vec<_> = stage
-        .sent("POST", "/v1/appProfiles")
+        .sent(Method::Post.as_str(), APP_PROFILES)
         .iter()
         .map(|b| {
             b["spec"]["template"]["appTiers"]
@@ -5524,7 +5569,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
         ],
         "the same two tiers, with the orders in the other order"
     );
-    let bodies = stage.sent("POST", "/v1/appProfiles");
+    let bodies = stage.sent(Method::Post.as_str(), APP_PROFILES);
     assert_eq!(
         bodies[0]["spec"]["template"]["appTiers"],
         bodies[1]["spec"]["template"]["appTiers"]
@@ -5684,9 +5729,10 @@ fn registry_stage(more: serde_json::Value) -> Stage {
     // the profile route of the stand-in keeps the flag, so the wait for the clear ends at once
     stage.env("INVALID_MINUTES", "0");
     // each read of the sync status gives a new run time, so each sync ends at once
-    stage.route("/v1/registries/oci/reg-1/ecr/sync", "{}");
+    stage.route(&ecr_sync_route(), "{}");
+    let status = registry_sync_status_route(&oci_registry_route("reg-1", "ecr"));
     executable(
-        &stage.path("routes/v1_registries_oci_reg-1_ecr_sync_status.sh"),
+        &stage.path(&format!("routes/{}.sh", Stage::route_key(&status))),
         "#!/usr/bin/env bash\necho \"{\\\"status\\\":\\\"Completed\\\",\\\"lastRunTime\\\":\\\"$(date +%s%N)\\\"}\"\n",
     );
     stage.route(
@@ -5805,7 +5851,7 @@ fn registry_sh_step_3b_deletes_the_tag_that_the_profile_pins_and_pushes_it_again
 fn registry_sh_step_4b_pins_a_profile_with_values_of_its_own_under_the_floating_tag_and_runs_behind()
  {
     let mut stage = registry_stage(serde_json::json!({}));
-    stage.route("/v1/clusterprofiles", r#"{"uid":"fm-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"fm-1"}"#);
     stage.route(&publish_route("fm-1"), "{}");
     let pack = PackFixture::new(
         "strata-live-pack",
@@ -5848,7 +5894,11 @@ fn registry_sh_step_4b_pins_a_profile_with_values_of_its_own_under_the_floating_
         ],
     );
     // the profile pins the build of 1.0.1 under the floating tag, with the changed values
-    let sent = read_json(&stage.path("routes/sent/POST_v1_clusterprofiles"));
+    let sent = read_json(
+        &stage
+            .path("routes")
+            .join(Stage::sent_key(Method::Post.as_str(), PROFILES)),
+    );
     let pack = &sent["spec"]["template"]["packs"][0];
     assert_eq!(pack["tag"], "1.0.x", "{sent}");
     assert_eq!(pack["uid"], "pk-101", "{sent}");
@@ -6200,7 +6250,7 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
         &pack_listing_answer(serde_json::json!([pack.summary(&[])])).to_string(),
     );
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
-    stage.route("/v1/clusterprofiles", r#"{"uid":"lp-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"lp-1"}"#);
     stage.route(&publish_route("lp-1"), "{}");
     stage.route(
         &profile_route("lp-1"),
@@ -6239,9 +6289,9 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
     );
     let wilma = std::fs::read_to_string(stage.path("out/strata-validate-wilma.yaml")).unwrap();
     assert!(wilma.contains("    layer: csi\n"), "{wilma}");
-    let validate = &stage.sent("POST", PROFILE_VALIDATE_PACKS)[0];
+    let validate = &stage.sent(Method::Post.as_str(), PROFILE_VALIDATE_PACKS)[0];
     assert_eq!(validate["packs"][0]["layer"], "csi", "{validate}");
-    let create = &stage.sent("POST", "/v1/clusterprofiles")[0]["spec"]["template"]["packs"][0];
+    let create = &stage.sent(Method::Post.as_str(), PROFILES)[0]["spec"]["template"]["packs"][0];
     assert_eq!(
         (
             &create["name"],
@@ -6265,11 +6315,11 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
 #[test]
 fn validate_packs_sh_creates_no_profile_unless_stage_4_is_given() {
     let stage = Stage::new(serde_json::json!({}));
-    stage.route("/v1/clusterprofiles", r#"{"uid":"lp-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"lp-1"}"#);
 
     let (_, steps) = stage.run("validate-packs.sh", &[]);
     assert!(!steps.contains("layer"), "{steps}");
-    assert!(stage.sent("POST", "/v1/clusterprofiles").is_empty());
+    assert!(stage.sent(Method::Post.as_str(), PROFILES).is_empty());
 }
 
 #[test]
@@ -6328,7 +6378,7 @@ fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_with
             "var-swap",
         ],
     );
-    let sent = stage.sent("POST", &validate);
+    let sent = stage.sent(Method::Post.as_str(), &validate);
     let variables: Vec<_> = sent
         .iter()
         .map(|b| b["profiles"][0]["variables"].clone())
@@ -6511,7 +6561,7 @@ fn tag_only_sh_stage_2_asks_the_repave_route_with_each_body_about_the_change_of_
     // itself. In stage 4, the cluster of the stand-in still runs 1.0.0, so the swap of the move
     // back stops. The last question is the earlier body of the move back
     let bodies: Vec<serde_json::Value> = stage
-        .sent("POST", &validate)
+        .sent(Method::Post.as_str(), &validate)
         .iter()
         .map(|b| {
             let profiles = b["profiles"].as_array().unwrap();
@@ -6542,6 +6592,7 @@ fn tag_only_sh_stage_2_asks_the_repave_route_with_each_body_about_the_change_of_
 /// forward of Palette keeps the address that it read.
 fn fake_console_forward() -> String {
     let asked = Stage::sent_key(Method::Post.as_str(), &cluster_validate_repave_route("v-1"));
+    let forward = Stage::route_key(&tenant_app_route("f-1"));
     format!(
         r#"#!/usr/bin/env bash
 sent="$FAKE_ROUTES/{asked}"
@@ -6554,7 +6605,7 @@ else
   left=${{FORWARD_KEEPS:-0}}
 fi
 echo "$status $left" > "$kept"
-echo "$status" > "$FAKE_ROUTES/v1_tenantApps_f-1_.status"
+echo "$status" > "$FAKE_ROUTES/{forward}.status"
 echo console
 "#
     )
@@ -6580,16 +6631,21 @@ fn vmo_stage(cluster: &str) -> Stage {
     stage.env("VMO_CLUSTER", "v-1");
     stage.env("VMO_WAIT", "0");
     stage.route(&cluster_route("v-1"), cluster);
+    let endpoint = format!(
+        "https://console.example{}",
+        tenant_app_route("f-1").trim_end_matches('/')
+    );
     stage.route(
         &cluster_summary_route("v-1"),
-        r#"{"status":{"addOnServices":[{"name":"vm-dashboard","endpoint":"https://console.example/v1/tenantApps/f-1"}]}}"#,
+        &serde_json::json!({"status": {"addOnServices": [{"name": "vm-dashboard", "endpoint": endpoint}]}})
+            .to_string(),
     );
     stage.route(
         &cluster_validate_repave_route("v-1"),
         &no_repave().to_string(),
     );
     executable(
-        &stage.path("routes/v1_tenantApps_f-1_.sh"),
+        &stage.answer_file(&tenant_app_route("f-1"), ".sh"),
         &fake_console_forward(),
     );
     stage
@@ -6600,7 +6656,7 @@ fn console_reads(stage: &Stage) -> Vec<String> {
     std::fs::read_to_string(stage.path("routes/sent/curl.args"))
         .unwrap()
         .lines()
-        .filter(|l| l.contains("tenantApps"))
+        .filter(|l| l.contains(&tenant_app_route("f-1")))
         .map(str::to_string)
         .collect()
 }
@@ -6636,7 +6692,7 @@ fn repave_sh_stage_9_reads_the_console_address_before_and_after_a_question_with_
             "vmo-back",
         ],
     );
-    let sent = stage.sent("POST", &cluster_validate_repave_route("v-1"));
+    let sent = stage.sent(Method::Post.as_str(), &cluster_validate_repave_route("v-1"));
     assert_eq!(
         sent[0],
         serde_json::json!({"profiles": [
@@ -6743,19 +6799,18 @@ fn repave_sh_stage_9_stops_before_the_first_question_when_a_check_before_it_fail
     let masked = VMO_CLUSTER.replace(r#"consoleBaseAddress: \"\""#, &console_address_line(MASKED));
     assert_ne!(masked, VMO_CLUSTER);
     let console = fake_console_forward();
+    let gone = format!(
+        "#!/usr/bin/env bash\necho 404 > \"$FAKE_ROUTES/{}.status\"\necho '{{\"message\":\"foreq not found for hash\"}}'\n",
+        Stage::route_key(&tenant_app_route("f-1"))
+    );
     for (cluster, forward, fails, reads) in [
         (template.as_str(), console.as_str(), "vmo-runs", 0),
         (dashboard.as_str(), console.as_str(), "vmo-runs", 0),
         (masked.as_str(), console.as_str(), "vmo-clear", 0),
-        (
-            VMO_CLUSTER,
-            "#!/usr/bin/env bash\necho 404 > \"$FAKE_ROUTES/v1_tenantApps_f-1_.status\"\necho '{\"message\":\"foreq not found for hash\"}'\n",
-            "vmo-before",
-            1,
-        ),
+        (VMO_CLUSTER, gone.as_str(), "vmo-before", 1),
     ] {
         let stage = vmo_stage(cluster);
-        executable(&stage.path("routes/v1_tenantApps_f-1_.sh"), forward);
+        executable(&stage.answer_file(&tenant_app_route("f-1"), ".sh"), forward);
         let (o, steps) = stage.run("repave.sh", &["9"]);
         assert_ne!(o.status.code(), Some(0), "{steps}");
         failed(&steps, &[fails]);
@@ -6768,7 +6823,7 @@ fn repave_sh_stage_9_stops_before_the_first_question_when_a_check_before_it_fail
         );
         assert!(
             stage
-                .sent("POST", &cluster_validate_repave_route("v-1"))
+                .sent(Method::Post.as_str(), &cluster_validate_repave_route("v-1"))
                 .is_empty(),
             "{fails}: no question"
         );
@@ -6993,7 +7048,7 @@ fn template_sh_stage_4_builds_a_cluster_in_the_template_and_asks_the_route_of_th
         "the cluster goes before the next stage, and the template stays: {applies:?}"
     );
 
-    let asked = stage.sent("POST", &validate);
+    let asked = stage.sent(Method::Post.as_str(), &validate);
     assert_eq!(asked.len(), 1, "the route of the cluster, once: {asked:?}");
     assert_eq!(
         (
@@ -7135,7 +7190,7 @@ fn order_append_stage(order: StoredOrder) -> Stage {
         stage.route(&manifests_route(uid), "{}");
     }
     stage.route(&cluster_manifests_route("c-a"), "{}");
-    stage.route("/v1/clusterprofiles", r#"{"uid":"x-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"x-1"}"#);
     stage.route(&publish_route("x-1"), "{}");
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
     stage
@@ -7314,6 +7369,12 @@ fn vars_or_defaults(tfvars: &Path, names: &[&str]) -> String {
         .iter()
         .map(|name| format!("var_or_default {name}"))
         .collect();
+    common_sh(tfvars, &calls)
+}
+
+/// The output of the lines `calls`, which call the functions of `common.sh`, with the file of
+/// variables `tfvars`.
+fn common_sh(tfvars: &Path, calls: &[String]) -> String {
     let o = Command::new("bash")
         .arg("-c")
         .arg(format!(
@@ -7446,6 +7507,93 @@ fn no_live_script_gives_a_variable_the_default_name_of_a_cluster_of_the_variable
                 }
                 let code = std::fs::read_to_string(&path).unwrap();
                 for line in code_lines(&code).filter(|line| gives_value(line, &name)) {
+                    copies.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(copies.is_empty(), "{copies:#?}");
+}
+
+/// The end of each name that OpenTofu builds from `name_prefix` in `terraform/`, after the prefix,
+/// such as `-addon` of `${var.name_prefix}-addon`. A name that holds another expression, such as
+/// `-oci-${each.key}`, is out.
+fn names_after_prefix() -> std::collections::BTreeSet<String> {
+    let mark = "${var.name_prefix}";
+    let mut names = std::collections::BTreeSet::new();
+    for path in walk(&live_script("terraform")) {
+        if path.extension().is_none_or(|e| e != "tf") {
+            continue;
+        }
+        let code = std::fs::read_to_string(&path).unwrap();
+        for (at, _) in code.match_indices(mark) {
+            let rest = &code[at + mark.len()..];
+            let end = rest
+                .find(|c: char| !name_char(c) && !['-', '/'].contains(&c))
+                .unwrap_or(rest.len());
+            if end > 0 && !rest[end..].starts_with("${") {
+                names.insert(rest[..end].to_string());
+            }
+        }
+    }
+    names
+}
+
+/// `prefixed_name` of `common.sh` builds a name that OpenTofu builds from `name_prefix`: from the
+/// prefix of `terraform.tfvars`, or else from the default of `terraform/variables.tf` (#1120).
+#[test]
+fn prefixed_name_builds_a_name_of_opentofu_from_name_prefix() {
+    let default = variable_default("terraform", "name_prefix").expect("a default");
+    let dir = tempfile::tempdir().unwrap();
+    let tfvars = dir.path().join("terraform.tfvars");
+    for (vars, prefix) in [
+        ("", default.as_str()),
+        ("name_prefix = \"pebbles\"\n", "pebbles"),
+    ] {
+        std::fs::write(&tfvars, vars).unwrap();
+        let calls = ["prefixed_name addon", "prefixed_name eks"].map(str::to_string);
+        assert_eq!(
+            common_sh(&tfvars, &calls),
+            format!("{prefix}-addon\n{prefix}-eks\n"),
+            "{vars:?}"
+        );
+    }
+}
+
+/// With the prefix `pebbles` in `terraform.tfvars`, who.sh names its add-on `pebbles-addon`, as
+/// OpenTofu does. So a script takes the name from `prefixed_name`, and not from a copy (#1120).
+#[test]
+fn who_sh_names_the_add_on_from_the_prefix_of_the_variables_of_opentofu() {
+    let mut stage = no_audit_stage();
+    let tfvars = stage.path("terraform.tfvars");
+    std::fs::write(&tfvars, "name_prefix = \"pebbles\"\n").unwrap();
+    stage.env("TFVARS", tfvars.to_str().unwrap());
+    stage.run("who.sh", &["3"]);
+    let summary = std::fs::read_to_string(stage.path("out/summary.md")).unwrap();
+    assert!(summary.contains("`pebbles-addon@1.0.0`"), "{summary}");
+}
+
+/// No live script writes a name that OpenTofu builds from `name_prefix`, such as
+/// `strata-live-addon`. Each script builds the name with `prefixed_name` of `common.sh` (#1120).
+#[test]
+fn no_live_script_writes_a_name_that_opentofu_builds_from_name_prefix() {
+    let prefix = variable_default("terraform", "name_prefix").expect("a default");
+    let names: Vec<String> = names_after_prefix()
+        .iter()
+        .map(|name| format!("{prefix}{name}"))
+        .collect();
+    for end in ["-addon", "-profile", "-registries", "-eks"] {
+        assert!(names.contains(&format!("{prefix}{end}")), "{names:?}");
+    }
+    let mut copies = Vec::new();
+    for dir in ["examples/live", "deploy"] {
+        for path in walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)) {
+            if path.extension().is_none_or(|e| e != "sh") {
+                continue;
+            }
+            let code = std::fs::read_to_string(&path).unwrap();
+            for line in code_lines(&code) {
+                if names.iter().any(|name| whole_word(line, name, &['-'])) {
                     copies.push(format!("{}: {line}", path.display()));
                 }
             }
@@ -8387,7 +8535,7 @@ fn unpublished_stage(un_published: bool) -> Stage {
         &manifests_route("ad-1"),
         &draft_manifests("strata-live-addon", "config"),
     );
-    stage.route("/v1/clusterprofiles", r#"{"uid":"un-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"un-1"}"#);
     stage.route(
         PROFILE_LISTING,
         r#"{"items":[{"metadata":{"name":"strata-live-unpublished","uid":"un-1"}}]}"#,
@@ -8410,7 +8558,7 @@ fn draft_sh_creates_a_version_with_no_publish_lists_it_as_a_draft_and_deletes_it
             "unpublished-delete",
         ],
     );
-    let posts = stage.sent("POST", "/v1/clusterprofiles");
+    let posts = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
     let post = &posts[0];
     assert_eq!(
@@ -8503,7 +8651,7 @@ fn scope_stage(tenant_scope: &str) -> Stage {
         &manifests_route("r-1"),
         r#"{"metadata":{},"spec":{"packs":[]}}"#,
     );
-    stage.route("/v1/clusterprofiles", r#"{"uid":"t-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"t-1"}"#);
     stage.route(&publish_route("t-1"), "{}");
     stage.route(
         &profile_route("t-1"),
@@ -8609,7 +8757,7 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
     // the create and the publish go to tenant scope: no ProjectUid header
     let publish = publish_route("t-1");
     for (method, path) in [
-        (Method::Post.as_str(), "/v1/clusterprofiles"),
+        (Method::Post.as_str(), PROFILES),
         ("PATCH", publish.as_str()),
     ] {
         let sent = last_request(&stage, method, path);
@@ -8618,7 +8766,7 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
             "{method} {path}: {sent}"
         );
     }
-    let posts = stage.sent("POST", "/v1/clusterprofiles");
+    let posts = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
     assert_eq!(
         posts[0]["metadata"],
@@ -8718,7 +8866,7 @@ fn projects_stage(chain: [&str; 2]) -> Stage {
         &manifests_route("r-1"),
         r#"{"metadata":{},"spec":{"packs":[]}}"#,
     );
-    stage.route("/v1/clusterprofiles", r#"{"uid":"c-1"}"#);
+    stage.route(PROFILES, r#"{"uid":"c-1"}"#);
     stage.route(&publish_route("c-1"), "{}");
     stage.route(&profile_route("c-1"), "{}");
     stage.strata(
@@ -8836,7 +8984,7 @@ fn projects_sh_copies_the_release_into_the_second_project_and_checks_each_side()
     );
     let (publish, copy) = (publish_route("c-1"), profile_route("c-1"));
     for (method, path) in [
-        (Method::Post.as_str(), "/v1/clusterprofiles"),
+        (Method::Post.as_str(), PROFILES),
         ("PATCH", publish.as_str()),
         ("DELETE", copy.as_str()),
     ] {
@@ -8846,7 +8994,7 @@ fn projects_sh_copies_the_release_into_the_second_project_and_checks_each_side()
             "{method} {path}: {sent}"
         );
     }
-    let posts = stage.sent("POST", "/v1/clusterprofiles");
+    let posts = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
     assert_eq!(
         posts[0]["metadata"],
@@ -8991,20 +9139,28 @@ fn registry_kinds_stage(packs: &str) -> Stage {
             ("spectro", reads_password),
         ],
     );
-    stage.route("/v1/registries/pack", r#"{"uid":"reg-packs"}"#);
+    stage.route(
+        &registries_route(RegistryKind::Pack),
+        r#"{"uid":"reg-packs"}"#,
+    );
     stage.strata("packs strata-live-zarf *", 0, packs);
     stage
 }
 
 /// The create of a pack registry: the uid `reg-slash` for a name with a `/`, and `reg-packs` for
 /// each other name.
-const SLASH_REGISTRY_CREATE: &str = r#"#!/usr/bin/env bash
-if jq -e '.metadata.name | contains("/")' "$FAKE_ROUTES/sent/POST_v1_registries_pack" > /dev/null; then
-  echo '{"uid":"reg-slash"}'
+fn slash_registry_create() -> String {
+    let sent = Stage::sent_key(Method::Post.as_str(), &registries_route(RegistryKind::Pack));
+    format!(
+        r#"#!/usr/bin/env bash
+if jq -e '.metadata.name | contains("/")' "$FAKE_ROUTES/{sent}" > /dev/null; then
+  echo '{{"uid":"reg-slash"}}'
 else
-  echo '{"uid":"reg-packs"}'
+  echo '{{"uid":"reg-packs"}}'
 fi
-"#;
+"#
+    )
+}
 
 /// The registry listing after the create of `strata-live/packs` in stage 1: the two registries
 /// over the Spectro pack registry.
@@ -9016,12 +9172,13 @@ const SLASH_LISTING: &str = r#"{"items":[{"name":"strata-live-packs","uid":"reg-
 /// of the pack. The test gives the answer to the ref of the pack with no registry.
 fn registry_kinds_slash_stage() -> Stage {
     let mut stage = registry_kinds_stage("");
+    let create = Stage::route_key(&registries_route(RegistryKind::Pack));
     executable(
-        &stage.path("routes/v1_registries_pack.sh"),
-        SLASH_REGISTRY_CREATE,
+        &stage.path(&format!("routes/{create}.sh")),
+        &slash_registry_create(),
     );
     stage.route(REGISTRY_LISTING, SLASH_LISTING);
-    stage.route("/v1/registries/pack/reg-slash", "{}");
+    stage.route(&registry_route(RegistryKind::Pack, "reg-slash"), "{}");
     stage.strata(
         "snapshot pack:reg-slash/strata-live-pack@1.0.0 *",
         0,
@@ -9060,7 +9217,7 @@ fn registry_kinds_sh_names_a_registry_with_a_slash_in_its_name_by_its_uid_and_re
     );
     let calls = lines_of(&stage.path("curl.log"));
     let deletes = |uid: &str| {
-        let line = format!("DELETE /v1/registries/pack/{uid}");
+        let line = format!("DELETE {}", registry_route(RegistryKind::Pack, uid));
         calls.iter().filter(|l| **l == line).count()
     };
     assert_eq!(
@@ -10538,6 +10695,15 @@ fn answer_aws_validate(stage: &Stage, status: &str, body: &str) {
     .unwrap();
 }
 
+/// The start of the line of `steps.log` for the case `case`, which route-bodies.sh skips. Palette
+/// refuses the create of its profile with `pack`, with HTTP 500 and the code `code`.
+fn refused_create(case: &str, pack: &str, code: &str) -> String {
+    format!(
+        "skipped {case}: Palette refuses the profile with {pack}: api.sh: {} {PROFILES} answered HTTP 500: {{\"code\":\"{code}\"",
+        Method::Post
+    )
+}
+
 /// A stage of route-bodies.sh in a lab on AWS. The lab has the account `lab-aws`, the release
 /// profile `r-1` on AWS, the registry `Public Repo`, the packs `packs`, and the VPCs `LAB_VPCS`.
 /// Palette makes a profile for each `POST /v1/clusterprofiles` with the uid `uid-<name>`, and
@@ -10556,7 +10722,7 @@ fn route_bodies_stage(packs: &str, takes: &[&str]) -> Stage {
     .unwrap();
     stage.env("TFVARS", tfvars.to_str().unwrap());
     stage.route(
-        "/v1/cloudaccounts/summary",
+        CLOUD_ACCOUNT_SUMMARY,
         r#"{"items":[{"kind":"aws","metadata":{"name":"lab-aws","uid":"acc-1"}}]}"#,
     );
     stage.route(&profile_route("r-1"), RELEASE_ON_AWS);
@@ -10569,8 +10735,11 @@ fn route_bodies_stage(packs: &str, takes: &[&str]) -> Stage {
     stage.route(PROFILE_LISTING, r#"{"items":[]}"#);
     stage.route(PACKS, packs);
     executable(
-        &stage.path("routes/v1_clusterprofiles.sh"),
-        "#!/usr/bin/env bash\njq -c '{uid: (\"uid-\" + .metadata.name)}' \"$FAKE_ROUTES/sent/POST_v1_clusterprofiles\"\n",
+        &stage.answer_file(PROFILES, ".sh"),
+        &format!(
+            "#!/usr/bin/env bash\njq -c '{{uid: (\"uid-\" + .metadata.name)}}' \"$FAKE_ROUTES/{}\"\n",
+            Stage::sent_key(Method::Post.as_str(), PROFILES)
+        ),
     );
     // the copy of the release profile for the case of the variable reads its manifests
     stage.route(&manifests_route("r-1"), r#"{"spec":{"packs":[]}}"#);
@@ -10715,7 +10884,7 @@ fn route_bodies_sh_runs_validate_route_on_the_bodies_while_the_profiles_live_and
     let mut overlap = read_json(&cidr_file);
     overlap["spec"]["profiles"] = cidr["spec"]["profiles"].clone();
     assert_eq!(variable, overlap, "nothing else changes");
-    let mut posted = stage.sent("POST", "/v1/clusterprofiles");
+    let mut posted = stage.sent(Method::Post.as_str(), PROFILES);
     let copy = posted
         .pop()
         .expect("the copy is the last profile that the script makes");
@@ -10797,10 +10966,8 @@ fn route_bodies_sh_runs_validate_route_on_the_bodies_while_the_profiles_live_and
     // validate-route.sh sends each body after the last create and before the first delete, so
     // Palette still holds each profile. A case passes only when its profile is there.
     let log = lines_of(&stage.path("curl.log"));
-    let last_create = log
-        .iter()
-        .rposition(|l| l == "POST /v1/clusterprofiles")
-        .unwrap();
+    let create = format!("{} {PROFILES}", Method::Post);
+    let last_create = log.iter().rposition(|l| *l == create).unwrap();
     let first_delete = log.iter().position(|l| l.starts_with("DELETE ")).unwrap();
     let sent: Vec<usize> = (0..log.len())
         .filter(|&i| log[i].starts_with("VALIDATE "))
@@ -11028,7 +11195,7 @@ exec jq "$@"
         "{}",
         text(&o.stderr)
     );
-    assert_eq!(stage.sent("POST", "/v1/clusterprofiles").len(), 3);
+    assert_eq!(stage.sent(Method::Post.as_str(), PROFILES).len(), 3);
     assert_eq!(
         deleted_profiles(&stage),
         [
@@ -11064,11 +11231,11 @@ exec jq "$@"
 fn route_bodies_sh_skips_a_case_whose_profile_palette_refuses_and_leaves_no_body_for_it() {
     let stage = route_bodies_stage(&route_packs(true), &[]);
     stage.route(
-        "/v1/clusterprofiles",
+        PROFILES,
         r#"{"code":"DisabledPacksForbidden","message":"Disabled packs 'gloo' are forbidden"}"#,
     );
-    std::fs::remove_file(stage.path("routes/v1_clusterprofiles.sh")).unwrap();
-    std::fs::write(stage.path("routes/v1_clusterprofiles.status"), "500").unwrap();
+    std::fs::remove_file(stage.answer_file(PROFILES, ".sh")).unwrap();
+    std::fs::write(stage.answer_file(PROFILES, ".status"), "500").unwrap();
     // a body of an earlier run names a profile that is gone
     let bodies = stage.path("bodies");
     std::fs::create_dir_all(&bodies).unwrap();
@@ -11086,7 +11253,11 @@ fn route_bodies_sh_skips_a_case_whose_profile_palette_refuses_and_leaves_no_body
         assert!(!bodies.join(format!("{case}.json")).exists(), "{case}");
     }
     assert!(
-        steps.contains("skipped pack-state-disabled: Palette refuses the profile with gloo@1.2.18: api.sh: POST /v1/clusterprofiles answered HTTP 500: {\"code\":\"DisabledPacksForbidden\""),
+        steps.contains(&refused_create(
+            OWN_BODY_CASE,
+            "gloo@1.2.18",
+            "DisabledPacksForbidden"
+        )),
         "{steps}"
     );
     passed(&steps, &["aws-clean-body", "validate-route"]);
@@ -11102,27 +11273,39 @@ fn route_bodies_sh_skips_the_two_pack_state_cases_as_the_create_of_palette_refus
     let stage = route_bodies_stage(&route_packs(true), &[]);
     // as live Palette: the create refuses the pack with the mark disabled, and a deleted pack
     executable(
-        &stage.path("routes/v1_clusterprofiles.sh"),
-        r#"#!/usr/bin/env bash
-sent="$FAKE_ROUTES/sent/POST_v1_clusterprofiles"
-status="$FAKE_ROUTES/v1_clusterprofiles.status"
-refuse() { echo 500 > "$status"; jq -n -c --arg c "$1" --arg m "$2" '{code: $c, message: $m}'; }
+        &stage.answer_file(PROFILES, ".sh"),
+        &format!(
+            r#"#!/usr/bin/env bash
+sent="$FAKE_ROUTES/{sent}"
+status="$FAKE_ROUTES/{key}.status"
+refuse() {{ echo 500 > "$status"; jq -n -c --arg c "$1" --arg m "$2" '{{code: $c, message: $m}}'; }}
 case "$(jq -r '.spec.template.packs[0].name' "$sent")" in
   gloo) refuse DisabledPacksForbidden "Disabled packs 'gloo' are forbidden" ;;
   generic-vm-libvirt) refuse ClusterProfileInvalidPackState "Cluster Profile operation not supported as pack generic-vm-libvirt:1.0.0 is deleted" ;;
-  *) rm -f "$status"; jq -c '{uid: ("uid-" + .metadata.name)}' "$sent" ;;
+  *) rm -f "$status"; jq -c '{{uid: ("uid-" + .metadata.name)}}' "$sent" ;;
 esac
 "#,
+            sent = Stage::sent_key(Method::Post.as_str(), PROFILES),
+            key = Stage::route_key(PROFILES),
+        ),
     );
     let bodies = stage.path("bodies");
     let (o, steps) = stage.run("route-bodies.sh", &[bodies.to_str().unwrap()]);
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert!(
-        steps.contains("skipped pack-state-disabled: Palette refuses the profile with gloo@1.2.18: api.sh: POST /v1/clusterprofiles answered HTTP 500: {\"code\":\"DisabledPacksForbidden\""),
+        steps.contains(&refused_create(
+            OWN_BODY_CASE,
+            "gloo@1.2.18",
+            "DisabledPacksForbidden"
+        )),
         "{steps}"
     );
     assert!(
-        steps.contains("skipped pack-state-deleted: Palette refuses the profile with generic-vm-libvirt@1.0.0: api.sh: POST /v1/clusterprofiles answered HTTP 500: {\"code\":\"ClusterProfileInvalidPackState\""),
+        steps.contains(&refused_create(
+            "pack-state-deleted",
+            "generic-vm-libvirt@1.0.0",
+            "ClusterProfileInvalidPackState"
+        )),
         "{steps}"
     );
 
@@ -11173,7 +11356,7 @@ fn route_bodies_sh_skips_pack_cloud_support_when_the_registry_has_no_pack_withou
     }
     assert!(!stage.path("strata/seen/pack-cloud-support.json").exists());
     // three cases, and the copy of the release profile for the case of the variable
-    assert_eq!(stage.sent("POST", "/v1/clusterprofiles").len(), 4);
+    assert_eq!(stage.sent(Method::Post.as_str(), PROFILES).len(), 4);
 
     // a pack that the lab names takes the place of the search
     let mut stage = route_bodies_stage(&route_packs(false), &[]);
@@ -11185,7 +11368,7 @@ fn route_bodies_sh_skips_pack_cloud_support_when_the_registry_has_no_pack_withou
         &["pack-cloud-support-body", "pack-cloud-support-deleted"],
     );
     // the copy for the case of the variable comes last, after the profile of pack-cloud-support
-    let mut posted = stage.sent("POST", "/v1/clusterprofiles");
+    let mut posted = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(
         posted.pop().unwrap()["metadata"]["name"],
         CIDR_VARIABLE_PROFILE
@@ -11217,7 +11400,7 @@ fn route_bodies_sh_stops_when_the_release_profile_is_not_on_aws() {
         "{}",
         text(&o.stderr)
     );
-    assert!(stage.sent("POST", "/v1/clusterprofiles").is_empty());
+    assert!(stage.sent(Method::Post.as_str(), PROFILES).is_empty());
 }
 
 #[test]
@@ -11495,7 +11678,7 @@ fn lab_stage() -> Stage {
     .unwrap();
     stage.env("TFVARS", tfvars.to_str().unwrap());
     stage.route(
-        "/v1/cloudaccounts/summary",
+        CLOUD_ACCOUNT_SUMMARY,
         r#"{"items":[{"kind":"aws","metadata":{"name":"lab-aws","uid":"acc-1"}}]}"#,
     );
     let repo = stage.path("out/repo");
@@ -13028,7 +13211,11 @@ fn api_sh_manifest_profile_sends_the_uid_that_palette_asks_of_a_manifest_pack() 
     let root = tempfile::tempdir().unwrap();
     let routes = root.path().join("routes");
     std::fs::create_dir_all(routes.join("sent")).unwrap();
-    std::fs::write(routes.join("v1_clusterprofiles"), r#"{"uid":"prof-9"}"#).unwrap();
+    std::fs::write(
+        routes.join(Stage::route_key(PROFILES)),
+        r#"{"uid":"prof-9"}"#,
+    )
+    .unwrap();
     std::fs::write(
         routes.join(Stage::route_key(&publish_route("prof-9"))),
         "{}",
@@ -13048,7 +13235,7 @@ fn api_sh_manifest_profile_sends_the_uid_that_palette_asks_of_a_manifest_pack() 
         &[],
     );
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
-    let sent = read_json(&routes.join("sent/POST_v1_clusterprofiles"));
+    let sent = read_json(&routes.join(Stage::sent_key(Method::Post.as_str(), PROFILES)));
     let pack = &sent["spec"]["template"]["packs"][0];
     assert_eq!(pack["uid"], "spectro-manifest-pack", "{pack}");
     assert_eq!(pack["type"], "manifest", "{pack}");
@@ -13081,7 +13268,7 @@ case "$1" in
   delete-named) shift; for name in "$@"; do rm -f "$obs/$name.yaml"; echo "$name: no versions"; done ;;
   manifest-profile)
     case " ${{FAKE_REFUSED-}} " in
-      *" $2 "*) echo "api.sh: POST /v1/clusterprofiles answered HTTP 400: {{\"code\":\"AnyCode\"}}" >&2; exit 2 ;;
+      *" $2 "*) echo "api.sh: POST {PROFILES} answered HTTP 400: {{\"code\":\"AnyCode\"}}" >&2; exit 2 ;;
     esac
     cp "$4" "$obs/$2.yaml"; echo "u-$2" ;;
   attach) echo "$3" > "$obs/attached" ;;
@@ -13226,7 +13413,10 @@ fn undeclared_variable_sh_reads_cluster_a_only_for_a_profile_that_palette_makes(
     );
     assert_eq!(
         std::fs::read_to_string(stage.path("out/create-first.out")).unwrap(),
-        "POST /v1/clusterprofiles answered HTTP 400: {\"code\":\"AnyCode\"}\n"
+        format!(
+            "{} {PROFILES} answered HTTP 400: {{\"code\":\"AnyCode\"}}\n",
+            Method::Post
+        )
     );
     not_run(&steps, &["attach-first", "gets-first", "detach-first"]);
     passed(
@@ -13294,6 +13484,8 @@ cat "$FAKE_MASKED/$(cat "$FAKE_MASKED/runs").variables"
 /// of the stand-in. For the `ConfigMap` of the add-on manifest, it gives `edited` as cluster A holds
 /// it. On the new version, Palette resolves each variable of the manifest that the create sent with
 /// the default of the variable. With `$FAKE_RESOLVES_MASK`, it resolves each one with the mask.
+/// It reads the body of the create at `$FAKE_ROUTES/CREATE_SENT`: [`fake_kubectl_masked`] names
+/// the file.
 const FAKE_KUBECTL_MASKED: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_KUBECTL_LOG"
 grep -q 'fake-kubeconfig' "${KUBECONFIG:-/dev/null}" 2>/dev/null || { echo "no kubeconfig" >&2; exit 1; }
@@ -13303,8 +13495,16 @@ jq -j --arg mask "${FAKE_RESOLVES_MASK:-}" '
   [.spec.variables[] | {key: "{{.spectro.var.\(.name)}}", value: (if $mask == "" then .defaultValue else $mask end)}] as $vars
   | [.spec.template.packs[].manifests[].content] | join("\n")
   | reduce $vars[] as $v (.; split($v.key) | join($v.value))
-  | capture("edited: \"(?<e>[^\"]*)\"").e' "$FAKE_ROUTES/sent/POST_v1_clusterprofiles"
+  | capture("edited: \"(?<e>[^\"]*)\"").e' "$FAKE_ROUTES/CREATE_SENT"
 "#;
+
+/// [`FAKE_KUBECTL_MASKED`] with the file of the body of the create of a profile.
+fn fake_kubectl_masked() -> String {
+    FAKE_KUBECTL_MASKED.replace(
+        "CREATE_SENT",
+        &Stage::sent_key(Method::Post.as_str(), PROFILES),
+    )
+}
 
 /// A stage of masked-default.sh. Cluster A `c-a` runs the add-on version `ad-1` at the start, or
 /// the version `runs`. Palette makes the new version [`MASKED_UID`], and its variables route gives
@@ -13366,10 +13566,7 @@ fn masked_stage(runs: &str, variables: &serde_json::Value, compared: &serde_json
             "edited: \"{{{{.spectro.var.{MASKED_VARIABLE}}}}}\"\n"
         )),
     );
-    stage.route(
-        "/v1/clusterprofiles",
-        &format!(r#"{{"uid":"{MASKED_UID}"}}"#),
-    );
+    stage.route(PROFILES, &format!(r#"{{"uid":"{MASKED_UID}"}}"#));
     stage.route(&variables_route(MASKED_UID), &variables.to_string());
     stage.strata(
         "list profiles --json",
@@ -13386,7 +13583,7 @@ fn masked_stage(runs: &str, variables: &serde_json::Value, compared: &serde_json
     );
     let bin = stage.path("masked-bin");
     std::fs::create_dir_all(&bin).unwrap();
-    executable(&bin.join("kubectl"), FAKE_KUBECTL_MASKED);
+    executable(&bin.join("kubectl"), &fake_kubectl_masked());
     stage.bin_first(&bin);
     stage.env("FAKE_MASKED", masked.to_str().unwrap());
     stage.env("PROPAGATION_MINUTES", "1");
@@ -13430,7 +13627,7 @@ fn masked_default_sh_moves_cluster_a_to_the_version_and_back_and_deletes_the_ver
     passed(&steps, &judged);
 
     // the create: a new version of the add-on profile, whose manifest reads the variable
-    let created = stage.sent(Method::Post.as_str(), "/v1/clusterprofiles");
+    let created = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(created.len(), 1, "{created:?}");
     assert_eq!(created[0]["metadata"]["name"], "strata-live-addon");
     assert_eq!(created[0]["spec"]["version"], "1.0.97");
@@ -13612,11 +13809,7 @@ fn masked_default_sh_4_moves_cluster_a_back_and_deletes_the_version_of_an_earlie
     let undo: Vec<&str> = checks[MASKED_UNDO..].iter().map(String::as_str).collect();
     assert_eq!(check_ids(&steps), undo, "{steps}");
     passed(&steps, &undo);
-    assert!(
-        stage
-            .sent(Method::Post.as_str(), "/v1/clusterprofiles")
-            .is_empty()
-    );
+    assert!(stage.sent(Method::Post.as_str(), PROFILES).is_empty());
     assert_eq!(
         std::fs::read_to_string(stage.path("masked/runs")).unwrap(),
         "ad-1\n"
@@ -13627,7 +13820,7 @@ fn masked_default_sh_4_moves_cluster_a_back_and_deletes_the_version_of_an_earlie
 #[test]
 fn masked_default_sh_stops_before_the_move_when_palette_makes_no_version() {
     let stage = masked_stage("ad-1", &masked_route(), &masked_compared());
-    std::fs::write(stage.path("routes/v1_clusterprofiles.status"), "400").unwrap();
+    std::fs::write(stage.answer_file(PROFILES, ".status"), "400").unwrap();
     let (o, steps) = run_masked(&stage, "1");
     assert_eq!(o.status.code(), Some(2), "{steps}");
     assert!(
@@ -15661,9 +15854,10 @@ fn the_page_of_live_runs_names_each_check_of_observer_images_sh_and_of_observer_
 /// `FAKE_REPAVE`, and `FAKE_DIE_AFTER_EDIT` give the faults: no drift, a replaced machine, and a
 /// SIGTERM after the first edit.
 fn fake_api_fred() -> String {
-    let (cluster, config) = (
+    let (cluster, config, machines) = (
         cluster_route("c-a"),
         cloud_config_route(Cloud::Aws.as_str(), "cfg"),
+        pool_machines_route(Cloud::Aws.as_str(), "cfg", "cp"),
     );
     format!(
         r##"#!/usr/bin/env bash
@@ -15688,7 +15882,7 @@ case "$1" in
     case "$2" in
       {cluster}) echo '{{"spec":{{"cloudType":"aws","cloudConfigRef":{{"uid":"cfg"}}}}}}' ;;
       {config}) echo '{{"spec":{{"machinePoolConfig":[{{"name":"cp"}}]}}}}' ;;
-      {config}/machinePools/cp/machines)
+      {machines})
         if [ -f "$obs/repaved" ]; then name=m-2; else name=m-1; fi
         echo "{{\"items\":[{{\"metadata\":{{\"name\":\"$name\"}},\"status\":{{\"instanceState\":\"Running\"}}}}]}}" ;;
     esac ;;
@@ -17108,28 +17302,39 @@ fn observer_sh_fails_the_first_sight_check_when_a_restart_keeps_the_state_and_re
 /// answers a read until a DELETE of it, and HTTP 404 after it.
 fn chart_stage() -> Stage {
     let stage = Stage::new(serde_json::json!({}));
-    stage.route("/v1/registries/oci/basic", r#"{"uid":"reg-c"}"#);
-    stage.route("/v1/registries/oci/reg-c/basic/sync", "{}");
+    let registry = oci_registry_route("reg-c", "basic");
+    let sync = registry_sync_route(&registry);
+    stage.route(&oci_registries_route("basic"), r#"{"uid":"reg-c"}"#);
+    stage.route(&sync, "{}");
     let routes = stage.path("routes");
     executable(
-        &routes.join("v1_registries_oci_reg-c_basic_sync_status.sh"),
-        r#"#!/usr/bin/env bash
-if [ -f "$FAKE_ROUTES/sent/POST_v1_registries_oci_reg-c_basic_sync.request" ]; then
-  echo '{"status":"Completed","lastRunTime":"2026-11-11T10:05:00Z","lastSyncedTime":"2026-11-11T10:05:00Z","message":""}'
+        &routes.join(format!(
+            "{}.sh",
+            Stage::route_key(&registry_sync_status_route(&registry))
+        )),
+        &format!(
+            r#"#!/usr/bin/env bash
+if [ -f "$FAKE_ROUTES/{sent}.request" ]; then
+  echo '{{"status":"Completed","lastRunTime":"2026-11-11T10:05:00Z","lastSyncedTime":"2026-11-11T10:05:00Z","message":""}}'
 else
-  echo '{"status":"Completed","lastRunTime":"2026-11-11T10:00:00Z","message":""}'
+  echo '{{"status":"Completed","lastRunTime":"2026-11-11T10:00:00Z","message":""}}'
 fi
 "#,
+            sent = Stage::sent_key(Method::Post.as_str(), &sync)
+        ),
     );
+    let key = Stage::route_key(&registry);
     executable(
-        &routes.join("v1_registries_oci_reg-c_basic.sh"),
-        r#"#!/usr/bin/env bash
-deletes=$(grep -c '^DELETE /v1/registries/oci/reg-c/basic$' "$FAKE_LOG")
-if [ "$deletes" -gt 1 ] || { [ "$deletes" = 1 ] && [ "$(tail -n 1 "$FAKE_LOG")" != "DELETE /v1/registries/oci/reg-c/basic" ]; }; then
-  echo 404 > "$FAKE_ROUTES/v1_registries_oci_reg-c_basic.status"
+        &routes.join(format!("{key}.sh")),
+        &format!(
+            r#"#!/usr/bin/env bash
+deletes=$(grep -c '^DELETE {registry}$' "$FAKE_LOG")
+if [ "$deletes" -gt 1 ] || {{ [ "$deletes" = 1 ] && [ "$(tail -n 1 "$FAKE_LOG")" != "DELETE {registry}" ]; }}; then
+  echo 404 > "$FAKE_ROUTES/{key}.status"
 fi
-echo '{"metadata":{"name":"strata-live-observer-chart","uid":"reg-c"}}'
-"#,
+echo '{{"metadata":{{"name":"strata-live-observer-chart","uid":"reg-c"}}}}'
+"#
+        ),
     );
     stage.route(
         PACKS,
@@ -17162,7 +17367,7 @@ fn observer_chart_sh_makes_a_registry_with_no_login_syncs_it_finds_the_chart_and
     passed(&steps, &["registry-gone"]);
 
     // the body of the create holds the auth type noAuth, and no user and no password
-    let sent = stage.sent("POST", "/v1/registries/oci/basic");
+    let sent = stage.sent(Method::Post.as_str(), &oci_registries_route("basic"));
     assert_eq!(sent.len(), 1, "{sent:?}");
     let spec = &sent[0]["spec"];
     assert_eq!(spec["endpoint"], "https://ghcr.io/orgs/como-technologies");
@@ -17179,21 +17384,21 @@ fn observer_chart_sh_makes_a_registry_with_no_login_syncs_it_finds_the_chart_and
         "the name holds a random suffix: {name}"
     );
     // the registry is of the tenant: the create and the delete name no project
-    for method in [
-        "POST_v1_registries_oci_basic",
-        "DELETE_v1_registries_oci_reg-c_basic",
+    for sent in [
+        Stage::sent_key(Method::Post.as_str(), &oci_registries_route("basic")),
+        Stage::sent_key("DELETE", &oci_registry_route("reg-c", "basic")),
     ] {
         let request =
-            std::fs::read_to_string(stage.path(&format!("routes/sent/{method}.request"))).unwrap();
-        assert!(!request.contains("ProjectUid"), "{method}:\n{request}");
+            std::fs::read_to_string(stage.path(&format!("routes/{sent}.request"))).unwrap();
+        assert!(!request.contains(PROJECT_UID_HEADER), "{sent}:\n{request}");
     }
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
-    assert!(
-        calls
-            .lines()
-            .any(|l| l == "POST /v1/registries/oci/reg-c/basic/sync"),
-        "{calls}"
+    let sync = format!(
+        "{} {}",
+        Method::Post,
+        registry_sync_route(&oci_registry_route("reg-c", "basic"))
     );
+    assert!(calls.lines().any(|l| l == sync), "{calls}");
     let chart = std::fs::read_to_string(stage.path("out/chart-no-login.out")).unwrap();
     assert!(
         chart.contains("\"version\": \"0.32.2\""),
@@ -17204,12 +17409,13 @@ fn observer_chart_sh_makes_a_registry_with_no_login_syncs_it_finds_the_chart_and
 #[test]
 fn observer_chart_sh_records_a_refusal_of_the_create_with_its_code_and_deletes_nothing() {
     let stage = chart_stage();
+    let create = Stage::route_key(&oci_registries_route("basic"));
     std::fs::write(
-        stage.path("routes/v1_registries_oci_basic"),
+        stage.path(&format!("routes/{create}")),
         r#"{"code":"InvalidRegistryCredentials","message":"the registry refused the read"}"#,
     )
     .unwrap();
-    std::fs::write(stage.path("routes/v1_registries_oci_basic.status"), "500").unwrap();
+    std::fs::write(stage.path(&format!("routes/{create}.status")), "500").unwrap();
     let (o, steps) = stage.run("observer-chart.sh", &[]);
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert_eq!(
@@ -17247,20 +17453,17 @@ fn observer_chart_sh_records_a_registry_with_no_chart_and_deletes_it() {
     );
     passed(&steps, &["registry-gone"]);
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
-    assert!(
-        calls
-            .lines()
-            .any(|l| l == "DELETE /v1/registries/oci/reg-c/basic"),
-        "{calls}"
-    );
+    let delete = format!("DELETE {}", oci_registry_route("reg-c", "basic"));
+    assert!(calls.lines().any(|l| l == delete), "{calls}");
 }
 
 #[test]
 fn observer_chart_sh_fails_when_the_registry_stays() {
     let stage = chart_stage();
     // the registry answers each read, also after the DELETE
+    let key = Stage::route_key(&oci_registry_route("reg-c", "basic"));
     executable(
-        &stage.path("routes/v1_registries_oci_reg-c_basic.sh"),
+        &stage.path(&format!("routes/{key}.sh")),
         "#!/usr/bin/env bash\necho '{\"metadata\":{\"uid\":\"reg-c\"}}'\n",
     );
     let (o, steps) = stage.run("observer-chart.sh", &[]);
@@ -20243,7 +20446,7 @@ fn observer_clusters_stage() -> Stage {
         0,
         r#"{"source":{"cluster":{"uid":"c-a","labels":{"purpose":"strata-live-example"}}}}"#,
     );
-    stage.route(&format!("{}/metadata", cluster_route("c-a")), "{}");
+    stage.route(&cluster_metadata_route("c-a"), "{}");
     stage.route(TAG_FILTERS, r#"{"uid":"f-1"}"#);
     stage.route(TAG_FILTER_LISTING, r#"{"items":[]}"#);
     stage.route_as(
@@ -20692,7 +20895,7 @@ fn platform_sh_down_removes_pebbles_and_each_of_its_profile_names_in_the_second_
         );
     }
     let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
-    assert!(!curl.lines().any(|l| l.contains("/v1/projects")), "{curl}");
+    assert!(!curl.lines().any(|l| l.contains(PROJECTS)), "{curl}");
     let aws = std::fs::read_to_string(stage.path("aws/calls.log")).unwrap();
     assert!(
         aws.contains(
@@ -20743,15 +20946,16 @@ exec fake-strata-rules "$@"
 
 /// A stand-in for the observer of the set. It logs its arguments to `$FAKE_STRATA/observer.log`.
 /// The key `api-key` of `--keys` must be `$FAKE_ROLE_KEY`, and the key of the second project
-/// `$FAKE_SECOND_KEY`. It prints `$FAKE_STRATA/set-ok.json`. After the delete of the key
-/// `$FAKE_KEY_UID`, it prints `$FAKE_STRATA/set-refused.json` and exits 2, as the observer does when
-/// a check fails. With `$FAKE_KEY_STAYS`, Palette takes the deleted key, and the answer stays.
+/// `$FAKE_SECOND_KEY`. It prints `$FAKE_STRATA/set-ok.json`. After the delete of the key, whose
+/// sent request `$FAKE_KEY_DELETE` names, it prints `$FAKE_STRATA/set-refused.json` and exits 2,
+/// as the observer does when a check fails. With `$FAKE_KEY_STAYS`, Palette takes the deleted key,
+/// and the answer stays.
 const FAKE_BOUNDARY_OBSERVER: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_STRATA/observer.log"
 keys=""; prev=""
 for a in "$@"; do [ "$prev" = --keys ] && keys=$a; prev=$a; done
 [ "$(cat "$keys/api-key")" = "$FAKE_ROLE_KEY" ] && [ "$(cat "$keys/$FAKE_SECOND_UID")" = "$FAKE_SECOND_KEY" ] || exit 9
-if [ -f "$FAKE_ROUTES/sent/DELETE_v1_apiKeys_$FAKE_KEY_UID.request" ] && [ -z "${FAKE_KEY_STAYS-}" ]; then
+if [ -f "$FAKE_ROUTES/$FAKE_KEY_DELETE.request" ] && [ -z "${FAKE_KEY_STAYS-}" ]; then
   cat "$FAKE_STRATA/set-refused.json"
   exit 2
 fi
@@ -20806,6 +21010,7 @@ fn platform_boundary_stage() -> Stage {
         .display()
         .to_string();
     stage.env("OBSERVER_BIN", &observer);
+    let delete = Stage::sent_key("DELETE", &api_key_route(SECOND_KEY_UID));
     for (key, value) in [
         ("OBSERVER_ROLE_KEY", SET_ROLE_KEY),
         ("OBSERVER_SECOND_KEY", SECOND_ROLE_KEY),
@@ -20813,7 +21018,7 @@ fn platform_boundary_stage() -> Stage {
         ("FAKE_ROLE_KEY", SET_ROLE_KEY),
         ("FAKE_SECOND_KEY", SECOND_ROLE_KEY),
         ("FAKE_SECOND_UID", SECOND_PROJECT_UID),
-        ("FAKE_KEY_UID", SECOND_KEY_UID),
+        ("FAKE_KEY_DELETE", delete.as_str()),
     ] {
         stage.env(key, value);
     }
@@ -20858,12 +21063,12 @@ fn platform_boundary_stage() -> Stage {
         r#"{"schema":"strata-snapshot/1"}"#,
     );
     stage.route(
-        "/v1/apiKeys",
+        API_KEYS,
         &serde_json::json!({"items": [{"metadata": {"name": SECOND_KEY_NAME, "uid": SECOND_KEY_UID}},
             {"metadata": {"name": "another-key", "uid": "ak-9"}}]})
         .to_string(),
     );
-    stage.route(&format!("/v1/apiKeys/{SECOND_KEY_UID}"), "{}");
+    stage.route(&api_key_route(SECOND_KEY_UID), "{}");
     stage
 }
 
@@ -21151,10 +21356,13 @@ fn platform_boundary_sh_case_3_shows_each_cluster_in_its_project_and_a_refused_k
             .any(|l| l == format!("{SECOND_PROJECT_UID} snapshot cd-1 -o records/cd-1.json")),
         "{calls}"
     );
-    let delete = last_request(&stage, "DELETE", &format!("/v1/apiKeys/{SECOND_KEY_UID}"));
+    let delete = last_request(&stage, "DELETE", &api_key_route(SECOND_KEY_UID));
     assert!(!delete.contains(PROJECT_UID_HEADER), "{delete}");
     let curl = std::fs::read_to_string(stage.path("curl.log")).unwrap();
-    assert!(!curl.contains("DELETE /v1/apiKeys/ak-9"), "{curl}");
+    assert!(
+        !curl.contains(&format!("DELETE {}", api_key_route("ak-9"))),
+        "{curl}"
+    );
     for path in walk(&stage.path("out")) {
         let body = std::fs::read(&path).unwrap();
         for key in [SET_ROLE_KEY, SECOND_ROLE_KEY] {

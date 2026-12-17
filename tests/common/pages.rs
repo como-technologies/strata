@@ -1,7 +1,7 @@
 //! The pages of the book that two packages read. Such a package is the tests or the unit tests of
 //! strata, `xtask`, `strata-fuzz`, or `strata-report-endpoint`. A const names a page from
 //! [`BOOK_FOLDER`]. Each package includes this file with `#[path]`, so the packages read one path
-//! of each page.
+//! of each page. The file also gives the path of each output of the book, with [`output_file`].
 
 /// The folder of the book, from the root of the repository. A const of a page, such as
 /// [`LIVE_RUNS_PAGE`], names the page from this folder.
@@ -12,6 +12,16 @@ pub const BOOK_FOLDER: &str = "docs/src";
 /// files of the repository holds it.
 pub fn book_file(page: &str) -> String {
     format!("{BOOK_FOLDER}/{page}")
+}
+
+/// The folder of the outputs that the pages of the book include, from the root of the repository.
+/// `just docs-examples` writes each output in it.
+pub const OUTPUT_FOLDER: &str = "docs/src/output";
+
+/// The path from the root of the repository of the output `name` of the book, in
+/// [`OUTPUT_FOLDER`]. The output `list` is the file `list.txt`, which a page includes.
+pub fn output_file(name: &str) -> String {
+    format!("{OUTPUT_FOLDER}/{name}.txt")
 }
 
 /// The page of the checks of each live script and of their results.

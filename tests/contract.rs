@@ -2385,11 +2385,8 @@ fn the_units_hold_no_secret_and_name_only_files_that_exist() {
     for unit in ["strata-contract.service", "strata-contract.timer"] {
         // the comments say that the units hold none; the lines of the unit hold none
         let text = code_of(&format!("deploy/contract/{unit}"));
-        for secret in ["API_KEY", "APIKEY", "TOKEN", "PASSWORD", "SECRET"] {
-            assert!(
-                !text.to_uppercase().contains(secret),
-                "{unit} names {secret}"
-            );
+        for word in ["API_KEY", "APIKEY", "TOKEN", "PASSWORD", "SECRET"] {
+            assert!(!text.to_uppercase().contains(word), "{unit} names {word}");
         }
     }
     for script in ["weekly.sh", "timer.sh"] {

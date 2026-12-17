@@ -522,8 +522,8 @@ fn the_recipe_calls_the_script_and_the_image_holds_no_secret() {
     );
     for file in ["Dockerfile", "cloudbuild.yaml", "deploy.sh"] {
         let text = repo_file(&format!("deploy/report/{file}"));
-        for secret in ["ghp_", "github_pat_", "gho_"] {
-            assert!(!text.contains(secret), "{file} holds {secret}");
+        for clear in ["ghp_", "github_pat_", "gho_"] {
+            assert!(!text.contains(clear), "{file} holds {clear}");
         }
         assert!(
             !text

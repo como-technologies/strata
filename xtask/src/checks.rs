@@ -9,8 +9,8 @@ use std::path::Path;
 use regex::Regex;
 
 use crate::contract::StandIn;
-use crate::files::{Lang, book, output_dir, pages, under};
-use crate::pages::LIVE_RUNS_PAGE;
+use crate::files::{Lang, book, pages, under};
+use crate::pages::{LIVE_RUNS_PAGE, output_file};
 use crate::toml::toml_value;
 
 /// The use cases of the book, from the root of the repository.
@@ -310,7 +310,7 @@ fn command_flags(repo: &Path) -> Vec<String> {
             ));
             continue;
         }
-        let help_file = output_dir(repo).join(format!("help-{command}.txt"));
+        let help_file = repo.join(output_file(&format!("help-{command}")));
         let Some(help) = read(repo, &help_file, &mut bad) else {
             continue;
         };

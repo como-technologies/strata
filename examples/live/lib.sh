@@ -137,7 +137,7 @@ create_body() {
       ssh_key=""; project=$(var gcp_project)
       ;;
   esac
-  [ "$engine" = eks ] && account_name="$(var_or_default name_prefix)-eks"
+  [ "$engine" = eks ] && account_name=$(prefixed_name eks)
   "$live/api.sh" get "/v1/cloudaccounts/summary" > accounts.json 2> accounts.err || die "cannot list the cloud accounts; see $PWD/accounts.err"
   A=$(jq -r --arg n "$account_name" --arg k "$account_kind" '.items[] | select(.metadata.name == $n and .kind == $k) | .metadata.uid' accounts.json | head -n 1)
   [ -n "$A" ] || die "no cloud account named $account_name of kind $account_kind in the project; the summary lists: $(jq -r '.items[] | "\(.metadata.name) (\(.kind))"' accounts.json | paste -sd ', ' -)"

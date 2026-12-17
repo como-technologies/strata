@@ -130,8 +130,8 @@ mod tests {
     use super::run;
     use crate::book::{Mode, Runner, built_examples};
     use crate::code_block::{headings, section};
-    use crate::files::{book, output_dir};
-    use crate::pages::RECORD_QUESTIONS_PAGE;
+    use crate::files::book;
+    use crate::pages::{RECORD_QUESTIONS_PAGE, output_file};
 
     /// Each question of the page `page`: the text of its `##` heading, and the name of each output
     /// that its section includes.
@@ -191,7 +191,7 @@ mod tests {
             let [name] = &names[..] else {
                 panic!("{heading}: one output, not {names:?}")
             };
-            let file = output_dir(&repo).join(format!("{name}.txt"));
+            let file = repo.join(output_file(name));
             let text = std::fs::read_to_string(&file)
                 .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
             let (line, want) = text.split_once('\n').unwrap_or((&text, ""));

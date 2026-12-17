@@ -109,6 +109,10 @@ const RUST_COMPARES: [&str; 4] = [
     "debug_assert_ne!",
 ];
 
+/// The macro of Rust that builds a JSON value. Its arguments are a JSON input in a test. The key of
+/// each of its objects is a key of a document in each code.
+const JSON_MACRO: &str = "json!";
+
 /// The keywords that stop the read of an operand, with the class of a literal after each one. A
 /// literal after `case` is a case of a `switch`, and a literal after `return` is its value.
 const KEYWORDS: [(Keyword, Option<Class>); 11] = [
@@ -148,7 +152,8 @@ fn after_keyword(word: &str) -> Option<Class> {
 /// and the language of a block. A value of a closed set there is no copy.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
-    /// A JSON or a JS input of a test, or a key of a map literal of a test.
+    /// A JSON or a JS input of a test, or a key of a map literal of a test. A key of an object of a
+    /// `json!` call is one in each code.
     Json,
     /// A YAML file of rules of a test.
     Rules,
@@ -313,6 +318,9 @@ fn classify(frames: &[Frame], at: usize, context: &Context, value: &str, line: u
     if test && (is_key(frames, at) || is_index(frames)) {
         return Class::Json;
     }
+    if is_json_key(frames, at) {
+        return Class::Json;
+    }
     if context.lang == Lang::Go && is_tag(frames) {
         return Class::Tag;
     }
@@ -372,6 +380,15 @@ fn is_key(frames: &[Frame], at: usize) -> bool {
     };
     let starts = at == 0 || frame.tokens[at - 1].is_mark(",") || frame.tokens[at - 1].is_mark(";");
     starts && frame.tokens.get(at + 1).is_some_and(|t| t.is_mark(":"))
+}
+
+/// True for the key of an object of a [`JSON_MACRO`] call, also of an object in an object:
+/// `json!({"key": value})`. The key is a key of a document, also in code that is no test. An
+/// example is the key `message` of an answer of Palette that the stand-in writes. A value of the
+/// object keeps the class of its place.
+fn is_json_key(frames: &[Frame], at: usize) -> bool {
+    is_key(frames, at)
+        && (1..frames.len()).any(|k| call_of(frames, k).is_some_and(|name| name == JSON_MACRO))
 }
 
 /// True when the literal is the whole index of a value, such as `"profiles"` of
@@ -461,7 +478,7 @@ fn around(frames: &[Frame], at: usize, context: &Context, test: bool) -> Option<
         };
         let before = &frames[k - 1].tokens[..frames[k].at];
         let arg = argument(frames[k].tokens, inside);
-        if test && name == "json!" {
+        if test && name == JSON_MACRO {
             return Some(Class::Json);
         }
         let label = match context.lang {

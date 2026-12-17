@@ -18,6 +18,17 @@ use serde_json::{Value, json};
 use strata::api::{MemoryApi, Palette};
 use strata_knurl::{StrataPlatform, definition_of};
 
+// The routes that the tests of strata serve, in the file that they use. So the adapter and strata
+// serve one text of each route. This test uses some of them, so the others are dead code here.
+#[allow(dead_code)]
+#[path = "../../../tests/common/palette.rs"]
+mod routes;
+use routes::{
+    CLUSTER_LISTING, PROFILE_LISTING, REGISTRY_LISTING, cluster_manifests_route,
+    cluster_notifications_route, cluster_route, cluster_summary_route, cluster_variables_route,
+    manifests_route, pack_entity_route, pack_listing_route, profile_route, variables_route,
+};
+
 const PACKS: [&str; 5] = [
     "ubuntu-aws",
     "kubernetes",
@@ -124,12 +135,12 @@ fn tenant(setup: Setup) -> MemoryApi {
     let registry = registry();
     let registry = registry.as_str();
     let mut api = MemoryApi::new().with(
-        "/v1/registries/metadata",
+        REGISTRY_LISTING,
         json!({"items": [{"name": "Public Repo", "uid": registry, "kind": "pack"}]}),
     );
     if setup.second_registry.is_some() {
         api = api.with(
-            "/v1/registries/metadata",
+            REGISTRY_LISTING,
             json!({"items": [
                 {"name": "Public Repo", "uid": registry, "kind": "pack"},
                 {"name": "Second Repo", "uid": SECOND_REGISTRY, "kind": "pack"},
@@ -159,7 +170,7 @@ fn tenant(setup: Setup) -> MemoryApi {
                 .replace(&first_uid, SECOND_PACK_UID)
                 .replace(registry, SECOND_REGISTRY);
             api = api.with(
-                format!("/v1/packs/{name}/registries/{SECOND_REGISTRY}"),
+                pack_entity_route(name, SECOND_REGISTRY),
                 serde_json::from_str(&entity).unwrap(),
             );
         }
@@ -171,10 +182,10 @@ fn tenant(setup: Setup) -> MemoryApi {
         }
         api = api
             .with(
-                format!("/v1/packs?filters=spec.name={name}&limit=100&offset=0"),
+                pack_listing_route(name),
                 json!({"items": summaries, "listmeta": {"count": count}}),
             )
-            .with(format!("/v1/packs/{name}/registries/{registry}"), entity);
+            .with(pack_entity_route(name, registry), entity);
     }
 
     let cluster = read(&dir.join("clusters/raw/workload-a/cluster.json"));
@@ -197,15 +208,9 @@ fn tenant(setup: Setup) -> MemoryApi {
             json!({"metadata": {"name": "aws-stack", "uid": uid}, "spec": {"version": version}}),
         );
         api = api
-            .with(format!("/v1/clusterprofiles/{uid}"), profile)
-            .with(
-                format!("/v1/clusterprofiles/{uid}/packs/manifests"),
-                read(&raw.join("manifests.json")),
-            )
-            .with(
-                format!("/v1/clusterprofiles/{uid}/variables"),
-                read(&raw.join("variables.json")),
-            );
+            .with(profile_route(&uid), profile)
+            .with(manifests_route(&uid), read(&raw.join("manifests.json")))
+            .with(variables_route(&uid), read(&raw.join("variables.json")));
     }
     let raw = dir.join("clusters/raw/workload-a");
     if let Some(state) = setup.health {
@@ -216,16 +221,12 @@ fn tenant(setup: Setup) -> MemoryApi {
             json!([])
         };
         api = api.with(
-            format!("/v1/dashboard/spectroclusters/{cluster_uid}"),
+            cluster_summary_route(&cluster_uid),
             json!({"status": {"health": {"state": state, "conditions": conditions}}}),
         );
     }
     if let Some(status) = setup.summary_error {
-        api = api.failing(
-            format!("/v1/dashboard/spectroclusters/{cluster_uid}"),
-            status,
-            "{}",
-        );
+        api = api.failing(cluster_summary_route(&cluster_uid), status, "{}");
     }
     if let Some(open) = setup.waiting {
         let items = if open {
@@ -239,21 +240,21 @@ fn tenant(setup: Setup) -> MemoryApi {
             Value::Null // Palette gives null, not [], when a cluster has none
         };
         api = api.with(
-            format!("/v1/notifications/spectrocluster/{cluster_uid}"),
+            cluster_notifications_route(&cluster_uid),
             json!({"items": items, "listmeta": {"continue": ""}}),
         );
     }
-    api.with("/v1/dashboard/clusterprofiles/metadata", json!({"items": listing}))
+    api.with(PROFILE_LISTING, json!({"items": listing}))
         .with(
-            "/v1/dashboard/spectroclusters/meta",
+            CLUSTER_LISTING,
             json!([{"metadata": {"name": "workload-a", "uid": cluster_uid}, "status": {"state": "Running"}}]),
         )
-        .with(format!("/v1/spectroclusters/{cluster_uid}"), cluster)
+        .with(cluster_route(&cluster_uid), cluster)
         .with(
-            format!("/v1/spectroclusters/{cluster_uid}/profiles/packs/manifests"),
+            cluster_manifests_route(&cluster_uid),
             read(&raw.join("manifests.json")),
         )
-        .with(format!("/v1/spectroclusters/{cluster_uid}/variables"), read(&raw.join("variables.json")))
+        .with(cluster_variables_route(&cluster_uid), read(&raw.join("variables.json")))
 }
 
 /// The registry uid that the example profiles name.

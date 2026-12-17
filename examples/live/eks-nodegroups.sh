@@ -10,8 +10,12 @@
 # group of the cluster that carries the tag purpose=strata-live-example, and waits until it is
 # gone: a step of the recovery of such a cluster, which does not end the wait of Palette alone.
 #
-# Needs the AWS CLI with the profile of aws_profile. Exit 0 when the cluster has no node group or
-# each one is listed or deleted; 2 when AWS cannot answer.
+# Needs the AWS CLI with the profile of aws_profile. It reads region, aws_profile, and cluster_name
+# from the file TFVARS when the environment sets it, and else from terraform/terraform.tfvars. When
+# neither sets cluster_name, it is the default of terraform/variables.tf.
+#
+# Exit 0 when the cluster has no node group or each one is listed or deleted; 2 when AWS cannot
+# answer.
 set -uo pipefail
 # This script is a step of the recovery of a cluster, and it uses no strata binary. So it sources
 # common.sh alone: lib.sh stops a script when the strata binary is older than the sources.

@@ -197,10 +197,11 @@ pub fn has_a_result(row: &str) -> bool {
 /// # Panics
 ///
 /// When `runs` has no row that starts with one of `starts`, or when such a row has no result.
-pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
+pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[impl AsRef<str>]) -> Vec<&'a str> {
     starts
         .iter()
         .map(|start| {
+            let start = start.as_ref();
             let row = runs
                 .lines()
                 .find(|l| l.starts_with(start))
@@ -213,10 +214,6 @@ pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
         })
         .collect()
 }
-
-/// The folder of the outputs that the pages of the book include, from the root of the repository.
-/// `just docs-examples` writes each output in it.
-pub const OUTPUT_FOLDER: &str = "docs/src/output";
 
 /// The options of `same-release --allow no-digest`: the exact policy, and a pack with no upstream
 /// digest can pass.
@@ -1079,7 +1076,8 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
 
 // ---- the pages of the book ---------------------------------------------------------------------
 
-// `pages.rs` holds `BOOK_FOLDER`, `book_file`, and each page that another package also reads.
+// `pages.rs` holds `BOOK_FOLDER`, `book_file`, `OUTPUT_FOLDER`, `output_file`, and each page that
+// another package also reads.
 
 /// The page of the install of strata.
 pub const INSTALL_PAGE: &str = "install.md";
@@ -1113,12 +1111,11 @@ pub const OBSERVER_SERVER_PAGE: &str = "development/observer-api.md";
 /// The page of the image and the manifests of the observer.
 pub const OBSERVER_DEPLOY_PAGE: &str = "development/observer-deploy.md";
 
+/// The page of the API of the observer, for a reader.
+pub const OBSERVER_API_PAGE: &str = "reference/observer-api.md";
+
 /// The pages that the observer adds to the book (#645): the service, the use case, and the API.
-pub const OBSERVER_PAGES: [&str; 3] = [
-    OBSERVER_PAGE,
-    OBSERVER_USE_CASE_PAGE,
-    "reference/observer-api.md",
-];
+pub const OBSERVER_PAGES: [&str; 3] = [OBSERVER_PAGE, OBSERVER_USE_CASE_PAGE, OBSERVER_API_PAGE];
 
 /// The five pages of the observer, in the book: the pages of `OBSERVER_PAGES` for a reader, and two
 /// for a maintainer.

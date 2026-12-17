@@ -233,7 +233,9 @@ fn profile_cloud_refusal(root: &Path, request: &Request) -> Option<Vec<u8>> {
 
 /// True when `target` asks for the route `path` with a query, as a search or a log does.
 ///
-/// The path alone, or a longer path under it, is another route.
+/// The path alone, or a longer path under it, is another route. `target` can start with no `/`, or
+/// with more than one, because [`route_path`] drops each `/` at its start. The target of a request
+/// starts with one.
 fn with_query(target: &str, path: &str) -> bool {
     route_path(target) == path && target.contains('?')
 }
@@ -597,10 +599,20 @@ mod tests {
         );
     }
 
-    /// The profile listing is under the path of the profile search, and is not the search.
+    /// The profile listing is under the path of the profile search, and is not the search. A
+    /// target of the search with no `/` at its start, or with two, asks for the search too. No
+    /// caller sends such a target, and this test keeps the form that [`with_query`] takes.
     #[test]
     fn a_search_is_its_path_with_a_query() {
         assert!(with_query(PROFILE_SEARCH, PROFILE_SEARCH_PATH));
+        assert!(with_query(
+            &format!("/{PROFILE_SEARCH}"),
+            PROFILE_SEARCH_PATH
+        ));
+        assert!(with_query(
+            PROFILE_SEARCH.trim_start_matches('/'),
+            PROFILE_SEARCH_PATH
+        ));
         assert!(!with_query(
             &format!("/{PROFILE_SEARCH_PATH}"),
             PROFILE_SEARCH_PATH

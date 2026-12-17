@@ -74,10 +74,7 @@ fn a_pack_name_and_a_registry_uid_go_into_the_path_of_the_tags_escaped() {
                 routes::pack_entity_answer(&[]),
             )
             .with(
-                format!(
-                    "{}?filters=spec.name=a%2Fb%3Fc&limit=100&offset=100",
-                    routes::PACKS
-                ),
+                routes::pack_page_route(Some("a%2Fb%3Fc"), 100),
                 json!({"items": [1]}),
             ),
     );

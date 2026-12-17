@@ -337,13 +337,22 @@ as `command` of the stage of `tests/live_scripts.rs`. Name each one with its
 reason in the body of the pull request. The verify and the lead accept such a
 finding by this rule.
 
+A `const` array that lists keys of a document of Palette holds such values, such
+as `cloud` of `K8S_REPAVE_KEYS` of the stand-in. Each string of the array is a
+const. So the check lists such a key when a value of strata has
+its text, such as `Kind::Cloud`.
+
 The class of a place tells what the literal does there, such as `compare`,
 `call:HoldsAll`, or `row:want`. The command lists the places of these classes
 apart, and they are no findings:
 
 - `json`: a JSON or a JS input of a test, or a key of a map literal of a test.
   The index of a value in a test is a key too, such as `"profiles"` of
-  `manifests["profiles"]`, because it reads a key of a document.
+  `manifests["profiles"]`, because it reads a key of a document. A key of an
+  object of a `json!` call is a key of a document in each code, also in code
+  that is no test. An example is the key `message` of a reason that the
+  stand-in writes in its answer to `validate/repave`. A value of such an object
+  keeps the class of its place.
 - `rules`: a YAML file of rules of a test.
 - `script`: a shell script of a test, such as a stand-in for a command.
 - `case`: the name of a case, an argument of `t.Run`, or a field `name` of a
@@ -431,11 +440,15 @@ ASD-STE100.
   package also reads has its const in `tests/common/pages.rs`, such as `LIVE_RUNS_PAGE`.
   Such a package is `xtask`, the unit tests of strata, `strata-fuzz`, or the tests of
   `strata-report-endpoint`. Each one includes that file, and reads no page as text.
+- `each_page_of_the_book_that_a_test_names_is_a_const` of `tests/docs.rs` makes sure that each
+  page that a file of `tests/` names is the text of a const.
 - `book_file` of `tests/common/pages.rs` gives the path of a page from the root of the
   repository. `repo_file`, `page_section`, and a list of the files of the repository read
   that path. Do not write the page again in that form.
-- `OUTPUT_FOLDER` of `tests/common/mod.rs` names the folder of the outputs of the book, from
-  the root of the repository. A test reads the folder from it, and does not write it again.
+- `OUTPUT_FOLDER` of `tests/common/pages.rs` names the folder of the outputs of the book, from
+  the root of the repository. `output_file` of the same file gives the path of one output, such
+  as `docs/src/output/list.txt` for `list`. The tests, `xtask`, and `strata-fuzz` read the folder
+  and each output from the two. They do not write the folder again.
 - A test of another package uses a helper of `tests/common/` with `#[path]`. It does not copy the
   helper. Put such a helper in a file of its own, not in `mod.rs`, which only the root package
   uses. `answer.rs`, `answer_tags.rs`, `closed_set.rs`, `code_block.rs`, `code_name.rs`, `code_span.rs`,
@@ -490,14 +503,20 @@ ASD-STE100.
 - A test of a live script names the file of a route with `Stage::route_key` of the helper of the
   route. `Stage::sent_key` names the file of a request that the script sent. A stand-in script of
   such a test gets the key or the route from the helper too. A test writes a route or a key as
-  text only when no helper gives it, such as the create of a profile, `/v1/clusterprofiles`.
+  text only when no helper gives it.
+- A route of Palette that only a live script sends has its owner in `tests/common/palette.rs` too.
+  Examples are `PROFILES`, the create of a profile, and `registry_route`. The script is the code
+  under test, as `src/api/` is for strata. So `registry_base` of `palette-curl.sh` writes the route
+  of a registry for the scripts, and `registry_route` writes it again for the tests, on purpose.
+  The test of `api.sh registry-path` holds the two equal, and a test of a script sees a change of a
+  route. A route of the observer, and a route that a test makes up, such as `/v1/x/found`, stay text.
 - The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
   that helper. `file_name` of `xtask/src/palette.rs` changes a route into the name of its file. The
   server reads the file of a request with it, and the tenant writes the file of a route with it,
   through `file_route` of `xtask/src/tenant/routes.rs`. So a route with an escape or a time has one
   file. `route_path` gives the path of a route with no query, for the server and for a const of the
   stand-in. The stand-in writes a route as text only when no helper gives it, such as
-  `v1/clusterprofiles`, the path of each profile.
+  `v1/spectroclusters`, the path of each cluster.
 - A list of documents of the tests of the contract holds the route of each document, from its
   helper when one gives it. The tenant writes the file of the route with `file_route`, and the
   memory client serves the route. No test changes a file back into a route.

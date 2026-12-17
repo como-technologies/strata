@@ -900,14 +900,14 @@ fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
 
 /// The secrets of the reusable workflow `doc` that a step writes to the file of `KUBECONFIG`, in
 /// the order of the steps.
-fn kubeconfig_secrets(doc: &serde_yaml::Value) -> Vec<&str> {
+fn written_to_kubeconfig(doc: &serde_yaml::Value) -> Vec<&str> {
     steps(doc)
         .filter(|step| {
             step["run"]
                 .as_str()
                 .is_some_and(|run| run.contains("export KUBECONFIG="))
         })
-        .flat_map(|step| checked_secrets(doc, step))
+        .flat_map(|step| checked(doc, step, "secrets"))
         .map(|(name, _)| name)
         .collect()
 }
@@ -952,15 +952,6 @@ fn checked_inputs<'a>(
     check: &'a serde_yaml::Value,
 ) -> Vec<(&'a str, &'a str)> {
     checked(doc, check, "inputs")
-}
-
-/// The secrets of the reusable workflow `doc` that the step `check` reads, as [`checked`] gives
-/// them.
-fn checked_secrets<'a>(
-    doc: &'a serde_yaml::Value,
-    check: &'a serde_yaml::Value,
-) -> Vec<(&'a str, &'a str)> {
-    checked(doc, check, "secrets")
 }
 
 /// True when the input `name` names a label, such as `label` or `rollback-label`.
@@ -1020,7 +1011,7 @@ fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_check
         let doc = workflow(file);
         let check = input_check(file, &doc);
         let step = check["name"].as_str().unwrap_or_default();
-        let checked = checked_inputs(&doc, check);
+        let read = checked_inputs(&doc, check);
         let inputs = &doc["on"]["workflow_call"]["inputs"];
         let must: Vec<&str> = required_inputs(&doc)
             .into_iter()
@@ -1033,12 +1024,12 @@ fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_check
         assert!(!must.is_empty(), "{file} has no input to check");
         for input in must {
             assert!(
-                checked.iter().any(|(name, _)| *name == input),
+                read.iter().any(|(name, _)| *name == input),
                 "{file}: the step {step} does not read the input {input}"
             );
         }
         let mut examples: Vec<(&str, String)> = Vec::new();
-        for (input, variable) in checked {
+        for (input, variable) in read {
             let given: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
             let stop = |empty: &str| {
                 let mut env = given.clone();
@@ -1070,7 +1061,7 @@ fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_check
         }
         let mut env: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
         env.extend(
-            checked_secrets(&doc, check)
+            checked(&doc, check, "secrets")
                 .into_iter()
                 .map(|(_, variable)| (variable, "x")),
         );
@@ -1136,22 +1127,22 @@ fn a_reusable_workflow_with_an_empty_kubeconfig_secret_stops_before_the_checkout
         let doc = workflow(file);
         let check = input_check(file, &doc);
         let step = check["name"].as_str().unwrap_or_default();
-        let secrets = checked_secrets(&doc, check);
-        for secret in kubeconfig_secrets(&doc) {
+        let names = checked(&doc, check, "secrets");
+        for name in written_to_kubeconfig(&doc) {
             assert!(
-                secrets.iter().any(|(name, _)| *name == secret),
-                "{file}: the step {step} does not read the secret {secret}"
+                names.iter().any(|(read, _)| *read == name),
+                "{file}: the step {step} does not read the secret {name}"
             );
         }
         let inputs: Vec<(&str, &str)> = checked_inputs(&doc, check)
             .into_iter()
             .map(|(_, variable)| (variable, "x"))
             .collect();
-        for (secret, variable) in &secrets {
+        for (name, variable) in &names {
             for empty in ["", " \n "] {
                 let mut env = inputs.clone();
                 env.extend(
-                    secrets
+                    names
                         .iter()
                         .map(|(_, v)| (*v, if v == variable { empty } else { "x" })),
                 );
@@ -1160,18 +1151,18 @@ fn a_reusable_workflow_with_an_empty_kubeconfig_secret_stops_before_the_checkout
                 assert_eq!(
                     run.output.status.code(),
                     Some(2),
-                    "{file}, {secret} {empty:?}: {out}"
+                    "{file}, {name} {empty:?}: {out}"
                 );
                 let example = out
-                    .strip_prefix(&format!("::error::The secret {secret} has no value. "))
+                    .strip_prefix(&format!("::error::The secret {name} has no value. "))
                     .and_then(|rest| rest.strip_suffix(".\n"))
                     .filter(|rest| !rest.contains('\n'))
                     .and_then(|rest| rest.rsplit_once(", such as "))
                     .unwrap_or_else(|| {
-                        panic!("{file}: the output is not one line that names {secret}: {out}")
+                        panic!("{file}: the output is not one line that names {name}: {out}")
                     })
                     .1;
-                let given = format!("{secret}: {}", context_expression("secrets", example));
+                let given = format!("{name}: {}", context_expression("secrets", example));
                 assert!(
                     drop_in.contains(&given),
                     "{file}: {GITHUB_DROP_IN} has no {given}"
@@ -1179,8 +1170,8 @@ fn a_reusable_workflow_with_an_empty_kubeconfig_secret_stops_before_the_checkout
                 stops += 1;
             }
             assert!(
-                section.contains(&format!("secret `{secret}`")),
-                "the install page does not name the secret {secret} of {file}"
+                section.contains(&format!("secret `{name}`")),
+                "the install page does not name the secret {name} of {file}"
             );
         }
     }
