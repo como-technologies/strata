@@ -52,7 +52,7 @@ The promotion gate reads records, which are files, so it needs
 `palette-api-key` only when a record is a ref, or when `allow` holds
 `renumber`. With `renumber`, strata reads the archive of each renumbered pack
 from Palette: see
-[The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+[Where strata reads the archives](../reference/cases/same-release.md#where-strata-reads-the-archives).
 A ref such as `name@version` resolves in one project. The promotion gate takes `project`, or the secret
 `palette-project-uid`, which names the project by its uid and has priority over
 `project`. The retire gate reads the clusters, so it always needs the key.

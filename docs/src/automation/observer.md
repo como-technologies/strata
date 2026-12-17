@@ -658,7 +658,7 @@ and it never shows "No change" for a pack that it did not check.
    comes before it: see [What the read
    catches](../development/observer.md#what-the-read-catches-and-what-it-does-not). A
    pin in the pack, or the copy step of your pipeline, removes this limit. See [What OK
-   does not cover](../commands/verify.md#what-ok-does-not-cover) and [A vendor rebuilds
+   does not cover](../reference/cases/verify.md#what-ok-does-not-cover) and [A vendor rebuilds
    an image under one tag](../use-cases/image-tag.md).
 2. **A change on the cluster with `kubectl edit`.** The service compares what
    Palette holds. Without `--read-pods`, it reads no object in the cluster. With the
