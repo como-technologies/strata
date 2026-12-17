@@ -4091,8 +4091,8 @@ fn each_row_of_the_release_of_the_provider_gives_its_result_on_0_30_7() {
 }
 
 /// "The release of the provider" in `live-runs.md` lists each change of a release after the last
-/// live window, with the live script that shows it on the release (#1136). Each script that a row
-/// names is a script of the live example, and each recipe is a recipe of the justfile.
+/// live window (#1136). Each change names the live script that shows it on the release. Each script
+/// that a row names is a script of the live example, and each recipe is a recipe of the justfile.
 #[test]
 fn each_change_of_a_release_of_the_provider_names_a_live_script_that_exists() {
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
