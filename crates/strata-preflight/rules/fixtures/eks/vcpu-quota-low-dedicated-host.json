@@ -1,0 +1,16 @@
+{
+  "_base": "vcpu-quota-low-hrg.json",
+  "_note": "the EKS worker pool has the annotation node-tenancy: dedicated-host, and the build of EKS reads no such annotation: the pool asks for 8 on-demand vCPUs (2 x t3.xlarge), over the quota of 4",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "machinepoolconfig": [
+          {
+            "poolConfig": { "name": "worker-pool", "additionalAnnotations": { "node-tenancy": "dedicated-host" } },
+            "cloudConfig": { "capacityType": "on-demand" }
+          }
+        ]
+      }
+    }
+  }
+}

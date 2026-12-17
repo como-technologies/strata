@@ -10073,6 +10073,7 @@ fn validate_route_sh_sends_each_fault_to_the_route_and_expects_a_refusal_that_na
         "edge-two-node-pxk",
         "azure-ssh-key-empty",
         "ntp-servers-edge",
+        "palette-validate-edge-bad-domain",
         "pack-cloud-support",
         CIDR_CASE,
     ] {

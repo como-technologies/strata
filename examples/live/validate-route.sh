@@ -30,7 +30,8 @@
 # its rule stays in the catalog. One case expects the opposite result (#415): the route takes the
 # body of pack-cloud-support, so no route answers that check, and its rule is a gap that preflight fills.
 # Its `<case>` is that palette-validate passes, and its `<case>-says` is that the report holds no
-# message of palette-validate.
+# message of palette-validate. The case palette-validate-edge-bad-domain asks about a check that
+# no rule copies (#1123): palette-validate reports the refusal of the route.
 #
 # Needs the key as verify.sh needs it, and the cloud accounts that the bodies name. It builds no
 # cluster, and costs nothing. Results go under runs/<UTC time>/validate-route/, or OUT. Exit 0
@@ -182,6 +183,10 @@ fault edge-vip-multi-node-no-host edge 'host|endpoint' '.spec.cloudConfig.contro
 fault vsphere-controlplane-endpoint-bad-domain vsphere 'InvalidDNS|dns name' \
   '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: "10.0.0.5", ddnsSearchDomain: "lab example.com"}'
 fault edge-vip-multi-node-bad-host edge 'InvalidAddress|address' '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: "999.10.100.20"}'
+# palette-validate: an Edge search domain that is not a DNS name. No rule copies this check, because
+# the route answers it before the create: palette-validate reads the answer (#1123)
+fault palette-validate-edge-bad-domain edge 'InvalidDNS|dns name' \
+  '.spec.cloudConfig.controlPlaneEndpoint = {type: "VIP", host: "10.10.100.20", ddnsSearchDomain: "lab example.com"}'
 # azure-subnets-in-vnet: a vnet with no CIDR
 fault azure-subnets-in-vnet-no-cidr azure 'VNet CIDR Block' \
   '.spec.cloudConfig |= (.vnetName = (.vnetName // "strata-vnet") | .vnetCidrBlock = "")'

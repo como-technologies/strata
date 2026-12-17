@@ -45,6 +45,7 @@ rules:
       - fault: fixtures/gke/validate-refused.json
         clean: fixtures/gke/clean.json
       - fault: fixtures/eks/validate-cpu.json
+      - fault: fixtures/edge/ddns-domain-bad.json
 
   - id: status-not-cloud
     title: The status shows an error when the cloud refuses the build

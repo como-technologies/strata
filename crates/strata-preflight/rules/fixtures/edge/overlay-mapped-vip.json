@@ -1,0 +1,16 @@
+{
+  "_base": "overlay-clean.json",
+  "_note": "an IPv4-mapped IPv6 VIP inside the IPv4 overlay CIDR: Palette reads the host as its IPv4 address, and takes it",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "controlPlaneEndpoint": {
+            "host": "::ffff:100.64.128.1",
+            "type": "VIP"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "_base": "vcpu-quota-low.json",
+  "_note": "the two m5.2xlarge workers have the annotation node-tenancy: dedicated-host, so they run on dedicated hosts, and the on-demand pools ask for 4 vCPUs (1 x t3.xlarge), under the quota of 8",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "machinepoolconfig": [
+          {
+            "poolConfig": { "name": "worker-pool", "additionalAnnotations": { "node-tenancy": "dedicated-host" } }
+          }
+        ]
+      }
+    }
+  }
+}

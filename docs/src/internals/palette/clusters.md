@@ -779,7 +779,13 @@ load balancer. A live run shows what the build does next:
 before the build. On EKS, it does not read `controlPlaneLoadBalancer`, and it
 gives `FAIL` for an endpoint that is private alone.
 [api-server-reach.sh](../../development/live-runs.md#api-server-reachsh) gives
-the checks.
+the checks. The API model of the cloud config of GCP and GKE holds no
+`controlPlaneLoadBalancer` and no `endpointAccess`, so the rule names AWS and
+EKS alone.
+
+No live run shows an AKS cluster whose API server is behind an internal load
+balancer yet, because the lab has no cloud account of Azure. Until such a run,
+`azure-private-api-server` keeps the checks that the docs of Palette give.
 
 ## A cluster on GCP
 
