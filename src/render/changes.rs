@@ -10,6 +10,7 @@ use crate::diff::{
     ChangeFlag, ClusterValueChange, Diff, Full, Leaf, ManifestChange, Op, PackDiff, Status,
     Summary, ValuesDiff, VariableSummary, VariablesByName,
 };
+use crate::ops::is_floating;
 use crate::term::color::Paint;
 use crate::text::terminal_text;
 
@@ -260,15 +261,30 @@ pub(crate) fn artifacts_summary(d: &Diff) -> Option<String> {
     ))
 }
 
-/// The version column: `a -> b` when the identity moved and the versions differ.
+/// The version column: `a -> b` when the identity moved and the versions differ. A floating tag
+/// of the two sides comes first, such as `1.65.x: 1.65.0 -> 1.65.1`.
 pub(crate) fn version_display(pd: &PackDiff) -> String {
     let av = pd.a.as_ref().map(|s| s.version.as_str()).unwrap_or("");
     let bv = pd.b.as_ref().map(|s| s.version.as_str()).unwrap_or("");
     match pd.status {
         Status::Added => bv.to_string(),
         Status::Removed => av.to_string(),
-        _ if pd.identity && av != bv => format!("{av} -> {bv}"),
+        _ if pd.identity && av != bv => match floating_tag(pd) {
+            Some(tag) => format!("{tag}: {av} -> {bv}"),
+            None => format!("{av} -> {bv}"),
+        },
         _ => av.to_string(),
+    }
+}
+
+/// The floating tag that the two sides pin, such as `1.65.x`, when it names another version now.
+/// The profile did not change the pin: the registry moved the tag.
+fn floating_tag(pd: &PackDiff) -> Option<&str> {
+    match (&pd.a, &pd.b) {
+        (Some(a), Some(b)) if a.tag == b.tag && a.version != b.version && is_floating(&a.tag) => {
+            Some(a.tag.as_str())
+        }
+        _ => None,
     }
 }
 
@@ -372,6 +388,35 @@ mod tests {
 
     use super::*;
     use crate::diff::leaf_diff;
+    use crate::diff::pack::compared_pack_diff;
+    use crate::snapshot::Pack;
+
+    #[test]
+    fn the_version_column_names_a_floating_tag_that_names_another_version_now() {
+        let side = |tag: &str, version: &str, uid: &str| {
+            let doc = json!({
+                "name": "csi-aws-ebs", "layer": "csi", "type": "spectro", "tag": tag,
+                "version": version, "packUid": uid, "registryUid": "reg-1",
+                "digest": format!("sha256:{uid}"), "values": "a: 1\n",
+            });
+            Pack::from_api(&doc, &[])
+        };
+        let column =
+            |a: &Pack, b: &Pack| version_display(&compared_pack_diff("csi/csi-aws-ebs", a, b));
+        let pin = side("1.65.x", "1.65.0", "uid-1");
+        let moved = side("1.65.x", "1.65.1", "uid-2");
+        assert_eq!(column(&pin, &moved), "1.65.x: 1.65.0 -> 1.65.1");
+        // a pin of an exact version, and a pin that moves to another tag, name no tag
+        let exact = (
+            side("1.65.0", "1.65.0", "uid-1"),
+            side("1.65.1", "1.65.1", "uid-2"),
+        );
+        assert_eq!(column(&exact.0, &exact.1), "1.65.0 -> 1.65.1");
+        assert_eq!(
+            column(&pin, &side("1.x", "1.66.0", "uid-3")),
+            "1.65.0 -> 1.66.0"
+        );
+    }
 
     #[test]
     fn a_value_that_becomes_a_variable_ends_with_the_mark_of_a_variable() {

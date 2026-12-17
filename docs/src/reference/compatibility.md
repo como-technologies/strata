@@ -1254,6 +1254,10 @@ field, a value, an input, or an option is in the sections above.
 - **A pack uid that Palette mints prints `uid minted by Palette` in place of
   `IDENTITY`.** The terminal and the markdown report print it.
   `packs[].identity` and `packs[].mintedUidOnly` of the JSON stay.
+- **The version of a pack names its floating tag when the tag names another
+  version now,** such as `1.65.x: 1.65.0 -> 1.65.1`. The terminal and the
+  markdown report print it. A script that reads the version column must skip
+  the tag. The JSON does not change.
 
 ### For a user of the library of strata
 

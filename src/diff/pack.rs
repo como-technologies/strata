@@ -631,7 +631,7 @@ fn image_changes(x: &Pack, y: &Pack) -> Vec<ArtifactChange> {
 }
 
 /// The diff of a pack that both sides hold: its status, its flags, its impact, and its changes.
-fn compared_pack_diff(key: &str, x: &Pack, y: &Pack) -> PackDiff {
+pub(crate) fn compared_pack_diff(key: &str, x: &Pack, y: &Pack) -> PackDiff {
     let identity = x.hash.identity != y.hash.identity;
     // A new version is a new build, so its digest is new too. UPSTREAM is for other content
     // under the same version, so a new version does not set it.
