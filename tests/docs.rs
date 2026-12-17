@@ -18,7 +18,7 @@ use common::{
     PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
     block_sentences, book_file, cells, code_of, code_spans, comment_blocks, comment_lines,
     first_cells, gitlab_drop_in, go_line, has_a_result, headings, live_script, marks_of, name_char,
-    observer_book_pages, observer_style_pages, one_line, recipe, repo_file, repo_yaml,
+    observer_book_pages, observer_style_pages, one_line, output_file, recipe, repo_file, repo_yaml,
     rows_with_a_result, schema, script, section, sentences, strings, table_rows, toml_entries,
     toml_table, toml_value, version_of, walk, without_code, without_link_targets, word_faults,
 };
@@ -575,7 +575,7 @@ fn the_section_of_release_0_25_0_names_each_workflow_that_checks_the_signature_a
 /// The values are on that line, or on the next line. When the help of one option is too wide, clap
 /// puts the help of each option on the line after its name.
 fn possible_values(command: &str, name: &str) -> Vec<String> {
-    let help = read(&output_folder().join(format!("help-{command}.txt")));
+    let help = repo_file(&output_file(&format!("help-{command}")));
     let lines: Vec<&str> = help.lines().collect();
     lines
         .iter()
@@ -3227,12 +3227,13 @@ fn pages_say(pages: &[(&str, &[&str], &[&str])]) {
 
 /// Each row of `live-runs.md` that starts with one of `starts` holds `result`, and does not say
 /// "no result yet".
-fn rows_say(starts: &[&str], result: &str) {
+fn rows_say(starts: &[impl AsRef<str>], result: &str) {
     let runs = read(&docs().join(LIVE_RUNS_PAGE));
     for (start, row) in starts.iter().zip(rows_with_a_result(&runs, starts)) {
         assert!(
             row.contains(result),
-            "the row {start:?} does not give the result {result:?}: {row}"
+            "the row {:?} does not give the result {result:?}: {row}",
+            start.as_ref()
         );
     }
 }
@@ -3501,9 +3502,9 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
     // each other row of the script passed, and so did the row of pebbles of platform.sh
     let section = section(&runs, "## platform-boundary.sh");
     let rows: Vec<&str> = section.lines().filter(|l| l.starts_with("| `")).collect();
-    let passed: Vec<&str> = rows
+    let passed: Vec<String> = rows
         .iter()
-        .map(|row| &row[..row[1..].find('|').unwrap() + 2])
+        .map(|row| format!("| {} |", cells(row)[0]))
         .filter(|cell| {
             !others
                 .iter()
@@ -3511,7 +3512,7 @@ fn the_pages_state_the_results_of_platform_boundary_sh_in_the_third_live_window_
                 .any(|(start, _)| cell.starts_with(start))
                 && !cell.starts_with(new)
         })
-        .chain(["| `workload-packs-ready` |"])
+        .chain(["| `workload-packs-ready` |".to_string()])
         .collect();
     rows_say(&passed, LIVE_RUN_PASSED);
     assert_eq!(
@@ -3931,12 +3932,10 @@ fn the_pages_state_the_results_of_platform_sh_in_the_third_live_window_of_wave_1
         .lines()
         .filter(|l| l.starts_with("| `"))
         .collect();
-    let passed: Vec<&str> = rows
+    let passed: Vec<String> = rows
         .iter()
-        .map(|row| &row[..row[1..].find('|').unwrap() + 2])
-        .filter(|cell| {
-            *cell != workload && !others.iter().any(|(start, _)| cell.starts_with(start))
-        })
+        .map(|row| format!("| {} |", cells(row)[0]))
+        .filter(|cell| cell != workload && !others.iter().any(|(start, _)| cell.starts_with(start)))
         .collect();
     rows_say(&passed, LIVE_RUN_PASSED);
     assert_eq!(rows.len(), passed.len() + others.len() + 1);
@@ -4213,7 +4212,7 @@ fn the_book_names_palette_as_the_owner_of_the_event_and_the_condition_that_remov
 /// compressed record change with the compressor. A run of the check of the book failed on them once.
 #[test]
 fn the_step_of_the_records_shows_the_names_of_the_files_and_no_byte_of_a_record() {
-    let shown = read(&output_folder().join("observer-records.txt"));
+    let shown = repo_file(&output_file("observer-records"));
     // "H4sI" is the start of a gzip file in base64, and "eyJ" is the start of a JSON object.
     for bytes in ["H4sI", "eyJ"] {
         assert!(!shown.contains(bytes), "the output shows bytes: {shown}");
@@ -5698,7 +5697,7 @@ fn the_book_states_that_a_version_that_does_not_parse_reads_as_its_first_three_n
             "profile-version.md lacks {include}"
         );
     }
-    let picked = read(&output_folder().join("latest-develop-version.txt"));
+    let picked = repo_file(&output_file("latest-develop-version"));
     assert!(
         picked.ends_with("\naws-stack@1.1.10\n"),
         "the playground records another version: {picked}"
@@ -5805,7 +5804,7 @@ fn the_book_states_the_order_of_the_crate_versions_where_palette_gives_none() {
         let text = one_line(&read(&docs().join(path)));
         assert!(text.contains(needle), "{path} lacks {needle:?}");
     }
-    let listed = read(&output_folder().join("latest-develop-list.txt"));
+    let listed = repo_file(&output_file("latest-develop-list"));
     assert!(
         listed.contains("\n  aws-stack@1.1.10 ") && listed.ends_with(" aws\n"),
         "the playground does not list the profiles: {listed}"
@@ -6743,7 +6742,7 @@ fn the_page_of_the_watch_gives_the_exit_code_and_the_verdict_of_a_deleted_cluste
     ] {
         assert!(page.contains(needle), "{page}");
     }
-    let output = read(&output_folder().join("preflight-watch-gone.txt"));
+    let output = repo_file(&output_file("preflight-watch-gone"));
     assert_eq!(
         output.lines().last(),
         Some("NOT COUNTED: the cluster is gone; no check counted on aws")
@@ -7467,7 +7466,7 @@ fn each_paragraph_of_the_help_comment_of_the_scripts_that_the_review_named_has_s
 /// page says so with no quote.
 #[test]
 fn the_walkthrough_of_the_preflight_quotes_no_line_of_the_report_that_the_book_does_not_include() {
-    let output = read(&output_folder().join("preflight-strict.txt"));
+    let output = repo_file(&output_file("preflight-strict"));
     assert_eq!(
         output.lines().last(),
         Some("FAIL: 2 checks failed: worker-cpu-floor, palette-validate")
@@ -7486,15 +7485,14 @@ fn the_walkthrough_of_the_preflight_quotes_no_line_of_the_report_that_the_book_d
 /// `~` for its home folder. A name with the number of a process changes at each run.
 #[test]
 fn no_output_of_the_book_names_the_folder_of_the_runner() {
-    let folder = output_folder();
     let mut found = Vec::new();
-    for file in walk(&folder) {
+    for file in walk(&output_folder()) {
         if read(&file).contains("strata-book-") {
             found.push(file.display().to_string());
         }
     }
     assert!(found.is_empty(), "the folder of the runner is in {found:?}");
-    let report = read(&folder.join("unknown-value-report-invalid.txt"));
+    let report = repo_file(&output_file("unknown-value-report-invalid"));
     assert!(report.contains(&common::error_text(
         "~/.local/state/strata/strata-unknown.jsonl: line 1 is not"
     )));
@@ -7575,7 +7573,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
     ];
     for (page, output, words) in rows {
-        let text = read(&output_folder().join(format!("{output}.txt")));
+        let text = repo_file(&output_file(output));
         assert!(text.contains(words), "{output}.txt lacks {words:?}: {text}");
         let include = format!("{{{{#include ../output/{output}.txt}}}}");
         let nested = include.replace("../output", "../../output");
@@ -7592,7 +7590,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
 #[test]
 fn the_hash_that_the_book_shows_for_values_with_no_canonical_form_covers_the_masked_text() {
     use sha2::{Digest, Sha256};
-    let text = read(&output_folder().join("group-template-values.txt"));
+    let text = repo_file(&output_file("group-template-values"));
     let masked = "database:\n  password: '********'\nhost: {{ .spectro.var.host }}";
     let hash = hex::encode(Sha256::digest(masked.as_bytes()));
     assert!(
@@ -7614,7 +7612,7 @@ fn the_page_of_the_packs_gives_the_pre_release_above_the_release_as_the_case() {
     ] {
         assert!(page.contains(needle), "packs.md lacks {needle:?}");
     }
-    let example = read(&output_folder().join("packs-pre-release.txt"));
+    let example = repo_file(&output_file("packs-pre-release"));
     let lines: Vec<&str> = example.lines().collect();
     assert!(
         lines[2].trim_start().starts_with("1.22.0-rc.1 ")
@@ -8093,21 +8091,21 @@ fn the_book_shows_a_renumber_with_the_outputs_of_the_runner() {
         use_case.contains("`just playground renumber`"),
         "the use case has no playground"
     );
-    let allow = read(&output_folder().join("renumber-allow.txt"));
+    let allow = repo_file(&output_file("renumber-allow"));
     assert!(
         allow.contains("\nRENUMBER ")
             && allow.contains("(pre-release to final; archive: same files)"),
         "{allow}"
     );
     // a new build with another file fails, and the reason names the file
-    let archive = read(&output_folder().join("renumber-archive.txt"));
+    let archive = repo_file(&output_file("renumber-archive"));
     assert!(
         archive.contains("\nDIFFERENT ")
             && archive.contains("(archive: other files)")
             && archive.contains("pack csi/csi-aws-ebs archive: values.yaml differs"),
         "{archive}"
     );
-    let compare = read(&output_folder().join("renumber-compare.txt"));
+    let compare = repo_file(&output_file("renumber-compare"));
     assert_eq!(
         compare.matches("impact: none (renumber only)").count(),
         2,
@@ -8124,9 +8122,9 @@ fn the_page_states_the_order_of_versions_that_its_outputs_show() {
         text.contains("**The order of versions.** No gap now."),
         "the page does not state the gap of the order of versions as closed"
     );
-    let latest = read(&output_folder().join("pipeline-latest.txt"));
+    let latest = repo_file(&output_file("pipeline-latest"));
     assert_eq!(latest.lines().last(), Some("aws-stack@1.1.1"));
-    let versions = read(&output_folder().join("pipeline-versions.txt"));
+    let versions = repo_file(&output_file("pipeline-versions"));
     let order: Vec<&str> = versions
         .lines()
         .filter_map(|line| line.trim().strip_prefix("aws-stack@"))
@@ -8725,7 +8723,7 @@ fn the_excerpt_of_a_record_on_standard_output_shows_the_answer_after_the_record(
         page.contains("{{#include ../output/snapshot-validate-stdout-lines.txt}}"),
         "candidate.md lacks the excerpt"
     );
-    let excerpt = read(&output_folder().join("snapshot-validate-stdout-lines.txt"));
+    let excerpt = repo_file(&output_file("snapshot-validate-stdout-lines"));
     let lines: Vec<&str> = excerpt.lines().collect();
     let end = lines
         .iter()
@@ -8850,13 +8848,11 @@ fn the_use_case_of_one_label_with_two_contents_shows_the_problem_the_commands_th
         );
     }
     // the problem is two roots under one label, and the fix gives the cluster one root
-    let different = output_folder().join("two-contents-different.txt");
-    let text = read(&different);
+    let text = repo_file(&output_file("two-contents-different"));
     assert!(text.contains("\nDIFFERENT "), "{text}");
-    let fixed = read(&output_folder().join("two-contents-fixed.txt"));
+    let fixed = repo_file(&output_file("two-contents-fixed"));
     assert!(fixed.contains(" IDENTICAL\n"), "{fixed}");
-    let folder = different.parent().expect("the folder of the outputs");
-    let mut outputs: Vec<String> = std::fs::read_dir(folder)
+    let mut outputs: Vec<String> = std::fs::read_dir(output_folder())
         .expect("the outputs of the book")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .filter(|name| name.starts_with(TWO_CONTENTS_OUTPUTS))
@@ -8898,7 +8894,7 @@ fn the_use_case_of_one_label_with_two_contents_keeps_to_the_style_rules() {
 #[test]
 fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_none_with_no_copy() {
     let tenant_mark = format!(" {}", ProfileScope::Tenant);
-    let listing = read(&output_folder().join("two-contents-list.txt"));
+    let listing = repo_file(&output_file("two-contents-list"));
     let uid_of = |tenant: bool| -> String {
         listing
             .lines()
@@ -8908,7 +8904,7 @@ fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_n
             .unwrap_or_else(|| panic!("{listing}"))
             .to_string()
     };
-    let found = read(&output_folder().join("two-contents-labels.txt"));
+    let found = repo_file(&output_file("two-contents-labels"));
     let labels: Vec<&str> = found
         .lines()
         .filter(|l| l.starts_with("aws-stack@"))
@@ -8935,7 +8931,7 @@ fn same_release_labels_finds_the_label_with_two_contents_of_the_playground_and_n
     let failed = Verdict::NotSameRelease.line("1 of 1 label failed");
     assert!(found.contains(&format!("\n{failed}")), "{found}");
 
-    let none = read(&output_folder().join("labels-none.txt"));
+    let none = repo_file(&output_file("labels-none"));
     assert!(
         none.lines().skip(1).all(|l| !l.contains('@')),
         "no label: {none}"
@@ -9017,7 +9013,7 @@ fn each_question_for_a_record_has_a_heading_one_jq_line_its_output_and_one_sente
         });
         assert!(field_link, "{heading}: no link to a field: {sentence}");
     }
-    let variables = read(&output_folder().join("questions-variables.txt"));
+    let variables = repo_file(&output_file("questions-variables"));
     for line in variables.lines().skip(1) {
         let variable: serde_json::Value = serde_json::from_str(line).unwrap();
         let fields: BTreeSet<&str> = variable

@@ -330,7 +330,7 @@ impl Listed {
                 found.extend(usage_tokens(name).iter().filter_map(|token| flag_of(token)));
             }
             Listed::Command(name) => {
-                let help = repo_file(&format!("{OUTPUT_FOLDER}/help-{name}.txt"));
+                let help = repo_file(&output_file(&format!("help-{name}")));
                 let mut in_options = false;
                 for line in help.lines() {
                     if line.trim_start().starts_with('-') && in_options {
@@ -7131,21 +7131,17 @@ fn observer_records_sh_writes_four_secrets_with_each_record_gzipped_and_the_empt
     let first = secret_data(&secrets[0]);
     let keys: Vec<&str> = first.iter().map(|(k, _)| k.as_str()).collect();
     // the key of a name with a slash and a version with a plus or a dash stays in the alphabet
-    assert_eq!(
-        keys,
-        [
-            "meta.json",
-            "aws-stack_1.0.0.json.gz",
-            "csi_addon_2.1.0-rc.1.json.gz"
-        ]
-    );
+    let expected = [
+        "meta.json",
+        "aws-stack_1.0.0.json.gz",
+        "csi_addon_2.1.0-rc.1.json.gz",
+    ];
+    assert_eq!(keys, expected);
     assert!(keys.iter().all(|k| is_secret_key(k)), "{keys:?}");
-    for (key, value) in &first[1..] {
-        let file = if key.starts_with("aws") {
-            &release
-        } else {
-            &addon
-        };
+    // a message names the key from `expected`, because CodeQL reads each text of a Secret as a
+    // secret
+    let records = expected[1..].iter().zip([&release, &addon]);
+    for ((_, value), (key, file)) in first[1..].iter().zip(records) {
         let record: serde_json::Value = serde_json::from_str(&unpacked(value, true)).unwrap();
         assert_eq!(
             record,
@@ -7155,8 +7151,11 @@ fn observer_records_sh_writes_four_secrets_with_each_record_gzipped_and_the_empt
         );
     }
     // an empty Secret in the apply removes the content that an older apply put there
-    for secret in &secrets[1..] {
-        assert!(secret_data(secret).is_empty(), "{secret:?}");
+    for (i, manifest) in secrets.iter().enumerate().skip(1) {
+        assert!(
+            secret_data(manifest).is_empty(),
+            "Secret {i} of the apply holds data"
+        );
     }
 }
 

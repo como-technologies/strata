@@ -724,11 +724,17 @@ func RigPack(key, version string, images ...string) map[string]any {
 }
 
 // RigRecord gives the record of name@version that a rig of the tests of api and of check writes. Its root is r1, it
-// holds the packs, and its one variable, team, holds the value.
+// holds the packs, and its one variable, team, holds the value. encoding/json writes the packs and the value into the
+// record, so no text of JSON joins a quote by hand.
 func RigRecord(t *testing.T, name, version string, packs []map[string]any, value string) string {
 	t.Helper()
-	variables := MustJSON(t, []map[string]string{{"name": "team", "value": value}})
-	return ProfileRecord(name, version, rootR1+`,"packs":`+string(MustJSON(t, packs))+`,"variables":`+string(variables))
+	var record map[string]any
+	if err := json.Unmarshal([]byte(ProfileRecord(name, version, rootR1)), &record); err != nil {
+		t.Fatal(err)
+	}
+	record["packs"] = packs
+	record["variables"] = []map[string]string{{"name": "team", "value": value}}
+	return string(MustJSON(t, record))
 }
 
 // WriteRecord writes the record of RigRecord, compressed, to the file name@version.json.gz of dir.

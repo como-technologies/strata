@@ -95,14 +95,17 @@ fn release_tree(printed: &str) -> tempfile::TempDir {
     .unwrap();
     std::fs::write(d.join("Cargo.lock"), "# the lock\n").unwrap();
     copy_scripts(d, &["scripts/dev/set-version.sh"]);
-    let output = d.join(OUTPUT_FOLDER);
-    std::fs::create_dir_all(&output).unwrap();
+    std::fs::create_dir_all(d.join(OUTPUT_FOLDER)).unwrap();
     std::fs::write(
-        output.join("report.txt"),
+        d.join(output_file("report")),
         format!("$ strata report\n  ProfileType  a-value  /v1/packs  2 times  strata {printed}\n"),
     )
     .unwrap();
-    std::fs::write(output.join("list.txt"), "$ strata list\naws-stack@1.1.1\n").unwrap();
+    std::fs::write(
+        d.join(output_file("list")),
+        "$ strata list\naws-stack@1.1.1\n",
+    )
+    .unwrap();
     commit_all(d, "init");
     dir
 }
@@ -144,11 +147,11 @@ fn set_version_writes_the_outputs_of_the_book_that_print_the_version_in_the_rele
         text(&git(d, &["log", "-1", "--format=%s"]).stdout).trim(),
         "chore: release 0.9.10"
     );
-    let report = committed(d, &format!("{OUTPUT_FOLDER}/report.txt"));
+    let report = committed(d, &output_file("report"));
     assert!(report.ends_with("2 times  strata 0.9.10\n"));
     assert!(committed(d, "Cargo.toml").contains("version = \"0.9.10\""));
     assert_eq!(
-        committed(d, &format!("{OUTPUT_FOLDER}/list.txt")),
+        committed(d, &output_file("list")),
         "$ strata list\naws-stack@1.1.1\n"
     );
     assert_eq!(
@@ -303,7 +306,7 @@ fn set_version_commits_nothing_when_the_book_does_not_build() {
 fn set_version_refuses_an_output_of_the_book_that_holds_uncommitted_changes() {
     let dir = release_tree("0.9.9");
     std::fs::write(
-        dir.path().join(OUTPUT_FOLDER).join("report.txt"),
+        dir.path().join(output_file("report")),
         "edited by hand strata 0.9.9\n",
     )
     .unwrap();

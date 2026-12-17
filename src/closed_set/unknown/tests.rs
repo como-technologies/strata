@@ -289,13 +289,13 @@ fn a_document_with_a_uid_and_a_name_writes_neither_to_the_log() {
     );
     assert_eq!(found.unwrap().as_str(), "later-type");
     let text = std::fs::read_to_string(&file).unwrap();
-    for secret in [
+    for clear in [
         "64f0000000000000000000a1",
         "payments-prod",
         "secret-pack",
         "metadata",
     ] {
-        assert!(!text.contains(secret), "the log holds `{secret}`: {text}");
+        assert!(!text.contains(clear), "the log holds `{clear}`");
     }
     let line = &lines_of(&file)[0];
     assert_eq!(line.sighting.route, PROFILE_TEMPLATE);

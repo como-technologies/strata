@@ -367,14 +367,17 @@ fn the_body_of_the_send_holds_the_fields_of_the_report_and_no_name_uid_or_host()
     let env = [(SETTING, "1"), (ADDRESS_SETTING, endpoint.url.as_str())];
     assert_eq!(list_with(&api, home.path(), &env, &[]).code, 0);
     let body = &endpoint.requests()[0].body;
-    for secret in [
+    for clear in [
         "payments-prod",
         "payments-test",
         "127.0.0.1",
         "PALETTE",
         "ApiKey",
     ] {
-        assert!(!body.contains(secret), "the body holds {secret}: {body}");
+        assert!(
+            !body.contains(clear),
+            "the body of the report holds {clear}"
+        );
     }
     let report: Value = serde_json::from_str(body).unwrap();
     let entry = report["unknown"][0].as_object().unwrap();

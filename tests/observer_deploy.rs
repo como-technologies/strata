@@ -1290,18 +1290,18 @@ fn word_after<'a>(block: &'a str, before: &str) -> &'a str {
 /// standard input, and no argument holds it.
 #[test]
 fn step_3_of_the_install_makes_the_secret_of_the_key_from_standard_input() {
-    let key_ref = container()["env"]
+    let reference = container()["env"]
         .as_sequence()
         .unwrap()
         .iter()
         .find(|env| env["name"] == "PALETTE_API_KEY")
         .expect("the container reads the key")["valueFrom"]["secretKeyRef"]
         .clone();
-    let secret = key_ref["name"].as_str().unwrap();
+    let name = reference["name"].as_str().unwrap();
     let block = block_with(
         &install_steps(),
         "bash",
-        &format!("create secret generic {secret}"),
+        &format!("create secret generic {name}"),
     );
     let dir = tempfile::tempdir().unwrap();
     let key = "s3cr3t-key";
@@ -1315,8 +1315,8 @@ fn step_3_of_the_install_makes_the_secret_of_the_key_from_standard_input() {
     assert_eq!(
         kubectl_args(dir.path()).trim(),
         format!(
-            "-n {namespace} create secret generic {secret} --from-file={}=/dev/stdin",
-            key_ref["key"].as_str().unwrap()
+            "-n {namespace} create secret generic {name} --from-file={}=/dev/stdin",
+            reference["key"].as_str().unwrap()
         )
     );
     assert_eq!(kubectl_input(dir.path()), key);

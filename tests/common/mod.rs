@@ -197,10 +197,11 @@ pub fn has_a_result(row: &str) -> bool {
 /// # Panics
 ///
 /// When `runs` has no row that starts with one of `starts`, or when such a row has no result.
-pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
+pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[impl AsRef<str>]) -> Vec<&'a str> {
     starts
         .iter()
         .map(|start| {
+            let start = start.as_ref();
             let row = runs
                 .lines()
                 .find(|l| l.starts_with(start))
@@ -213,10 +214,6 @@ pub fn rows_with_a_result<'a>(runs: &'a str, starts: &[&str]) -> Vec<&'a str> {
         })
         .collect()
 }
-
-/// The folder of the outputs that the pages of the book include, from the root of the repository.
-/// `just docs-examples` writes each output in it.
-pub const OUTPUT_FOLDER: &str = "docs/src/output";
 
 /// The options of `same-release --allow no-digest`: the exact policy, and a pack with no upstream
 /// digest can pass.
@@ -1079,7 +1076,8 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
 
 // ---- the pages of the book ---------------------------------------------------------------------
 
-// `pages.rs` holds `BOOK_FOLDER`, `book_file`, and each page that another package also reads.
+// `pages.rs` holds `BOOK_FOLDER`, `book_file`, `OUTPUT_FOLDER`, `output_file`, and each page that
+// another package also reads.
 
 /// The page of the install of strata.
 pub const INSTALL_PAGE: &str = "install.md";

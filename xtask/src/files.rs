@@ -7,10 +7,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Attribute, File, ImplItemConst, ImplItemFn, Item, TraitItemFn, parse_file};
 
-use crate::pages::BOOK_FOLDER;
-
-/// The directory under the book that `just docs-examples` writes.
-const OUTPUT: &str = "output";
+use crate::pages::{BOOK_FOLDER, OUTPUT_FOLDER};
 
 /// The name of a directory of Rust tests. At the root of a package, it holds the integration tests,
 /// a crate of their own.
@@ -30,7 +27,7 @@ pub fn book(repo: &Path) -> PathBuf {
 
 /// The directory of the outputs that the book includes, in the repository at `repo`.
 pub fn output_dir(repo: &Path) -> PathBuf {
-    book(repo).join(OUTPUT)
+    repo.join(OUTPUT_FOLDER)
 }
 
 /// The entries of `dir` in name order. A directory that cannot be read has none.
