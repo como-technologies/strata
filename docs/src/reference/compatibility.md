@@ -1303,10 +1303,15 @@ field, a value, an input, or an option is in the sections above.
     record change. `verify` of an older such record shows a change.
 - **The masks of a cluster group and of a pack keep a user macro.** An example
   is `adminPassword: '{{.spectro.macro.db_admin}}'`. The name of a macro is no
-  secret, so `snapshot --macros` keeps the digest of its value. See
+  secret. In the values of a pack, `snapshot --macros` keeps the digest of its
+  value. See
   [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
+  A record of a cluster group shows the name of such a macro, and holds no
+  digest of it: see
+  [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
   - Releases 0.20.0 to 0.39.0 wrote `********` over such a value of a cluster
-    group. So a record of such a group held no digest of the macro.
+    group. So a record of such a group did not show which macro the value
+    names.
   - The `valuesHash` of such a group covers the macro now, so the `hash` of the
     tier `policy` changes.
 - **A pack whose values the parser cannot read gives `serialize` when they can

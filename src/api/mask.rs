@@ -400,8 +400,9 @@ fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
 /// [`holds_secret`] covers, and that holds no user macro.
 ///
 /// A user macro, `{{.spectro.macro.NAME}}`, names a value that Palette gives when it applies the
-/// profile. The name is no secret. So it keeps its text, and `snapshot --macros` keeps the digest
-/// of its value: see [`macro_names`].
+/// profile. The name is no secret, so it keeps its text. In the values of a pack,
+/// `snapshot --macros` keeps the digest of its value: see [`macro_names`]. Palette resolves no
+/// macro in the values of a cluster group, so a record of a group shows only the name.
 fn is_secret_value(value: &impl ScalarText) -> bool {
     holds_secret(value)
         && value

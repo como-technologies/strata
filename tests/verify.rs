@@ -14103,6 +14103,47 @@ fn a_cluster_group_record_with_macro_digests_reads_the_values_of_the_group() {
     );
 }
 
+/// The criterion of #1122. A macro of the values of a cluster group keeps its name under a key
+/// that names a password, and gets no digest with `--macros`. Palette resolves no macro in the
+/// values of a group, so the record digests the macros of the packs alone, also when the answer
+/// of `resolvedValues` gives the macro.
+#[test]
+fn a_macro_of_the_values_of_a_cluster_group_keeps_its_name_and_gets_no_digest() {
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let (_, addon) = merged_uids(dir.path());
+    let macro_text = "{{.spectro.macro.db_admin}}";
+    let mut doc = group_doc(dir.path());
+    doc["spec"]["clustersConfig"] =
+        clusters_config(6000, &format!("database:\n  password: '{macro_text}'\n"));
+    let api = serve_cluster_group(MemoryApi::new(), dir.path())
+        .with(group_route("g1"), doc)
+        .with(
+            group_resolved_values_route("g1"),
+            serde_json::json!({"profiles": [{"uid": addon, "resolved": {macro_text: "pebbles"}}]}),
+        );
+    let group = ops::cluster_group_snapshot(
+        &Palette::new(api),
+        "g1",
+        true,
+        "clustergroup:g1",
+        "t0",
+        &Progress::silent(),
+    )
+    .unwrap();
+    assert_eq!(
+        policy_tier(&group).fields["values"]["database"]["password"],
+        macro_text,
+        "the mask of the group values covers the macro at database.password"
+    );
+    let digests = group.source.cluster.as_ref().unwrap().macro_values.clone();
+    assert_eq!(
+        digests,
+        Some(std::collections::BTreeMap::new()),
+        "the record of the group digests the macro db_admin of its values"
+    );
+}
+
 /// The config that the cluster group `g1` gives each virtual cluster, as Palette gives it in
 /// `spec.clustersConfig`. `cpu` is the CPU limit in millicores, and `values` is YAML.
 fn clusters_config(cpu: u64, values: &str) -> Value {
