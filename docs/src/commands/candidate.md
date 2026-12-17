@@ -120,6 +120,12 @@ published 1.1.1, so its root equals the root of that version:
 
 The two roots stay equal when the registry still has the same pack versions.
 
+Strata reads the schema of each pack, and writes `********` over each value
+whose format is `password`, as it does for a published version. The values of
+the file can hold such a value in clear under each key, and the record does
+not. See
+[Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
+
 After a person edits the published version in place, `same-release` between
 the candidate and the version fails and names the edited value.
 
