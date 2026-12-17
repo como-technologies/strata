@@ -336,7 +336,10 @@ pub struct LoadedCandidate {
 #[derive(Debug, Clone)]
 pub struct ResolvedCandidate {
     /// The documents that a published profile with the content of the candidate gives. They hold
-    /// only what Palette gives, and no field of strata.
+    /// only what Palette gives, and no field of strata. [`resolve()`] writes `********` over each
+    /// password field of the schema of a pack, as [`Palette::fetch_profile`] does.
+    ///
+    /// [`Palette::fetch_profile`]: crate::api::Palette::fetch_profile
     pub raw: RawProfile,
     /// The options of the pack template that the values of each pack select: one list for each pack
     /// reference of the profile, in its order.

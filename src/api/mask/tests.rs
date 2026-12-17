@@ -1476,20 +1476,21 @@ fn no_secret_in_clear(text: &str) -> bool {
 
 /// A raw profile whose published template holds the manifest pack `secrets` with two manifests:
 /// `db`, with `content` and [`CLEAR_DIGEST`], and `config`, with [`PLAIN_MANIFEST`]. The template
-/// names each manifest with its uid and its digest, and the answer of `packs/manifests` gives each
-/// one with its content too.
+/// names each manifest as Palette does: its uid, and the digest of its content in
+/// `resourceVersion`. The answer of `packs/manifests` gives each one with its content and its
+/// `digest`.
 fn manifest_profile(content: &str) -> RawProfile {
     let mut raw = published_profile("secrets", "");
-    let refs = json!([
-        {"name": "db", "uid": "mu1", "digest": CLEAR_DIGEST},
-        {"name": "config", "uid": "mu2", "digest": PLAIN_DIGEST}]);
+    let reference = |name: &str, uid: &str, digest: &str| json!({"name": name, "uid": uid, "kind": "manifest", "resourceVersion": digest});
     let pack = &mut raw.profile["spec"]["published"]["packs"][0];
     pack["type"] = json!("manifest");
-    pack["manifests"] = refs.clone();
-    let mut manifests = refs;
-    manifests[0]["content"] = json!(content);
-    manifests[1]["content"] = json!(PLAIN_MANIFEST);
-    raw.manifests["spec"]["packs"][0]["spec"]["manifests"] = manifests;
+    pack["manifests"] = json!([
+        reference("db", "mu1", CLEAR_DIGEST),
+        reference("config", "mu2", PLAIN_DIGEST)
+    ]);
+    raw.manifests["spec"]["packs"][0]["spec"]["manifests"] = json!([
+        {"name": "db", "uid": "mu1", "digest": CLEAR_DIGEST, "content": content},
+        {"name": "config", "uid": "mu2", "digest": PLAIN_DIGEST, "content": PLAIN_MANIFEST}]);
     raw
 }
 
@@ -1599,8 +1600,8 @@ fn a_record_and_a_saved_directory_of_a_profile_keep_no_value_of_a_secret_of_a_ma
             }
             // the template names the manifest with the mask over its digest, and no other
             let refs = &saved.profile["spec"]["published"]["packs"][0]["manifests"];
-            assert_eq!(refs[0]["digest"], MASKED);
-            assert_eq!(refs[1]["digest"], PLAIN_DIGEST);
+            assert_eq!(refs[0]["resourceVersion"], MASKED);
+            assert_eq!(refs[1]["resourceVersion"], PLAIN_DIGEST);
             // the record of the saved directory is the record of the read
             assert_eq!(record_of(&saved).unwrap().root, snap.root, "{content}");
         }

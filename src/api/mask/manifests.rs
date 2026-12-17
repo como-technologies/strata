@@ -6,8 +6,9 @@
 //! value, in each document of the content. It masks the values of a pack in the same way: see
 //! [`packs`](super::packs). A record and a saved directory then hold no such value in clear.
 //!
-//! The digest of a manifest is a digest of its content. So strata also writes `********` over the
-//! digest of each manifest whose content the mask changed.
+//! The digest of a manifest is a digest of its content. So strata also writes `********` over each
+//! field that holds the digest of a manifest whose content the mask changed: see
+//! [`mask_digests`].
 //!
 //! Kubernetes reads a manifest with go-yaml, which applies a merge key and an alias. So the mask
 //! reads both: see [`is_secret`] and [`aliases`](super::aliases). go-yaml also reads the tag of
@@ -32,6 +33,27 @@ const SECRET_KIND: &str = "Secret";
 
 /// The fields of a Secret that hold its values: `data`, in base64, and `stringData`, as text.
 pub(super) const SECRET_FIELDS: [&str; 2] = ["data", "stringData"];
+
+/// Write `********` over each field of `manifest` that holds the digest of its content.
+///
+/// An entry with content, and each template of the route of a manifest, give `digest`. The
+/// reference to a manifest in a pack of a template gives no content. Palette writes the same digest
+/// into its `resourceVersion`. This holds for a profile, a draft, a cluster, an edge host, and a
+/// cluster group.
+fn mask_digests(manifest: &mut Value) {
+    mask_field(manifest, "digest");
+    mask_field(manifest, "resourceVersion");
+}
+
+/// Write `********` over each field that holds the digest of each manifest of `references`, a list
+/// of references to manifests with no content: see [`mask_digests`].
+///
+/// An answer that names a manifest and gives no content of it calls this. Strata cannot find a
+/// Secret in such an answer, so each digest gets the mask, as a digest of a notification does.
+pub(crate) fn mask_each_digest(references: Option<&mut Value>) {
+    let references = references.and_then(Value::as_array_mut);
+    references.into_iter().flatten().for_each(mask_digests);
+}
 
 /// True when `content` can hold a Secret. Its text then holds the kind `Secret`. A scalar in double
 /// quotes can also write a letter with an escape, such as `\x53`, so a backslash can hide the
@@ -78,7 +100,7 @@ pub(super) fn mask_manifest(content: &str, what: &str) -> Result<String> {
 
 /// Write the mask of [`mask_manifest`] over the content of each manifest of `manifests`, the
 /// manifests of the pack `pack`. Write `********` over the digest of each manifest whose content
-/// the mask changed, because the digest is a digest of the content.
+/// the mask changed, because the digest is a digest of the content: see [`mask_digests`].
 ///
 /// `masked` gets the uid of each such manifest. A manifest of the pack of a template has no
 /// content. It gets the mask over its digest when `masked` holds its uid. So a caller masks the
@@ -94,7 +116,7 @@ pub(super) fn mask_manifests(
         let uid = str_at(m, "/uid").to_string();
         if m.get("content").is_none_or(|c| !c.is_string()) {
             if masked.contains(&uid) {
-                mask_field(m, "digest");
+                mask_digests(m);
             }
             continue;
         }
@@ -103,7 +125,7 @@ pub(super) fn mask_manifests(
             str_at(m, "/name")
         );
         if mask_content(m.get_mut("content"), &what)? {
-            mask_field(m, "digest");
+            mask_digests(m);
             if !uid.is_empty() {
                 masked.insert(uid);
             }
@@ -133,7 +155,7 @@ pub(super) fn mask_entities(
                 continue;
             };
             if mask_content(side.get_mut("content"), &what)? {
-                mask_field(side, "digest");
+                mask_digests(side);
                 masked.insert(uid.clone());
                 changed = true;
             }

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-use super::resolve::resolve_with;
+use super::resolve::resolve_layers;
 use super::{Candidate, CandidateLayer, LoadedCandidate, LoadedLayer, RegistryRef};
 use crate::api::registry::Registries;
 use crate::api::{Palette, PaletteApi};
@@ -55,6 +55,9 @@ pub(crate) fn versions_of<A: PaletteApi>(palette: &Palette<A>, name: &str) -> Re
 /// Its pack hashes the same way as that pack inside a profile, so comparing two of these says
 /// what changed between two versions of a pack: the version and uid in `IDENTITY`, the content
 /// digest in `UPSTREAM`, and the default values in `AUTHORED`.
+///
+/// The values get the mask by the name of a key, and no mask by the schema of the pack: see
+/// [`resolve_layers`].
 ///
 /// `registry` is the name or the uid of the registry. Without it, strata uses the registry that
 /// has the pack version, and refuses when several do. `version` can be [`LATEST`]. `reference` is
@@ -135,7 +138,7 @@ pub(crate) fn pack_snapshot_in<A: PaletteApi>(
     ));
     let loaded = one_layer_candidate(name, &resolved.version, &registry_uid, reference);
     let mut snap =
-        resolve_with(&loaded, registries, progress)?.into_snapshot(reference, fetched_at)?;
+        resolve_layers(&loaded, registries, progress)?.into_snapshot(reference, fetched_at)?;
     snap.source.kind = ProfileType::Pack.as_str().to_string();
     snap.source.template = Template::Registry.into();
     // a pack version is not a profile version, so no cluster uses it and nothing asked

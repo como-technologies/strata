@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::mask::manifests::mask_each_digest;
 use super::mask::packs::{mask_cluster, mask_profile};
 use super::mask::{mask_field, saved_group_values};
 use crate::content::number::exact_json;
@@ -209,7 +210,11 @@ fn masked_notifications(notifications: &Value) -> Value {
 
 /// A copy of `repave` with the values of each pack ref of each reason masked. Palette gives the
 /// values of the pack on each side of the change, with the value of each macro in its place. A
-/// macro value can be a secret. Strata reads none of these values.
+/// macro value can be a secret.
+///
+/// Each pack ref also names each manifest of its pack, with the digest of its content. The repave
+/// gives no content, and the content can hold a Secret. So strata masks each such digest: see
+/// [`mask_each_digest`]. Strata reads none of these fields.
 fn masked_repave(repave: &Value) -> Value {
     let mut out = repave.clone();
     let sides = out
@@ -222,6 +227,7 @@ fn masked_repave(repave: &Value) -> Value {
         .flat_map(|p| p.values_mut());
     for side in sides {
         mask_field(side, "values");
+        mask_each_digest(side.get_mut("manifests"));
     }
     out
 }
@@ -304,8 +310,8 @@ impl RawProfile {
     /// a profile that has a draft, also write its manifests, and with `--macros`, the values of
     /// the macros. Strata masks each password in the values of each pack, and the console address
     /// of each pack of virtual machines. It masks each value of a Secret in the content of each
-    /// manifest, and the digest of such a manifest. `fetched_at` is the time that the responses
-    /// were read, in RFC 3339.
+    /// manifest, and each field that holds the digest of such a manifest. `fetched_at` is the time
+    /// that the responses were read, in RFC 3339.
     ///
     /// # Errors
     ///
@@ -469,10 +475,11 @@ impl RawCluster {
 
     /// Write the three files, each other document that strata read, and `scope.json` under
     /// `dir`, and make `dir` if it is not there. Strata masks the values of each pack in the saved
-    /// notifications and in the saved repave. It also masks each password in the values of a
-    /// cluster group and of each pack. It masks the console address of each pack of virtual
-    /// machines too. It masks each value of a Secret in the content of each manifest, and the
-    /// digest of such a manifest. `fetched_at` is the time of the read, in RFC 3339.
+    /// notifications and in the saved repave. It masks each digest of a manifest there too. It
+    /// also masks each password in the values of a cluster group and of each pack. It
+    /// masks the console address of each pack of virtual machines too. It masks each value of a
+    /// Secret in the content of each manifest, and each field that holds the digest of such a
+    /// manifest. `fetched_at` is the time of the read, in RFC 3339.
     ///
     /// # Errors
     ///
@@ -589,6 +596,7 @@ impl RawCluster {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::MASKED;
     use serde_json::json;
 
     #[test]
@@ -615,6 +623,28 @@ mod tests {
             RawProfile::load_dir(dir.path()).unwrap_err(),
             Error::EmptyFile(_)
         ));
+    }
+
+    #[test]
+    fn the_saved_repave_masks_the_values_and_each_field_that_holds_the_digest_of_a_manifest() {
+        // a side as Palette gives it, or with `clear` false as the save keeps it. An empty field
+        // stays empty, and the digest of the pack is the digest that its registry lists.
+        let side = |uid: &str, clear: bool| {
+            let held = |text: &'static str| if clear { text } else { MASKED };
+            json!({"name": "ubuntu-aws", "digest": "sha256:pack", "values": held("token: clear"),
+            "manifests": [
+                {"name": "db", "uid": uid, "kind": "manifest", "resourceVersion": held("d-1")},
+                {"name": "db2", "uid": "m2", "digest": held("d-2"), "resourceVersion": ""},
+            ]})
+        };
+        // one side names the copy, and the other the manifest of the profile
+        let repave = |clear: bool| {
+            json!({"spec": {"reasons": [{"code": "PackValuesUpdated",
+                "pack": {"current": side("m1-copy", clear), "target": side("m1", clear)}}]}})
+        };
+        assert_eq!(masked_repave(&repave(true)), repave(false));
+        let no_reason = json!({"spec": {"reasons": null}});
+        assert_eq!(masked_repave(&no_reason), no_reason);
     }
 
     #[test]

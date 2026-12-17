@@ -1,7 +1,8 @@
 //! The operations over any [`PaletteApi`]: find a profile or a cluster, and read the documents a
 //! snapshot is built from.
 
-use std::cell::RefCell;
+use std::collections::btree_map::Entry;
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::Value;
 
@@ -298,8 +299,9 @@ pub(crate) struct SearchedClusters {
 pub struct Palette<A: PaletteApi> {
     api: A,
     /// The password fields of each pack whose schema this value read, by pack uid, also with no
-    /// field: see [`Palette::password_fields`].
-    schemas: RefCell<PasswordFields>,
+    /// field: see [`Palette::password_fields`]. The lock keeps `Palette` `Sync`, so a user of the
+    /// library can share one value between threads.
+    schemas: Mutex<PasswordFields>,
 }
 
 impl<A: PaletteApi> Palette<A> {
@@ -307,7 +309,7 @@ impl<A: PaletteApi> Palette<A> {
     pub fn new(api: A) -> Self {
         Palette {
             api,
-            schemas: RefCell::default(),
+            schemas: Mutex::default(),
         }
     }
 
@@ -325,15 +327,19 @@ impl<A: PaletteApi> Palette<A> {
     /// uid: see [`schema::password_fields`]. A pack with no such field has no entry.
     ///
     /// The schema of a pack comes from `GET /v1/packs/{uid}`. This value reads it one time for each
-    /// pack. It keeps it for each later read of a profile or a cluster that holds the pack. A pack
-    /// that Palette no longer has (404) has no schema, so it has no such field.
+    /// pack. It keeps it for each later read of a profile, a cluster, or a candidate that holds the
+    /// pack. A pack that Palette no longer has (404) has no schema, so it has no such field. The
+    /// call holds the lock of the cache during each read, so two threads that share the value also
+    /// read a schema one time.
     fn password_fields(&self, uids: Vec<String>, progress: &Progress) -> Result<PasswordFields> {
+        // a read that fails or panics adds no entry, so the cache stays whole after a panic of
+        // another thread with the lock
+        let mut schemas = self.schemas.lock().unwrap_or_else(PoisonError::into_inner);
         let mut out = PasswordFields::new();
         for uid in uids {
-            let known = self.schemas.borrow().get(&uid).cloned();
-            let fields = match known {
-                Some(fields) => fields,
-                None => {
+            let fields = match schemas.entry(uid.clone()) {
+                Entry::Occupied(known) => known.get().clone(),
+                Entry::Vacant(slot) => {
                     progress.note(&format!(
                         "reading the schema of pack {uid} to find its password fields"
                     ));
@@ -341,10 +347,7 @@ impl<A: PaletteApi> Palette<A> {
                     let fields = found(self.pack_document(&uid))?
                         .map(|pack| schema::password_fields(&pack, &uid))
                         .unwrap_or_default();
-                    self.schemas
-                        .borrow_mut()
-                        .insert(uid.clone(), fields.clone());
-                    fields
+                    slot.insert(fields).clone()
                 }
             };
             if !fields.is_empty() {

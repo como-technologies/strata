@@ -1296,7 +1296,8 @@ field, a value, an input, or an option is in the sections above.
   schema of each pack, and writes `********` over each such value. The route is
   `GET /v1/packs/{uid}`. This holds for a published version, a
   draft, a cluster, an edge host, a cluster group, and the update that waits for
-  a cluster. See
+  a cluster. It holds for a candidate too. The record of a pack of a registry
+  reads no schema. See
   [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
   - Release 0.40.0 masked only the packs of a draft by the schema. For each
     other pack, it kept the values as Palette served them.
@@ -1308,6 +1309,10 @@ field, a value, an input, or an option is in the sections above.
   - A record of a published version or of a cluster now reads the schema of
     each pack, one time in a command. Each failure of that read but a 404 stops
     the record.
+  - The record of a candidate, from `snapshot --from-candidate`, reads the
+    schema of each pack of a registry too. Its root changes when the values of
+    the file hold such a value in clear. The root then equals the root that
+    strata records for the version after the publish.
   - A pack with a password field and values that the parser cannot read gives
     `serialize` in each such record. The message names the template, such as
     `the values of the published pack grafana`.
@@ -1321,6 +1326,14 @@ field, a value, an input, or an option is in the sections above.
   - Release 0.40.0 refused each tag token that starts with `!!` and holds a
     `%`, such as `!!str%20`. Such a text now gives a record when its tag is not
     the tag of binary data.
+- **`--raw-dir` masks each field that holds the digest of the content of a
+  Secret manifest.** See
+  [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - This holds for the saved answers of a published version, a draft, a
+    cluster, an edge host, and a cluster group.
+  - A directory that an earlier release saved can hold such a field in clear.
+    Save it again with `--raw-dir`, and delete the old directory.
+  - The record and its root do not change.
 - **A `pack:` ref beside another kind of ref compares its layer alone.** See [Compare a pack
   version with its layer in a
   profile](../use-cases/pack-versions.md#5-compare-a-pack-version-with-its-layer-in-a-profile).
@@ -1374,7 +1387,16 @@ field, a value, an input, or an option is in the sections above.
   `subject_raw`, and `with_pending` read the schema of each pack.** They send
   `GET /v1/packs/{uid}` one time for each pack. The `Palette` value keeps each
   schema for its later reads. They write the mask over each password field
-  of the schema, as above. No signature changes.
+  of the schema, as above. No signature changes. A lock holds the schemas, so
+  `Palette` stays `Sync` when its client is `Sync`, as `HttpApi` is.
+- **`candidate::resolve`, `ops::snapshot_from_candidate`, and
+  `ops::snapshot_from_loaded` read the schema of each pack of a registry.** They
+  mask each password field of the schema, as above. The mask is in `raw` of
+  `ResolvedCandidate` and in the record. Such a pack with values that the parser
+  cannot read gives `Error::Serialize`. No signature changes.
+- **`api::RawProfile::save_dir` and `api::RawCluster::save_dir` mask each field
+  that holds the digest of the content of a masked manifest**, as `--raw-dir`
+  does above. No signature changes.
 - **`render::Renderer::render` takes a `diff::Full` in place of a `bool`.** Give
   `Full::Off` for `false`, and `Full::Lines` for `true`. `Full::NoComments` is the
   text of `--full --no-comments`, and `Full::of_flags` gives the value of the two

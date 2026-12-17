@@ -70,7 +70,9 @@ pub(crate) fn answer<T, E: Refusal>(result: std::result::Result<T, E>) -> Option
 pub(crate) fn raw_profile(values: &str, manifest_content: &str) -> RawProfile {
     let pack = PackFixture::new("pack", "addon", "1.0.0", "p1", "r1", "sha256:0123", values);
     let manifests = vec![manifest("m", "m1", "d", manifest_content)];
-    let published = template("aws", "add-on", json!([pack.pack_ref(&manifests)]));
+    let mut published = template("aws", "add-on", json!([pack.pack_ref(&manifests)]));
+    // the reference of a template holds the digest of the content in `resourceVersion`
+    published["packs"][0]["manifests"][0]["resourceVersion"] = manifests[0]["digest"].clone();
     RawProfile {
         profile: profile_document(UID, "demo", "1.0.0", published, None),
         manifests: manifests_answer(vec![pack.pack_manifests(manifests)]),

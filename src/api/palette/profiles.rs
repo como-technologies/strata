@@ -475,7 +475,12 @@ impl<A: PaletteApi> Palette<A> {
 
     /// Write `********` over each value of the packs of a profile whose schema format is
     /// `password`: in each template, and in `packs/manifests`. See [`schema::mask_profile_fields`].
-    fn mask_schema(
+    ///
+    /// # Errors
+    ///
+    /// The error of the read of a schema that is not a 404. [`Error::Serialize`] when the parser
+    /// cannot read the values of a pack with a password field of its schema.
+    pub(crate) fn mask_schema(
         &self,
         profile: &mut Value,
         manifests: &mut Value,

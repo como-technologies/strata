@@ -78,7 +78,15 @@ each pack that a record holds:
 - the templates of a cluster, of an edge host, and of a cluster group, and the
   pack manifests of each profile that they hold;
 - the templates of the update that waits for a cluster, which
-  `cluster:<cluster>@pending` reads.
+  `cluster:<cluster>@pending` reads;
+- the packs of a candidate, and the answer of `packs/manifests` that strata
+  makes for it. The values of a candidate come from the file of a user. So a
+  value of the format `password` can be in clear under each key.
+
+The record of a pack of a registry, `pack:<name>@<version>`, gets no mask by
+the schema. Its values are the defaults that the registry publishes, and not a
+value of a user. Strata still writes `********` over each value whose key names
+a password: see [A key that names a password](#a-key-that-names-a-password).
 
 Strata reads the schema of each pack with `GET /v1/packs/{uid}`. That answer
 gives `packValues[].schema[]`, with the `name` of each value, such as
@@ -88,16 +96,19 @@ gives `packValues[].schema[]`, with the `name` of each value, such as
 and before `--raw-dir` saves the answers. So a record holds `********`, and not
 the secret, also under a key that names no password.
 
-One command reads the schema of a pack one time, and uses it for each profile
-and each cluster that holds the pack. A progress note names each pack that it
-reads: `reading the schema of pack <uid> to find its password fields`. A record
-from `--from-raw` reads no schema. A directory that `--raw-dir` saved holds the
-mask already.
+One command reads the schema of a pack one time, and uses it for each profile,
+each cluster, and each candidate that holds the pack. A progress note names
+each pack that it reads:
+`reading the schema of pack <uid> to find its password fields`. A record from
+`--from-raw` reads no schema. A directory that `--raw-dir` saved holds the mask
+already.
 
 A value that holds `********` already keeps its text. So the values of a pack
 that Palette masks do not change, and the root of the record does not change
 either. A profile record and a cluster record of one pack hold the mask at the
-same path. So `verify` and `compare` show no change there.
+same path. So `verify` and `compare` show no change there. A candidate holds
+the mask at the same path as the version that it publishes, so the two have one
+root.
 
 Strata changes only the line of each secret, so the rest of the values text
 stays. When a value takes more than one line, strata writes the values again
@@ -201,9 +212,15 @@ of an app profile, and of a candidate get it too. Each record and each answer
 that `--raw-dir` saves hold the mask.
 
 The digest of a manifest is a digest of its content. So strata also writes
-`********` over the digest of each manifest whose content the mask changed. This
-holds for the record, the answer of `packs/manifests`, the answer of the route
-of each manifest, and the pack of each template.
+`********` over each field that holds the digest of the content of a manifest
+whose content the mask changed. This holds for the record, the answer of
+`packs/manifests`, and the answer of the route of each manifest. It holds for
+the reference to the manifest in the pack of each template too. It holds for a
+published version, a draft, a cluster, an edge host, and a cluster group.
+
+The saved notifications and the saved repave of a cluster name a manifest with
+no content. So strata writes `********` over each digest of a manifest in them:
+see [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
 
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root

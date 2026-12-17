@@ -167,6 +167,11 @@ values that the registry ships. `verify` on that record reads the registry
 again, so it says whether a published pack version still serves the content it
 served. See [What changed between two pack versions](../../use-cases/pack-versions.md).
 
+The values of this record are the defaults that the registry publishes, so
+strata reads no schema for them. It writes `********` over each value whose key
+names a password. See
+[Secrets in the values](../../internals/palette/profiles.md#secrets-in-the-values).
+
 The note `recording pack` names the version that the record takes. For
 `pack:<name>@latest`, it also names the highest pre-release that the ref skips:
 see [Which version is the newest](../packs.md#which-version-is-the-newest).

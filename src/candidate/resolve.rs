@@ -392,12 +392,17 @@ fn manifest_layer(
 /// 4. When the listing has no such version, and Palette does not sync the registry, make the pack
 ///    as Palette does at the create. Else the registry does not have the version.
 ///
-/// At the end, check the layers of the whole profile against the layers that the packs got.
+/// At the end, check the layers of the whole profile against the layers that the packs got. Then
+/// write `********` over each field of the values of a pack whose schema format is `password`, as
+/// strata does for a published version: see [`Palette::fetch_profile`]. The values come from the
+/// file of a user, so they can hold such a field in clear under any key. `palette` reads the schema
+/// of each pack one time, with `GET /v1/packs/{uid}`.
 ///
 /// # Errors
 ///
 /// `CandidateInvalid` for a layer that breaks a rule of Palette at the create. `PackNotFound` and
-/// `PackUnavailable` for a version that the registry does not give. Each error of a request.
+/// `PackUnavailable` for a version that the registry does not give. `Serialize` when the parser
+/// cannot read the values of a pack with a password field of its schema. Each error of a request.
 ///
 /// # Examples
 ///
@@ -440,6 +445,23 @@ pub fn resolve<A: PaletteApi>(
 /// [`resolve`] with `registries`, the registry listings that the caller read already, so that
 /// one command reads each listing one time.
 pub(crate) fn resolve_with<A: PaletteApi>(
+    loaded: &LoadedCandidate,
+    registries: &mut Registries<'_, A>,
+    progress: &Progress,
+) -> Result<ResolvedCandidate> {
+    let mut resolved = resolve_layers(loaded, registries, progress)?;
+    let raw = &mut resolved.raw;
+    registries
+        .palette()
+        .mask_schema(&mut raw.profile, &mut raw.manifests, progress)?;
+    Ok(resolved)
+}
+
+/// The documents of [`resolve_with`], with no mask by the schema of a pack.
+///
+/// The record of a pack of a registry reads them. Its values are the defaults that the registry
+/// publishes, and not a value of a user. So they get only the mask by the name of a key.
+pub(crate) fn resolve_layers<A: PaletteApi>(
     loaded: &LoadedCandidate,
     registries: &mut Registries<'_, A>,
     progress: &Progress,
