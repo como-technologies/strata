@@ -91,8 +91,8 @@ strata, or writes why not. See [What to do with a new value](../development/fact
 
 The log is a file of yours, and no report changes it. A report holds each line of the log, unless
 you marked lines as sent. `strata report --sent` prints the report and marks its lines as sent.
-The next report then holds only the lines that came after. `strata report --all` holds each line
-again.
+A report that fails to print marks nothing. The next report then holds only the lines that came
+after. `strata report --all` holds each line again.
 
 Strata marks a line by itself in one case only: when the endpoint took a report that strata sent
 by itself. See [Send the report by itself](#send-the-report-by-itself).
