@@ -3,6 +3,10 @@
 
 use super::console::ConsolePack;
 use super::packs::{self, mask_cluster, question_values};
+use super::schema::{
+    PasswordFields, cluster_pack_uids, is_password_format, mask_cluster_fields,
+    mask_profile_fields, password_fields, profile_pack_uids,
+};
 use super::*;
 use crate::api::raw::RawProfile;
 use crate::api::routes as palette;
@@ -426,14 +430,14 @@ fn the_packs_of_each_template_and_the_served_packs_are_masked_by_uid() {
         {"metadata": {"uid": "barney+1"}, "spec": {"values": values}},
         {"metadata": {"uid": "fred"}, "spec": {"values": values}}]}});
     assert_eq!(
-        schema_pack_uids(&profile),
+        profile_pack_uids(&profile),
         fields(&["barney+1", "fred", "wilma"])
     );
-    let secrets = BTreeMap::from([
+    let secrets = PasswordFields::from([
         ("barney+1".to_string(), fields(&[PASSWORD])),
         ("wilma".to_string(), fields(&[PASSWORD])),
     ]);
-    mask_schema_packs(&mut profile, &mut manifests, &secrets).unwrap();
+    mask_profile_fields(&mut profile, &mut manifests, &secrets).unwrap();
     let masked = "password: '********'\nuser: fred\n";
     let published = &profile["spec"]["published"]["packs"];
     assert_eq!(published[0]["values"], masked);
@@ -446,6 +450,31 @@ fn the_packs_of_each_template_and_the_served_packs_are_masked_by_uid() {
     assert_eq!(manifests["spec"]["packs"][1]["spec"]["values"], values);
 }
 
+#[test]
+fn the_packs_of_each_template_of_a_cluster_and_their_manifests_are_masked_by_uid() {
+    let values = "password: s3cret\nuser: fred\n";
+    let pack = |uid: &str, kind: &str| json!({"packUid": uid, "type": kind, "values": values});
+    let mut cluster = json!({"spec": {"clusterProfileTemplates": [
+        {"packs": [pack("wilma", "spectro"), pack("m1", "manifest")]},
+        {"packs": [pack("barney+1", "spectro"), pack("wilma", "spectro")]}]}});
+    let entry = |uid: &str| json!({"metadata": {"uid": uid}, "spec": {"values": values}});
+    let mut manifests = json!({"profiles": [
+        {"spec": {"packs": [entry("wilma")]}},
+        {"spec": {"packs": [entry("barney+1"), entry("wilma")]}}]});
+    assert_eq!(cluster_pack_uids(&cluster), fields(&["barney+1", "wilma"]));
+    let secrets = PasswordFields::from([("wilma".to_string(), fields(&[PASSWORD]))]);
+    mask_cluster_fields(&mut cluster, &mut manifests, &secrets).unwrap();
+    let masked = "password: '********'\nuser: fred\n";
+    let templates = &cluster["spec"]["clusterProfileTemplates"];
+    assert_eq!(templates[0]["packs"][0]["values"], masked);
+    assert_eq!(templates[0]["packs"][1]["values"], values);
+    assert_eq!(templates[1]["packs"][0]["values"], values);
+    assert_eq!(templates[1]["packs"][1]["values"], masked);
+    let profiles = &manifests["profiles"];
+    assert_eq!(profiles[0]["spec"]["packs"][0]["spec"]["values"], masked);
+    assert_eq!(profiles[1]["spec"]["packs"][0]["spec"]["values"], values);
+    assert_eq!(profiles[1]["spec"]["packs"][1]["spec"]["values"], masked);
+}
 #[test]
 fn a_value_that_holds_the_mask_keeps_its_text() {
     // Palette can write the mask in double quotes, with a comment after it
@@ -914,8 +943,8 @@ fn the_mask_of_a_draft_covers_each_key_of_the_field_that_differs_only_in_a_tag()
 fn masked_draft(name: &str, values: &str, field: &str) -> Result<RawProfile> {
     let mut raw = published_profile(name, values);
     raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
-    let secrets = BTreeMap::from([("p1".to_string(), fields(&[field]))]);
-    mask_schema_packs(&mut raw.profile, &mut raw.manifests, &secrets)?;
+    let secrets = PasswordFields::from([("p1".to_string(), fields(&[field]))]);
+    mask_profile_fields(&mut raw.profile, &mut raw.manifests, &secrets)?;
     Ok(raw)
 }
 
@@ -1751,7 +1780,10 @@ fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
         Yaml::Tagged(tagged) => tagged.tag,
         other => panic!("the parser gives no tag for {text:?}: {other:?}"),
     };
-    assert_eq!(tag_of("!%21binary x"), tag_of("!<!!binary> x"));
+    assert_eq!(
+        tag_of("!%21binary x"),
+        tag_of(&format!("!<{}> x", binary::BINARY_TAG))
+    );
     // the check decodes each escape of a tag token, so a tag token that decodes to another tag
     // gives false
     for text in NO_BINARY_TAG {
@@ -1767,7 +1799,7 @@ fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
         &format!("a: x{tag}\n"),
         "a: x%TAG\n",
         // an escape needs two hex digits: the parser refuses such a tag itself
-        "a: !!binary% x\n",
+        &format!("a: {tag}% x\n"),
         "a: !!bin%6 x\n",
         "a: !!bin%6gry x\n",
         // no tag token starts with a `%`

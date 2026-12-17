@@ -26,7 +26,7 @@ const TOKEN_BOUNDS: [char; 12] = [' ', '\t', BOM, '"', '\'', ',', '[', ']', '{',
 /// The result is true for each of these:
 ///
 /// - a tag token whose escapes decode to [`BINARY_TAG`]: see [`unescaped`]. An escape can write a
-///   character of the suffix of each handle, such as `%61` for `a`. [`BINARY_TAG`] has no escape;
+///   character of the tag, such as `%61` for `a`. [`BINARY_TAG`] has no escape;
 /// - a verbatim tag token, which starts with `!<`;
 /// - a `%TAG` directive at the start of a line, which can give a handle the prefix of the tag.
 ///

@@ -328,7 +328,7 @@ fn preflight_cluster(r: &mut Runner) {
         "preflight-watch",
         0,
         false,
-        &format!("strata preflight cluster:{PAYMENTS} --watch --limit 1 --verbose --color never 2>&1 > /dev/null | grep -v 'reads the cluster' | sed -n '1,12p'"),
+        &format!("strata preflight cluster:{PAYMENTS} --watch --limit 1 --verbose --color never 2>&1 > /dev/null | grep -v -e 'reads the cluster' -e 'reading the schema of pack' | sed -n '1,12p'"),
     );
 }
 

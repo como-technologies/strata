@@ -12,9 +12,10 @@ use super::{
     Palette, SEARCH_PAGE, TIER_CONTAINER_REGISTRY, TIER_INSTALL_ORDER, VariablesRead,
     install_order, listed_versions, no_variables, query_value, route, with_limit,
 };
-use crate::api::{PaletteApi, ProfileDownload, RawProfile, mask};
+use crate::api::mask::schema;
+use crate::api::{PaletteApi, ProfileDownload, RawProfile};
 use crate::closed_set::ClosedSet;
-use crate::error::{Error, Result, found};
+use crate::error::{Error, Result};
 use crate::json::{arr, opt_text, text};
 use crate::model::cloud::CLOUD_ALL;
 use crate::model::layer::Layer;
@@ -472,32 +473,15 @@ impl<A: PaletteApi> Palette<A> {
     }
 
     /// Write `********` over each value of the packs of a profile whose schema format is
-    /// `password`: in each template, and in `packs/manifests`. The schema of each pack comes from
-    /// `GET /v1/packs/{uid}`.
-    ///
-    /// Palette serves the packs of a draft in clear. It masks the published packs, but its mask
-    /// does not reach each such value, so strata writes the mask over them too: see
-    /// [`mask::mask_schema_packs`]. A pack that Palette no longer has (404) has no schema, so
-    /// Palette masks nothing in it, and strata does the same.
+    /// `password`: in each template, and in `packs/manifests`. See [`schema::mask_profile_fields`].
     fn mask_schema(
         &self,
         profile: &mut Value,
         manifests: &mut Value,
         progress: &Progress,
     ) -> Result<()> {
-        let mut secrets = std::collections::BTreeMap::new();
-        for uid in mask::schema_pack_uids(profile) {
-            progress.note(&format!(
-                "reading the schema of pack {uid} to find its password fields"
-            ));
-            if let Some(pack) = found(self.pack_document(&uid))? {
-                let fields = mask::password_fields(&pack, &uid);
-                if !fields.is_empty() {
-                    secrets.insert(uid, fields);
-                }
-            }
-        }
-        mask::mask_schema_packs(profile, manifests, &secrets)
+        let fields = self.password_fields(schema::profile_pack_uids(profile), progress)?;
+        schema::mask_profile_fields(profile, manifests, &fields)
     }
 
     /// Each manifest of the two templates of a profile that has a draft, by manifest uid:

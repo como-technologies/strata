@@ -1,4 +1,5 @@
 $ strata snapshot charts-probe@1.0.0 -o charts/published.json
 strata: looking up project dev
 strata: fetching profile 64ed000000000000000000c1
+strata: reading the schema of pack 64ed000000000000000000b1 to find its password fields
 strata: wrote charts/published.json (root ddf3fba69608)

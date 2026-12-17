@@ -36,6 +36,13 @@ cluster beside it:
 - the labels, the tiers, the updates and the repave that wait, and, with
   `--macros`, the digest of each macro value. The root covers none of these.
 
+The values of each pack hold the masks of a profile record. Strata reads the
+schema of each pack, and writes `********` over each value whose format is
+`password`: see
+[Secrets in the values](../../internals/palette/profiles.md#secrets-in-the-values).
+So a profile record and the record of a cluster that runs it hold the same
+mask.
+
 Palette gives the value of each variable that nobody marked sensitive, and
 strata writes it as it is. Strata writes no value of a sensitive variable, and
 no hash of it. So a credential in a variable that nobody marked sensitive is in

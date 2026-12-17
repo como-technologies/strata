@@ -1287,6 +1287,35 @@ field, a value, an input, or an option is in the sections above.
   answers. The impact table finds no OS or Kubernetes change that repaves. The note replaces the
   note "the table does not describe its upgrade engine" for that case. That note stays for the
   level `repave` and no repave of Palette.
+- **Each record masks the password fields of the schema.** Strata reads the
+  schema of each pack, and writes `********` over each such value. The route is
+  `GET /v1/packs/{uid}`. This holds for a published version, a
+  draft, a cluster, an edge host, a cluster group, and the update that waits for
+  a cluster. See
+  [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
+  - Release 0.40.0 masked only the packs of a draft by the schema. For each
+    other pack, it kept the values as Palette served them.
+  - The `valuesHash`, `hash.authored`, `hash.node`, `contentDigest`, and `root`
+    of a record change when a pack holds such a value in clear. This holds also
+    under a key that names no password. `verify` of an older such record shows a
+    change. A value that holds `********` already keeps its text, so the
+    other records do not change.
+  - A record of a published version or of a cluster now reads the schema of
+    each pack, one time in a command. Each failure of that read but a 404 stops
+    the record.
+  - A pack with a password field and values that the parser cannot read gives
+    `serialize` in each such record. The message names the template, such as
+    `the values of the published pack grafana`.
+  - The progress note of the read is now
+    `reading the schema of pack <uid> to find its password fields`.
+- **The check of the binary tag decodes each escape of a tag token.** A token
+  that decodes to `!!binary` can be the tag. See
+  [The tag of binary data](../internals/palette/profiles.md#the-tag-of-binary-data).
+  - A text whose tag token decodes to `!!binary` gives `serialize` in each mask
+    that reads keys. Release 0.40.0 recorded some such texts.
+  - Release 0.40.0 refused each tag token that starts with `!!` and holds a
+    `%`, such as `!!str%20`. Such a text now gives a record when its tag is not
+    the tag of binary data.
 
 ### For a user of the CI drop-ins
 
@@ -1306,6 +1335,12 @@ field, a value, an input, or an option is in the sections above.
 - **`snapshot::Pack::masked_paths` gives the masked values of the manifests
   too.** Each one has a path under its manifest, as above. No signature
   changes.
+- **`api::Palette::fetch_profile`, `profile_raw`, `fetch_subject`,
+  `subject_raw`, and `with_pending` read the schema of each pack.** They send
+  `GET /v1/packs/{uid}` one time for each pack. The `Palette` value keeps each
+  schema for its later reads. They write the mask over each password field
+  of the schema, as above. No signature changes.
+
 
 ## Release 0.40.0: changes that need action
 

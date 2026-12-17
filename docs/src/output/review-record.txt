@@ -1,4 +1,9 @@
 $ strata snapshot aws-stack@1.0.0 -o releases/1.0.0/dev.json
 strata: looking up project dev
 strata: fetching profile 64e0000000000000000000a1
+strata: reading the schema of pack 626808ffd9c586788e0be610 to find its password fields
+strata: reading the schema of pack 69f778872d19e4c57df8f630 to find its password fields
+strata: reading the schema of pack 6a6bd41816c3cbf980e528b9 to find its password fields
+strata: reading the schema of pack 6a75f43fd410c3b56c0d4e51 to find its password fields
+strata: reading the schema of pack 6a75f441d410c3b5762fed2d to find its password fields
 strata: wrote releases/1.0.0/dev.json (root aee66c68d829)

@@ -1,4 +1,4 @@
-$ strata preflight cluster:64f1000000000000000000e1 --watch --limit 1 --verbose --color never 2>&1 > /dev/null | grep -v 'reads the cluster' | sed -n '1,12p'
+$ strata preflight cluster:64f1000000000000000000e1 --watch --limit 1 --verbose --color never 2>&1 > /dev/null | grep -v -e 'reads the cluster' -e 'reading the schema of pack' | sed -n '1,12p'
 strata: looking up project dev
 strata: fetching cluster 64f1000000000000000000e1
 strata: recording profile 64e0000000000000000000c3

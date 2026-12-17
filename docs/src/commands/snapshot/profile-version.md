@@ -182,9 +182,10 @@ different question:
 | The repository, beside the code that publishes | A review, an author, and a date for each release. `git log` on the file says which commit pinned a release. | The job that publishes must push. |
 | An object store, beside the state of the pipeline | Every job that publishes already writes there, and nothing new needs a token that pushes. | The history is the store's, not the repository's. |
 
-A record holds each pack's values, params, and manifests in full. Palette
-writes `********` over each value whose schema format is `password`. Strata
-does the same for a profile with a draft. See
+A record holds each pack's values, params, and manifests in full. Strata
+writes `********` over each value whose schema format is `password`, in the
+published version and in the draft. It does not depend on the mask of Palette.
+See
 [Secrets in the values](../../internals/palette/profiles.md#secrets-in-the-values).
 Strata also writes it over each value whose key names a password: see
 [A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).

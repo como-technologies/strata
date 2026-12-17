@@ -1,31 +1,25 @@
 //! The mask of a secret in the values of a pack or of a cluster group, and in an answer.
 //!
-//! Palette writes `********` over each pack value whose schema format is `password` when it
-//! serves the published packs of a profile. It serves the draft packs with no mask. Strata writes
-//! the same mask over the draft, so that a record and a saved answer hold no clear secret. Strata
-//! also writes the mask over each password in the values of a cluster group that a record or a
-//! saved answer keeps. It writes the same mask over each password in the values of each pack: see
-//! [`packs`]. It also writes it over the console address of a pack of virtual machines: see
-//! [`console`]. It writes it over each value of a Secret in the content of a manifest too: see
-//! [`manifests`]. When a YAML text can hold an alias, each mask also covers each copy of a masked
-//! value: see [`aliases`]. Each mask that reads keys refuses a text that can hold the tag of
-//! binary data: see [`binary`].
+//! The schema of a pack can give a value the format `password`. Strata writes `********` over each
+//! such value of each pack that a record holds: see [`schema`]. So a record and a saved answer hold
+//! no clear secret. Strata also writes the mask over each password in the values of a
+//! cluster group that a record or a saved answer keeps. It writes the same mask over each password
+//! in the values of each pack: see [`packs`]. It also writes it over the console address of a pack
+//! of virtual machines: see [`console`]. It writes it over each value of a Secret in the content of
+//! a manifest too: see [`manifests`]. When a YAML text can hold an alias, each mask also covers
+//! each copy of a masked value: see [`aliases`]. Each mask that reads keys refuses a text that can
+//! hold the tag of binary data: see [`binary`].
 //!
 //! The body of an error of an answer holds no copy of the API key: see [`mask_secret`].
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
-use crate::api::has_draft;
-use crate::closed_set::ClosedSet;
 use crate::content::canon::{Canon, canon_yaml, yaml_documents};
 use crate::error::{Error, Result};
-use crate::json::{arr, opt_text, str_at};
-use crate::model::pack_type::PackType;
 use crate::snapshot::{Template, macro_names};
 
 mod aliases;
@@ -33,6 +27,7 @@ mod binary;
 pub(crate) mod console;
 pub(crate) mod manifests;
 pub(crate) mod packs;
+pub(crate) mod schema;
 
 /// The text that Palette writes over a secret, such as the value of a sensitive variable.
 pub const MASKED: &str = "********";
@@ -97,16 +92,6 @@ pub(crate) fn mask_secret(text: &str, secret: &str) -> String {
     out
 }
 
-/// True when a format of the pack schema marks a secret: one of its `${...}` parts starts with
-/// `password`, as Palette finds it. `${password}` and `${password:/.{8,}/}` are
-/// secrets; `${string}` is not.
-pub(super) fn is_password_format(format: &str) -> bool {
-    format.split("${").skip(1).any(|part| {
-        let end = part.find([':', '}']).unwrap_or(part.len());
-        &part[..end] == PASSWORD
-    })
-}
-
 /// Put the mask over `field` of `object`, when the field holds a value. A null or empty value
 /// stays as it is, so a saved directory still says that it held none.
 pub(crate) fn mask_field(object: &mut Value, field: &str) {
@@ -116,108 +101,6 @@ pub(crate) fn mask_field(object: &mut Value, field: &str) {
     {
         *v = Value::String(MASKED.to_string());
     }
-}
-
-/// The names of the secret fields of the pack `uid`, from the answer of `GET /v1/packs/{uid}`:
-/// each `packValues[].schema[]` of that pack whose format is a password.
-pub(super) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
-    arr(pack, "/packValues")
-        .iter()
-        .filter(|v| str_at(v, "/packUid") == uid)
-        .flat_map(|v| arr(v, "/schema"))
-        .filter(|s| is_password_format(str_at(s, "/format")))
-        .filter_map(|s| opt_text(s, "/name"))
-        .collect()
-}
-
-/// The uids of the packs of the two templates of `profile` that can have a schema, sorted, each
-/// one time. A manifest pack has no schema, so this list does not have it.
-pub(super) fn schema_pack_uids(profile: &Value) -> Vec<String> {
-    let mut uids: Vec<String> = PROFILE_TEMPLATES
-        .iter()
-        .flat_map(|t| arr(profile, &format!("/spec/{t}/packs")))
-        .filter(|pk| PackType::parse(str_at(pk, "/type")) != Some(PackType::Manifest))
-        .filter_map(|pk| opt_text(pk, "/packUid"))
-        .collect();
-    uids.sort();
-    uids.dedup();
-    uids
-}
-
-/// Write `********` over each secret field of the packs of a profile, by the schema of each pack.
-/// `secrets` gives the secret fields of each pack, by pack uid.
-///
-/// The values of a pack are in `spec.published.packs` and `spec.draft.packs` of `profile`, and in
-/// `spec.packs` of `manifests`, the answer of `packs/manifests`. That answer holds the packs of the
-/// draft when the profile has one, and else the published packs. Such values also get the mask of
-/// a record: see [`schema_values`].
-///
-/// Palette writes the same mask over the published packs, but strata does not depend on it: see
-/// "Secrets in the values" in `profiles.md`. A value that holds the mask stays as it is.
-///
-/// Strata finds a secret field only in values that the parser reads. When the parser cannot read
-/// the values of a pack with a secret field, strata cannot make sure that they hold no secret in
-/// clear. Then the result is an error: see [`readable`].
-pub(super) fn mask_schema_packs(
-    profile: &mut Value,
-    manifests: &mut Value,
-    secrets: &BTreeMap<String, Vec<String>>,
-) -> Result<()> {
-    if secrets.is_empty() {
-        return Ok(());
-    }
-    let served = if has_draft(profile) {
-        Template::Draft
-    } else {
-        Template::Published
-    };
-    let mask_at = |v: &mut Value, fields: &[String], template: Template, name: &str| {
-        if let Some(text) = v.as_str().filter(|t| !t.is_empty()) {
-            let what = format!("the values of the {template} pack {name}");
-            readable(text, &what)?;
-            *v = Value::String(schema_values(text, fields, name, &what)?);
-        }
-        Ok::<(), Error>(())
-    };
-    for template in PROFILE_TEMPLATES {
-        let packs = profile
-            .pointer_mut(&format!("/spec/{template}/packs"))
-            .and_then(Value::as_array_mut);
-        for pk in packs.into_iter().flatten() {
-            let name = str_at(pk, "/name").to_string();
-            if let Some(fields) = opt_text(pk, "/packUid").and_then(|u| secrets.get(&u))
-                && let Some(v) = pk.get_mut("values")
-            {
-                mask_at(v, fields, template, &name)?;
-            }
-        }
-    }
-    let packs = manifests
-        .pointer_mut("/spec/packs")
-        .and_then(Value::as_array_mut);
-    for pk in packs.into_iter().flatten() {
-        let name = str_at(pk, "/metadata/name").to_string();
-        if let Some(fields) = opt_text(pk, "/metadata/uid").and_then(|u| secrets.get(&u))
-            && let Some(v) = pk.pointer_mut("/spec/values")
-        {
-            mask_at(v, fields, served, &name)?;
-        }
-    }
-    Ok(())
-}
-
-/// `values`, the values of the pack `name`, with `********` over each field of `fields`. They also
-/// get the mask of a record: see [`packs::mask_pack`].
-///
-/// The mask of the fields can write the values again from the parsed YAML, with no alias. Then the
-/// mask of a record cannot find the copies of its values. So this read writes the mask of a record
-/// too. It then finds each copy of a masked value in `values`, as Palette gives them: see
-/// [`aliases::mask_text_copies`]. A record later finds no value that it must mask. `what` names the
-/// values in the error.
-fn schema_values(values: &str, fields: &[String], name: &str, what: &str) -> Result<String> {
-    let masked = mask_values(values, fields, what)?;
-    let masked = packs::mask_pack(name, console::ConsolePack::from_text(name), &masked)?;
-    aliases::mask_text_copies(values, &masked, what)
 }
 
 /// An error when the parser cannot read `values`, which `what` names: then strata cannot find

@@ -1,27 +1,32 @@
-//! A published version whose values hold a value of the schema format `password` in clear, under
-//! a key that names no password. Palette masks such a value only where its own read of the values
-//! finds it. A record of the version, and the answers that `--raw-dir` saves, hold `********` in
-//! place of each such value, as for a draft.
+//! A published version, and a cluster that runs it. Their values hold a value of the schema format
+//! `password` in clear, under a key that names no password. A record of each, and the answers
+//! that `--raw-dir` saves, hold `********` in place of each such value, as for a draft. So no
+//! record keeps a field of the schema with the format `password` in clear.
 
 use serde_json::{Value, json};
 
 use strata::api::{MemoryApi, Palette};
 use strata::error::Error;
-use strata::snapshot::Template;
+use strata::model::cloud::CLOUD_ALL;
+use strata::model::profile_type::ProfileType;
+use strata::ops;
+use strata::snapshot::{SubjectKind, Template};
 use strata::term::progress::Progress;
 
 use crate::common;
 use common::{
-    assert_no_saved_file_holds, manifests_answer, no_variables, pack_route, profile_document,
+    assert_no_saved_file_holds, cluster_manifests_route, cluster_route, cluster_template,
+    cluster_variables_route, manifests_answer, no_variables, pack_route, profile_document,
     serve_profile, snapshot_of, template,
 };
 
 const PROFILE: &str = "64f0000000000000000000d9";
 const PACK: &str = "64f0000000000000000000e9";
+const CLUSTER: &str = "c1a5000000000000000000e9";
 const SECRET: &str = "s3cret-wilma";
 
 /// The values of the pack `grafana`: the field of the schema `charts.grafana.dbSecret` in clear,
-/// in each form that the code of Palette does not mask. Its key names no password.
+/// in some forms of YAML. Its key names no password.
 fn samples() -> Vec<String> {
     let field = |key: &str| format!("charts:\n  grafana:\n    {key}: {SECRET}\n    replicas: 2\n");
     vec![
@@ -34,28 +39,57 @@ fn samples() -> Vec<String> {
     ]
 }
 
-/// Palette with one published version of [`PROFILE`], with no draft. Its pack `grafana` has
-/// `values`, in the template and in the answer of `packs/manifests`. With `schema`, Palette also
-/// gives the schema of the pack. Else it answers 404.
-fn published(values: &str, schema: bool) -> MemoryApi {
+/// The document of the published version [`PROFILE`], with no draft. Its pack `grafana` has
+/// `values`.
+fn document(values: &str) -> Value {
     let packs = json!([
         {"name": "grafana", "layer": "addon", "type": "spectro", "tag": "1.0.0",
          "version": "1.0.0", "packUid": PACK, "registryUid": "r1", "values": values}]);
-    let served = manifests_answer(vec![json!({"metadata": {"name": "grafana", "uid": PACK},
-        "spec": {"name": "grafana", "version": "1.0.0", "values": values}})]);
-    let document = profile_document(
+    profile_document(
         PROFILE,
         "wilma",
         "1.0.0",
-        template("all", "add-on", packs),
+        template(CLOUD_ALL, ProfileType::AddOn.as_str(), packs),
         None,
+    )
+}
+
+/// The entry of the pack `grafana` with `values` in an answer of `packs/manifests`.
+fn served_pack(values: &str) -> Value {
+    json!({"metadata": {"name": "grafana", "uid": PACK},
+           "spec": {"name": "grafana", "version": "1.0.0", "values": values}})
+}
+
+/// Palette with the published version of [`document`]. Its pack has `values`, in the template and
+/// in the answer of `packs/manifests`. With `schema`, Palette also gives the schema of the pack.
+/// Else it answers 404.
+fn published(values: &str, schema: bool) -> MemoryApi {
+    let served = manifests_answer(vec![served_pack(values)]);
+    let api = serve_profile(
+        MemoryApi::new(),
+        PROFILE,
+        document(values),
+        served,
+        no_variables(),
     );
-    let api = serve_profile(MemoryApi::new(), PROFILE, document, served, no_variables());
     if schema {
         api.with(pack_route(PACK), pack_doc())
     } else {
         api
     }
+}
+
+/// [`published`] with the schema, and the cluster [`CLUSTER`] that runs the version. The copy of
+/// the cluster holds the same `values`.
+fn running(values: &str) -> MemoryApi {
+    let cluster = json!({"metadata": {"uid": CLUSTER, "name": "wilma-lab"},
+        "spec": {"cloudType": "all", "clusterProfileTemplates": [cluster_template(&document(values))]}});
+    let manifests = json!({"profiles": [{"metadata": {"uid": PROFILE, "name": "wilma"},
+        "spec": {"packs": [served_pack(values)]}}]});
+    published(values, true)
+        .with(cluster_route(CLUSTER), cluster)
+        .with(cluster_manifests_route(CLUSTER), manifests)
+        .with(cluster_variables_route(CLUSTER), json!([]))
 }
 
 /// The answer of `GET /v1/packs/{uid}`: the schema marks `dbSecret` as a password.
@@ -120,4 +154,48 @@ fn a_published_pack_with_a_secret_field_and_values_that_the_parser_cannot_read_g
             "the error of {values:?} keeps charts.grafana.dbSecret in clear"
         );
     }
+}
+
+#[test]
+fn a_profile_record_and_a_cluster_record_mask_the_field_at_the_same_path_and_verify_shows_no_change()
+ {
+    for values in samples() {
+        let api = running(&values);
+        let profile = snapshot_of(&api, PROFILE).unwrap();
+        let cluster = snapshot_of(&api, &format!("cluster:{CLUSTER}")).unwrap();
+        for (what, snap) in [("profile", &profile), ("cluster", &cluster)] {
+            assert!(
+                !snap.to_json(false).unwrap().contains(SECRET),
+                "the {what} record of {values:?} keeps charts.grafana.dbSecret in clear"
+            );
+        }
+        let grafana = cluster.packs.iter().find(|p| p.name == "grafana").unwrap();
+        assert!(!grafana.masked_paths().is_empty(), "{values}");
+        assert_eq!(grafana.masked_paths(), profile.packs[0].masked_paths());
+        assert_eq!(grafana.values_hash, profile.packs[0].values_hash);
+        // a new read of each gives the same mask, so verify shows no change
+        for (what, snap) in [("profile", &profile), ("cluster", &cluster)] {
+            let v = ops::verify(snap, &Palette::new(&api), "t1", &Progress::silent()).unwrap();
+            assert!(
+                v.unchanged,
+                "verify of the {what} record of {values:?} shows a change"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_run_reads_the_schema_of_each_pack_one_time() {
+    let api = running(&samples()[0]);
+    let palette = Palette::new(&api);
+    let quiet = Progress::silent();
+    palette.fetch_profile(PROFILE, &quiet).unwrap();
+    let raw = palette
+        .fetch_subject(SubjectKind::Cluster, CLUSTER, &quiet)
+        .unwrap();
+    assert!(
+        !raw.cluster.to_string().contains(SECRET) && !raw.manifests.to_string().contains(SECRET),
+        "the read of the cluster keeps charts.grafana.dbSecret in clear"
+    );
+    assert_eq!(api.calls(&pack_route(PACK)), 1);
 }

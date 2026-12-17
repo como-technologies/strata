@@ -80,7 +80,8 @@ secret in Palette does not change this verdict.
 
 Palette masks a value of the format `password` when it serves the published
 packs of a profile. It does not mask an empty value, or a value that holds a
-variable. Strata masks the packs of a draft in the same way. See
+variable. Strata writes the same mask itself, over the packs of a published
+version, of a draft, and of a cluster. See
 [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
 
 Strata also masks each value whose key names a password, also with no schema:
