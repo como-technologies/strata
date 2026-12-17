@@ -192,9 +192,12 @@ fn values_named(packs: &Value, name: &str) -> String {
 }
 
 /// Make sure that `text`, which `what` names, holds no console address in clear.
+///
+/// Each message of this file names the pack and its key, and not the masked values: see "The rule
+/// rust/cleartext-logging" of `docs/src/development/build-test.md`.
 fn assert_no_address(what: &str, text: &str) {
     for address in ADDRESSES {
-        assert!(!text.contains(address), "{what} holds {address}: {text}");
+        assert!(!text.contains(address), "{what} holds {address} in clear");
     }
 }
 
@@ -205,21 +208,26 @@ fn assert_masked(what: &str, snap: &Snapshot, orchestrator: &str) {
     let pack = |name: &str| snap.packs.iter().find(|p| p.name == name).unwrap();
     for name in [orchestrator, MIGRATION_PACK] {
         let p = pack(name);
+        let field = console_address_field(name);
         assert_eq!(
             p.masked_paths(),
-            [console_address_field(name)],
-            "{what}: {}",
-            p.values
+            std::slice::from_ref(&field),
+            "{what}: the pack {name} masks a path other than {field}"
         );
         assert!(
             p.values.contains(&console_address_line(MASKED)),
-            "{what}: {}",
-            p.values
+            "{what}: the pack {name} holds no mask at {field}"
         );
-        assert!(p.values.contains("replicas:"), "{what}: {}", p.values);
+        assert!(
+            p.values.contains("replicas:"),
+            "{what}: the mask of the pack {name} drops charts.{name}.replicas"
+        );
     }
     let other = pack(OTHER_PACK);
-    assert!(other.masked_paths().is_empty(), "{what}: {}", other.values);
+    assert!(
+        other.masked_paths().is_empty(),
+        "{what}: the pack {OTHER_PACK} masks a path"
+    );
 }
 
 #[test]
@@ -290,12 +298,19 @@ fn a_question_to_palette_sends_the_console_address_of_the_cluster_in_place_of_th
     let (_, body) = api.posted().pop().unwrap();
     let sent = &body["profiles"][0]["packValues"];
     let orchestrator = values_named(sent, ORCHESTRATOR);
+    let field = console_address_field(ORCHESTRATOR);
     assert!(
         orchestrator.contains(&console_address_line(CONSOLE)),
-        "{orchestrator}"
+        "the question sends no console address of the cluster at {field} of {ORCHESTRATOR}"
     );
-    assert!(orchestrator.contains("replicas: 3"), "{orchestrator}");
-    assert!(!orchestrator.contains(MASKED), "{orchestrator}");
+    assert!(
+        orchestrator.contains("replicas: 3"),
+        "the question sends no charts.{ORCHESTRATOR}.replicas of the version"
+    );
+    assert!(
+        !orchestrator.contains(MASKED),
+        "the question sends the mask at {field} of {ORCHESTRATOR}"
+    );
     // a pack with no other change goes with the values that the cluster holds
     let held = &raw.cluster["spec"]["clusterProfileTemplates"][0]["packs"];
     assert_eq!(
@@ -327,8 +342,15 @@ fn a_question_for_a_cluster_that_does_not_run_the_pack_sends_an_empty_console_ad
     .unwrap();
     let (_, body) = api.posted().pop().unwrap();
     let text = body.to_string();
-    assert!(text.contains(&console_address_line("")), "{text}");
-    assert!(!text.contains(MASKED), "{text}");
+    let field = console_address_field(ORCHESTRATOR);
+    assert!(
+        text.contains(&console_address_line("")),
+        "the question sends no empty value at {field} of {ORCHESTRATOR}"
+    );
+    assert!(
+        !text.contains(MASKED),
+        "the question sends the mask at {field} of {ORCHESTRATOR}"
+    );
 }
 
 #[test]
@@ -348,7 +370,10 @@ fn a_question_for_a_changed_pack_of_the_os_sends_the_password_of_the_cluster_in_
     let api = repave_api(doc, &cluster_validate_repave_route(CLUSTER_UID));
     // the version changes the values of the pack of the os, and its record masks the password
     let target = profile_record(&published_raw(&os("ntp: time.invalid\n")));
-    assert!(!serde_json::to_string(&target).unwrap().contains(login));
+    assert!(
+        !serde_json::to_string(&target).unwrap().contains(login),
+        "the record of the version keeps pack.rootPassword of ubuntu-aws in clear"
+    );
     ops::palette_repave(
         &Palette::new(&api),
         &cluster_record(&raw),
@@ -358,9 +383,18 @@ fn a_question_for_a_changed_pack_of_the_os_sends_the_password_of_the_cluster_in_
     .unwrap();
     let (_, body) = api.posted().pop().unwrap();
     let sent = values_named(&body["profiles"][0]["packValues"], "ubuntu-aws");
-    assert!(sent.contains(&format!("rootPassword: '{login}'")), "{sent}");
-    assert!(sent.contains("ntp: time.invalid"), "{sent}");
-    assert!(!sent.contains(MASKED), "{sent}");
+    assert!(
+        sent.contains(&format!("rootPassword: '{login}'")),
+        "the question sends no pack.rootPassword of the cluster in ubuntu-aws"
+    );
+    assert!(
+        sent.contains("ntp: time.invalid"),
+        "the question sends no ntp of the version in ubuntu-aws"
+    );
+    assert!(
+        !sent.contains(MASKED),
+        "the question sends the mask at pack.rootPassword of ubuntu-aws"
+    );
 }
 
 #[test]

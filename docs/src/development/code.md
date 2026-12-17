@@ -401,6 +401,14 @@ ASD-STE100.
   A panic that a fuzz target finds also keeps its input in the `crashes`
   directory of that target: see [The fuzzing](./build-test.md#the-fuzzing).
 - Each parser of text from a user or from Palette has a fuzz target in `fuzz/`.
+- A target of `fuzz/` keeps its own statement of each rule that it checks, on purpose. It calls
+  only the public API, and it checks each answer against a second statement of the rule. A
+  fault of the rule then cannot hide in the check too. So `no_tag` of `fuzz/src/mask.rs` states
+  `untagged` of `src/api/mask.rs` again, and `mask_by_key` states `mask_password_keys`
+  again. A read that two checks of one target share is one helper of the target, such as
+  `tagged_documents` of `fuzz/src/mask.rs`.
+- The message of an assert in a test of a mask names the sample and the key, and not the masked
+  text: see [CodeQL](./build-test.md#codeql).
 - Put a helper that two test files use in `tests/common/mod.rs`. Compare
   against the `const` of the crate, not against a copy of its text. A test that
   pins the text of a schema id on purpose can stay, with a comment that says so.

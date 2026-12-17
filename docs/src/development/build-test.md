@@ -877,13 +877,36 @@ strata has no such value. A maintainer reads each alert that stays. An alert of
 the code that masks a secret, or of a test, gets the reason "false positive" or
 "used in tests".
 
+A test of a mask does not print a text that the mask wrote. The name of a
+function of the mask, such as `mask_secret`, makes its result a sensitive value.
+The rule reads the message of an assert as a log. So a message that printed a
+masked text gave an alert, and each new test of the mask gave two (#1096). The
+message of such a test names the sample and the key:
+
+- The sample is the text that the test gives to the mask, such as the values of
+  a pack.
+- The key is the path of the secret in the sample, such as
+  `sync.adminPassword`.
+
+The message does not print the masked text, a record, a saved file, or an error
+of the mask. An error can quote the text. `kept_in_clear` of
+`src/api/mask/tests.rs` writes such a message, and `keys_with` finds the keys in
+the sample. The rule reads the message of `assert_eq!`, and not its two values.
+So `assert_eq!` of a masked text and the text that the test expects gives no
+alert.
+
 The job `the test of the rule rust/cleartext-logging` runs the copy on the crate
 that `scripts/dev/codeql-rule.sh crate` writes. Its lines send a uid, the name of
 an account, a field `uid`, the result of `name_or_uid`, and the API key to
-`println!`. Then `codeql-rule.sh check` reads the results. It passes only when
-they hold one rule with the id and the tag `strata`, and one alert, on the line
-of the API key. The results stay in the job, so the alert of the crate is no
-alert of the repository.
+`println!`. Its asserts send the result of `mask_secret` to a message, and name
+the sample and a key in a second message. `assert_eq!` takes the result as a
+value.
+
+Then `codeql-rule.sh check` reads the results. It passes only when they hold one
+rule with the id and the tag `strata`, and two alerts. One alert is on the line
+of the API key, and one is on the message that prints the result of
+`mask_secret`. The results stay in the job, so the alerts of the crate are no
+alerts of the repository.
 
 When a release of CodeQL changes the rule, copy the new rule, and keep the two
 changes. The pack depends on `codeql/rust-all` at any version, so the copy

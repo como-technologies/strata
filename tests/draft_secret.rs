@@ -74,7 +74,12 @@ fn a_record_of_a_draft_holds_no_clear_secret() {
     let snap = snapshot_of(&api, DRAFT_PROFILE_UID).unwrap();
     assert_eq!(snap.source.template, Template::Draft);
     let record = snap.to_json(false).unwrap();
-    assert!(!record.contains(SECRET), "{record}");
+    // each message names the values and the key, and not the record: see "The rule
+    // rust/cleartext-logging" of `docs/src/development/build-test.md`
+    assert!(
+        !record.contains(SECRET),
+        "the record of the draft of {VALUES:?} keeps charts.grafana.adminPassword in clear"
+    );
     let pack = &snap.packs[0];
     assert_eq!(
         pack.values,
@@ -103,7 +108,10 @@ fn a_record_of_a_draft_with_values_that_only_the_canonical_form_reads_holds_no_c
         let api = draft_of(&values).with(pack_route(PACK), pack_doc());
         let snap = snapshot_of(&api, DRAFT_PROFILE_UID).unwrap();
         let record = snap.to_json(false).unwrap();
-        assert!(!record.contains(SECRET), "{record}");
+        assert!(
+            !record.contains(SECRET),
+            "the record of the draft of {values:?} keeps charts.grafana.adminPassword in clear"
+        );
         let pack = &snap.packs[0];
         assert!(
             pack.values.contains("adminPassword: '********'"),
@@ -130,16 +138,30 @@ fn a_draft_pack_with_a_secret_field_and_values_that_the_parser_cannot_read_gives
     ] {
         let api = draft_of(&values).with(pack_route(PACK), pack_doc());
         let err = snapshot_of(&api, DRAFT_PROFILE_UID).unwrap_err();
-        assert!(matches!(err, Error::Serialize(_)), "{err}");
+        // each message names the values and the key, and not the error of the mask, which can
+        // quote the values
+        assert!(
+            matches!(err, Error::Serialize(_)),
+            "the record of the draft of {values:?} gives no error serialize"
+        );
         let message = err.to_string();
-        assert!(message.contains("draft pack grafana"), "{message}");
-        assert!(!message.contains(SECRET), "{message}");
+        assert!(
+            message.contains("draft pack grafana"),
+            "the error of {values:?} does not name the draft pack grafana"
+        );
+        assert!(
+            !message.contains(SECRET),
+            "the error of {values:?} keeps charts.grafana.adminPassword in clear"
+        );
         // the answers that a saved directory takes stop at the same mask
         let fetched = Palette::new(&api).fetch_profile(DRAFT_PROFILE_UID, &Progress::silent());
         assert!(matches!(fetched, Err(Error::Serialize(_))));
         // with no schema, a key of the values still names a password, so the record stops too
         let err = snapshot_of(&draft_of(&values), DRAFT_PROFILE_UID).unwrap_err();
-        assert!(matches!(err, Error::Serialize(_)), "{err}");
+        assert!(
+            matches!(err, Error::Serialize(_)),
+            "the record of the draft of {values:?} with no schema gives no error serialize"
+        );
     }
 }
 
@@ -188,8 +210,21 @@ fn a_published_profile_with_a_draft_saves_no_clear_secret_of_the_draft() {
     let raw = Palette::new(&api)
         .fetch_profile(DRAFT_PROFILE_UID, &Progress::silent())
         .unwrap();
-    assert!(!raw.profile.to_string().contains(SECRET));
-    assert!(!raw.manifests.to_string().contains(SECRET));
+    let kept = |what: &str| {
+        format!(
+            "{what} of the draft of {DRAFT_VALUES:?} keeps charts.grafana.adminPassword in clear"
+        )
+    };
+    assert!(
+        !raw.profile.to_string().contains(SECRET),
+        "{}",
+        kept("the profile")
+    );
+    assert!(
+        !raw.manifests.to_string().contains(SECRET),
+        "{}",
+        kept("the answer of packs/manifests")
+    );
 }
 
 #[test]
@@ -319,12 +354,25 @@ fn a_draft_with_a_secret_and_manifests_records_no_clear_secret_and_the_content_o
     let raw = Palette::new(&api)
         .fetch_profile(DRAFT_PROFILE_UID, &Progress::silent())
         .unwrap();
-    assert!(!raw.profile.to_string().contains(SECRET));
-    assert!(!raw.manifests.to_string().contains(SECRET));
+    let kept = |what: &str| {
+        format!(
+            "{what} of the draft of {DRAFT_VALUES:?} keeps charts.grafana.adminPassword in clear"
+        )
+    };
+    assert!(
+        !raw.profile.to_string().contains(SECRET),
+        "{}",
+        kept("the profile")
+    );
+    assert!(
+        !raw.manifests.to_string().contains(SECRET),
+        "{}",
+        kept("the answer of packs/manifests")
+    );
     let entities = raw.manifest_entities.as_ref().unwrap();
     assert!(
         entities.get(DASH).is_some() && entities.get(RULES_UID).is_some(),
-        "{entities}"
+        "the read of the draft keeps no entity of the manifest {DASH} or {RULES_UID}"
     );
     let dir = tempfile::tempdir().unwrap();
     raw.save_dir(dir.path(), "t0").unwrap();
@@ -333,7 +381,7 @@ fn a_draft_with_a_secret_and_manifests_records_no_clear_secret_and_the_content_o
     let draft = snapshot_of(&api, &format!("{DRAFT_PROFILE_UID}@draft")).unwrap();
     assert_eq!(draft.source.template, Template::Draft);
     let record = draft.to_json(false).unwrap();
-    assert!(!record.contains(SECRET), "{record}");
+    assert!(!record.contains(SECRET), "{}", kept("the record"));
     let grafana = draft.packs.iter().find(|p| p.name == "grafana").unwrap();
     assert_eq!(grafana.values, MASKED_DRAFT_VALUES);
     assert_eq!(
@@ -347,7 +395,10 @@ fn a_draft_with_a_secret_and_manifests_records_no_clear_secret_and_the_content_o
     let version = snapshot_of(&api, DRAFT_PROFILE_UID).unwrap();
     assert_eq!(version.source.template, Template::Published);
     let record = version.to_json(false).unwrap();
-    assert!(!record.contains(SECRET), "{record}");
+    assert!(
+        !record.contains(SECRET),
+        "the record of the version keeps charts.grafana.adminPassword in clear"
+    );
     assert_eq!(manifest_content(&version, "dash"), Some(PUBLISHED_DASH));
     assert_eq!(manifest_content(&version, "rules"), Some(PUBLISHED_RULES));
     assert_ne!(draft.root, version.root);

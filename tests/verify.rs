@@ -9487,8 +9487,16 @@ fn a_raw_cluster_directory_masks_the_values_of_each_pack_in_the_notifications() 
         .save_dir(&saved, "t0")
         .unwrap();
     let text = fs::read_to_string(saved.join(strata::api::RawCluster::NOTIFICATIONS)).unwrap();
-    assert!(!text.contains("barney-clear-secret"), "{text}");
-    assert!(!text.contains("replicas"), "{text}");
+    // each message names the event and the key, and not the saved text: see "The rule
+    // rust/cleartext-logging" of `docs/src/development/build-test.md`
+    assert!(
+        !text.contains("barney-clear-secret"),
+        "the saved notifications keep pack.adminPassword of packValues of e0 in clear"
+    );
+    assert!(
+        !text.contains("replicas"),
+        "the saved notifications keep pack.replicas of packValues of e0"
+    );
     let saved: Value = serde_json::from_str(&text).unwrap();
     let event = &saved[0]["action"]["events"]["e0"];
     assert_eq!(event["packValues"], "********");
@@ -14281,15 +14289,31 @@ fn a_raw_directory_of_a_cluster_group_masks_each_password_and_gives_the_record_o
     let saved = dir.path().join("raw");
     fetched.save_dir(&saved, "t0").unwrap();
     let text = fs::read_to_string(saved.join("cluster.json")).unwrap();
-    assert!(!text.contains("clear-secret"), "{text}");
-    assert_eq!(text.matches("********").count(), 2, "{text}");
+    // each message names the values and the key, and not the saved text: see "The rule
+    // rust/cleartext-logging" of `docs/src/development/build-test.md`
+    assert!(
+        !text.contains("clear-secret"),
+        "the saved cluster.json of {values:?} keeps sync.adminPassword or users.0.password in \
+         clear"
+    );
+    assert_eq!(
+        text.matches("********").count(),
+        2,
+        "the saved cluster.json of {values:?} masks a value other than the two passwords"
+    );
     // each other value stays
     let saved_doc: Value = serde_json::from_str(&text).unwrap();
     let saved_values = saved_doc["spec"]["clustersConfig"]["values"]
         .as_str()
         .unwrap();
-    assert!(saved_values.contains("replicas: 1"), "{saved_values}");
-    assert!(saved_values.contains("name: fred"), "{saved_values}");
+    assert!(
+        saved_values.contains("replicas: 1"),
+        "the saved values of {values:?} change sync.replicas"
+    );
+    assert!(
+        saved_values.contains("name: fred"),
+        "the saved values of {values:?} change users.0.name"
+    );
 
     // the record of the directory is the record of the fetch, and holds the mask too
     let direct = Snapshot::from_cluster(&fetched, None, "raw", "t0").unwrap();
@@ -14339,7 +14363,12 @@ fn a_cluster_group_with_values_that_have_no_canonical_form_records_the_mask_and_
     let (hash, values) = policy(&direct);
     assert_eq!(values, Value::Null, "the values have no canonical form");
     let json = serde_json::to_string(&direct).unwrap();
-    assert!(!json.contains("barney-clear-secret"), "{json}");
+    // the message names the key, and not the record: see "The rule rust/cleartext-logging" of
+    // `docs/src/development/build-test.md`
+    assert!(
+        !json.contains("barney-clear-secret"),
+        "the record of the group keeps adminPassword in clear"
+    );
 
     // the record of the saved directory is the record of the fetch, and covers the mask
     assert_eq!(policy(&from_raw).0, hash);

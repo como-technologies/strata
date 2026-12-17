@@ -8,6 +8,9 @@
 #
 # `crate` writes a small crate to DIR. Its main function sends a uid, the name of an account, a
 # field `uid`, and the result of `name_or_uid` to `println!`. It also sends the API key of Palette.
+# Then it sends the result of `mask_secret`, a function of a mask, to the message of an assert.
+# The next assert names the sample and a key in place of it, as a test of a mask does. The last
+# line gives the result to `assert_eq!` as a value.
 # Each line of src/main.rs that sends a value ends with `// alert` or `// no alert`.
 #
 # `check` reads SARIF, the results of CodeQL on the crate in DIR. The results must hold one rule
@@ -51,6 +54,10 @@ fn name_or_uid(name: &str, uid: &str) -> String {
     if name.is_empty() { uid.to_string() } else { name.to_string() }
 }
 
+fn mask_secret(text: &str) -> String {
+    "*".repeat(text.len())
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let project_uid = args.next().unwrap_or_default();
@@ -62,6 +69,11 @@ fn main() {
     println!("cluster {}", &cluster.uid); // no alert
     println!("profile {}", name_or_uid(&account_name, &project_uid)); // no alert
     println!("key {}", api_key); // alert
+    let values = args.next().unwrap_or_default();
+    let masked = mask_secret(&values);
+    assert!(masked.is_empty(), "{masked}"); // alert
+    assert!(masked.is_empty(), "the mask of {values:?} keeps the key password"); // no alert
+    assert_eq!(masked, values, "the mask of {values:?} changes the values"); // no alert
 }
 EOF
 }

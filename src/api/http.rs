@@ -402,22 +402,32 @@ mod tests {
         let url = serve_once(401, &body);
         let api = HttpApi::new(Config::new(url, key.as_str()));
         let err = api.get_json(routes::PROJECT_LISTING).unwrap_err();
+        // the messages name the answer and its keys, and not the text that the mask wrote: see
+        // "The rule rust/cleartext-logging" of `docs/src/development/build-test.md`
         match &err {
             Error::Api { status, body, .. } => {
                 assert_eq!(*status, 401);
                 assert_eq!(
                     body.matches(super::super::mask::MASKED).count(),
                     3,
-                    "{body}"
+                    "the error of ResourceNotFound does not mask the key in message and details"
                 );
             }
-            other => panic!("{other:?}"),
+            _ => panic!("the answer ResourceNotFound gives no error api"),
         }
-        for printed in [err.to_string(), err.to_json().to_string(), err.reason()] {
-            assert!(!printed.contains(&key), "{printed}");
+        let forms = [
+            ("the text", err.to_string()),
+            ("the JSON", err.to_json().to_string()),
+            ("the reason", err.reason()),
+        ];
+        for (form, printed) in forms {
+            assert!(
+                !printed.contains(&key),
+                "{form} of the error of ResourceNotFound keeps the key of message or details"
+            );
             assert!(
                 !printed.contains("xxxxxxxx"),
-                "no part of the key: {printed}"
+                "{form} of the error of ResourceNotFound keeps a part of the key"
             );
         }
     }
