@@ -8239,3 +8239,52 @@ fn observer_propose_exits_2_with_the_words_of_kubectl_when_it_cannot_get_a_secre
     assert!(!p.calls().iter().any(|c| c.starts_with("gh")));
     assert!(!p.has_branch("strata-observer-records"));
 }
+
+/// Each script of the observer runs with each option that takes a value, in three forms. The option
+/// is at the end of the line, or has an empty value, or a value of only spaces. The script stops
+/// with exit 2 before it calls strata, kubectl, or a host, and prints no Secret. Its one line of
+/// error names the option. Before, `${2:?}` stopped the script with exit 1, and the script used a
+/// value of only spaces.
+#[test]
+fn each_script_of_the_observer_stops_on_an_option_with_no_value_or_an_empty_one_and_names_it() {
+    let names: Vec<&str> = SHIPPED
+        .into_iter()
+        .filter(|name| name.starts_with("observer-"))
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    fake_bin(
+        d,
+        &[
+            (strata::TOOL_NAME, FAKE_RECORDS_STRATA),
+            ("kubectl", FAKE_PROPOSE_KUBECTL),
+            ("gh", FAKE_PROPOSE_GH),
+        ],
+    );
+    let log = d.join("calls.log");
+    for name in names {
+        let options = options_with_a_value(name);
+        assert!(options.contains("--namespace"), "{name}: {options:?}");
+        for option in &options {
+            for value in [None, Some(""), Some(" ")] {
+                let given: Vec<&str> = [Some(option.as_str()), value]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                let o = Command::new("bash")
+                    .arg(script(&format!("ci/{name}")))
+                    .args(&given)
+                    .current_dir(d)
+                    .env("PATH", path_with(&d.join("bin")))
+                    .env("FAKE_LOG", &log)
+                    .output_locked()
+                    .unwrap();
+                let says = format!("{option} needs a value");
+                assert_stops_and_says(name, &format!("{given:?}"), &o, &says);
+                assert_eq!(text(&o.stdout), "", "{name} {given:?}");
+                assert!(!log.exists(), "{name} {given:?}: {:?}", lines_of(&log));
+            }
+        }
+    }
+}

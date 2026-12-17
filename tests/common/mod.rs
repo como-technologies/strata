@@ -987,7 +987,13 @@ pub fn workflow(file: &str) -> serde_yaml::Value {
 
 /// The expression of GitHub that gives the value of the input `name` of a workflow or an action.
 pub fn input_expression(name: &str) -> String {
-    format!("${{{{ inputs.{name} }}}}")
+    context_expression("inputs", name)
+}
+
+/// The expression of GitHub that gives the value `name` of the context `context`, such as `inputs`
+/// or `secrets`.
+pub fn context_expression(context: &str, name: &str) -> String {
+    format!("${{{{ {context}.{name} }}}}")
 }
 
 /// The names of the strings in a YAML sequence.

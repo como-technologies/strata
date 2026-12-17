@@ -18,7 +18,8 @@
 #   observer-records.sh --revision REV <record.json>... | kubectl replace -f -
 #
 # Exit 0 when the request is open or there is nothing to propose. Exit 2 when kubectl, git, or the
-# host fails, with what it said. The script removes no file of DIR.
+# host fails, with what it said. An option with no value, an empty value, or a value of only spaces
+# also stops the script with exit 2 before any call. The script removes no file of DIR.
 #
 # Hosts: GitHub through `gh`, and GitLab through the REST API v4 with `curl`. --host picks one;
 # without it, the CI variables do: GITLAB_CI or CI_PROJECT_ID means GitLab, else GitHub. On GitLab
@@ -161,13 +162,20 @@ repo="${GITHUB_REPOSITORY:-}"
 host_kind=""
 dry=""
 while [ $# -gt 0 ]; do
+  # an option at the end of the line has no value, and set -u stops on $2 with no message of ours.
+  # A value of only spaces names no namespace, folder, branch, or host either
   case "$1" in
-    --namespace) namespace=${2:?--namespace needs a value}; shift 2 ;;
-    --dir) dir=${2:?--dir needs a value}; shift 2 ;;
-    --base) base=${2:?--base needs a value}; shift 2 ;;
-    --branch) branch=${2:?--branch needs a value}; shift 2 ;;
-    --repo) repo=${2:?--repo needs a value}; shift 2 ;;
-    --host) host_kind=${2:?--host needs a value}; shift 2 ;;
+    --namespace|--dir|--base|--branch|--repo|--host)
+      value=${2-}
+      [ -n "${value//[[:space:]]/}" ] || die "$1 needs a value" ;;
+  esac
+  case "$1" in
+    --namespace) namespace=$2; shift 2 ;;
+    --dir) dir=$2; shift 2 ;;
+    --base) base=$2; shift 2 ;;
+    --branch) branch=$2; shift 2 ;;
+    --repo) repo=$2; shift 2 ;;
+    --host) host_kind=$2; shift 2 ;;
     --dry-run) dry=1; shift ;;
     -h|--help) sed -n '2,/^set -euo/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1" ;;

@@ -169,6 +169,16 @@ Without this check, an empty `strata-version` checks out the default branch of
 this repository, and not a release. An empty label is the name of no label: see
 [Pull request comments](./automation/pr-comments.md#options).
 
+`observer-propose.yml` and `observer-publish.yml` also need the secret
+`kubeconfig`. A call can give it an empty value, for example when your
+repository does not have the secret that the call names. After the check of the
+inputs, the first step also checks the secret `kubeconfig`. When it is empty, or
+holds only spaces and new lines, the job stops with exit `2` before its first
+checkout. The message names the secret, and gives `OBSERVER_KUBECONFIG` of
+[the observer](./automation/observer.md#approve-the-records-with-a-pipeline) as
+its example. Without this check, kubectl gets an empty kubeconfig, and its error
+names no secret.
+
 `strata-version` takes a tag, and not `latest`, because the workflow file comes
 from the tag of the `uses` line. With `latest`, the first step stops the job
 with exit `2`, and its message gives the tag of the release as an example. The

@@ -1644,6 +1644,16 @@ field, a value, an input, or an option is in the sections above.
   `strata-version: latest` with exit `2`. It stops before its first checkout. Before, the checkout
   found no tag `latest`. `STRATA_KUBECTL_VERSION: latest` stops a job of the observer with exit
   `2` before the install. Before, the download of kubectl failed after the install of strata.
+- **An option with no value, or with an empty value, stops `observer-propose.sh` and
+  `observer-records.sh` with exit `2`.** A value of only spaces is empty too. The message names
+  the option, and the script calls nothing. Before, bash stopped the script with exit `1`, and the
+  script used a value of only spaces. See
+  [Approve the records with a pipeline](../automation/observer.md#approve-the-records-with-a-pipeline).
+- **An empty secret `kubeconfig` stops `observer-propose.yml` and `observer-publish.yml` before
+  the first checkout.** The first step exits `2`, and the message names the secret. A value of
+  only spaces and new lines is empty too. Before, the job wrote an empty kubeconfig, and the
+  error of kubectl named no secret. See
+  [The reusable workflows](../install.md#the-reusable-workflows).
 
 ### For a user of the library of strata
 

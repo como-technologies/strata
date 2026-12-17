@@ -299,6 +299,12 @@ scripts/ci/observer-records.sh --revision "$GIT_SHA" \
 A replace removes each key that the records do not hold, also a key that the seed
 wrote. An apply keeps the keys of the seed.
 
+An option with no value stops each of the two scripts with exit `2` before any
+call. An empty value, or a value of only spaces, stops the script too. The
+message names the option. On GitHub, an empty secret `kubeconfig` stops each of
+the two jobs before its first checkout: see
+[The reusable workflows](../install.md#the-reusable-workflows).
+
 ## Install with kubectl
 
 This section installs the same objects with `kubectl` and the manifests of

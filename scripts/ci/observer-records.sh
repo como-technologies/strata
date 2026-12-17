@@ -13,6 +13,8 @@
 # says so. Each record goes gzipped in one of four Secrets. An empty Secret removes the old content.
 # --set keys each record by its uid, for an observer of a set of clusters. Two projects can hold one
 # name and version with two uids. It refuses two records of one uid.
+# A refusal exits 2 and writes no Secret. An option with no value, an empty value, or a value of only
+# spaces is a refusal.
 # Needs strata (or STRATA_BIN) for --first-seen, gzip, base64, and jq.
 set -euo pipefail
 strata=${STRATA_BIN:-strata}
@@ -22,10 +24,18 @@ first_seen=
 set=
 limit=${OBSERVER_SECRET_LIMIT:-900000}
 while [ $# -gt 0 ]; do
+  # an option at the end of the line has no value, and set -u stops on $2 with no message of ours.
+  # A namespace of only spaces gives each Secret no namespace, and kubectl then uses the namespace of
+  # its context
   case $1 in
-    --revision) revision=${2:?--revision needs a value}; shift 2 ;;
-    --first-seen) first_seen=${2:?--first-seen needs a cluster uid}; shift 2 ;;
-    --namespace) namespace=${2:?--namespace needs a value}; shift 2 ;;
+    --revision|--first-seen|--namespace)
+      value=${2-}
+      [ -n "${value//[[:space:]]/}" ] || { echo "observer-records: $1 needs a value" >&2; exit 2; } ;;
+  esac
+  case $1 in
+    --revision) revision=$2; shift 2 ;;
+    --first-seen) first_seen=$2; shift 2 ;;
+    --namespace) namespace=$2; shift 2 ;;
     --set) set=1; shift ;;
     -h|--help) sed -n '2,/^set -euo/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --) shift; break ;;
