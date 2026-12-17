@@ -637,7 +637,7 @@ mod tests {
                 {"name": "db2", "uid": "m2", "digest": held("d-2"), "resourceVersion": ""},
             ]})
         };
-        // the side that the cluster moves to can name the manifest of the profile, not the copy
+        // one side names the copy, and the other the manifest of the profile
         let repave = |clear: bool| {
             json!({"spec": {"reasons": [{"code": "PackValuesUpdated",
                 "pack": {"current": side("m1-copy", clear), "target": side("m1", clear)}}]}})

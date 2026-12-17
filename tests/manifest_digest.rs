@@ -132,8 +132,8 @@ fn with_profile(api: MemoryApi, draft: bool) -> MemoryApi {
 }
 
 /// The repave that waits for [`CLUSTER`]. Each side of its reason names a manifest of the pack
-/// `secrets`, with no content. The side that the cluster moves to can name the manifest of the
-/// profile, and not the copy of the cluster.
+/// `secrets`, with no content. One side names the copy of the cluster, and the other the manifest
+/// of the profile, so the mask does not depend on the uid.
 fn repave() -> Value {
     json!({"spec": {"source": "hubble", "reasons": [{"code": "PackValuesUpdated",
         "message": "secrets values are updated",
