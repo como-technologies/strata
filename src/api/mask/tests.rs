@@ -1815,6 +1815,46 @@ fn a_bang_bang_and_a_percent_in_two_tokens_give_no_error_in_each_mask_that_reads
     }
 }
 
+/// A value with the tag of binary data stops the record, as a key with the tag does. The parser
+/// reads the scalar with the tag as its text, and gives no tag. So strata cannot find the node that
+/// has the tag. "The tag of binary data" in `profiles.md` states the trade-off.
+#[test]
+fn a_value_with_the_tag_of_binary_data_stops_the_record_because_the_parser_gives_no_tag() {
+    let tag = binary::BINARY_TAG;
+    let value = format!("config: {tag} {CLEAR_BASE64}\n");
+    let key = format!("{tag} {KEY_BASE64}: {CLEAR}\n");
+    let documents = |text: &str| yaml_documents(text).map(|d| d.unwrap()).collect::<Vec<_>>();
+    for (tagged, plain) in [
+        (&value, format!("config: {CLEAR_BASE64}\n")),
+        (&key, format!("{KEY_BASE64}: {CLEAR}\n")),
+    ] {
+        assert_eq!(
+            documents(tagged),
+            documents(&plain),
+            "the parser gives the tag of {tagged:?}"
+        );
+    }
+    let refused = |result: Result<Snapshot>, sample: &str| {
+        assert!(
+            matches!(result, Err(Error::Serialize(_))),
+            "the record of {sample:?} gives no error serialize"
+        );
+    };
+    refused(record_of(&published_profile("grafana", &value)), &value);
+    let content = |value: &str| format!("kind: ConfigMap\nbinaryData:\n  key: {value}\n");
+    let tagged = content(&format!("{tag} {CLEAR_BASE64}"));
+    refused(record_of(&manifest_profile(&tagged)), &tagged);
+    assert!(
+        matches!(
+            saved_group_values(&value, Path::new("cluster-group.json")),
+            Err(Error::Serialize(_))
+        ),
+        "the save of {value:?} gives no error serialize"
+    );
+    // base64 text with no tag gives a record
+    record_of(&manifest_profile(&content(CLEAR_BASE64))).unwrap();
+}
+
 #[test]
 fn the_root_of_a_version_covers_the_mask_of_a_secret_of_a_manifest_and_not_the_value() {
     let content = |value: &str| format!("kind: Secret\nstringData:\n  token: {value}\n");

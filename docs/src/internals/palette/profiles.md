@@ -273,18 +273,31 @@ no tag. So strata cannot find such a key or such a `kind`.
 
 So each mask that reads keys refuses a text that can hold the tag. They are the
 masks of the values of a pack and of a cluster group, and of the content of a
-manifest. The parser gives no tag, so strata also refuses the tag on a value.
+manifest.
+
+Strata also refuses the tag on a value, such as `config: !!binary aGk=`. The
+parser gives no tag, so strata cannot find the node that has it. This is a
+trade-off. A second parser can give each tag, but it must also read each key as
+go-yaml reads it. Where the two parsers read a text in two ways, a password
+under a key with the tag can stay in clear. So strata reads a text with one
+parser, and refuses each text that can hold the tag.
+
+Kubernetes reads each value of `data` of a Secret, and of `binaryData` of a
+ConfigMap, as base64 text with no tag. So such a manifest gives a record.
 
 Strata reads each tag token as YAML reads it. A tag token starts with `!` at
-the start of a line, or after a blank, a quote, `,`, `[`, `]`, `{`, `}`, `?`,
-or `:`. It stops at the next of these characters, or at the end of the line. A
-text can hold the tag when it holds one of these:
+the start of a line, or after a bound of a token. A bound is a blank, a byte
+order mark, a quote, `,`, `[`, `]`, `{`, `}`, `?`, or `:`. A tag token stops at
+the next bound, or at the end of the line. A line ends at each line break of
+go-yaml: a line feed, a carriage return, NEL, LS, or PS. A text can hold the tag
+when it holds one of these:
 
 - the tag token `!!binary`;
 - a tag token that starts with `!!` and holds a `%`, because a `%` can write a
   letter of a tag with an escape;
 - a verbatim tag token, which starts with `!<`;
-- a `%TAG` directive at the start of a line.
+- a `%TAG` directive at the start of a line. go-yaml skips a byte order mark
+  at the start of a line, so a directive after a byte order mark counts too.
 
 So a `!!` in a comment and a `%` in a value, such as `25%`, do not stop a
 record. A comment that holds such a tag token stops it.
