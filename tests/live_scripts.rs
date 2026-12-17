@@ -2042,8 +2042,14 @@ fn api_sh_registry_path_prints_the_path_of_each_kind_and_refuses_another_kind() 
     for (kind, path) in [
         ("oci-ecr", oci_registry_route("r-1", "ecr")),
         ("oci-basic", oci_registry_route("r-1", "basic")),
-        ("helm", registry_route(RegistryKind::Helm, "r-1")),
-        ("pack", registry_route(RegistryKind::Pack, "r-1")),
+        (
+            RegistryKind::Helm.as_str(),
+            registry_route(RegistryKind::Helm, "r-1"),
+        ),
+        (
+            RegistryKind::Pack.as_str(),
+            registry_route(RegistryKind::Pack, "r-1"),
+        ),
     ] {
         let o = run_live("api.sh", &["registry-path", kind, "r-1"], root.path(), &[]);
         assert_eq!(o.status.code(), Some(0), "{kind}: {}", text(&o.stderr));
@@ -5543,7 +5549,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
         ],
     );
     let creates: Vec<_> = stage
-        .sent("POST", APP_PROFILES)
+        .sent(Method::Post.as_str(), APP_PROFILES)
         .iter()
         .map(|b| {
             b["spec"]["template"]["appTiers"]
@@ -5562,7 +5568,7 @@ fn app_profile_sh_stage_3_makes_two_app_profiles_whose_tiers_differ_in_the_insta
         ],
         "the same two tiers, with the orders in the other order"
     );
-    let bodies = stage.sent("POST", APP_PROFILES);
+    let bodies = stage.sent(Method::Post.as_str(), APP_PROFILES);
     assert_eq!(
         bodies[0]["spec"]["template"]["appTiers"],
         bodies[1]["spec"]["template"]["appTiers"]
@@ -6282,9 +6288,9 @@ fn validate_packs_sh_stage_4_makes_a_profile_whose_pack_has_another_layer_than_i
     );
     let wilma = std::fs::read_to_string(stage.path("out/strata-validate-wilma.yaml")).unwrap();
     assert!(wilma.contains("    layer: csi\n"), "{wilma}");
-    let validate = &stage.sent("POST", PROFILE_VALIDATE_PACKS)[0];
+    let validate = &stage.sent(Method::Post.as_str(), PROFILE_VALIDATE_PACKS)[0];
     assert_eq!(validate["packs"][0]["layer"], "csi", "{validate}");
-    let create = &stage.sent("POST", PROFILES)[0]["spec"]["template"]["packs"][0];
+    let create = &stage.sent(Method::Post.as_str(), PROFILES)[0]["spec"]["template"]["packs"][0];
     assert_eq!(
         (
             &create["name"],
@@ -6312,7 +6318,7 @@ fn validate_packs_sh_creates_no_profile_unless_stage_4_is_given() {
 
     let (_, steps) = stage.run("validate-packs.sh", &[]);
     assert!(!steps.contains("layer"), "{steps}");
-    assert!(stage.sent("POST", PROFILES).is_empty());
+    assert!(stage.sent(Method::Post.as_str(), PROFILES).is_empty());
 }
 
 #[test]
@@ -6371,7 +6377,7 @@ fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_with
             "var-swap",
         ],
     );
-    let sent = stage.sent("POST", &validate);
+    let sent = stage.sent(Method::Post.as_str(), &validate);
     let variables: Vec<_> = sent
         .iter()
         .map(|b| b["profiles"][0]["variables"].clone())
@@ -6554,7 +6560,7 @@ fn tag_only_sh_stage_2_asks_the_repave_route_with_each_body_about_the_change_of_
     // itself. In stage 4, the cluster of the stand-in still runs 1.0.0, so the swap of the move
     // back stops. The last question is the earlier body of the move back
     let bodies: Vec<serde_json::Value> = stage
-        .sent("POST", &validate)
+        .sent(Method::Post.as_str(), &validate)
         .iter()
         .map(|b| {
             let profiles = b["profiles"].as_array().unwrap();
@@ -6685,7 +6691,7 @@ fn repave_sh_stage_9_reads_the_console_address_before_and_after_a_question_with_
             "vmo-back",
         ],
     );
-    let sent = stage.sent("POST", &cluster_validate_repave_route("v-1"));
+    let sent = stage.sent(Method::Post.as_str(), &cluster_validate_repave_route("v-1"));
     assert_eq!(
         sent[0],
         serde_json::json!({"profiles": [
@@ -6816,7 +6822,7 @@ fn repave_sh_stage_9_stops_before_the_first_question_when_a_check_before_it_fail
         );
         assert!(
             stage
-                .sent("POST", &cluster_validate_repave_route("v-1"))
+                .sent(Method::Post.as_str(), &cluster_validate_repave_route("v-1"))
                 .is_empty(),
             "{fails}: no question"
         );
@@ -7041,7 +7047,7 @@ fn template_sh_stage_4_builds_a_cluster_in_the_template_and_asks_the_route_of_th
         "the cluster goes before the next stage, and the template stays: {applies:?}"
     );
 
-    let asked = stage.sent("POST", &validate);
+    let asked = stage.sent(Method::Post.as_str(), &validate);
     assert_eq!(asked.len(), 1, "the route of the cluster, once: {asked:?}");
     assert_eq!(
         (
@@ -8551,7 +8557,7 @@ fn draft_sh_creates_a_version_with_no_publish_lists_it_as_a_draft_and_deletes_it
             "unpublished-delete",
         ],
     );
-    let posts = stage.sent("POST", PROFILES);
+    let posts = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
     let post = &posts[0];
     assert_eq!(
@@ -8759,7 +8765,7 @@ fn scope_sh_makes_a_tenant_profile_with_no_project_and_checks_each_answer_about_
             "{method} {path}: {sent}"
         );
     }
-    let posts = stage.sent("POST", PROFILES);
+    let posts = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
     assert_eq!(
         posts[0]["metadata"],
@@ -8987,7 +8993,7 @@ fn projects_sh_copies_the_release_into_the_second_project_and_checks_each_side()
             "{method} {path}: {sent}"
         );
     }
-    let posts = stage.sent("POST", PROFILES);
+    let posts = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(posts.len(), 1, "one create: {posts:?}");
     assert_eq!(
         posts[0]["metadata"],
@@ -10877,7 +10883,7 @@ fn route_bodies_sh_runs_validate_route_on_the_bodies_while_the_profiles_live_and
     let mut overlap = read_json(&cidr_file);
     overlap["spec"]["profiles"] = cidr["spec"]["profiles"].clone();
     assert_eq!(variable, overlap, "nothing else changes");
-    let mut posted = stage.sent("POST", PROFILES);
+    let mut posted = stage.sent(Method::Post.as_str(), PROFILES);
     let copy = posted
         .pop()
         .expect("the copy is the last profile that the script makes");
@@ -11188,7 +11194,7 @@ exec jq "$@"
         "{}",
         text(&o.stderr)
     );
-    assert_eq!(stage.sent("POST", PROFILES).len(), 3);
+    assert_eq!(stage.sent(Method::Post.as_str(), PROFILES).len(), 3);
     assert_eq!(
         deleted_profiles(&stage),
         [
@@ -11247,7 +11253,7 @@ fn route_bodies_sh_skips_a_case_whose_profile_palette_refuses_and_leaves_no_body
     }
     assert!(
         steps.contains(&refused_create(
-            "pack-state-disabled",
+            OWN_BODY_CASE,
             "gloo@1.2.18",
             "DisabledPacksForbidden"
         )),
@@ -11287,7 +11293,7 @@ esac
     assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
     assert!(
         steps.contains(&refused_create(
-            "pack-state-disabled",
+            OWN_BODY_CASE,
             "gloo@1.2.18",
             "DisabledPacksForbidden"
         )),
@@ -11349,7 +11355,7 @@ fn route_bodies_sh_skips_pack_cloud_support_when_the_registry_has_no_pack_withou
     }
     assert!(!stage.path("strata/seen/pack-cloud-support.json").exists());
     // three cases, and the copy of the release profile for the case of the variable
-    assert_eq!(stage.sent("POST", PROFILES).len(), 4);
+    assert_eq!(stage.sent(Method::Post.as_str(), PROFILES).len(), 4);
 
     // a pack that the lab names takes the place of the search
     let mut stage = route_bodies_stage(&route_packs(false), &[]);
@@ -11361,7 +11367,7 @@ fn route_bodies_sh_skips_pack_cloud_support_when_the_registry_has_no_pack_withou
         &["pack-cloud-support-body", "pack-cloud-support-deleted"],
     );
     // the copy for the case of the variable comes last, after the profile of pack-cloud-support
-    let mut posted = stage.sent("POST", PROFILES);
+    let mut posted = stage.sent(Method::Post.as_str(), PROFILES);
     assert_eq!(
         posted.pop().unwrap()["metadata"]["name"],
         CIDR_VARIABLE_PROFILE
@@ -11393,7 +11399,7 @@ fn route_bodies_sh_stops_when_the_release_profile_is_not_on_aws() {
         "{}",
         text(&o.stderr)
     );
-    assert!(stage.sent("POST", PROFILES).is_empty());
+    assert!(stage.sent(Method::Post.as_str(), PROFILES).is_empty());
 }
 
 #[test]
@@ -17359,7 +17365,7 @@ fn observer_chart_sh_makes_a_registry_with_no_login_syncs_it_finds_the_chart_and
     passed(&steps, &["registry-gone"]);
 
     // the body of the create holds the auth type noAuth, and no user and no password
-    let sent = stage.sent("POST", &oci_registries_route("basic"));
+    let sent = stage.sent(Method::Post.as_str(), &oci_registries_route("basic"));
     assert_eq!(sent.len(), 1, "{sent:?}");
     let spec = &sent[0]["spec"];
     assert_eq!(spec["endpoint"], "https://ghcr.io/orgs/como-technologies");
@@ -17377,16 +17383,17 @@ fn observer_chart_sh_makes_a_registry_with_no_login_syncs_it_finds_the_chart_and
     );
     // the registry is of the tenant: the create and the delete name no project
     for sent in [
-        Stage::sent_key("POST", &oci_registries_route("basic")),
+        Stage::sent_key(Method::Post.as_str(), &oci_registries_route("basic")),
         Stage::sent_key("DELETE", &oci_registry_route("reg-c", "basic")),
     ] {
         let request =
             std::fs::read_to_string(stage.path(&format!("routes/{sent}.request"))).unwrap();
-        assert!(!request.contains("ProjectUid"), "{sent}:\n{request}");
+        assert!(!request.contains(PROJECT_UID_HEADER), "{sent}:\n{request}");
     }
     let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     let sync = format!(
-        "POST {}",
+        "{} {}",
+        Method::Post,
         registry_sync_route(&oci_registry_route("reg-c", "basic"))
     );
     assert!(calls.lines().any(|l| l == sync), "{calls}");

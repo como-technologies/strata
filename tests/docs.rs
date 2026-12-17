@@ -1759,11 +1759,14 @@ fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_comman
     );
 
     for (page, link) in [
-        (QUICKSTART_PAGE, LOOP_PAGE),
-        (COMMANDS_PAGE, "walkthrough.md#the-jobs-and-their-commands"),
+        (QUICKSTART_PAGE, LOOP_PAGE.to_string()),
+        (
+            COMMANDS_PAGE,
+            format!("{WALKTHROUGH_PAGE}#the-jobs-and-their-commands"),
+        ),
     ] {
         assert!(
-            read(&docs().join(page)).contains(link),
+            read(&docs().join(page)).contains(&link),
             "{page} does not link {link}"
         );
     }
@@ -1852,17 +1855,17 @@ fn the_comments_of_the_ci_drop_ins_that_the_review_named_keep_to_25_words() {
 /// Each place that says which version `@latest` picks says that a pre-release is not the pick.
 #[test]
 fn each_place_that_says_what_latest_picks_says_that_a_pre_release_is_not_the_pick() {
-    for (page, anchor) in [
+    for (page, phrase) in [
         (PACK_VERSIONS_PAGE, "`pack:<name>@latest` takes"),
         (PACK_VERSIONS_PAGE, "For `@latest`, strata takes"),
         (COMMANDS_PAGE, "| The highest version of a name"),
         (REFS_PAGE, "| `<name>@latest` |"),
         (REFS_PAGE, "| `pack:<name>@latest` |"),
     ] {
-        let found = block(&read(&docs().join(page)), anchor);
+        let found = block(&read(&docs().join(page)), phrase);
         assert!(
             found.contains("not a pre-release"),
-            "{page}: the block of {anchor:?} does not say that a pre-release is not the pick: {found}"
+            "{page}: the block of {phrase:?} does not say that a pre-release is not the pick: {found}"
         );
     }
 }
@@ -8015,7 +8018,7 @@ fn each_page_that_says_a_request_changes_nothing_says_what_validate_repave_can_s
             page.display()
         );
     }
-    for (page, anchor) in [
+    for (page, phrase) in [
         (
             PALETTE_API_PAGE,
             "Eight of the ten `POST` requests change nothing",
@@ -8043,7 +8046,7 @@ fn each_page_that_says_a_request_changes_nothing_says_what_validate_repave_can_s
         ),
         (COMPARE_REPAVE_PAGE, "The `POST` asks a question"),
     ] {
-        let text = block(&read(&docs().join(page)), anchor);
+        let text = block(&read(&docs().join(page)), phrase);
         assert!(
             ["Palette can save", "Palette can also save"]
                 .iter()
