@@ -315,7 +315,8 @@ code of Palette, not from a live run:
   the body names. Palette removes each other pack of the profile.
 - Palette puts the sent values over the copy of each named pack. When the sent
   tag is not the version of that copy, Palette takes the pack from the profile
-  as it is now.
+  as it is now. That profile has the uid of the entry, so the new tag stays out
+  of the target.
 - Palette takes a named pack that the cluster does not run from the profile as
   it is now. It ignores a name that the profile does not hold.
 - A profile that the cluster does not run is the published profile, with the
@@ -333,6 +334,30 @@ new uid in place of the old one. A body that names the old uid alone, with the
 Palette then takes a pack with a new tag from the old version. See
 [The body of a swap](./profiles.md#the-body-of-a-swap) for the answers to each
 body.
+
+### The variables of the two sides
+
+Palette resolves each macro and each profile variable of the cluster and of the
+target before it compares them. These facts come from the code of Palette:
+
+- A profile that the cluster runs gets the values that the cluster gives its
+  variables. A variable that the cluster gives no value gets no value of the
+  cluster.
+- A profile that the cluster does not run gets the default of each variable.
+- Palette does not read `variables[]` of the body.
+
+So the body of a swap can get a repave for a key whose value reads a variable,
+also when the two versions have the same text. This happens when the value of
+the cluster is not the default. A body that names the old uid, with the
+`packValues` of the new version, gives the values of the cluster to the two
+sides. For a move that keeps the name and the version of each OS and Kubernetes
+pack, that body gives the answer for the text of the move. `compare --repave`
+sends it for such a move: see
+[The body of a move](../../commands/compare/repave.md#the-body-of-a-move).
+
+Stage 10 of `repave.sh` asks about a move to a version with the OS and
+Kubernetes text of the cluster, and about a version with one more kubeadm
+command: see [repave.sh](../../development/live-runs.md#repavesh).
 
 ### What the route saves
 

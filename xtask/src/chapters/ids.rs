@@ -147,6 +147,12 @@ pub(super) const A1120: &str = "64e000000000000000000118";
 // aws-stack@1.1.21 of the chapter record-questions (#968): the content of 1.1.1, with the CSI pack
 // from the OCI registry Palette Registry, and a sensitive variable
 pub(super) const A1121: &str = "64e000000000000000000119";
+// aws-stack@1.1.22 of the chapter repave (#1134): the content of 1.1.1, with one more kubeadm
+// command that reads the profile variable kubelet_mode
+pub(super) const A1122: &str = "64e00000000000000000011a";
+// the cluster journal of the chapter repave (#1134): it runs aws-stack@1.1.1, and the tenant holds
+// no answer of its repave route. So the stand-in compares the target of the body with the cluster
+pub(super) const JOURNAL: &str = "64f1000000000000000000e9";
 // the chapter fields: a cluster that Palette deletes, its cloud account, a cluster group, an app
 // profile, and a profile of a project
 pub(super) const FIELDS_CLUSTER: &str = "64fd000000000000000000a1";

@@ -1,0 +1,9 @@
+$ strata compare cluster:journal aws-stack@1.1.22 --repave
+aws-stack@1.1.1 on cluster journal (uid 64f1000000000000000000e9)  ->  aws-stack@1.1.22 (uid 64e00000000000000000011a)
+root       088136c929bd -> 8351f9f34cba   CHANGED
+...
+~ [k8s  ] kubernetes                 1.36.2             AUTHORED
+...
+      impact: node/control plane config change, may repave
+...
+palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands from a variable)

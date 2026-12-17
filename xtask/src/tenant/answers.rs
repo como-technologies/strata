@@ -14,6 +14,7 @@ use crate::common_palette::{
     cluster_validate_packs_route, error_body, operation_forbidden_message, project_denied_message,
     template_validate_repave_route, update_validate_packs_route, validate_name_route,
 };
+use crate::palette::repave::POST_KUBEADM_COMMANDS;
 
 /// One entry of `packs.results` in the answer of a validate route: the pack `pack`, and one
 /// error with its `code` and its `message`.
@@ -102,7 +103,7 @@ pub struct UpgradeRefusal<'a> {
 /// values of the pack `kubernetes` changed in the key `kubeadmconfig.postKubeadmCommands`.
 /// `pack` holds the pack of the reason, and this function adds the key.
 fn values_updated(mut pack: Value) -> Value {
-    pack["diffConfigKeys"] = json!(["kubeadmconfig.postKubeadmCommands"]);
+    pack["diffConfigKeys"] = json!([POST_KUBEADM_COMMANDS]);
     json!({
         "code": "PackValuesUpdated",
         "message": "Pack 'kubernetes' values are updated",

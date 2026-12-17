@@ -1267,6 +1267,26 @@ field, a value, an input, or an option is in the sections above.
     refuses it, and that no live run shows the build.
   - `rules[].title`, `rules[].engines`, `rules[].check`, `rules[].what`, `rules[].fix`, and
     `rules[].evidence` of `--rules --json` hold the new texts and programs.
+- **`compare --repave` sends another body for a move.** It names the profile that the cluster
+  runs, with the uid of the version in `replaceWithProfile`. `packValues` holds each pack of the
+  version, with the values as the record holds them. Each variable and macro stays as text.
+  Palette then gives the values of the cluster to the variables of the two sides. See [The body
+  of a move](../commands/compare/repave.md#the-body-of-a-move).
+  - Before, the body named the version by its uid alone. Palette gave each variable of the
+    version its default. So the same OS and Kubernetes text could get a repave, at each key that
+    reads a variable with another value on the cluster.
+  - When the move changes the version or the name of an OS or Kubernetes pack, the body names
+    the version by its uid, as before. Palette takes a pack with another tag from the profile that
+    the cluster runs, so only that body shows the new version.
+  - A version that reads a variable that the cluster does not give now can get a repave at that
+    key. The route of a cluster template takes the profiles by uid, as before.
+- **A key from a profile variable has a mark.** The `palette` line gives `from a variable` after
+  the key. `paletteRepave.reasons[].variableKeys` lists the key. See [A key from a
+  variable](../commands/compare/repave.md#a-key-from-a-variable).
+- **A repave of Palette below the level `may-repave` has its own note.** The note names the two
+  answers. The impact table finds no OS or Kubernetes change that repaves. The note replaces the
+  note "the table does not describe its upgrade engine" for that case. That note stays for the
+  level `repave` and no repave of Palette.
 
 ### For a user of the CI drop-ins
 

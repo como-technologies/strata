@@ -54,7 +54,8 @@ Edge cluster, where that change repaves nothing:
 ```
 
 That note is the signal that the table is wrong for the environment, or for the
-change. AWS and GCP, the two clouds that the runs used, have one upgrade
+change. When Palette says repave and the level is below `may-repave`, another
+note names the two answers: see [A key from a variable](#a-key-from-a-variable). AWS and GCP, the two clouds that the runs used, have one upgrade
 engine. One live run on AWS moved the OS pack to another registry, at one
 version and with the same values. Palette said no repave, and the cluster kept
 its nodes. The table takes that result: a new pack reference at one version
@@ -62,10 +63,10 @@ does not repave. See
 [A pack that moves between registries](../../internals/palette/packs.md#a-pack-that-moves-between-registries).
 
 The report compares the version with the profile of the cluster that the version
-replaces, and not with each profile of the cluster. The request to Palette names
-each profile that the cluster runs, and the version in the place of that one.
-See
+replaces, and not with each profile of the cluster. See
 [Compare a profile version with a cluster](clusters.md#compare-a-profile-version-with-a-cluster).
+The request to Palette names each profile that the cluster runs: see
+[The body of a move](#the-body-of-a-move).
 
 `--repave` costs two requests, the cluster document and one `POST` to
 `/v1/spectroclusters/<uid>/validate/repave`. The `POST` asks a question, and
@@ -83,6 +84,60 @@ console forwards to, until the agent reads the cluster again. See
 
 The comment of a pull request asks the same question. See
 [Ask Palette if the change repaves](../../automation/pr-comments.md#ask-palette-if-the-change-repaves).
+
+### The body of a move
+
+Palette resolves each profile variable before it compares the values. A
+profile that the cluster runs gets the values of the cluster. A profile that the
+cluster does not run gets the default of each variable. So for a move to another
+version, the request names the profile that the version replaces:
+
+- The entry has the uid of the profile that the cluster runs, and the uid of the
+  version in `replaceWithProfile`.
+- `packValues` holds each pack of the version, with its values as the record
+  holds them. Strata resolves no variable and no macro.
+- Each other profile of the cluster has its uid alone.
+
+Palette then gives the values of the cluster to the variables of the two sides.
+So a version with the OS and Kubernetes text of the cluster gets no repave, also
+when its Kubernetes values read a variable.
+
+Palette takes a pack with another tag from the profile that the cluster runs,
+and not from the version. So when the version moves a pack of the OS or
+Kubernetes layer to another version or another name, the request names the
+version by its uid, in place of the profile that it replaces. Palette compares
+the versions of the packs first, so the new version repaves. See
+[what Palette builds from the request](../../internals/palette/validate-routes.md#post-v1spectroclustersuidvalidaterepave).
+
+For a version that the cluster runs, the request names the uid of the version,
+with the pack values of the version.
+
+### A key from a variable
+
+A key of the answer can come from a profile variable, `{{.spectro.var.NAME}}`,
+in the values of the version. The report then marks the key `from a variable`,
+and `--json` gives it in `variableKeys`. Here the version adds a kubeadm command
+that reads the variable `kubelet_mode`, and the cluster has no value for it:
+
+```text
+{{#include ../../output/repave-variable-lines.txt}}
+```
+
+```text
+{{#include ../../output/repave-variable-json.txt}}
+```
+
+The value that the variable gets on the cluster decides that key. See
+[A variable in a field that repaves](../../internals/palette/profiles.md#a-variable-in-a-field-that-repaves).
+
+When Palette says repave and the level is below `may-repave`, the table finds no
+OS or Kubernetes change that repaves. One note then names the two answers. The
+route of a cluster template takes each profile by its uid, so each variable of
+the version gets its default there. Here the version changes a CSI value:
+
+```text
+{{#include ../../output/repave-template-note-lines.txt}}
+```
 
 ### The console address of a pack of virtual machines
 

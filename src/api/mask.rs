@@ -661,7 +661,7 @@ fn untagged(doc: Yaml) -> Yaml {
 }
 
 /// True when `text` holds a variable of a profile, `{{ .spectro.var.NAME }}`.
-fn holds_variable(text: &str) -> bool {
+pub(crate) fn holds_variable(text: &str) -> bool {
     text.split("{{").skip(1).any(|part| {
         part.split_once("}}")
             .is_some_and(|(inner, _)| inner.trim_start().starts_with(".spectro.var."))

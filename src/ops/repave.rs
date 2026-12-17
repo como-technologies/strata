@@ -1,8 +1,8 @@
 //! `compare --repave`: ask Palette whether a change replaces the nodes of a cluster.
 //!
 //! The change goes from what the cluster runs to a profile version, or to the update that waits
-//! for the cluster. `compare --validate` sends the same body for a profile version that the
-//! cluster does not run: see the `validate` module.
+//! for the cluster. `compare --validate` sends the body of [`validate_body`] for a profile version
+//! that the cluster does not run: see the `validate` module.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -19,26 +19,30 @@ use crate::model::cluster_template::ClusterTemplateRef;
 use crate::reference::{Ref, name_version};
 use crate::snapshot::{AppliedProfile, ClusterSource, Pack, Snapshot, SubjectKind};
 
+mod move_body;
+
 /// One entry of `packValues` in the body of `validate/repave`: the pack by name, with its tag,
 /// its type, and its values.
 fn pack_value(p: &Pack) -> Value {
     json!({"name": p.name, "tag": p.tag, "type": p.kind, "values": p.values})
 }
 
+/// One profile of the body of `validate/packs` and `validate/repave`: the uid, with `packs` in
+/// `packValues`. The entry names a profile with no `packValues` by its uid alone.
+fn profile_entry(uid: &str, packs: Option<Vec<Value>>) -> Value {
+    match packs {
+        Some(packs) => json!({"uid": uid, "packValues": packs}),
+        None => json!({"uid": uid}),
+    }
+}
+
 /// The body of `validate/packs` and `validate/repave`: one profile for each uid of `uids`, in
-/// order. `values_of` gives the `packValues` of a profile. The body names a profile with no
-/// `packValues` by its uid alone.
+/// order. `entry_of` gives the entry of a profile, such as [`profile_entry`].
 fn profiles_body<'a>(
     uids: impl IntoIterator<Item = &'a str>,
-    values_of: impl Fn(&str) -> Option<Vec<Value>>,
+    entry_of: impl Fn(&str) -> Value,
 ) -> Value {
-    let profiles: Vec<Value> = uids
-        .into_iter()
-        .map(|uid| match values_of(uid) {
-            Some(packs) => json!({"uid": uid, "packValues": packs}),
-            None => json!({"uid": uid}),
-        })
-        .collect();
+    let profiles: Vec<Value> = uids.into_iter().map(entry_of).collect();
     json!({ "profiles": profiles })
 }
 
@@ -54,7 +58,7 @@ pub fn validate_body(running: &[AppliedProfile], target: &Snapshot) -> Value {
     let pack_values = || -> Vec<Value> { target.packs.iter().map(pack_value).collect() };
     if running.iter().any(|p| p.uid == uid) {
         return profiles_body(running.iter().map(|p| p.uid.as_str()), |running_uid| {
-            (running_uid == uid).then(pack_values)
+            profile_entry(running_uid, (running_uid == uid).then(pack_values))
         });
     }
     let replaced = AppliedProfile::replaced_by(running, &target.source);
@@ -62,7 +66,7 @@ pub fn validate_body(running: &[AppliedProfile], target: &Snapshot) -> Value {
         .iter()
         .filter(|p| Some(p.uid.as_str()) != replaced.map(|r| r.uid.as_str()))
         .map(|p| p.uid.as_str());
-    profiles_body(std::iter::once(uid).chain(kept), |_| None)
+    profiles_body(std::iter::once(uid).chain(kept), |u| profile_entry(u, None))
 }
 
 /// A question of `compare` that Palette answers about a cluster.
@@ -420,12 +424,13 @@ fn pending_body(doc: &Value, pending: &Snapshot, source: &ClusterSource) -> Resu
         running.iter().map(|r| r.uid.as_str()),
         |uid| {
             let covered = source.profiles.iter().any(|p| p.uid == uid);
-            covered
+            let packs = covered
                 .then(|| {
                     let current = AppliedProfile::template_packs(doc, uid);
                     pending_packs(current, &pending.packs, &new_packs)
                 })
-                .flatten()
+                .flatten();
+            profile_entry(uid, packs)
         },
     ))
 }
@@ -474,6 +479,81 @@ fn pending_packs(current: &[Value], pending: &[Pack], new: &[&Pack]) -> Option<V
     changed.then(|| own.iter().chain(new).map(|p| pack_value(p)).collect())
 }
 
+/// One question of `compare --repave`, before the request. It holds the cluster, its document, the
+/// two bodies, and the record of the side that the cluster moves to.
+struct RepaveQuestion<'a> {
+    cluster: &'a ClusterSource,
+    doc: Value,
+    /// The body of the route of the cluster.
+    body: Value,
+    /// The body that names each profile of the change by its uid. It gives pack values only to a
+    /// profile that the cluster runs. The route of a cluster template takes its uids.
+    by_uid: Value,
+    /// What strata asks, for the error of a cluster template.
+    asked: String,
+    /// The record of the side that the cluster moves to.
+    target: &'a Snapshot,
+}
+
+/// The question of [`palette_repave`] for the sides `a` and `b`. It reads the cluster document.
+fn repave_question<'a, A: PaletteApi>(
+    palette: &Palette<A>,
+    a: &'a Snapshot,
+    b: &'a Snapshot,
+) -> Result<RepaveQuestion<'a>> {
+    let question = Question::Repave;
+    match plan(&Role::of_record(a), &Role::of_record(b), question)? {
+        Plan::Pending(side) => {
+            let (pending, _) = pick(side, a, b);
+            let source = cluster_of(pending, question)?;
+            let doc = palette.subject_document(SubjectKind::Cluster, &source.uid)?;
+            let body = pending_body(&doc, &*with_cluster_values(pending, &doc)?, source)?;
+            let asked = format!(
+                "the update that waits for the cluster {}: the update changes a profile that the \
+                 cluster runs",
+                source.name
+            );
+            Ok(RepaveQuestion {
+                cluster: source,
+                doc,
+                by_uid: body.clone(),
+                body,
+                asked,
+                target: pending,
+            })
+        }
+        Plan::Move(side) => {
+            let (cluster, target) = moved(side, a, b, question)?;
+            let doc = palette.subject_document(SubjectKind::Cluster, &cluster.uid)?;
+            let sent = with_cluster_values(target, &doc)?;
+            let asked = format!(
+                "{}: the cluster {} runs it",
+                name_version(&target.source.name, &target.source.version),
+                cluster.name
+            );
+            Ok(RepaveQuestion {
+                cluster,
+                body: move_body::body(&doc, &sent),
+                by_uid: validate_body(&AppliedProfile::of_cluster(&doc), &sent),
+                doc,
+                asked,
+                target,
+            })
+        }
+    }
+}
+
+/// `r` with the keys of each reason whose value in `target` holds a profile variable: see
+/// [`PaletteRepaveReason::variable_keys`](crate::model::repave::PaletteRepaveReason::variable_keys).
+fn with_variable_keys(mut r: PaletteRepave, target: &Snapshot) -> PaletteRepave {
+    for reason in &mut r.reasons {
+        if let Some(pack) = target.packs.iter().find(|p| p.name == reason.pack) {
+            reason.mark_variable_keys(&pack.values);
+        }
+    }
+    r
+}
+
 /// Ask Palette whether a move of the cluster side of a comparison to its other side repaves the
 /// cluster.
 ///
@@ -485,9 +565,16 @@ fn pending_packs(current: &[Value], pending: &[Pack], new: &[&Pack]) -> Option<V
 /// `a` and `b` are the two sides of the comparison. `level` is the most severe level of the impact
 /// table, for `agrees`.
 ///
+/// For a move to a profile version with another uid, the body names the profile that the version
+/// replaces, with the packs of the version. Palette then resolves the variables of the two sides
+/// with the values of the cluster. When the move changes the version of an OS or Kubernetes pack,
+/// the body names the version by its uid. Each reason marks a key whose value in the version
+/// holds a profile variable.
+///
 /// On the route of a cluster that a cluster template governs, Palette compares nothing and
 /// answers no repave. So the cluster document, and not the answer, tells strata to send the POST
-/// to the route of the template for such a cluster. The answer then names the template.
+/// to the route of the template for such a cluster. That route takes the profiles by uid. The
+/// answer then names the template.
 ///
 /// # Errors
 ///
@@ -495,7 +582,7 @@ fn pending_packs(current: &[Value], pending: &[Pack], new: &[&Pack]) -> Option<V
 ///   update that waits for another cluster: the uids of the two records show it.
 /// - [`Error::StaleRecord`] for a record of the update that waits that holds a profile that the
 ///   cluster does not run now.
-/// - [`Error::ClusterTemplateGoverns`] for a cluster in a template, when the body gives pack
+/// - [`Error::ClusterTemplateGoverns`] for a cluster in a template, when the question gives pack
 ///   values to a profile that the cluster runs. This is a target version that the cluster runs,
 ///   or an update that changes a profile. The route of the template takes no pack values, so it
 ///   compares nothing for that profile.
@@ -506,58 +593,28 @@ pub fn palette_repave<A: PaletteApi>(
     b: &Snapshot,
     level: ImpactLevel,
 ) -> Result<PaletteRepave> {
-    let question = Question::Repave;
-    let (cluster, doc, body, asked) = match plan(
-        &Role::of_record(a),
-        &Role::of_record(b),
-        question,
-    )? {
-        Plan::Pending(side) => {
-            let (pending, _) = pick(side, a, b);
-            let source = cluster_of(pending, question)?;
-            let doc = palette.subject_document(SubjectKind::Cluster, &source.uid)?;
-            let body = pending_body(&doc, &*with_cluster_values(pending, &doc)?, source)?;
-            let asked = format!(
-                "the update that waits for the cluster {}: the update changes a profile that the \
-                 cluster runs",
-                source.name
-            );
-            (source, doc, body, asked)
-        }
-        Plan::Move(side) => {
-            let (cluster, target) = moved(side, a, b, question)?;
-            let doc = palette.subject_document(SubjectKind::Cluster, &cluster.uid)?;
-            let body = validate_body(
-                &AppliedProfile::of_cluster(&doc),
-                &*with_cluster_values(target, &doc)?,
-            );
-            let asked = format!(
-                "{}: the cluster {} runs it",
-                name_version(&target.source.name, &target.source.version),
-                cluster.name
-            );
-            (cluster, doc, body, asked)
-        }
+    let q = repave_question(palette, a, b)?;
+    let Some(template) = ClusterTemplateRef::of_cluster(&q.doc) else {
+        let answer = palette.validate_repave(&q.cluster.uid, &q.body)?;
+        let r = PaletteRepave::from_palette(&q.cluster.uid, &answer, level);
+        return Ok(with_variable_keys(r, q.target));
     };
-    let Some(template) = ClusterTemplateRef::of_cluster(&doc) else {
-        let answer = palette.validate_repave(&cluster.uid, &body)?;
-        return Ok(PaletteRepave::from_palette(&cluster.uid, &answer, level));
-    };
-    let has_pack_values = arr(&body, "/profiles")
+    let has_pack_values = arr(&q.by_uid, "/profiles")
         .iter()
         .any(|p| p.get("packValues").is_some());
     if has_pack_values {
         return Err(Error::ClusterTemplateGoverns {
-            cluster: cluster.uid.clone(),
+            cluster: q.cluster.uid.clone(),
             template: template.uid,
-            asked,
+            asked: q.asked,
         });
     }
-    let answer = palette.validate_template_repave(&template.uid, &template_body(&body))?;
-    Ok(PaletteRepave {
+    let answer = palette.validate_template_repave(&template.uid, &template_body(&q.by_uid))?;
+    let r = PaletteRepave {
         cluster_template: Some(template),
-        ..PaletteRepave::from_palette(&cluster.uid, &answer, level)
-    })
+        ..PaletteRepave::from_palette(&q.cluster.uid, &answer, level)
+    };
+    Ok(with_variable_keys(r, q.target))
 }
 
 #[cfg(test)]
@@ -567,7 +624,10 @@ mod tests {
     #[test]
     fn a_body_names_a_profile_with_no_pack_values_by_its_uid_alone() {
         let body = profiles_body(["p1", "p2", "p3"], |uid| {
-            (uid == "p2").then(|| vec![json!({"name": "kubernetes"})])
+            profile_entry(
+                uid,
+                (uid == "p2").then(|| vec![json!({"name": "kubernetes"})]),
+            )
         });
         assert_eq!(
             body,

@@ -1028,6 +1028,12 @@ one side does not hold: see [the codes](../../commands/compare/repave.md). So
 the code of Palette shows no repave for the body of a swap too, and a live run
 shows it.
 
+`compare --repave` sends the earlier body when the move keeps the name and the
+version of each OS and Kubernetes pack. Its body also names each other profile
+of the cluster by its uid. That body gives the values of the cluster to the
+variables of the two sides: see
+[The variables of the two sides](./validate-routes.md#the-variables-of-the-two-sides).
+
 ## A variable in a field that repaves
 
 A profile version can read a profile variable in a field that repaves a
@@ -1044,9 +1050,9 @@ about such a move:
 
 | The body of the request | The answer of Palette |
 | --- | --- |
-| The uid of 1.0.1 in place of 1.0.0, and the uid of the add-on profile of the cluster, with no `packValues` and no `variables[]`. `compare --repave` sends this body. | No repave. |
+| The uid of 1.0.1 in place of 1.0.0, and the uid of the add-on profile of the cluster, with no `packValues` and no `variables[]`. `compare --repave` of strata 0.40.0 and before sent this body. | No repave. |
 | The body of a swap: the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. It has no `variables[]`. `tenant.sh repave` sends this body. | No repave. |
-| The earlier body of `tenant.sh repave`: one profile, the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1, with no `variables[]`. | Repave: `PackValuesUpdated`, `kubernetes`, `kubeadmconfig.postKubeadmCommands`. |
+| The earlier body of `tenant.sh repave`: one profile, the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1, with no `variables[]`. `compare --repave` now sends this body, with the uid of the add-on profile too. | Repave: `PackValuesUpdated`, `kubernetes`, `kubeadmconfig.postKubeadmCommands`. |
 | The same, with `strata_mode` `600`, the default | The same repave. |
 | The same, with `strata_mode` `644` | The same repave. |
 
@@ -1055,12 +1061,18 @@ code of Palette shows the same: the route gives the same answer with and
 without `variables[]` in the body. So `compare --repave` sends no
 `variables[]`.
 
-The earlier body asks about 1.0.0 with the values of 1.0.1, and not about the
-move: see [The body of a swap](#the-body-of-a-swap). So its answer is not the
-answer for the move. For the body of a swap, the live run and the code of
-Palette give the same answer as for the body of `compare --repave`. The sent
-values are the published values of 1.0.1, so the two bodies ask about the same
-profile version. Stage 8 of [repave.sh](../../development/live-runs.md#repavesh)
+The earlier body gives the variables of 1.0.1 the values of the cluster. Cluster
+A gives no value to `strata_mode`, because 1.0.0 does not declare it. So
+Palette compares the command of 1.0.1 with no value for the variable, and says
+repave. The body of a swap gives the variable its default, `600`, so Palette
+says no repave. See
+[The variables of the two sides](./validate-routes.md#the-variables-of-the-two-sides).
+
+No run applies such a version to a cluster, so no run shows which answer the
+nodes follow. `compare --repave` marks the key of such an answer
+`from a variable`: see
+[A key from a variable](../../commands/compare/repave.md#a-key-from-a-variable).
+Stage 8 of [repave.sh](../../development/live-runs.md#repavesh)
 asks with each body: `examples/live/repave.sh 8`.
 
 ## A variable that the profile does not declare

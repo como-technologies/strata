@@ -376,6 +376,27 @@ facts:
       - engine-repave-rules
       - gke-repave-answers
 
+  # The body of a move of compare --repave, and the variables of the two sides (#1134).
+  - id: repave-move-body
+    kind: behavior
+    reads:
+      fields:
+        - isRepaveRequired
+        - reasons[].code
+        - reasons[].pack.diffConfigKeys
+    stand_in:
+      - v1/spectroclusters/{uid}/validate/repave
+    live:
+      - repave.sh:move-same-says
+      - repave.sh:move-key-says
+    pages:
+      - internals/palette/validate-routes.md#the-variables-of-the-two-sides
+      - commands/compare/repave.md#the-body-of-a-move
+    code:
+      - src/ops/repave.rs
+      - src/model/repave.rs
+    rules: []
+
   - id: validate-repave-target
     kind: behavior
     reads:

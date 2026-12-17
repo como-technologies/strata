@@ -83,9 +83,10 @@ These are open:
   The stand-in of the book models them. See
   [An imported cluster](clusters.md#an-imported-cluster).
 - A move of a cluster to a version that reads a profile variable in a field
-  that repaves. The body of `compare --repave` gets no repave, and a body with
-  the `packValues` of the version gets a repave. No run applies such a version
-  to a cluster. See
+  that repaves. The body of a swap gets no repave, and the body of
+  `compare --repave`, with the `packValues` of the version, gets a repave. No run
+  applies such a version to a cluster, so no run shows which answer the nodes
+  follow. See
   [A variable in a field that repaves](profiles.md#a-variable-in-a-field-that-repaves).
 - The GCP answer of the instance type route. No run shows it, so the stand-in
   of the book models it. See
