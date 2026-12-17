@@ -66,11 +66,12 @@ mod code_span;
 // request for the server. A const of the stand-in takes its path with `route_path` of `palette.rs`.
 // So the tests and the stand-in write each such route one time, and name its file in one way.
 //
-// The routes of a profile version are `profile_route`, `manifests_route`, `variables_route`,
-// `manifest_route`, `download_route`, and `resolved_values_route`. The routes that check a change
-// of a profile are `validate_name_route`, `IMPORT_ROUTE`, `PROFILE_VALIDATE_PACKS`, and
-// `update_validate_packs_route`. The audit log is `AUDIT_LOG`, and the log of a resource is
-// `audits_route`. The tests of the server ask the log of a profile with `profile_audits_route`.
+// The profiles of a scope are at `PROFILES`. The routes of a profile version are `profile_route`,
+// `manifests_route`, `variables_route`, `manifest_route`, `download_route`, and
+// `resolved_values_route`. The routes that check a change of a profile are `validate_name_route`,
+// `IMPORT_ROUTE`, `PROFILE_VALIDATE_PACKS`, and `update_validate_packs_route`. The audit log is
+// `AUDIT_LOG`, and the log of a resource is `audits_route`. The tests of the server ask the log of a
+// profile with `profile_audits_route`.
 //
 // The routes of a cluster are `cluster_route`, `cluster_variables_route`,
 // `cluster_manifests_route`, `cluster_rbacs_route`, `cluster_namespaces_route`,

@@ -45,8 +45,8 @@ use common::{
     layer_entity_answer, listing, manifest_route, manifests_route, merged, no_manifests,
     no_pack_results, no_repave, no_roles_message, no_template, no_variables,
     operation_forbidden_message, pack_entity_answer, pack_entity_route, pack_listing_route,
-    pack_states_route, pin_bump, post, profile_audits_route, profile_document, profile_route,
-    project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
+    pack_page_route, pack_states_route, pin_bump, post, profile_audits_route, profile_document,
+    profile_route, project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
     resolved_values_route, serve_cluster, serve_fixture, serve_pack_listing, serve_profile,
     serve_registry_pack, snapshot_of, snapshot_of_at, snapshot_of_ref, strata_command,
     system_rbacs, tag_filter_route, tag_row, template, template_validate_repave_route,
@@ -7647,7 +7647,7 @@ fn packs_pages_past_a_hundred_versions_and_counts_a_repeated_one_once() {
             serde_json::json!({"items": first, "listmeta": {"count": 103}}),
         )
         .with(
-            "/v1/packs?filters=spec.name=csi-aws-ebs&limit=100&offset=101",
+            pack_page_route(Some("csi-aws-ebs"), 101),
             serde_json::json!({"items": second, "listmeta": {"count": 103}}),
         )
         .with(

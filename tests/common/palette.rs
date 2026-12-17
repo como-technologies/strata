@@ -18,6 +18,7 @@
 use serde_json::{Value, json};
 use strata::closed_set::ClosedSet;
 use strata::model::cloud::Cloud;
+use strata::model::registry_kind::RegistryKind;
 
 /// The uid of the fixture a, `lab-profile@1.2.0`, and of each fixture made from a. The fuzz
 /// targets give it to their profile too, so that one text names the uid of a profile document.
@@ -34,6 +35,10 @@ pub const CLUSTER_LISTING: &str = "/v1/dashboard/spectroclusters/meta";
 
 /// The project listing, `GET /v1/dashboard/projects/metadata`.
 pub const PROJECT_LISTING: &str = "/v1/dashboard/projects/metadata";
+
+/// The projects of the tenant, `/v1/projects`. The route of each project starts with it, such as the
+/// route of the macros of a project that `api.sh` changes. strata never sends such a route.
+pub const PROJECTS: &str = "/v1/projects";
 
 /// The app profile listing, `GET /v1/dashboard/appProfiles/metadata`.
 pub const APP_PROFILE_LISTING: &str = "/v1/dashboard/appProfiles/metadata";
@@ -143,9 +148,13 @@ pub fn post(route: &str) -> String {
     format!("POST {route}")
 }
 
+/// The profiles of the tenant or of a project, `/v1/clusterprofiles`. A `POST` makes a profile. The
+/// live scripts send it, and strata never does. The route of each profile version builds on it.
+pub const PROFILES: &str = "/v1/clusterprofiles";
+
 /// The document of the profile version `uid`, `GET /v1/clusterprofiles/{uid}`.
 pub fn profile_route(uid: &str) -> String {
-    format!("/v1/clusterprofiles/{uid}")
+    format!("{PROFILES}/{uid}")
 }
 
 /// The publish of the draft of the profile version `uid`,
@@ -157,7 +166,7 @@ pub fn publish_route(uid: &str) -> String {
 
 /// The route of the check of the name `name` and the version `version` of a new profile.
 pub fn validate_name_route(name: &str, version: &str) -> String {
-    format!("/v1/clusterprofiles/validate/name?name={name}&version={version}")
+    format!("{PROFILES}/validate/name?name={name}&version={version}")
 }
 
 /// The import validate route.
@@ -242,6 +251,19 @@ pub fn cloud_config_route(kind: &str, uid: &str) -> String {
     format!("/v1/cloudconfigs/{kind}/{uid}")
 }
 
+/// The machine pool `pool` of the cloud config `uid` of the cloud type `kind`,
+/// `/v1/cloudconfigs/{kind}/{uid}/machinePools/{pool}`. A `PUT` changes the pool. `tiers.sh` sends
+/// it, and strata never does.
+pub fn machine_pool_route(kind: &str, uid: &str, pool: &str) -> String {
+    format!("{}/machinePools/{pool}", cloud_config_route(kind, uid))
+}
+
+/// The machines of the pool `pool` of the cloud config `uid` of the cloud type `kind`. `lib.sh`
+/// reads them, and strata never does.
+pub fn pool_machines_route(kind: &str, uid: &str, pool: &str) -> String {
+    format!("{}/machines", machine_pool_route(kind, uid, pool))
+}
+
 /// The cloud account `uid` of the cloud type `kind`, `GET /v1/cloudaccounts/{kind}/{uid}`.
 pub fn cloud_account_route(kind: &str, uid: &str) -> String {
     format!("/v1/cloudaccounts/{kind}/{uid}")
@@ -269,9 +291,13 @@ pub fn group_route(uid: &str) -> String {
     format!("/v1/clustergroups/{uid}")
 }
 
+/// The app profiles of a project, `/v1/appProfiles`. A `POST` makes an app profile. The live scripts
+/// send it, and strata never does.
+pub const APP_PROFILES: &str = "/v1/appProfiles";
+
 /// The document of the app profile `uid`, `GET /v1/appProfiles/{uid}`.
 pub fn app_profile_route(uid: &str) -> String {
-    format!("/v1/appProfiles/{uid}")
+    format!("{APP_PROFILES}/{uid}")
 }
 
 /// The tiers of the app profile `uid`, `GET /v1/appProfiles/{uid}/tiers`.
@@ -319,6 +345,12 @@ pub fn cluster_manifests_route(uid: &str) -> String {
 /// The variables of the cluster `uid`.
 pub fn cluster_variables_route(uid: &str) -> String {
     format!("{}/variables", cluster_route(uid))
+}
+
+/// The metadata of the cluster `uid`, `/v1/spectroclusters/{uid}/metadata`. A `PATCH` changes its
+/// labels. The live scripts send it, and strata never does.
+pub fn cluster_metadata_route(uid: &str) -> String {
+    format!("{}/metadata", cluster_route(uid))
 }
 
 /// The kubeconfig of the cluster `uid`, which `api.sh get-kubeconfig` reads.
@@ -454,7 +486,17 @@ pub fn no_repave() -> Value {
 
 /// The pack listing of the pack `name`, as strata asks for its first page.
 pub fn pack_listing_route(name: &str) -> String {
-    format!("{PACKS}?filters=spec.name={name}&limit=100&offset=0")
+    pack_page_route(Some(name), 0)
+}
+
+/// The page of the pack listing that starts at `offset`, with 100 packs at most: of the pack `name`,
+/// or of each pack with no name. strata asks for a page of one pack, and `api.sh` of the live example
+/// asks for a page of each pack too.
+pub fn pack_page_route(name: Option<&str>, offset: usize) -> String {
+    let filter = name
+        .map(|name| format!("filters=spec.name={name}&"))
+        .unwrap_or_default();
+    format!("{PACKS}?{filter}limit=100&offset={offset}")
 }
 
 /// The pack `name` in the registry `registry`, `GET /v1/packs/{name}/registries/{registry}`: its
@@ -508,11 +550,71 @@ pub fn with_parent_tags(mut answer: Value, parents: &[(&str, &[&str])]) -> Value
 /// The registry listing, `GET /v1/registries/metadata`.
 pub const REGISTRY_LISTING: &str = "/v1/registries/metadata";
 
+/// The registries of the kind `kind`, `/v1/registries/{kind}`. A `POST` makes a registry of the
+/// kind: the live scripts send it, and strata never does. Each other route of a registry builds on
+/// it.
+pub fn registries_route(kind: RegistryKind) -> String {
+    format!("/v1/registries/{}", kind.as_str())
+}
+
 /// The summary listing of the registries of the kind `kind`, `GET /v1/registries/{kind}/summary`.
 /// It gives the sync of each registry, and the provider type of each OCI registry.
-pub fn registry_summary_route(kind: strata::model::registry_kind::RegistryKind) -> String {
-    use strata::closed_set::ClosedSet;
-    format!("/v1/registries/{}/summary", kind.as_str())
+pub fn registry_summary_route(kind: RegistryKind) -> String {
+    format!("{}/summary", registries_route(kind))
+}
+
+/// The Helm registry or the pack registry `uid`, of the kind `kind`, `/v1/registries/{kind}/{uid}`.
+/// The route of an OCI registry also names its type: see [`oci_registry_route`]. `registry_base` of
+/// `palette-curl.sh` builds these routes for the live scripts, and this file states them again for
+/// the tests of the scripts.
+pub fn registry_route(kind: RegistryKind, uid: &str) -> String {
+    format!("{}/{uid}", registries_route(kind))
+}
+
+/// The OCI registries of the type `registry_type`, such as `ecr` or `basic`,
+/// `/v1/registries/oci/{type}`. A `POST` makes an OCI registry of the type.
+pub fn oci_registries_route(registry_type: &str) -> String {
+    format!("{}/{registry_type}", registries_route(RegistryKind::Oci))
+}
+
+/// The OCI registry `uid` of the type `registry_type`, such as `ecr` or `basic`,
+/// `/v1/registries/oci/{uid}/{type}`.
+pub fn oci_registry_route(uid: &str, registry_type: &str) -> String {
+    format!("{}/{registry_type}", registry_route(RegistryKind::Oci, uid))
+}
+
+/// The sync of the registry at the route `registry`, such as an [`oci_registry_route`]. A `POST`
+/// starts a sync.
+pub fn registry_sync_route(registry: &str) -> String {
+    format!("{registry}/sync")
+}
+
+/// The status of the last sync of the registry at the route `registry`.
+pub fn registry_sync_status_route(registry: &str) -> String {
+    format!("{}/status", registry_sync_route(registry))
+}
+
+/// The release of Palette, `GET /v1/mgmt/app/version`. `api.sh` of the live example reads it, and
+/// strata never does.
+pub const PALETTE_RELEASE: &str = "/v1/mgmt/app/version";
+
+/// The API keys of the tenant, `GET /v1/apiKeys`. The live scripts list them, and strata never does.
+pub const API_KEYS: &str = "/v1/apiKeys";
+
+/// The API key `uid`, which a `DELETE` removes.
+pub fn api_key_route(uid: &str) -> String {
+    format!("{API_KEYS}/{uid}")
+}
+
+/// The summary of the cloud accounts of a project, `GET /v1/cloudaccounts/summary`. `create_body`
+/// of `lib.sh` reads it, and strata never does.
+pub const CLOUD_ACCOUNT_SUMMARY: &str = "/v1/cloudaccounts/summary";
+
+/// The forward of the console of the app `uid` of the tenant, `/v1/tenantApps/{uid}/`, such as the
+/// console of the VM Orchestrator pack. `repave.sh` asks the console address, and strata never
+/// does.
+pub fn tenant_app_route(uid: &str) -> String {
+    format!("/v1/tenantApps/{uid}/")
 }
 
 /// The audit log, `GET /v1/audits`. [`audits_route`] adds the query of one resource.

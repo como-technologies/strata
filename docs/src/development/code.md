@@ -503,14 +503,20 @@ ASD-STE100.
 - A test of a live script names the file of a route with `Stage::route_key` of the helper of the
   route. `Stage::sent_key` names the file of a request that the script sent. A stand-in script of
   such a test gets the key or the route from the helper too. A test writes a route or a key as
-  text only when no helper gives it, such as the create of a profile, `/v1/clusterprofiles`.
+  text only when no helper gives it.
+- A route of Palette that only a live script sends has its owner in `tests/common/palette.rs` too.
+  Examples are `PROFILES`, the create of a profile, and `registry_route`. The script is the code
+  under test, as `src/api/` is for strata. So `registry_base` of `palette-curl.sh` writes the route
+  of a registry for the scripts, and `registry_route` writes it again for the tests, on purpose.
+  The test of `api.sh registry-path` holds the two equal, and a test of a script sees a change of a
+  route. A route of the observer, and a route that a test makes up, such as `/v1/x/found`, stay text.
 - The stand-in of `xtask/` takes each route that a helper of `tests/common/palette.rs` gives from
   that helper. `file_name` of `xtask/src/palette.rs` changes a route into the name of its file. The
   server reads the file of a request with it, and the tenant writes the file of a route with it,
   through `file_route` of `xtask/src/tenant/routes.rs`. So a route with an escape or a time has one
   file. `route_path` gives the path of a route with no query, for the server and for a const of the
   stand-in. The stand-in writes a route as text only when no helper gives it, such as
-  `v1/clusterprofiles`, the path of each profile.
+  `v1/spectroclusters`, the path of each cluster.
 - A list of documents of the tests of the contract holds the route of each document, from its
   helper when one gives it. The tenant writes the file of the route with `file_route`, and the
   memory client serves the route. No test changes a file back into a route.

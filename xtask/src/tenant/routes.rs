@@ -47,7 +47,7 @@ const AUDIT_PAGE: u32 = 100;
 /// The server answers an empty log for a resource with no file.
 pub const AUDITS: &str = route_path(common_palette::AUDIT_LOG);
 /// The profile documents of a scope, `v1/clusterprofiles/{uid}`.
-pub(super) const PROFILES: &str = "v1/clusterprofiles";
+pub(super) const PROFILES: &str = route_path(common_palette::PROFILES);
 /// The cluster documents of a project, `v1/spectroclusters/{uid}`.
 pub(super) const CLUSTERS: &str = "v1/spectroclusters";
 /// The cluster group documents of a project, `v1/clustergroups/{uid}`.
