@@ -721,14 +721,66 @@ fn a_check_that_the_validate_route_answers_is_not_a_rule_of_the_catalog() {
     assert!(back.is_empty(), "a copy of the route is back: {back:?}");
 }
 
-/// A rule that no validate route answers stays in the catalog as a gap that preflight fills. Its
-/// note names the route that takes the fault (#415).
+/// The test reads the `what` of `pack-cloud-support`. It must name the code of the refusal of a
+/// pack, the body of a profile of the cloud type `all` that the validate route takes (#415), and
+/// the refusal of a profile of another cloud type.
 #[test]
-fn a_rule_that_the_cluster_validate_route_does_not_answer_says_so_in_its_note() {
+fn the_note_of_pack_cloud_support_names_the_answer_of_the_route_for_each_cloud_type_of_a_profile() {
     let catalog = catalog::builtin().unwrap();
     let rule = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
-    assert!(rule.what.contains("no route answers"), "{}", rule.what);
-    assert!(rule.what.contains("palette-validate"), "{}", rule.what);
+    let what = rule.what.split_whitespace().collect::<Vec<_>>().join(" ");
+    for needle in [
+        "`PackNotSupported`",
+        "the validate route takes such a body",
+        "A profile of the cloud type `all` is checked against no cloud",
+        "`ClusterProfilesNotSupported`",
+    ] {
+        assert!(what.contains(needle), "{needle}: {what}");
+    }
+}
+
+/// The test runs `pack-cloud-support` on the GCP fixture with an add-on profile of the cloud type
+/// `all` that holds a pack of AWS alone. Then it gives that profile the cloud type `aws`, `gcp`, and
+/// no cloud type.
+#[test]
+fn pack_cloud_support_reads_the_packs_of_a_profile_of_the_cloud_type_of_the_cluster_alone() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
+    let jq = Jq::new();
+    for (cloud_type, fails) in [
+        (Some("all"), false),
+        (Some("aws"), false),
+        (Some("gcp"), true),
+        (None, true),
+    ] {
+        let mut doc = fixture::load(&fixture_path("gcp", "pack-no-gcp-addon-all.json")).unwrap();
+        let profile = doc["profiles"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|p| p["source"]["uid"] == "prof-addon-all")
+            .unwrap();
+        let source = profile["source"].as_object_mut().unwrap();
+        match cloud_type {
+            Some(cloud_type) => source.insert("cloudType".into(), serde_json::json!(cloud_type)),
+            None => source.remove("cloudType"),
+        };
+        let out = outcome_of(rule, doc, &jq);
+        if fails {
+            assert_eq!(
+                out.messages,
+                ["pack nginx-aws@1.0.0 of profile addon-stack supports aws, not gcp"],
+                "{cloud_type:?}"
+            );
+        } else {
+            assert_eq!(
+                out.verdict,
+                Verdict::Passed,
+                "{cloud_type:?}: {:?}",
+                out.messages
+            );
+        }
+    }
 }
 
 /// The fault is in the second item, not the first (#144). The cases are a profile that comes

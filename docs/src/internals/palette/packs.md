@@ -523,7 +523,13 @@ version that is not FIPS compliant: see [The FIPS rule](#the-fips-rule).
 
 A pack names the clouds that it supports in `cloudTypes`. The cloud type `all`
 names each cloud. The create of a profile version refuses a pack that does not
-support the cloud of the profile, with the code `PackNotSupported`. The rule:
+support the cloud of the profile, with the code `PackNotSupported`. The validate
+route and the create of a cluster check the packs of each profile in the same
+way, against the cloud of that profile and not of the cluster. So they take each
+pack of a profile of the cloud type `all`. The code of Palette shows it; a live
+run shows it for the validate route: see
+[The validate routes](./validate-routes.md#post-v1spectroclusterscloudtypevalidate).
+The rule:
 
 - A pack with no cloud type supports each cloud.
 - Each pack supports the cloud `all`.

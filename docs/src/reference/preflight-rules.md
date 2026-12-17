@@ -168,19 +168,30 @@ pack. The code of Palette shows each case below; no live run shows them yet.
 
 - `edge-two-node` finds the k3s engine by the annotation
   `spectrocloud.com/edge-native/k8s-engine` of a pack, with the value `k3s`. One
-  such pack in a profile of the cluster is enough. Without one, Palette refuses
-  a two-node cluster with `TwoNodeClusterPackMissing`.
+  such pack in a profile of the cluster is enough. Without one, the validate
+  route refuses a two-node cluster with `TwoNodeClusterPackMissing`. The create
+  answers `ClusterCreationFailed`, and its message gives that cause. The create
+  answers each other refusal of a two-node cluster in the same way.
 - `maas-os-image` names the image from the annotations `os_version`,
   `os_spectro_version`, `k8s_version`, and `k8s_spectro_version`. The name and
-  the version of the OS pack play no part.
+  the version of the OS pack play no part. It reads the annotations of a
+  `generic-byoi` pack too, and maps no release of Ubuntu for that pack.
 - `skip-k8s-upgrade` reads the flag of a worker pool of AWS, GCP, Azure, MAAS,
   vSphere, and Edge, with the value `enabled`. Palette refuses the flag on a
   control plane pool, and on EKS, AKS, and GKE, with `InvalidParam`.
-- `aws-quotas` does not count an AWS pool with a `hostResourceGroupArn` in the
-  on-demand vCPU quota. The pool runs on the dedicated hosts of the group, and
-  `dedicated-hosts` reads their capacity.
+- `aws-quotas` does not count an AWS pool on dedicated hosts in the on-demand
+  vCPU quota. Such a pool has a `hostResourceGroupArn`, or the annotation
+  `node-tenancy: dedicated-host`. `dedicated-hosts` reads the capacity of a
+  group. On AWS, the check counts a control plane pool with the capacity type
+  `spot`, because the build gives the spot market to a worker pool alone.
+- `pack-cloud-support` reads each pack against the cloud type of its profile.
+  It skips a profile of the cloud type `all`, because Palette checks no pack of
+  such a profile against a cloud.
 - `edge-vip-multi-node` takes an IPv6 address of the VIP. `ntp-servers` and
   `vsphere-controlplane-endpoint` take a DNS name of one label.
+- `edge-overlay-cidr` reads an IPv4-mapped IPv6 address, such as
+  `::ffff:100.64.128.1`, as its IPv4 address. It reads an IPv4-mapped CIDR with
+  a prefix of 96 or more as the IPv4 range of its last 32 bits.
 - The vSphere rules read an empty field of the placement of a pool as the field
   of the placement of the cluster, as the create does.
 
@@ -202,6 +213,10 @@ compute cluster. No live run shows how the list names a resource pool inside
 another one. So the check builds no path, and a name in another form than the
 list fails. When the check fails on such a name, read the list with the
 `reproduce` line, and compare the two forms.
+
+The code of Palette shows that the build puts a pool whose name holds
+`Resources`, such as `MyResources`, in the root resource pool. No live run shows
+it yet, so the check compares such a name with the list as any other name.
 
 ## The reproduce lines
 
@@ -535,6 +550,13 @@ not make the checks that the route answers.
 A run with `--rule` and one of these ids is a `usage` error with exit `2`, because the
 id is not in the catalog.
 
+No rule copies some checks of the route, from the start. An example is the
+`ddnsSearchDomain` of an Edge cluster. The validate route of Edge refuses a search
+domain that is not a DNS name with `InvalidDNS`, and `palette-validate` reports
+the refusal. The code of Palette shows it; no live run shows it yet. The case
+`palette-validate-edge-bad-domain` of
+[`validate-route.sh`](../development/live-runs.md#validate-routesh) asks the route.
+
 ### The checks that wait for a call of the route
 
 Each rule in this table copies a check that strata expects the route to answer.
@@ -554,6 +576,7 @@ another cloud has no live result, and the third column says why.
 | `pack-state` | The `disabled` and `deleted` states. | No body can carry the pack. Palette refuses a new profile with such a pack: see [route-bodies.sh](../development/live-runs.md#route-bodiessh). |
 | `vsphere-static-ip-pool` | All of it. | The lab has no cloud account of vSphere. |
 | `vsphere-controlplane-endpoint` | The empty host, and a `ddnsSearchDomain` that is not a DNS name. | The lab has no cloud account of vSphere. |
+| `pack-cloud-support` | All of it: a pack that does not support the cloud type of its profile. | No body can carry the pack. The create of a profile refuses such a pack with `PackNotSupported`. |
 | `edge-vip-multi-node` | The empty host, and a host that is not an IP address or a host name. | The lab has no cloud account of Edge. |
 | `azure-subnets-in-vnet` | The empty `vnetCidrBlock`. | The lab has no cloud account of Azure. |
 | `ntp-servers` | The format of a server. | The lab has no cloud account of vSphere, Edge, or MAAS. |
@@ -567,11 +590,10 @@ them, or they need more than the body of the create. They stay in the catalog.
 | --- | --- |
 | `edge-two-node` | The count of the control plane hosts, and the priority of each. |
 | `ssh-key-format` | The MAAS engine. |
-| `vsphere-controlplane-endpoint` | The mapping of the dynamic DNS. |
-| `edge-vip-multi-node` | The count of the hosts. |
+| `vsphere-controlplane-endpoint` | The mapping of the dynamic DNS, in a `reproduce` line. No live run shows the answer of the mapping route for a missing mapping yet. |
+| `edge-vip-multi-node` | The count of the hosts, and the type `DDNS` with no host and no `ddnsSearchDomain`. No live run shows what the build does with such an endpoint yet. |
 | `azure-subnets-in-vnet` | The containment of the subnet CIDRs in the CIDR of the vnet. |
 | `ntp-servers` | The warning when the cluster names no server. |
-| `pack-cloud-support` | All of it. No route refuses the fault: see [The validate routes](../internals/palette/validate-routes.md#post-v1spectroclusterscloudtypevalidate). |
 | `template-outside`, the `edge-host-*` rules | They read a document of the tenant. No validate route answers them. |
 | `instance-offering`, `ssh-key-pair` | They read a list of the cloud account: the instance types of a region, and its key pairs. No route refuses the fault, and Palette owns the rule. For `ssh-key-pair`, the gap is an EKS cluster with a dynamic VPC or with no subnet id. |
 | `static-subnets`, `sg-name-collision` | They read a list of the cloud account: the VPCs of a region with their subnets, and the security groups of a VPC. No route refuses the fault, and Palette owns the rule. |

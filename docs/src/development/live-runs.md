@@ -1182,8 +1182,9 @@ that the case names can then leave the catalog. A case that fails shows that the
 route does not answer the check, and the rule stays. See
 [A check that a validate route answers](../reference/preflight-rules.md#a-check-that-a-validate-route-answers).
 
-One case expects the opposite result. The route takes the body of `pack-cloud-support`, so its
-two checks expect the verdict `passed` and no message.
+One case expects the opposite result. The route takes the body of `pack-cloud-support`, an
+add-on profile of the cloud type `all`, so its two checks expect the verdict `passed` and no
+message.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
@@ -1195,7 +1196,7 @@ two checks expect the verdict `passed` and no message.
 | `azure-ssh-key-empty`, `azure-ssh-key-empty-says` | 0 | #243: the route refuses an empty `sshKey` (`azure-ssh-key`). No result yet: the lab has no cloud account of Azure (#409). |
 | `pack-state-disabled`, `pack-state-deleted`, each with `-says` | 0 | #243: the route refuses a profile that holds a pack in the state `disabled` or `deleted` (`pack-state`). No live run can show it: Palette refuses a new profile with such a pack at the create, as the cases of [`route-bodies.sh`](#route-bodiessh) show. |
 | `profile-cloud-mismatch`, `profile-cloud-mismatch-says` | 0 | #243, #415: the route refuses a body with a profile of another cloud type with HTTP 500 and `ClusterProfilesNotSupported`. `palette-validate` gives the verdict `failed` with the message of Palette. The rule `profile-cloud-mismatch` has left the catalog. |
-| `pack-cloud-support`, `pack-cloud-support-says` | 0 | #415: the route takes a body with a pack version that does not list the cloud type. `palette-validate` passes and gives no message. So no route answers `pack-cloud-support`, and the rule stays in the catalog as a gap that preflight fills. |
+| `pack-cloud-support`, `pack-cloud-support-says` | 0 | #415: the route takes a body with an add-on profile of the cloud type `all` that holds a pack version that does not list the cloud type. `palette-validate` passes and gives no message. Palette checks no pack of a profile of the cloud type `all` against a cloud, so `pack-cloud-support` gives no `FAIL` for such a pack either (#1123). |
 | `cidr-overlap`, `cidr-overlap-says` | 0 | #816: the route refuses a body whose pod CIDR overlaps the CIDR of its VPC, with `K8SCidrOverlap`. `palette-validate` gives the verdict `failed` with the message of Palette, also when the status is `500`. A live run of the first body, with no subnet for the pools, failed both checks. The route refused that body with `RequiredParam` (#824). A live run of the body with the subnets passes both checks. |
 | `cidr-variable`, `cidr-variable-says` | 0 | #829: the route refuses a body whose pod CIDR comes from the variable `pod_cidr` of a profile, with `K8SCidrOverlap`. The body gives the variable a CIDR in the VPC. A live run passed. |
 | `cidr-variable-reports`, `cidr-variable-marks` | ?, 0 | #614, #829: `palette-validate` writes `report.md`, `report.json`, and `report.html` with `--out`. Each report holds `[value of pod_cidr]`, the mark of the variable, and not the value of the variable. `report.md` writes a `\` before each bracket of the mark, so there the check also takes `\[value of pod_cidr\]` (#916). A live run passed. |

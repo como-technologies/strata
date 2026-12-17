@@ -17,7 +17,7 @@
 #   pack-state-disabled    a profile with a disabled pack
 #   pack-state-deleted     a profile with a deleted pack
 #   profile-cloud-mismatch a profile of another cloud type
-#   pack-cloud-support     a pack version that does not list the cloud type
+#   pack-cloud-support     a profile of the type all with a pack that does not list the cloud type
 #   cidr-overlap           a VPC, and a pod CIDR of the Kubernetes pack that is the CIDR of the VPC
 #   cidr-variable          the same, with the pod CIDR from the variable pod_cidr of a profile
 # Each of the last six runs on AWS, with the engine of its body. route-bodies.sh writes
@@ -28,7 +28,7 @@
 # Each case has two checks. `<case>` is that the route refuses the body. `<case>-says` is that the
 # refusal names the fault. A case that fails shows that the route does not answer the check, so
 # its rule stays in the catalog. One case expects the opposite result (#415): the route takes the
-# body of pack-cloud-support, so no route answers that check, and its rule is a gap that preflight fills.
+# body of pack-cloud-support, because Palette checks no pack of a profile of the cloud type all.
 # Its `<case>` is that palette-validate passes, and its `<case>-says` is that the report holds no
 # message of palette-validate. The case palette-validate-edge-bad-domain asks about a check that
 # no rule copies (#1123): palette-validate reports the refusal of the route.
@@ -126,13 +126,13 @@ fault() {
   check "$id-says" 0 "#243: the refusal of $id matches $says" -- names "$says" "$id.out"
 }
 
-# takes CASE ENGINE: the fault of CASE is the file BODIES/CASE.json. The route must take it, so no
-# route answers the check of CASE, and its rule stays in the catalog as a gap that preflight fills.
+# takes CASE ENGINE: the body of CASE is the file BODIES/CASE.json. The route must take it, and
+# palette-validate must report no message of it.
 takes() {
   local id=$1 engine=$2 body=$bodies/$1.json
   [ -f "$body" ] || { echo "skipped $id: no $body" | tee -a steps.log; return; }
   clean "$engine"
-  check "$id" 0 "#415: the route takes the body of $id, so no route answers the check" -- route_says passed "$engine" "$body"
+  check "$id" 0 "#415: the route takes the body of $id" -- route_says passed "$engine" "$body"
   check "$id-says" 0 "#415: the report of $id holds no message of palette-validate" -- no_message "$id.out"
 }
 
@@ -158,7 +158,7 @@ fault pack-state-disabled aws 'disabled' -
 fault pack-state-deleted aws 'deleted' -
 # profile-cloud-mismatch and pack-cloud-support: the fault is in a profile, and the body is an AWS body.
 # The route refuses a profile of another cloud type with HTTP 500 and ClusterProfilesNotSupported.
-# It takes a pack version that does not list the cloud type.
+# It takes a pack version that does not list the cloud type in a profile of the cloud type all.
 fault profile-cloud-mismatch aws 'ClusterProfilesNotSupported' -
 takes pack-cloud-support aws
 # cidr-overlap: the pod CIDR of the Kubernetes pack overlaps the CIDR of the VPC of the body. The

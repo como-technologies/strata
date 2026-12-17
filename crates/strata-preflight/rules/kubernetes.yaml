@@ -266,17 +266,25 @@ rules:
         clean: fixtures/aws/clean.json
 
   - id: pack-cloud-support
-    title: Each pack version supports the cloud type
+    title: Each pack version supports the cloud type of its profile
     engines: [all]
     tier: static
     severity: fail
     status: seen
     when: (.packs | length) > 0
     what: |
-      A pack version that does not list the cloud type, such as `cni-cilium-oss` before 1.19.3 on
-      GCP, is refused at create. The cluster validate route takes a body with such a pack, and
-      `palette-validate` passes. So no route answers this check, and this rule is a gap that
-      preflight fills. Palette owns the rule.
+      Palette checks each pack version against the cloud type of its own profile. A pack version
+      that does not list that cloud type, such as `cni-cilium-oss` before 1.19.3 on GCP, gets
+      `PackNotSupported`. The create of a profile, the validate route of a cluster, and the create
+      of a cluster each make this check. A profile of the cloud type `all` is checked against no
+      cloud, so Palette takes each pack of such a profile on each cluster. A live run shows that
+      the validate route takes such a body. The code of Palette shows the other parts; no live run
+      shows them yet.
+
+      So the check reads the packs of each profile of the cloud type of the cluster. It skips a
+      profile of the cloud type `all`. It also skips a profile of another cloud type, because the
+      validate route refuses it with `ClusterProfilesNotSupported`. A profile with no cloud type
+      in the world counts as a profile of the cloud type of the cluster.
 
       A pack that lists no cloud type supports each cloud. The cloud type of an edge cluster is
       `edge-native`, so the check reads `routeCloud` and not `cloud`. The world derives `packFacts`
@@ -286,23 +294,25 @@ rules:
       kind: static
       expr: |
         .routeCloud as $c | .packs as $packs | .packFacts as $facts
-        | [ .profiles[] | .source.name as $p | .packs[]
+        | [ .profiles[] | select((.source.cloudType // $c) == $c) | .source.name as $p | .packs[]
             | select((.packUid // "") != "" and $facts[.packUid].supportsCloud == false)
             | [ ($packs[.packUid].cloudTypes // [])[] | select((. // "") != "") ] as $t
             | if ($t | length) > 0 then "pack \(.name)@\(.version) of profile \($p) supports \($t | join(", ")), not \($c)"
               else "pack \(.name)@\(.version) of profile \($p) has only empty cloud types, so it supports no cloud and not \($c)" end ]
     fix:
-      owner: palette
-      text: Refuse the pack at profile create, not at cluster create.
+      owner: none
+      text: The create of a profile, the validate route, and the create refuse the pack; strata-preflight runs the check before the request.
     evidence:
       - kind: run
         ref: teardown lab
         note: cni-cilium-oss before 1.19.3 on GCP is refused
       - kind: run
         ref: "#415"
-        note: the cluster validate route takes a body with a pack version that does not list aws
+        note: the cluster validate route takes a body with an add-on profile of the cloud type all that holds a pack version that does not list aws
       - kind: source
         note: an empty cloud type of a pack matches no cloud
+      - kind: source
+        note: the create of a profile, the validate route, and the create check each pack against the cloud type of its profile with PackNotSupported, and a profile of the cloud type all against no cloud
     tests:
       - fault: fixtures/gcp/pack-no-gcp.json
         clean: fixtures/gcp/clean.json
@@ -311,6 +321,7 @@ rules:
       - clean: fixtures/gcp/pack-no-cloud-types.json
       - fault: fixtures/gke/second-csi.json
         clean: fixtures/gke/clean.json
+      - clean: fixtures/gcp/pack-no-gcp-addon-all.json
 
   - id: engine-repave-rules
     title: The repave answer of Palette is the truth on edge, EKS, and GKE

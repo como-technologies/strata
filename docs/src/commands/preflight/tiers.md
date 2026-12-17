@@ -121,7 +121,7 @@ Palette:
 The catalog has no rule of its own for this check, because the route answers it.
 See [The validate routes](../../internals/palette/validate-routes.md#post-v1spectroclusterscloudtypevalidate)
 for the refusal, and
-[The gaps that preflight fills](../../reference/preflight-rules.md#the-gaps-that-preflight-fills)
+[The checks that wait for a call of the route](../../reference/preflight-rules.md#the-checks-that-wait-for-a-call-of-the-route)
 for the rule `pack-cloud-support`.
 
 ## A cluster as Palette holds it

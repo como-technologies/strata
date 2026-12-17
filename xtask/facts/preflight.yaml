@@ -348,27 +348,6 @@ facts:
     rules:
       - ntp-servers
 
-  - id: preflight-gap-pack-cloud-support
-    kind: gap
-    reads:
-      fields:
-        - cloudTypes[]
-        - profiles[].packs.results[].errors[]
-      values:
-        cloudTypes[]:
-          - all
-    stand_in: []
-    code: []
-    live:
-      - validate-route.sh:pack-cloud-support
-      - validate-route.sh:pack-cloud-support-says
-    pages:
-      - reference/preflight-rules.md#the-gaps-that-preflight-fills
-      - internals/palette/validate-routes.md#post-v1spectroclusterscloudtypevalidate
-    rules:
-      - pack-cloud-support
-      - palette-validate
-
   - id: preflight-gap-tenant-documents
     kind: gap
     reads:
@@ -455,3 +434,28 @@ facts:
       - iaas-pod-identity
       - sts-account-not-assumable
       - gcp-properties
+
+  # pack-cloud-support follows the rule of Palette: a pack against the cloud type of its profile.
+  # It waits for a call of the route, and the route takes a pack of a profile of the type all.
+  - id: preflight-pack-cloud-type-all
+    kind: behavior
+    reads:
+      fields:
+        - cloudTypes[]
+        - profiles[].packs.results[].errors[]
+      values:
+        cloudTypes[]:
+          - all
+      codes:
+        - PackNotSupported
+    stand_in: []
+    code: []
+    live:
+      - validate-route.sh:pack-cloud-support
+      - validate-route.sh:pack-cloud-support-says
+    pages:
+      - reference/preflight-rules.md#the-checks-that-wait-for-a-call-of-the-route
+      - internals/palette/validate-routes.md#post-v1spectroclusterscloudtypevalidate
+    rules:
+      - pack-cloud-support
+      - palette-validate
