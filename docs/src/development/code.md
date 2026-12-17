@@ -416,7 +416,8 @@ ASD-STE100.
   again. A read that two checks of one target share is one helper of the target, such as
   `tagged_documents` of `fuzz/src/mask.rs`.
 - The message of an assert in a test of a mask names the sample and the key, and not the masked
-  text: see [CodeQL](./build-test.md#codeql).
+  text. The message of an assert that checks another text for a secret names the field or the
+  sample, and not the text: see [CodeQL](./build-test.md#codeql).
 - Put a helper that two test files use in `tests/common/mod.rs`. Compare
   against the `const` of the crate, not against a copy of its text. A test that
   pins the text of a schema id on purpose can stay, with a comment that says so.

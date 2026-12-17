@@ -1076,7 +1076,8 @@ fn codeql_results(rules: &[(&str, &[&str])], lines: &[usize]) -> String {
 /// to `println!`. Each of these lines has `// no alert`, and the line of the API key has
 /// `// alert`. Of the asserts on the result of `mask_secret`, only the message that prints the
 /// result has `// alert`. The message that names the sample and a key, and `assert_eq!` with the
-/// result as a value, have `// no alert`.
+/// result as a value, have `// no alert`. So does the assert on a refusal that holds the API key,
+/// whose message names the field.
 /// The crate is a workspace of its own, outside the workspace of strata.
 #[test]
 fn the_crate_of_the_test_of_the_rule_marks_the_lines_of_the_api_key_and_of_a_masked_text_for_an_alert()
@@ -1095,7 +1096,7 @@ fn the_crate_of_the_test_of_the_rule_marks_the_lines_of_the_api_key_and_of_a_mas
     );
     let quiet = codeql_crate(dir.path(), "// no alert");
     let quiet: Vec<&str> = quiet.iter().map(line).collect();
-    assert_eq!(quiet.len(), 6, "{quiet:?}");
+    assert_eq!(quiet.len(), 7, "{quiet:?}");
     for name in [
         "project_uid",
         "account_name",
@@ -1103,6 +1104,7 @@ fn the_crate_of_the_test_of_the_rule_marks_the_lines_of_the_api_key_and_of_a_mas
         "name_or_uid(",
         "the mask of {values:?} keeps the key",
         "assert_eq!(masked, values,",
+        "the refusal of the field {field} repeats",
     ] {
         assert!(quiet.iter().any(|l| l.contains(name)), "{name}: {quiet:?}");
     }

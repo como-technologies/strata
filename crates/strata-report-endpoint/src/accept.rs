@@ -144,8 +144,14 @@ mod tests {
             with[field] = json!("hunter2");
             let refused = refusal(JSON, &report(vec![with]));
             assert_eq!(refused.status, 422, "{field}");
-            assert!(!refused.message.contains("hunter2"), "{refused:?}");
-            assert!(!refused.message.contains(field), "{refused:?}");
+            assert!(
+                !refused.message.contains("hunter2"),
+                "the refusal of the field {field} repeats its value"
+            );
+            assert!(
+                !refused.message.contains(field),
+                "the refusal of the field {field} names the field"
+            );
         }
     }
 
@@ -235,8 +241,14 @@ mod tests {
         let mut with = entry();
         with["secret-field"] = json!("hunter2");
         let refused = refusal(JSON, &report(vec![with]));
-        assert!(!refused.message.contains("hunter2"), "{refused:?}");
-        assert!(!refused.message.contains("secret-field"), "{refused:?}");
+        assert!(
+            !refused.message.contains("hunter2"),
+            "the refusal of the field secret-field repeats its value"
+        );
+        assert!(
+            !refused.message.contains("secret-field"),
+            "the refusal of the field secret-field names the field"
+        );
     }
 
     #[test]
@@ -256,10 +268,13 @@ mod tests {
                 refused
                     .message
                     .contains("has the wrong type, at line 1 column "),
-                "{refused:?}"
+                "the refusal of the field {field} is not the fixed text"
             );
-            for secret in ["hunter2", "my-secret-token", "password"] {
-                assert!(!refused.message.contains(secret), "{refused:?}");
+            for clear in ["hunter2", "my-secret-token", "password"] {
+                assert!(
+                    !refused.message.contains(clear),
+                    "the refusal of the field {field} repeats a value of the body"
+                );
             }
         }
         let top = br#"{"schema":7,"unknown":[]}"#;
