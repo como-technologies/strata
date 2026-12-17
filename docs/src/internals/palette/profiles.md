@@ -218,6 +218,10 @@ whose content the mask changed. This holds for the record, the answer of
 the reference to the manifest in the pack of each template too. It holds for a
 published version, a draft, a cluster, an edge host, and a cluster group.
 
+The saved notifications and the saved repave of a cluster name a manifest with
+no content. So strata writes `********` over each digest of a manifest in them:
+see [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root
 does not move. See

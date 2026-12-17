@@ -45,6 +45,16 @@ fn mask_digests(manifest: &mut Value) {
     mask_field(manifest, "resourceVersion");
 }
 
+/// Write `********` over each field that holds the digest of each manifest of `references`, a list
+/// of references to manifests with no content: see [`mask_digests`].
+///
+/// An answer that names a manifest and gives no content of it calls this. Strata cannot find a
+/// Secret in such an answer, so each digest gets the mask, as a digest of a notification does.
+pub(crate) fn mask_each_digest(references: Option<&mut Value>) {
+    let references = references.and_then(Value::as_array_mut);
+    references.into_iter().flatten().for_each(mask_digests);
+}
+
 /// True when `content` can hold a Secret. Its text then holds the kind `Secret`. A scalar in double
 /// quotes can also write a letter with an escape, such as `\x53`, so a backslash can hide the
 /// kind. The tag of binary data can hide it too: see [`binary`](super::binary).

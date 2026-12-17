@@ -67,9 +67,12 @@ writes `********` over each such digest too. Strata reads neither field.
 `repave.json` keeps the repave that waits for approval, when one waits. Each
 reason of Palette holds the values of the pack on each side of the change, with
 the value of each macro in its place. A macro value can be a secret. Before the
-save, strata writes `********` in place of each value that is not empty. Strata
-reads only the code, the message, the pack name, and the keys, so `--from-raw`
-builds the same record.
+save, strata writes `********` in place of each value that is not empty.
+
+Each side also names each manifest of the pack, with the digest of its content.
+The repave gives no content, and the content can hold a Secret. So strata
+writes `********` over each such digest too. Strata reads only the code, the
+message, the pack name, and the keys, so `--from-raw` builds the same record.
 
 `cluster.json` keeps the document of the cluster. `--raw-dir` takes no cluster
 group, but a program can save a group with `RawCluster::save_dir`. Palette
