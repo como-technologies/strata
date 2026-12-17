@@ -384,8 +384,8 @@ fn is_key(frames: &[Frame], at: usize) -> bool {
 
 /// True for the key of an object of a [`JSON_MACRO`] call, also of an object in an object:
 /// `json!({"key": value})`. The key is a key of a document, also in code that is no test. An
-/// example is the key `message` of an answer of Palette that the stand-in writes. A value of the object keeps
-/// the class of its place.
+/// example is the key `message` of an answer of Palette that the stand-in writes. A value of the
+/// object keeps the class of its place.
 fn is_json_key(frames: &[Frame], at: usize) -> bool {
     is_key(frames, at)
         && (1..frames.len()).any(|k| call_of(frames, k).is_some_and(|name| name == JSON_MACRO))

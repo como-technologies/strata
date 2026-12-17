@@ -338,7 +338,7 @@ fn the_key_of_a_map_and_the_index_of_a_value_of_a_test_are_json_and_a_rust_json_
 /// The criterion of #1120. A key of an object of a `json!` call is a key of a document, also in
 /// code that is no test. So `"name"` and `"message"` of a reason of the answer of
 /// `validate/repave` in the stand-in are no copy of a value of strata. In such code, a value of the
-/// object keeps the class of its place, and so does a key of a map that is no `json!` object.
+/// object keeps the class of its place. So does a key of a map that is no `json!` object.
 #[test]
 fn a_key_of_a_json_object_is_json_in_each_code_and_a_value_of_the_object_keeps_its_class() {
     for code in [

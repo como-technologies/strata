@@ -599,9 +599,9 @@ mod tests {
         );
     }
 
-    /// The profile listing is under the path of the profile search, and is not the search. A target
-    /// of the search with no `/` at its start, or with two, asks for the search too. No caller sends
-    /// such a target, and this test keeps the form that [`with_query`] takes.
+    /// The profile listing is under the path of the profile search, and is not the search. A
+    /// target of the search with no `/` at its start, or with two, asks for the search too. No
+    /// caller sends such a target, and this test keeps the form that [`with_query`] takes.
     #[test]
     fn a_search_is_its_path_with_a_query() {
         assert!(with_query(PROFILE_SEARCH, PROFILE_SEARCH_PATH));

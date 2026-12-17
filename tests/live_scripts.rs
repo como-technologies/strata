@@ -696,8 +696,9 @@ fn ecr_sync_route() -> String {
     registry_sync_route(&oci_registry_route("reg-1", "ecr"))
 }
 
-/// The sync route of `reg-1` for `FAKE_API_CURL`, at the route file `key`. Palette refuses the first
-/// `$SYNC_REFUSALS` requests with HTTP 500 and `OciSyncInProgress`, and takes each request after them.
+/// The sync route of `reg-1` for `FAKE_API_CURL`, at the route file `key`. Palette refuses the
+/// first `$SYNC_REFUSALS` requests with HTTP 500 and `OciSyncInProgress`, and takes each request
+/// after them.
 fn fake_sync_route(key: &str) -> String {
     format!(
         r#"#!/usr/bin/env bash
@@ -930,8 +931,8 @@ jq -s '.[0] * {{listmeta: .[1].listmeta}}' "$FAKE_ROUTES/page-${{offset}}.json" 
     );
 }
 
-/// The queries of the pages of the pack listing at `offsets`, one on each line, of the pack `name` or
-/// of each pack. The stand-in of [`packs_pages`] keeps the queries in this form.
+/// The queries of the pages of the pack listing at `offsets`, one on each line, of the pack `name`
+/// or of each pack. The stand-in of [`packs_pages`] keeps the queries in this form.
 fn pack_page_queries(name: Option<&str>, offsets: &[usize]) -> String {
     offsets
         .iter()
@@ -13482,8 +13483,9 @@ cat "$FAKE_MASKED/$(cat "$FAKE_MASKED/runs").variables"
 /// A `kubectl` for masked-default.sh. It logs its arguments, and answers only with the kubeconfig
 /// of the stand-in. For the `ConfigMap` of the add-on manifest, it gives `edited` as cluster A holds
 /// it. On the new version, Palette resolves each variable of the manifest that the create sent with
-/// the default of the variable. With `$FAKE_RESOLVES_MASK`, it resolves each one with the mask. It reads
-/// the body of the create at `$FAKE_ROUTES/CREATE_SENT`: [`fake_kubectl_masked`] names the file.
+/// the default of the variable. With `$FAKE_RESOLVES_MASK`, it resolves each one with the mask.
+/// It reads the body of the create at `$FAKE_ROUTES/CREATE_SENT`: [`fake_kubectl_masked`] names
+/// the file.
 const FAKE_KUBECTL_MASKED: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_KUBECTL_LOG"
 grep -q 'fake-kubeconfig' "${KUBECONFIG:-/dev/null}" 2>/dev/null || { echo "no kubeconfig" >&2; exit 1; }
@@ -20944,9 +20946,10 @@ exec fake-strata-rules "$@"
 
 /// A stand-in for the observer of the set. It logs its arguments to `$FAKE_STRATA/observer.log`.
 /// The key `api-key` of `--keys` must be `$FAKE_ROLE_KEY`, and the key of the second project
-/// `$FAKE_SECOND_KEY`. It prints `$FAKE_STRATA/set-ok.json`. After the delete of the key, whose sent
-/// request `$FAKE_KEY_DELETE` names, it prints `$FAKE_STRATA/set-refused.json` and exits 2, as the
-/// observer does when a check fails. With `$FAKE_KEY_STAYS`, Palette takes the deleted key, and the answer stays.
+/// `$FAKE_SECOND_KEY`. It prints `$FAKE_STRATA/set-ok.json`. After the delete of the key, whose
+/// sent request `$FAKE_KEY_DELETE` names, it prints `$FAKE_STRATA/set-refused.json` and exits 2,
+/// as the observer does when a check fails. With `$FAKE_KEY_STAYS`, Palette takes the deleted key,
+/// and the answer stays.
 const FAKE_BOUNDARY_OBSERVER: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$FAKE_STRATA/observer.log"
 keys=""; prev=""

@@ -70,8 +70,8 @@ mod code_span;
 // `manifests_route`, `variables_route`, `manifest_route`, `download_route`, and
 // `resolved_values_route`. The routes that check a change of a profile are `validate_name_route`,
 // `IMPORT_ROUTE`, `PROFILE_VALIDATE_PACKS`, and `update_validate_packs_route`. The audit log is
-// `AUDIT_LOG`, and the log of a resource is `audits_route`. The tests of the server ask the log of a
-// profile with `profile_audits_route`.
+// `AUDIT_LOG`, and the log of a resource is `audits_route`. The tests of the server ask the log of
+// a profile with `profile_audits_route`.
 //
 // The routes of a cluster are `cluster_route`, `cluster_variables_route`,
 // `cluster_manifests_route`, `cluster_rbacs_route`, `cluster_namespaces_route`,

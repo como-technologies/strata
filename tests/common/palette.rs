@@ -36,8 +36,8 @@ pub const CLUSTER_LISTING: &str = "/v1/dashboard/spectroclusters/meta";
 /// The project listing, `GET /v1/dashboard/projects/metadata`.
 pub const PROJECT_LISTING: &str = "/v1/dashboard/projects/metadata";
 
-/// The projects of the tenant, `/v1/projects`. The route of each project starts with it, such as the
-/// route of the macros of a project that `api.sh` changes. strata never sends such a route.
+/// The projects of the tenant, `/v1/projects`. The route of each project starts with it, such as
+/// the route of the macros of a project that `api.sh` changes. strata never sends such a route.
 pub const PROJECTS: &str = "/v1/projects";
 
 /// The app profile listing, `GET /v1/dashboard/appProfiles/metadata`.
@@ -291,8 +291,8 @@ pub fn group_route(uid: &str) -> String {
     format!("/v1/clustergroups/{uid}")
 }
 
-/// The app profiles of a project, `/v1/appProfiles`. A `POST` makes an app profile. The live scripts
-/// send it, and strata never does.
+/// The app profiles of a project, `/v1/appProfiles`. A `POST` makes an app profile. The live
+/// scripts send it, and strata never does.
 pub const APP_PROFILES: &str = "/v1/appProfiles";
 
 /// The document of the app profile `uid`, `GET /v1/appProfiles/{uid}`.
@@ -490,8 +490,8 @@ pub fn pack_listing_route(name: &str) -> String {
 }
 
 /// The page of the pack listing that starts at `offset`, with 100 packs at most. It lists the pack
-/// `name`, or each pack with no name. strata asks for a page of one pack, and `api.sh` of the live example
-/// asks for a page of each pack too.
+/// `name`, or each pack with no name. strata asks for a page of one pack, and `api.sh` of the live
+/// example asks for a page of each pack too.
 pub fn pack_page_route(name: Option<&str>, offset: usize) -> String {
     let filter = name
         .map(|name| format!("filters=spec.name={name}&"))
@@ -598,7 +598,8 @@ pub fn registry_sync_status_route(registry: &str) -> String {
 /// strata never does.
 pub const PALETTE_RELEASE: &str = "/v1/mgmt/app/version";
 
-/// The API keys of the tenant, `GET /v1/apiKeys`. The live scripts list them, and strata never does.
+/// The API keys of the tenant, `GET /v1/apiKeys`. The live scripts list them, and strata never
+/// does.
 pub const API_KEYS: &str = "/v1/apiKeys";
 
 /// The API key `uid`, which a `DELETE` removes.
