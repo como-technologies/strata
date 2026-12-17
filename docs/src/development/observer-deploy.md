@@ -274,6 +274,7 @@ cases:
 
 | Case | Message |
 | --- | --- |
+| An option with no value, an empty value, or a value of only spaces | `<option> needs a value` |
 | No flag, or both flags | `give --revision or --first-seen, and not both` |
 | `--first-seen` with a file | `--first-seen takes no record file` |
 | A file that is not a record of a profile | `<file> is not a profile record` |

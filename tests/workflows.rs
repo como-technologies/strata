@@ -9,11 +9,11 @@ use std::process::Command;
 use strata::reference::LATEST;
 
 use crate::common::{
-    BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, INSTALL_PAGE, INSTALLING_WORKFLOWS, KNURL_PAGE,
-    LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, book_file, calls_in, code_spans, executable,
-    init_repo, input_expression, isolate_git, just_dry_run, on_path, one_line, page_section,
-    recipe, repo_file, repo_yaml, runs_of, script, steps, strings, table_rows, text, toml_value,
-    version_of, walk, workflow, workflow_files, workflow_text,
+    BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, GITHUB_DROP_IN, INSTALL_PAGE, INSTALLING_WORKFLOWS,
+    KNURL_PAGE, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, book_file, calls_in, code_spans,
+    context_expression, executable, init_repo, input_expression, isolate_git, just_dry_run,
+    on_path, one_line, page_section, recipe, repo_file, repo_yaml, runs_of, script, steps, strings,
+    table_rows, text, toml_value, version_of, walk, workflow, workflow_files, workflow_text,
 };
 
 #[test]
@@ -877,14 +877,38 @@ fn the_upstream_step_passes_no_impact_and_save_when_the_inputs_are_on() {
 /// The input of each reusable workflow that names the release of strata that the job checks out.
 const STRATA_VERSION: &str = "strata-version";
 
-/// The required inputs of the reusable workflow `doc`, in the order of the file.
-fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
-    doc["on"]["workflow_call"]["inputs"]
+/// The names that the reusable workflow `doc` declares in `context`, `inputs` or `secrets`, in the
+/// order of the file. Each one comes with its declaration.
+fn declared<'a>(
+    doc: &'a serde_yaml::Value,
+    context: &str,
+) -> impl Iterator<Item = (&'a str, &'a serde_yaml::Value)> {
+    doc["on"]["workflow_call"][context]
         .as_mapping()
         .into_iter()
         .flatten()
+        .filter_map(|(name, declaration)| Some((name.as_str()?, declaration)))
+}
+
+/// The required inputs of the reusable workflow `doc`, in the order of the file.
+fn required_inputs(doc: &serde_yaml::Value) -> Vec<&str> {
+    declared(doc, "inputs")
         .filter(|(_, input)| input["required"].as_bool() == Some(true))
-        .filter_map(|(name, _)| name.as_str())
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The secrets of the reusable workflow `doc` that a step writes to the file of `KUBECONFIG`, in
+/// the order of the steps.
+fn kubeconfig_secrets(doc: &serde_yaml::Value) -> Vec<&str> {
+    steps(doc)
+        .filter(|step| {
+            step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("export KUBECONFIG="))
+        })
+        .flat_map(|step| checked_secrets(doc, step))
+        .map(|(name, _)| name)
         .collect()
 }
 
@@ -900,27 +924,43 @@ fn input_check<'a>(file: &str, doc: &'a serde_yaml::Value) -> &'a serde_yaml::Va
     check
 }
 
-/// The inputs of the reusable workflow `doc` that the step `check` reads, in the order of the
-/// file. Each one comes with the variable of the step that holds it.
-fn checked_inputs<'a>(
+/// The names of `context` of the reusable workflow `doc`, `inputs` or `secrets`, that the step
+/// `check` reads, in the order of the file. Each one comes with the variable of the step that holds
+/// it.
+fn checked<'a>(
     doc: &'a serde_yaml::Value,
     check: &'a serde_yaml::Value,
+    context: &str,
 ) -> Vec<(&'a str, &'a str)> {
-    doc["on"]["workflow_call"]["inputs"]
-        .as_mapping()
-        .into_iter()
-        .flatten()
-        .filter_map(|(name, _)| name.as_str())
-        .filter_map(|input| {
+    declared(doc, context)
+        .filter_map(|(name, _)| {
+            let expression = context_expression(context, name);
             check["env"]
                 .as_mapping()
                 .into_iter()
                 .flatten()
-                .find(|(_, value)| value.as_str() == Some(input_expression(input).as_str()))
+                .find(|(_, value)| value.as_str() == Some(expression.as_str()))
                 .and_then(|(variable, _)| variable.as_str())
-                .map(|variable| (input, variable))
+                .map(|variable| (name, variable))
         })
         .collect()
+}
+
+/// The inputs of the reusable workflow `doc` that the step `check` reads, as [`checked`] gives them.
+fn checked_inputs<'a>(
+    doc: &'a serde_yaml::Value,
+    check: &'a serde_yaml::Value,
+) -> Vec<(&'a str, &'a str)> {
+    checked(doc, check, "inputs")
+}
+
+/// The secrets of the reusable workflow `doc` that the step `check` reads, as [`checked`] gives
+/// them.
+fn checked_secrets<'a>(
+    doc: &'a serde_yaml::Value,
+    check: &'a serde_yaml::Value,
+) -> Vec<(&'a str, &'a str)> {
+    checked(doc, check, "secrets")
 }
 
 /// True when the input `name` names a label, such as `label` or `rollback-label`.
@@ -969,8 +1009,9 @@ fn example_in_message<'a>(out: &'a str, input: &str) -> &'a str {
 /// [`STRATA_VERSION`] checks each required input, and each input that names a label. The step runs
 /// with each input that it checks empty, and with only spaces and a new line. The inputs before it
 /// have the example of their message. The step stops the job with exit 2, and names the input. The
-/// step passes with the example of each input. The example of [`STRATA_VERSION`] is the tag of
-/// this release, and the example of an input with a default is its default.
+/// step passes with the example of each input and a value of each secret that it checks. The
+/// example of [`STRATA_VERSION`] is the tag of this release, and the example of an input with a
+/// default is its default.
 #[test]
 fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_checkout_and_names_it() {
     let tag = format!("v{}", version_of("Cargo.toml"));
@@ -984,11 +1025,8 @@ fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_check
         let must: Vec<&str> = required_inputs(&doc)
             .into_iter()
             .chain(
-                inputs
-                    .as_mapping()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|(name, _)| name.as_str())
+                declared(&doc, "inputs")
+                    .map(|(name, _)| name)
                     .filter(|name| names_a_label(name)),
             )
             .collect();
@@ -1030,7 +1068,12 @@ fn a_reusable_workflow_with_an_empty_input_that_it_checks_stops_before_the_check
             }
             examples.push((variable, example));
         }
-        let env: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
+        let mut env: Vec<(&str, &str)> = examples.iter().map(|(v, e)| (*v, e.as_str())).collect();
+        env.extend(
+            checked_secrets(&doc, check)
+                .into_iter()
+                .map(|(_, variable)| (variable, "x")),
+        );
         let run = run_step(file, step, &env, &[]);
         assert!(
             run.output.status.success() && run.output.stdout.is_empty(),
@@ -1073,6 +1116,75 @@ fn a_reusable_workflow_with_strata_version_latest_stops_before_the_checkout_and_
             "{file}: {out}"
         );
     }
+}
+
+/// A call can give an empty value to a secret, also to a required one. An example is a secret that
+/// the repository of the caller does not have. A step that writes such a secret to the file of
+/// `KUBECONFIG` then gives kubectl an empty kubeconfig. The error of kubectl then names no secret.
+/// So the first step of each workflow that takes [`STRATA_VERSION`] checks each such secret, after
+/// the inputs. The step runs with a value in each input, and with each secret that it checks empty,
+/// and then only spaces and a new line. It stops the job with exit 2 before kubectl or a checkout
+/// runs. Its one line names the secret, and gives as its example the secret that the GitHub drop-in
+/// gives. The install page names the secret.
+#[test]
+fn a_reusable_workflow_with_an_empty_kubeconfig_secret_stops_before_the_checkout_and_names_it() {
+    let drop_in = repo_file(GITHUB_DROP_IN);
+    let section = page_section(&book_file(INSTALL_PAGE), "### The reusable workflows");
+    let mut stops = 0;
+    for file in workflows_with_strata_version() {
+        let file = file.as_str();
+        let doc = workflow(file);
+        let check = input_check(file, &doc);
+        let step = check["name"].as_str().unwrap_or_default();
+        let secrets = checked_secrets(&doc, check);
+        for secret in kubeconfig_secrets(&doc) {
+            assert!(
+                secrets.iter().any(|(name, _)| *name == secret),
+                "{file}: the step {step} does not read the secret {secret}"
+            );
+        }
+        let inputs: Vec<(&str, &str)> = checked_inputs(&doc, check)
+            .into_iter()
+            .map(|(_, variable)| (variable, "x"))
+            .collect();
+        for (secret, variable) in &secrets {
+            for empty in ["", " \n "] {
+                let mut env = inputs.clone();
+                env.extend(
+                    secrets
+                        .iter()
+                        .map(|(_, v)| (*v, if v == variable { empty } else { "x" })),
+                );
+                let run = run_step(file, step, &env, &[]);
+                let out = text(&run.output.stdout);
+                assert_eq!(
+                    run.output.status.code(),
+                    Some(2),
+                    "{file}, {secret} {empty:?}: {out}"
+                );
+                let example = out
+                    .strip_prefix(&format!("::error::The secret {secret} has no value. "))
+                    .and_then(|rest| rest.strip_suffix(".\n"))
+                    .filter(|rest| !rest.contains('\n'))
+                    .and_then(|rest| rest.rsplit_once(", such as "))
+                    .unwrap_or_else(|| {
+                        panic!("{file}: the output is not one line that names {secret}: {out}")
+                    })
+                    .1;
+                let given = format!("{secret}: {}", context_expression("secrets", example));
+                assert!(
+                    drop_in.contains(&given),
+                    "{file}: {GITHUB_DROP_IN} has no {given}"
+                );
+                stops += 1;
+            }
+            assert!(
+                section.contains(&format!("secret `{secret}`")),
+                "the install page does not name the secret {secret} of {file}"
+            );
+        }
+    }
+    assert!(stops > 0, "no reusable workflow checks a secret");
 }
 
 /// The section "The reusable workflows" of the install page has a table of the inputs that the

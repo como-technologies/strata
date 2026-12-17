@@ -15,7 +15,8 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Thirteen sections list the changes that need action. The newest are
+Fourteen sections list the changes that need action. The newest are
+[Release 0.41.0](#release-0410-changes-that-need-action),
 [Release 0.40.0](#release-0400-changes-that-need-action),
 [Release 0.39.0](#release-0390-changes-that-need-action),
 [Release 0.38.0](#release-0380-changes-that-need-action),
@@ -1240,6 +1241,19 @@ field, a value, an input, or an option is in the sections above.
   - A script that reads each path as a path of the values must skip a path
     that starts with `manifests[name=`.
   - Release 0.40.0 named only the masked values in the values of a pack.
+
+### For a user of the CI drop-ins
+
+- **An option with no value, or with an empty value, stops `observer-propose.sh` and
+  `observer-records.sh` with exit `2`.** A value of only spaces is empty too. The message names
+  the option, and the script calls nothing. Before, bash stopped the script with exit `1`, and the
+  script used a value of only spaces. See
+  [Approve the records with a pipeline](../automation/observer.md#approve-the-records-with-a-pipeline).
+- **An empty secret `kubeconfig` stops `observer-propose.yml` and `observer-publish.yml` before
+  the first checkout.** The first step exits `2`, and the message names the secret. A value of
+  only spaces and new lines is empty too. Before, the job wrote an empty kubeconfig, and the
+  error of kubectl named no secret. See
+  [The reusable workflows](../install.md#the-reusable-workflows).
 
 ### For a user of the library of strata
 

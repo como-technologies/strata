@@ -23,10 +23,10 @@ func diffOf(s *Set, profile, key string, side model.Side) (api.PackDiff, bool) {
 	return s.Diffs[i], true
 }
 
-// versionOf gives the two versions of the build of a diff, or nothing when the version is the same on both sides.
-func versionOf(d api.PackDiff) []string {
+// changeOf gives the two values of the field of the build of a diff, or nothing when the field is the same on both sides.
+func changeOf(d api.PackDiff, field string) []string {
 	for _, b := range d.Build {
-		if b.Field == api.BuildVersion {
+		if b.Field == field {
 			return []string{b.A, b.B}
 		}
 	}
@@ -36,13 +36,23 @@ func versionOf(d api.PackDiff) []string {
 // agrees adds a problem to out when got is not want. what names the part of the diff.
 func agrees(out *[]string, what string, got, want any) {
 	if !reflect.DeepEqual(got, want) {
-		*out = append(*out, fmt.Sprintf("%s: the diff gives %v, and the move gives %v", what, got, want))
+		*out = append(*out, fmt.Sprintf("%s: the diff gives %v, want %v", what, got, want))
 	}
 }
 
-// rowProblems lists each part of the diff d of the side newer that differs from the row r of the move. The model makes the
-// row and the diff from one compare of the two versions of the pack.
-func rowProblems(r model.Newer, d api.PackDiff) []string {
+// fromRecord adds a problem to out when the build of the diff d starts at another digest than the pack k of the record. A
+// build with the same digest on both sides gives no digest to compare.
+func fromRecord(out *[]string, k model.Pack, d api.PackDiff) {
+	if digest := changeOf(d, api.BuildUpstream); digest != nil {
+		agrees(out, "the digest of the record", digest[0], k.Upstream)
+	}
+}
+
+// rowProblems lists each part of the diff d of the side newer that differs from the row r of the move. It also compares the
+// build with the pack k of the record. The model makes the row and the diff from one compare of the two versions of the
+// pack. The side a of that compare is the version that the record pins. No pack of the test data changed in Palette after
+// its record, so the side a holds the digest of the record.
+func rowProblems(r model.Newer, k model.Pack, d api.PackDiff) []string {
 	var out []string
 	agrees(&out, "the flags", d.Flags, r.Flags)
 	agrees(&out, "the level of the impact", d.Impact.Level, r.Impact)
@@ -53,12 +63,14 @@ func rowProblems(r model.Newer, d api.PackDiff) []string {
 	agrees(&out, "the fold", fold, r.Fold)
 	agrees(&out, "the image changes", len(d.ImageChanges), r.Images)
 	agrees(&out, "the chart changes", len(d.ChartChanges), r.Charts)
-	agrees(&out, "the version", versionOf(d), []string{r.Version, r.Newest})
+	agrees(&out, "the version", changeOf(d, api.BuildVersion), []string{r.Version, r.Newest})
+	fromRecord(&out, k, d)
 	return out
 }
 
 // movePackProblems lists each part of the diff d of the side newest that differs from the pack p of the move of a profile.
-func movePackProblems(p model.MovePack, d api.PackDiff) []string {
+// It also compares the build with the pack k of the record, because the side a of the move is the record.
+func movePackProblems(p model.MovePack, k model.Pack, d api.PackDiff) []string {
 	var out []string
 	agrees(&out, "the status", d.Status, p.Status)
 	agrees(&out, "the flags", d.Flags, p.Flags)
@@ -68,7 +80,8 @@ func movePackProblems(p model.MovePack, d api.PackDiff) []string {
 	if p.From != p.To && p.From != "" && p.To != "" {
 		version = []string{p.From, p.To}
 	}
-	agrees(&out, "the version", versionOf(d), version)
+	agrees(&out, "the version", changeOf(d, api.BuildVersion), version)
+	fromRecord(&out, k, d)
 	return out
 }
 
@@ -84,8 +97,9 @@ func compareFailed(s *Set, profile, key string) bool {
 //
 // The model makes the row of a newer version and the diff of its side newer from one compare. So the diff has the flags,
 // the impact, the counts, and the versions of the row. The diff of the side newest has the status, the flags, and the
-// versions of the pack of the move. A move that strata could not compare has the cause pin-error and no counts. The route
-// answers 502 for it, as a real observer does when the compare fails again.
+// versions of the pack of the move. The build of each side starts at the digest of the record. A move that strata could
+// not compare has the cause pin-error and no counts. The route answers 502 for it, as a real observer does when the
+// compare fails again.
 func TestTheDetailRouteAnswersEachMoveOfEachSetWithTheDiffOfTheModel(t *testing.T) {
 	all := allSets(t)
 	var newer, newest, failed int
@@ -125,7 +139,7 @@ func TestTheDetailRouteAnswersEachMoveOfEachSetWithTheDiffOfTheModel(t *testing.
 					t.Errorf("%s: "+testkit.NoDiff, name, subject, key, model.SideNewer)
 					continue
 				}
-				testkit.NoProblems(t, fmt.Sprintf("%s: the side newer of %s %s", name, subject, key), rowProblems(r, d))
+				testkit.NoProblems(t, fmt.Sprintf("%s: the side newer of %s %s", name, subject, key), rowProblems(r, x.Packs[i], d))
 			}
 		}
 		for _, x := range s.Profiles.Profiles {
@@ -135,7 +149,8 @@ func TestTheDetailRouteAnswersEachMoveOfEachSetWithTheDiffOfTheModel(t *testing.
 			subject := model.Subject(x.Name, x.Version)
 			for _, p := range x.NewerVersion.Move.Packs {
 				// The page shows a pack of the record. A pack that only the newest version holds has no page.
-				if !slices.ContainsFunc(x.Packs, func(k model.Pack) bool { return k.Key == p.Key }) {
+				i := slices.IndexFunc(x.Packs, func(k model.Pack) bool { return k.Key == p.Key })
+				if i < 0 {
 					continue
 				}
 				newest++
@@ -145,7 +160,7 @@ func TestTheDetailRouteAnswersEachMoveOfEachSetWithTheDiffOfTheModel(t *testing.
 					t.Errorf("%s: "+testkit.NoDiff, name, subject, p.Key, model.SideNewest)
 					continue
 				}
-				testkit.NoProblems(t, fmt.Sprintf("%s: the side newest of %s %s", name, subject, p.Key), movePackProblems(p, d))
+				testkit.NoProblems(t, fmt.Sprintf("%s: the side newest of %s %s", name, subject, p.Key), movePackProblems(p, x.Packs[i], d))
 			}
 		}
 	}
@@ -159,14 +174,19 @@ func TestTheChecksOfADiffFindEachPartThatDiffersFromItsMove(t *testing.T) {
 	row := model.Newer{Version: "1.0.0", Newest: "1.1.0", Move: model.Move{Impact: "in-place", ImpactText: "words", Flags: []string{docs.FlagIdentity},
 		Fold: model.Fold{Settings: 1}, Images: 1, Charts: 1}}
 	diff := api.PackDiff{Flags: []string{docs.FlagAuthored}, Impact: docs.Impact{Level: "repave", Text: "other words"},
-		Build: []api.BuildChange{{Field: api.BuildVersion, A: "1.0.0", B: "1.2.0"}}}
-	got := rowProblems(row, diff)
-	for _, want := range []string{"the flags", "the level of the impact", "the words of the impact", "the fold", "the image changes", "the chart changes", "the version"} {
+		Build: []api.BuildChange{{Field: api.BuildVersion, A: "1.0.0", B: "1.2.0"}, {Field: api.BuildUpstream, A: "sha256:a", B: "sha256:b"}}}
+	record := model.Pack{Version: "1.0.0", Upstream: "sha256:r"}
+	got := rowProblems(row, record, diff)
+	for _, want := range []string{"the flags", "the level of the impact", "the words of the impact", "the fold", "the image changes", "the chart changes", "the version", "the digest of the record"} {
 		testkit.FindsProblem(t, "a diff that differs from its row", got, want)
 	}
 	pack := model.MovePack{Status: docs.PackChanged, From: "1.0.0", To: "1.0.0", Flags: []string{docs.FlagAuthored}, ValuesChanged: true}
-	got = movePackProblems(pack, api.PackDiff{Status: docs.PackAdded, Flags: []string{}, Build: diff.Build})
-	for _, want := range []string{"the status", "the flags", "a change of the values", "the version"} {
+	got = movePackProblems(pack, record, api.PackDiff{Status: docs.PackAdded, Flags: []string{}, Build: diff.Build})
+	for _, want := range []string{"the status", "the flags", "a change of the values", "the version", "the digest of the record"} {
 		testkit.FindsProblem(t, "a diff that differs from the pack of its move", got, want)
 	}
+	var none []string
+	fromRecord(&none, model.Pack{Upstream: "sha256:a"}, diff)
+	fromRecord(&none, record, api.PackDiff{Build: diff.Build[:1]})
+	testkit.NoProblems(t, "a build that starts at the digest of the record, or that keeps its digest", none)
 }
