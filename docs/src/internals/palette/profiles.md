@@ -212,9 +212,11 @@ of an app profile, and of a candidate get it too. Each record and each answer
 that `--raw-dir` saves hold the mask.
 
 The digest of a manifest is a digest of its content. So strata also writes
-`********` over the digest of each manifest whose content the mask changed. This
-holds for the record, the answer of `packs/manifests`, the answer of the route
-of each manifest, and the pack of each template.
+`********` over each field that holds the digest of the content of a manifest
+whose content the mask changed. This holds for the record, the answer of
+`packs/manifests`, the answer of the route of each manifest, and the reference
+to the manifest in the pack of each template. It holds for a published version,
+a draft, a cluster, an edge host, and a cluster group.
 
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root

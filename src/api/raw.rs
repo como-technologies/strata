@@ -304,8 +304,8 @@ impl RawProfile {
     /// a profile that has a draft, also write its manifests, and with `--macros`, the values of
     /// the macros. Strata masks each password in the values of each pack, and the console address
     /// of each pack of virtual machines. It masks each value of a Secret in the content of each
-    /// manifest, and the digest of such a manifest. `fetched_at` is the time that the responses
-    /// were read, in RFC 3339.
+    /// manifest, and each field that holds the digest of such a manifest. `fetched_at` is the time
+    /// that the responses were read, in RFC 3339.
     ///
     /// # Errors
     ///
@@ -471,8 +471,9 @@ impl RawCluster {
     /// `dir`, and make `dir` if it is not there. Strata masks the values of each pack in the saved
     /// notifications and in the saved repave. It also masks each password in the values of a
     /// cluster group and of each pack. It masks the console address of each pack of virtual
-    /// machines too. It masks each value of a Secret in the content of each manifest, and the
-    /// digest of such a manifest. `fetched_at` is the time of the read, in RFC 3339.
+    /// machines too. It masks each value of a Secret in the content of each manifest, and each
+    /// field that holds the digest of such a manifest. `fetched_at` is the time of the read, in
+    /// RFC 3339.
     ///
     /// # Errors
     ///

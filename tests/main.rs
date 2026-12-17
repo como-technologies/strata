@@ -29,6 +29,7 @@ mod draft;
 mod draft_secret;
 mod fuzz;
 mod live_scripts;
+mod manifest_digest;
 mod masked;
 mod names;
 mod observer_deploy;

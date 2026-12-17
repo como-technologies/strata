@@ -1326,6 +1326,13 @@ field, a value, an input, or an option is in the sections above.
   - Release 0.40.0 refused each tag token that starts with `!!` and holds a
     `%`, such as `!!str%20`. Such a text now gives a record when its tag is not
     the tag of binary data.
+- **`--raw-dir` masks each field that holds the digest of the content of a
+  masked manifest.** This holds for the saved answers of a published version, a
+  draft, a cluster, an edge host, and a cluster group. See
+  [A Secret in the content of a manifest](../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
+  - A directory that an earlier release saved can hold such a field in clear.
+    Save it again with `--raw-dir`, and delete the old directory.
+  - The record and its root do not change.
 - **A `pack:` ref beside another kind of ref compares its layer alone.** See [Compare a pack
   version with its layer in a
   profile](../use-cases/pack-versions.md#5-compare-a-pack-version-with-its-layer-in-a-profile).
@@ -1386,6 +1393,9 @@ field, a value, an input, or an option is in the sections above.
   write the mask over each password field of the schema in `raw` of
   `ResolvedCandidate` and in the record, as above. Such a pack with values that
   the parser cannot read gives `Error::Serialize`. No signature changes.
+- **`api::RawProfile::save_dir` and `api::RawCluster::save_dir` mask each field
+  that holds the digest of the content of a masked manifest**, as `--raw-dir`
+  does above. No signature changes.
 - **`render::Renderer::render` takes a `diff::Full` in place of a `bool`.** Give
   `Full::Off` for `false`, and `Full::Lines` for `true`. `Full::NoComments` is the
   text of `--full --no-comments`, and `Full::of_flags` gives the value of the two

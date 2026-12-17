@@ -581,19 +581,29 @@ fn a_saved_profile_keeps_no_password_of_its_pack_values_in_clear() {
     });
 }
 
+/// The one manifest of a saved directory of the profile of [`raw_profile`].
+struct SavedManifest {
+    /// Its entry in the answer of `packs/manifests`, with its content and its `digest`.
+    entry: Value,
+    /// Its reference in the pack of the published template, with its `resourceVersion`.
+    reference: Value,
+}
+
 /// The one manifest of a saved directory of the profile of [`raw_profile`] whose manifest holds
-/// `content`, from the answer of `packs/manifests`. `None` when the save refused the content with
-/// a kind.
-fn save_manifest(content: &str) -> Option<Value> {
+/// `content`. `None` when the save refused the content with a kind.
+fn save_manifest(content: &str) -> Option<SavedManifest> {
     let out = scratch().join("raw");
     answer(raw_profile("", content).save_dir(&out, AT))?;
     let saved = answer(RawProfile::load_dir(&out)).expect("a directory that strata wrote loads");
-    let manifest = saved.manifests.pointer("/spec/packs/0/spec/manifests/0");
-    Some(
-        manifest
+    let at = |doc: &Value, pointer: &str| {
+        doc.pointer(pointer)
             .expect("the saved directory keeps the manifest")
-            .clone(),
-    )
+            .clone()
+    };
+    Some(SavedManifest {
+        entry: at(&saved.manifests, "/spec/packs/0/spec/manifests/0"),
+        reference: at(&saved.profile, "/spec/published/packs/0/manifests/0"),
+    })
 }
 
 /// The text of a key or of a value with no tag.
@@ -655,19 +665,23 @@ fn unmasked_data(doc: &Yaml, path: &str, merged: bool, under_data: bool, out: &m
 
 /// Make sure that `saved`, a saved manifest whose content was `content`, keeps no value of a
 /// Secret in clear. serde_yaml reads it, and the check reads each merge key. Its digest stays only
-/// with its content.
+/// with its content: in its entry, and in its reference.
 ///
 /// The message names `content` and the path of each value of a Secret of `content`, and not the
 /// saved content.
 #[track_caller]
-fn check_manifest(content: &str, saved: &Value) {
-    let text = saved["content"]
+fn check_manifest(content: &str, saved: &SavedManifest) {
+    let text = saved.entry["content"]
         .as_str()
         .expect("the manifest keeps its content");
     let want = if text == content { "d" } else { MASKED };
     assert_eq!(
-        saved["digest"], want,
+        saved.entry["digest"], want,
         "the save of {content:?} keeps the wrong digest"
+    );
+    assert_eq!(
+        saved.reference["resourceVersion"], want,
+        "the save of {content:?} keeps the wrong digest in the reference of the template"
     );
     let find = |doc: &Yaml, out: &mut Vec<String>| unmasked_data(doc, "", false, false, out);
     let Some(clear) = paths_in(text, find) else {
@@ -688,12 +702,12 @@ fn save_manifest_and_check(content: &str) -> bool {
         return false;
     };
     check_manifest(content, &saved);
-    let text = saved["content"]
+    let text = saved.entry["content"]
         .as_str()
         .expect("the manifest keeps its content");
     let again = save_manifest(text).expect("a saved content saves again");
     assert_eq!(
-        again["content"], saved["content"],
+        again.entry["content"], saved.entry["content"],
         "the save of {content:?} is not idempotent"
     );
     true
