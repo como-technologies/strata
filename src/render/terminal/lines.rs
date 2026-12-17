@@ -3,7 +3,7 @@
 
 use crate::api::mask::MASKED;
 use crate::closed_set::ClosedSet;
-use crate::diff::{ChangeFlag, ImpactLevel, Leaf, Op, PackDiff, Status};
+use crate::diff::{ChangeFlag, Full, ImpactLevel, Leaf, Op, PackDiff, Status};
 use crate::render::changes::{
     OpLine, VarLine, artifact_lines, op_mark, status_mark, status_word, traits_suffix,
     upstream_line, values_summary, values_unparsed_sentence, version_display,
@@ -22,8 +22,8 @@ fn opmark(op: Op, p: &Paint) -> String {
     }
 }
 
-fn vline(l: &Leaf, p: &Paint) -> String {
-    op_line(&OpLine::leaf(&l.path, l), p)
+fn vline(l: &Leaf, p: &Paint, full: Full) -> String {
+    op_line(&OpLine::leaf(&l.path, l, full), p)
 }
 
 /// `~ path: old -> new`, `+ path: new`, or `- path: old`, with the mark and each side colored.
@@ -38,7 +38,7 @@ pub(super) fn op_line(l: &OpLine, p: &Paint) -> String {
 }
 
 /// One line per added or removed variable, one per changed field of a changed variable.
-pub(super) fn variable_line(v: &VarLine<'_>, p: &Paint) -> String {
+pub(super) fn variable_line(v: &VarLine<'_>, p: &Paint, full: Full) -> String {
     match v {
         VarLine::Added(s) => format!(
             "{} variable {}{}",
@@ -52,7 +52,9 @@ pub(super) fn variable_line(v: &VarLine<'_>, p: &Paint) -> String {
             p.bold(&terminal_text(&s.name)),
             traits_suffix(s)
         ),
-        VarLine::Field(name, l) => op_line(&OpLine::leaf(&format!("{name}.{}", l.path), l), p),
+        VarLine::Field(name, l) => {
+            op_line(&OpLine::leaf(&format!("{name}.{}", l.path), l, full), p)
+        }
     }
 }
 
@@ -101,7 +103,7 @@ pub(super) fn packline(pd: &PackDiff, p: &Paint) -> String {
     )
 }
 
-pub(super) fn packdetail(pd: &PackDiff, p: &Paint, out: &mut Vec<String>) {
+pub(super) fn packdetail(pd: &PackDiff, p: &Paint, full: Full, out: &mut Vec<String>) {
     if pd.upstream_unknown {
         out.push(format!(
             "      {}",
@@ -128,7 +130,7 @@ pub(super) fn packdetail(pd: &PackDiff, p: &Paint, out: &mut Vec<String>) {
     if pd.values.changed && pd.values.parseable && !pd.values.diff.is_empty() {
         out.push(format!("      {}", values_summary(&pd.values)));
         for l in &pd.values.diff {
-            out.push(format!("        {}", vline(l, p)));
+            out.push(format!("        {}", vline(l, p, full)));
         }
     }
     if pd.values.changed && !pd.values.parseable {

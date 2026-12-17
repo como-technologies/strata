@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::Renderer;
 use crate::closed_set::unknown::report::Report;
-use crate::diff::Diff;
+use crate::diff::{Diff, Full};
 use crate::error::Result;
 use crate::ops::{Chain, ConsumersReport, Listing, PackListing, VerifySummary};
 use crate::snapshot::Snapshot;
@@ -30,14 +30,14 @@ impl JsonRenderer {
 }
 
 impl Renderer for JsonRenderer {
-    /// With `full`, each changed pack carries the unified text of its values and of its manifest
-    /// changes.
-    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: bool) -> Result<String> {
-        if !full {
+    /// With `full` on, each changed pack carries the unified text of its values and of its manifest
+    /// changes, with the lines that `full` gives.
+    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: Full) -> Result<String> {
+        if !full.is_on() {
             return self.document(d);
         }
         let mut with_text = d.clone();
-        with_text.fill_unified(a, b);
+        with_text.fill_unified(a, b, full);
         self.document(&with_text)
     }
 

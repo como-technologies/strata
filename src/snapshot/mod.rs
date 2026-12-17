@@ -496,18 +496,32 @@ fn macro_placeholder(name: &str) -> String {
     format!("{{{{{MACRO_PREFIX}{name}}}}}")
 }
 
+/// The prefix of a profile variable in a value or a manifest: `{{.spectro.var.NAME}}`.
+pub(crate) const VARIABLE_PREFIX: &str = ".spectro.var.";
+
 /// The names of the user macros that `text` uses.
 ///
 /// Each is `{{.spectro.macro.NAME}}`, with spaces after `{{` allowed. A name holds letters,
 /// digits, `_`, `-`, and `.`. A system macro, `{{.spectro.system.NAME}}`, is not a user macro:
 /// Palette gives it from the cluster, and no person edits it.
 pub fn macro_names(text: &str) -> std::collections::BTreeSet<String> {
+    template_names(text, MACRO_PREFIX)
+}
+
+/// The names of the profile variables that `text` uses: each `{{.spectro.var.NAME}}`, read as
+/// [`macro_names`] reads a macro.
+pub(crate) fn variable_names(text: &str) -> std::collections::BTreeSet<String> {
+    template_names(text, VARIABLE_PREFIX)
+}
+
+/// The names of the templates of `text` whose body starts with `prefix`: see [`macro_names`].
+fn template_names(text: &str, prefix: &str) -> std::collections::BTreeSet<String> {
     let mut names = std::collections::BTreeSet::new();
     let mut rest = text;
     while let Some(i) = rest.find("{{") {
         rest = &rest[i + 2..];
         let body = rest.trim_start();
-        if let Some(after) = body.strip_prefix(MACRO_PREFIX) {
+        if let Some(after) = body.strip_prefix(prefix) {
             let name: String = after
                 .chars()
                 .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))

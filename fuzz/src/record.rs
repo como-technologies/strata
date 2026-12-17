@@ -1,7 +1,7 @@
 //! The targets of a record, of a comparison, and of a raw directory, from bytes.
 
 use strata::api::{RawCluster, RawProfile};
-use strata::diff::{Diff, ImpactLevel, Status};
+use strata::diff::{Diff, Full, ImpactLevel, Status};
 use strata::ops;
 use strata::render::{Format, renderer};
 use strata::snapshot::Snapshot;
@@ -23,7 +23,7 @@ pub(crate) fn compares_equal(a: &Snapshot, b: &Snapshot) {
     let diff = ops::compare(a, b, AT);
     assert_nothing_differs(&diff);
     for &format in Format::ALL {
-        let shown = renderer(format, Paint::off(), false).render(&diff, a, b, true);
+        let shown = renderer(format, Paint::off(), false).render(&diff, a, b, Full::Lines);
         assert!(shown.is_ok(), "{format:?} cannot show a record: {shown:?}");
     }
 }

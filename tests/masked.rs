@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use strata::api::{MemoryApi, Palette};
-use strata::diff::{self, MaskedPack, VerifyStatus};
+use strata::diff::{self, Full, MaskedPack, VerifyStatus};
 use strata::ops::{self, PairStatus, Policy};
 use strata::snapshot::Snapshot;
 use strata::term::progress::Progress;
@@ -185,9 +185,9 @@ fn compare_of_two_records_with_a_masked_value_prints_the_note() {
     let (a, b) = (record(), record());
     let d = diff::compute(&a, &b, "t1", None);
     assert!(d.same);
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(text.contains(&format!("note       {NOTE}\n")), "{text}");
-    let md = common::markdown().render(&d, &a, &b, false).unwrap();
+    let md = common::markdown().render(&d, &a, &b, Full::Off).unwrap();
     assert!(md.contains(&format!("**Note:** {NOTE}")), "{md}");
     let grafana = d.packs.iter().find(|p| p.name == "grafana").unwrap();
     assert_eq!(grafana.masked, [PATH]);
@@ -204,7 +204,7 @@ fn verify_names_the_pack_with_a_masked_value_beside_its_line() {
     let ver = v.diff.verify.as_ref().unwrap();
     assert_eq!(ver.status, VerifyStatus::Unchanged);
     let text = common::terminal()
-        .render(&v.diff, &recorded, &v.live, false)
+        .render(&v.diff, &recorded, &v.live, Full::Off)
         .unwrap();
     let lines: Vec<&str> = text.lines().collect();
     let at = lines
@@ -231,7 +231,7 @@ fn the_unified_text_of_a_changed_value_keeps_the_placeholder_of_a_masked_value()
         strata::term::color::Paint::off(),
         true,
     )
-    .render(&d, &a, &b, true)
+    .render(&d, &a, &b, Full::Lines)
     .unwrap();
     let doc: Value = serde_json::from_str(&json).unwrap();
     let grafana = doc["packs"]
@@ -337,7 +337,7 @@ fn same_release_compare_and_verify_name_a_masked_value_of_a_secret_in_a_manifest
     assert!(d.same);
     let secrets = d.packs.iter().find(|p| p.name == "secrets").unwrap();
     assert_eq!(secrets.masked, [SECRET_PATH]);
-    let text = common::terminal().render(&d, &a, &b, false).unwrap();
+    let text = common::terminal().render(&d, &a, &b, Full::Off).unwrap();
     assert!(
         text.contains(&format!("note       {SECRET_NOTE}\n")),
         "compare of the pack secrets names no note of {SECRET_PATH}"
@@ -347,7 +347,7 @@ fn same_release_compare_and_verify_name_a_masked_value_of_a_secret_in_a_manifest
     let v = ops::verify(&a, &palette, "t1", &Progress::silent()).unwrap();
     assert!(v.unchanged);
     let text = common::terminal()
-        .render(&v.diff, &a, &v.live, false)
+        .render(&v.diff, &a, &v.live, Full::Off)
         .unwrap();
     assert!(
         text.contains(&format!(

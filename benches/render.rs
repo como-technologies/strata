@@ -4,6 +4,7 @@
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use strata::diff::Full;
 use strata::ops;
 use strata::render::{Format, renderer};
 use strata::term::color::Paint;
@@ -20,7 +21,7 @@ fn render(c: &mut Criterion) {
     for &format in Format::ALL {
         let name = format.as_str();
         let renderer = renderer(format, Paint::off(), true);
-        for (case, full) in [("summary", false), ("full", true)] {
+        for (case, full) in [("summary", Full::Off), ("full", Full::Lines)] {
             let text = renderer
                 .render(&diff, &before, &after, full)
                 .expect("a report");

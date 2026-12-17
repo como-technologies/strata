@@ -18,6 +18,4 @@ consumers  0 -> 0 clusters
    name: payments
    labels:
 -    pod-security.kubernetes.io/enforce: restricted
-\ No newline at end of file
 +    pod-security.kubernetes.io/enforce: baseline
-\ No newline at end of file

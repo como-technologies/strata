@@ -33,8 +33,12 @@ value in the `cluster values` block never changes `IDENTICAL`, because the
 values of a cluster are not part of the release. A changed variable definition
 does change it.
 
-- Strata cuts a value longer than 120 characters, and gives its length. `--full`
-  and the JSON document keep the full value.
+- Without `--full`, strata cuts a value longer than 120 characters, and gives
+  its length. With `--full`, the report shows each value whole. The JSON
+  document always keeps the full value.
+- A changed value that reads a profile variable on side B, and not on side A,
+  ends with `(from a variable)`. An example is
+  `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
 - Strata cuts a root to its first twelve characters. It cuts the hash of an
   upstream digest the same way, and keeps the name of the algorithm:
   `sha256:ff3df77ebc9c`. The markdown comment cuts them the same way, and the
@@ -42,6 +46,7 @@ does change it.
 - Strata compares a value that is not valid YAML, such as an unquoted Go
   template, as trimmed text. The report says so.
 - `--full` adds a unified diff of the raw values and of each changed manifest.
+  See [See the full diff](../commands/compare/versions.md#see-the-full-diff).
 
 ### Colors
 

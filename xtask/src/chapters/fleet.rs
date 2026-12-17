@@ -4,8 +4,8 @@
 
 use super::edits::{OCI_CSI, RETAIN};
 use super::ids::{
-    A100, A110, A111, A111_PROD, A120_RC, A130_PROD, A200_TENANT, A1111, A1118, A1120, DEV, LEDGER,
-    PAYMENTS, PAYMENTS_PROD, PROD, PRODUCTION, SEARCH,
+    A100, A110, A111, A111_PROD, A112, A120_RC, A130_PROD, A200_TENANT, A1111, A1118, A1120, DEV,
+    LEDGER, PAYMENTS, PAYMENTS_PROD, PROD, PRODUCTION, SEARCH,
 };
 use super::{DEV_ENV, payments_addons, payments_cluster};
 use crate::book::Runner;
@@ -554,6 +554,8 @@ fn packs(r: &mut Runner) {
     // two versions pin csi-aws-ebs 1.65.0, each from one of the two registries that have it
     r.profile(DEV, A111, "1.1.1", "aws-stack@1.1.1", &[]);
     r.profile(DEV, A1118, "1.1.18", "aws-stack@1.1.1", OCI_CSI);
+    // and 1.1.2 changes one value of the pack of 1.1.1
+    r.profile(DEV, A112, "1.1.2", "aws-stack@1.1.1", RETAIN);
     r.step(
         "pack-compare",
         1,
@@ -573,6 +575,7 @@ fn packs(r: &mut Runner) {
     );
     two_registries(r);
     r.step("pack-registries", 1, false, "strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' 'pack:Palette Registry/csi-aws-ebs@1.65.0'");
+    pack_against_profile(r);
     r.step(
         "pack-record",
         0,
@@ -643,6 +646,43 @@ fn two_registries(r: &mut Runner) {
         0,
         false,
         r#"jq '.packs[] | select(.name == "csi-aws-ebs") | {key, version, registryUid, registryName}' aws-stack-1.1.18.json"#,
+    );
+}
+
+/// The steps of the chapter `packs` that compare a pack version with its layer in a profile
+/// version. One layer holds the pack as the registry gives it, and one layer has one other value.
+fn pack_against_profile(r: &mut Runner) {
+    r.step(
+        "pack-layer",
+        0,
+        false,
+        "strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.1",
+    );
+    r.step(
+        "pack-layer-changed",
+        1,
+        false,
+        "strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.2",
+    );
+    // the page teaches the unified diff alone: its lines are indented more than the report lines
+    let diff = r"^([$]|--- |[+][+][+] |@@ |[-+ ] {8})";
+    r.step(
+        "pack-layer-full",
+        1,
+        false,
+        "strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.2 --full",
+    );
+    r.excerpt("pack-layer-full-diff", "pack-layer-full", diff);
+    r.step(
+        "pack-layer-no-comments",
+        1,
+        false,
+        "strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.2 --full --no-comments",
+    );
+    r.excerpt(
+        "pack-layer-no-comments-diff",
+        "pack-layer-no-comments",
+        diff,
     );
 }
 

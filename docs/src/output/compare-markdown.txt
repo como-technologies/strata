@@ -40,7 +40,6 @@ upstream digest: `sha256:ff3df77ebc9c` -> `sha256:c4f7f20f40c7` (packRef.digest)
 + kubeadmconfig.files[2].content: "apiVersion: apiserver.config.k8s.io/v1\nkind: AdmissionConfiguration\nplugins:\n- name: PodSecurity… (649 chars, see --full)
 - pack.content.images[0].image: "us-docker.pkg.dev/palette-images/k8s/coredns/coredns:v1.13.1"
 + pack.content.images[0].image: "us-docker.pkg.dev/palette-images/k8s/coredns/coredns:v1.14.2"
-+ pack.content.images[10].image: "registry.k8s.io/pause:3.10.2"
 - pack.content.images[1].image: "us-docker.pkg.dev/palette-images/k8s/etcd:3.6.6-0"
 + pack.content.images[1].image: "us-docker.pkg.dev/palette-images/k8s/etcd:3.6.8-0"
 - pack.content.images[2].image: "us-docker.pkg.dev/palette-images/k8s/kube-apiserver:v1.35.3"
@@ -52,6 +51,7 @@ upstream digest: `sha256:ff3df77ebc9c` -> `sha256:c4f7f20f40c7` (packRef.digest)
 - pack.content.images[5].image: "us-docker.pkg.dev/palette-images/k8s/kube-scheduler:v1.35.3"
 + pack.content.images[5].image: "us-docker.pkg.dev/palette-images/k8s/kube-scheduler:v1.36.2"
 + pack.content.images[9].image: "registry.k8s.io/pause:3.10.1"
++ pack.content.images[10].image: "registry.k8s.io/pause:3.10.2"
 ```
 ```diff
 + image registry.k8s.io/pause:3.10.1
@@ -199,18 +199,6 @@ upstream digest: `sha256:3d8661bc3a7e` -> `sha256:917d9de9a696` (packRef.digest)
 + charts.cilium.standaloneDnsProxy.minReadySeconds: 5
 - pack.content.images[0].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/cilium:v1.19.6"
 + pack.content.images[0].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/cilium:v1.20.1"
-- pack.content.images[10].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/startup-script:1763560095-8f36c34"
-+ pack.content.images[10].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/startup-script:1782916218-36ae25f"
-- pack.content.images[11].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/clustermesh-apiserver:v1.19.6"
-+ pack.content.images[11].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/clustermesh-apiserver:v1.20.1"
-- pack.content.images[12].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/busybox:v1.37.0"
-+ pack.content.images[12].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/busybox:v1.38.0"
-- pack.content.images[13].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/spire-agent:1.9.6"
-+ pack.content.images[13].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/spire-agent:1.15.2"
-- pack.content.images[14].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/spire-server:1.9.6"
-+ pack.content.images[14].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/spire-server:1.15.2"
-- pack.content.images[15].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/ztunnel:1.28.0-distroless"
-+ pack.content.images[15].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/ztunnel:v1.0.0"
 - pack.content.images[1].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/certgen:v0.4.6"
 + pack.content.images[1].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/certgen:v0.4.9"
 - pack.content.images[2].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/hubble-relay:v1.19.6"
@@ -229,6 +217,18 @@ upstream digest: `sha256:3d8661bc3a7e` -> `sha256:917d9de9a696` (packRef.digest)
 + pack.content.images[8].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/operator-aws:v1.20.1"
 - pack.content.images[9].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/operator-azure:v1.19.6"
 + pack.content.images[9].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/operator-azure:v1.20.1"
+- pack.content.images[10].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/startup-script:1763560095-8f36c34"
++ pack.content.images[10].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/startup-script:1782916218-36ae25f"
+- pack.content.images[11].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/clustermesh-apiserver:v1.19.6"
++ pack.content.images[11].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/clustermesh-apiserver:v1.20.1"
+- pack.content.images[12].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/busybox:v1.37.0"
++ pack.content.images[12].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/busybox:v1.38.0"
+- pack.content.images[13].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/spire-agent:1.9.6"
++ pack.content.images[13].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/spire-agent:1.15.2"
+- pack.content.images[14].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/spire-server:1.9.6"
++ pack.content.images[14].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/spire-server:1.15.2"
+- pack.content.images[15].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/ztunnel:1.28.0-distroless"
++ pack.content.images[15].image: "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/ztunnel:v1.0.0"
 ```
 ```diff
 ~ image us-docker.pkg.dev/palette-images/packs/cilium/<version>/busybox: v1.37.0 -> v1.38.0

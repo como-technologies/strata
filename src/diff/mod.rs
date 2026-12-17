@@ -4,6 +4,7 @@
 //! flags and the impact levels. A summary block answers the common questions without a walk of the
 //! packs.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -16,7 +17,7 @@ use crate::model::cluster_template::ClusterTemplateRef;
 pub use crate::model::repave::PaletteRepaveReason;
 use crate::model::update::UpdateChecks;
 pub use crate::model::validation::{PaletteRefusal, PaletteValidation};
-use crate::snapshot::{Snapshot, Source, Tool};
+use crate::snapshot::{PackSource, Snapshot, Source, Tool};
 use crate::timestamp::Rfc3339;
 use cluster::{cluster_values_diff, overwritten_in_place, running_behind, tiers_diff};
 pub use impact::{Flags, Impact, ImpactLevel, impact, presence_impact};
@@ -40,6 +41,7 @@ pub use pack::{
     Status, ValuesDiff, VersionMove,
 };
 pub use renumber::Renumber;
+pub use unified::Full;
 pub use variables::{
     VariableChange, VariableSummary, VariablesByName, VariablesDiff, group_variables,
 };
@@ -449,9 +451,49 @@ fn cluster_values_between(a: &Snapshot, b: &Snapshot) -> Option<ClusterVariables
     }
 }
 
+/// The pack of the side that records a pack version of a registry, when the other side does not:
+/// see [`compute`].
+fn pack_side<'a>(a: &'a Source, b: &'a Source) -> Option<&'a PackSource> {
+    match (&a.pack, &b.pack) {
+        (Some(p), None) | (None, Some(p)) => Some(p),
+        _ => None,
+    }
+}
+
+impl Diff {
+    /// The pack of the side that records a pack version of a registry, when the other side does
+    /// not. The diff then compares the layer of that pack alone, with no impact: see [`compute`].
+    pub(crate) fn pack_side(&self) -> Option<&PackSource> {
+        pack_side(&self.a, &self.b)
+    }
+}
+
+/// The two records that [`compute`] compares. Beside a `pack:` record, the other side holds the
+/// layer of that pack alone: see [`Snapshot::layer`]. Each other pair stays.
+fn compared<'a>(a: &'a Snapshot, b: &'a Snapshot) -> (Cow<'a, Snapshot>, Cow<'a, Snapshot>) {
+    let name = |s: &Snapshot| s.source.pack.as_ref().map(|p| p.name.clone());
+    match (name(a), name(b)) {
+        (Some(n), None) => (Cow::Borrowed(a), Cow::Owned(b.layer(&n))),
+        (None, Some(n)) => (Cow::Owned(a.layer(&n)), Cow::Borrowed(b)),
+        _ => (Cow::Borrowed(a), Cow::Borrowed(b)),
+    }
+}
+
 /// Compare two snapshots. `verify` is attached when this is the second half of a verification.
+///
+/// A pack version of a registry against another kind of record compares the layer of that pack
+/// alone. The layer holds its pack, and the variables that its values use. The root of the other
+/// side covers only these. A pack version is no release of a profile, and no cluster makes such a
+/// move. So each pack has no impact.
 pub fn compute(a: &Snapshot, b: &Snapshot, generated_at: &str, verify: Option<Verify>) -> Diff {
-    let packs = pack_diffs(a, b);
+    let (a, b) = compared(a, b);
+    let (a, b) = (a.as_ref(), b.as_ref());
+    let mut packs = pack_diffs(a, b);
+    if pack_side(&a.source, &b.source).is_some() {
+        for p in &mut packs {
+            p.impact = Impact::default();
+        }
+    }
     let variables = VariablesDiff::between(a, b);
     let order_changed = pack_order_changed(a, b);
     let same = a.root == b.root;

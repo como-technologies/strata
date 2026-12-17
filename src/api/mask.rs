@@ -20,7 +20,7 @@ use serde_yaml::Value as Yaml;
 
 use crate::content::canon::{Canon, canon_yaml, yaml_documents};
 use crate::error::{Error, Result};
-use crate::snapshot::{Template, macro_names};
+use crate::snapshot::{Template, VARIABLE_PREFIX, macro_names};
 
 mod aliases;
 mod binary;
@@ -567,7 +567,7 @@ fn untagged(doc: Yaml) -> Yaml {
 pub(crate) fn holds_variable(text: &str) -> bool {
     text.split("{{").skip(1).any(|part| {
         part.split_once("}}")
-            .is_some_and(|(inner, _)| inner.trim_start().starts_with(".spectro.var."))
+            .is_some_and(|(inner, _)| inner.trim_start().starts_with(VARIABLE_PREFIX))
     })
 }
 

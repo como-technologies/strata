@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use strata::api::codes::INVALID_VARIABLE_CODE;
 use strata::api::{MASKED, MemoryApi};
 use strata::closed_set::ClosedSet;
-use strata::diff::{ChangeFlag, Status};
+use strata::diff::{ChangeFlag, Full, Status};
 use strata::model::input_type::InputType;
 use strata::model::layer::Layer;
 use strata::model::scope::ProfileScope;
@@ -747,7 +747,7 @@ fn compare_of_two_versions_of_one_profile_gives_the_checks_of_the_bump_and_no_ot
 
     // the report names each check in a note, and the JSON gives them in updateChecks
     let text = common::terminal()
-        .render(&compared, &held, &newest, false)
+        .render(&compared, &held, &newest, Full::Off)
         .unwrap();
     for line in [required_line("owner").as_str(), SKIP_LINE] {
         let note = |l: &str| l.starts_with("note ") && l.ends_with(line);

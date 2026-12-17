@@ -27,7 +27,7 @@ use super::{
 };
 use crate::closed_set::ClosedSet;
 use crate::closed_set::unknown::report::Report;
-use crate::diff::Diff;
+use crate::diff::{Diff, Full};
 use crate::error::Result;
 use crate::ops::{
     Chain, ConsumersReport, Label, Listing, PackListing, PairStatus, RecordStatus, VerifySummary,
@@ -137,8 +137,9 @@ fn answer_lines(d: &Diff, p: &Paint) -> Vec<String> {
         .collect()
 }
 
-/// The lines of the variables, the values of the cluster, and the tiers of the cluster.
-fn change_lines(d: &Diff, p: &Paint) -> Vec<String> {
+/// The lines of the variables, the values of the cluster, and the tiers of the cluster. `full`
+/// gives the length of a value: see [`show`](super::show).
+fn change_lines(d: &Diff, p: &Paint, full: Full) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     // the blank line belongs to the variables block, so two packs, which have no variables,
     // leave neither the line nor the gap where it was
@@ -150,12 +151,15 @@ fn change_lines(d: &Diff, p: &Paint) -> Vec<String> {
         ));
     }
     for v in variable_lines(&d.variables.by_name) {
-        out.push(format!("        {}", variable_line(&v, p)));
+        out.push(format!("        {}", variable_line(&v, p, full)));
     }
     if let Some(cv) = d.cluster_variables.as_ref().filter(|c| c.changed) {
         out.push(format!("  cluster values {}", moved_word(true, p)));
         for c in &cv.values {
-            out.push(format!("        {}", op_line(&OpLine::cluster_value(c), p)));
+            out.push(format!(
+                "        {}",
+                op_line(&OpLine::cluster_value(c, full), p)
+            ));
         }
     }
     match tier_line(d) {
@@ -173,7 +177,7 @@ fn change_lines(d: &Diff, p: &Paint) -> Vec<String> {
                 })
                 .collect();
             out.push(format!("  cluster tiers {}", words.join(", ")));
-            for line in tier_op_lines(d) {
+            for line in tier_op_lines(d, full) {
                 out.push(format!("        {}", op_line(&line, p)));
             }
         }
@@ -227,15 +231,15 @@ fn labels_report(c: &Chain, labels: &[Label], p: &Paint) -> String {
 }
 
 impl Renderer for TerminalRenderer {
-    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: bool) -> Result<String> {
+    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: Full) -> Result<String> {
         let p = &self.paint;
         let mut out = head_lines(d, p);
-        out.extend(change_lines(d, p));
+        out.extend(change_lines(d, p, full));
         out.push(String::new());
         out.push(format!("  {}", packs_heading(d)));
         for pd in &d.packs {
             out.push(packline(pd, p));
-            packdetail(pd, p, &mut out);
+            packdetail(pd, p, full, &mut out);
         }
         if let Some(note) = pack_order_note(d) {
             out.push(String::new());
@@ -243,8 +247,8 @@ impl Renderer for TerminalRenderer {
         }
         let mut s = out.join("\n");
         s.push('\n');
-        if full {
-            s.push_str(&super::unified::full_diffs(a, b, d, p, false));
+        if full.is_on() {
+            s.push_str(&super::unified::full_diffs(a, b, d, p, full, false));
         }
         let answer = answer_lines(d, p);
         if !answer.is_empty() {

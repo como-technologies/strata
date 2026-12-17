@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use strata::api::MemoryApi;
-use strata::diff::{self, ImpactLevel, Renumber};
+use strata::diff::{self, Full, ImpactLevel, Renumber};
 use strata::model::pack_type::PackType;
 use strata::ops::{
     self, ArchiveChange, ArchiveNotReadable, Chain, PairStatus, Policy, SameReleaseOptions,
@@ -456,7 +456,9 @@ fn compare_gives_a_renumber_that_keeps_its_numbers_no_impact_also_on_the_os_and_
         .map(|p| p["key"].as_str().unwrap())
         .collect();
     assert_eq!(renumbered, ["os/ubuntu-aws", "k8s/kubernetes"]);
-    let text = common::terminal().render(&d, &old, &new, false).unwrap();
+    let text = common::terminal()
+        .render(&d, &old, &new, Full::Off)
+        .unwrap();
     assert_eq!(
         text.matches("impact: none (renumber only)").count(),
         2,

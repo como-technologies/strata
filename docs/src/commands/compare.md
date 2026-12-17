@@ -5,7 +5,10 @@ from a registry. The two sides can be of different kinds, such as a cluster and
 a profile version. `strata A B` is the same as `strata compare A B`.
 
 Two pack refs answer what changed between two versions of a pack:
-[What changed between two pack versions](../use-cases/pack-versions.md).
+[What changed between two pack versions](../use-cases/pack-versions.md). A pack
+ref and a profile version compare the layer of that pack alone: see [Compare a
+pack version with its layer in a
+profile](../use-cases/pack-versions.md#5-compare-a-pack-version-with-its-layer-in-a-profile).
 
 The examples use the project `dev`, which holds the versions 1.0.0, 1.1.0,
 1.1.1, and 1.1.2 of `aws-stack`. Version 1.1.2 is 1.1.1 with one changed value.
@@ -73,6 +76,7 @@ A `note` line follows `root` in these cases:
 | `uid <uid> is <name>@<a> on one side and <name>@<b> on the other` | One uid under two versions. Strata prints one note for each such uid, also under `IDENTICAL`. `verify` omits it when its verdict already names the overwrite. | [A version bump overwrites a version](../use-cases/overwritten.md) |
 | `the move adds the required variable <name> with no default value: ...` | Side B adds a required variable with no default value. Two versions of one profile, or `--validate`. | [The checks of a move](compare/versions.md#the-checks-of-a-move) |
 | `<pack> <from> -> <to> skips a minor version: ...` | The pack of the `k8s` layer moves more than one minor version, or to a higher major version. Two versions of one profile, or `--validate`. | [The checks of a move](compare/versions.md#the-checks-of-a-move) |
+| `side A is a pack version, so side B and its root hold only the pack <name> and the variables that its values use. ...` | One side is a pack version of a registry, and the other side is not. The report gives no impact, and the exit follows the layer of the pack. | [Compare a pack version with its layer in a profile](../use-cases/pack-versions.md#5-compare-a-pack-version-with-its-layer-in-a-profile) |
 
 The report prints each note one time. Two records of one cluster can give the
 same note on each side, such as the note of a pack at another version than its
@@ -109,7 +113,8 @@ tiers, and labels, so a difference there does not change the exit code: see
 
 | Option | What it does | Page |
 | --- | --- | --- |
-| `--full` | Adds a unified diff of the raw values and of each changed manifest. With `--json`, it adds the field `unified` to the document. | [See the full diff](compare/versions.md#see-the-full-diff) |
+| `--full` | Adds a unified diff of the raw values and of each changed manifest, and shows each long value whole. With `--json`, it adds the field `unified` to the document. | [See the full diff](compare/versions.md#see-the-full-diff) |
+| `--no-comments` | With `--full`: omits from each unified diff the lines that are only a comment or only blanks. | [See the full diff](compare/versions.md#see-the-full-diff) |
 | `--repave` | Asks Palette if the change repaves the cluster side. One side must be a cluster. | [Ask Palette if the change repaves](compare/repave.md) |
 | `--validate` | Asks Palette if it accepts the packs of the change on the cluster side. One side must be a cluster. | [Ask Palette if it accepts the packs](compare/validate.md) |
 | `--project`, `--project-name` | Reads each side that is not a record file in that project, in place of the configured project. `--project ''` is tenant scope. | [Two sides in two projects](#two-sides-in-two-projects) |

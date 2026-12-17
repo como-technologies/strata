@@ -27,7 +27,7 @@ use super::verify::{counts_line, record_detail, verdict_parts, who_entry, who_he
 use super::{Renderer, capitalized, count_of, entry_error, short};
 use crate::closed_set::ClosedSet;
 use crate::closed_set::unknown::report::Report;
-use crate::diff::{Diff, Leaf, Op, PackDiff, Status};
+use crate::diff::{Diff, Full, Leaf, Op, PackDiff, Status};
 use crate::error::Result;
 use crate::ops::{
     Chain, ConsumersReport, Label, ListedCluster, ListedProfile, ListedProject, ListedRegistry,
@@ -43,8 +43,8 @@ use crate::text::{
 /// Renders markdown for a pull request comment.
 pub struct MarkdownRenderer;
 
-fn leaf(l: &Leaf) -> String {
-    op_line(&OpLine::leaf(&l.path, l))
+fn leaf(l: &Leaf, full: Full) -> String {
+    op_line(&OpLine::leaf(&l.path, l, full))
 }
 
 /// The lines of a `diff` block: `- path: old` and `+ path: new`, one of them for a side that has
@@ -58,7 +58,7 @@ fn op_line(l: &OpLine) -> String {
     }
 }
 
-pub(super) fn variable_line(v: &VarLine<'_>) -> String {
+pub(super) fn variable_line(v: &VarLine<'_>, full: Full) -> String {
     match v {
         VarLine::Added(s) => format!(
             "+ variable {}{}\n",
@@ -70,7 +70,7 @@ pub(super) fn variable_line(v: &VarLine<'_>) -> String {
             terminal_text(&s.name),
             traits_suffix(s)
         ),
-        VarLine::Field(name, l) => op_line(&OpLine::leaf(&format!("{name}.{}", l.path), l)),
+        VarLine::Field(name, l) => op_line(&OpLine::leaf(&format!("{name}.{}", l.path), l, full)),
     }
 }
 
@@ -187,12 +187,15 @@ fn pack_table(d: &Diff) -> String {
 }
 
 /// The fold with the changes of the variables. It is empty when no variable changed.
-fn variables_section(d: &Diff) -> String {
+fn variables_section(d: &Diff, full: Full) -> String {
     if !d.variables.changed {
         return String::new();
     }
     let g = &d.variables.by_name;
-    let lines: String = variable_lines(g).iter().map(variable_line).collect();
+    let lines: String = variable_lines(g)
+        .iter()
+        .map(|v| variable_line(v, full))
+        .collect();
     format!(
         "<details><summary>variables: {} added, {} removed, {} changed</summary>\n\n{}</details>\n\n",
         g.added.len(),
@@ -204,7 +207,7 @@ fn variables_section(d: &Diff) -> String {
 
 /// The line with the state of each tier of the cluster, and the fold with the tiers that differ.
 /// It is empty when the diff does not compare the tiers.
-fn tiers_section(d: &Diff) -> String {
+fn tiers_section(d: &Diff, full: Full) -> String {
     match tier_line(d) {
         TierLine::NotCompared => String::new(),
         TierLine::Unchanged => format!("**Cluster tiers:** {}\n\n", moved(false).as_str()),
@@ -213,7 +216,7 @@ fn tiers_section(d: &Diff) -> String {
                 .iter()
                 .map(|(t, same)| format!("{t} {}", moved(!*same).as_str()))
                 .collect();
-            let lines: String = tier_op_lines(d).iter().map(op_line).collect();
+            let lines: String = tier_op_lines(d, full).iter().map(op_line).collect();
             format!(
                 "**Cluster tiers:** {}\n\n<details><summary>cluster tiers that differ</summary>\n\n{}</details>\n\n",
                 markdown_line(&words.join(", ")),
@@ -224,14 +227,14 @@ fn tiers_section(d: &Diff) -> String {
 }
 
 /// The fold with the changes of the values of the cluster. It is empty when none changed.
-fn cluster_values_section(d: &Diff) -> String {
+fn cluster_values_section(d: &Diff, full: Full) -> String {
     let Some(cv) = d.cluster_variables.as_ref().filter(|c| c.changed) else {
         return String::new();
     };
     let lines: String = cv
         .values
         .iter()
-        .map(|c| op_line(&OpLine::cluster_value(c)))
+        .map(|c| op_line(&OpLine::cluster_value(c, full)))
         .collect();
     format!(
         "<details><summary>cluster values: {}</summary>\n\n{}</details>\n\n",
@@ -244,13 +247,13 @@ fn cluster_values_section(d: &Diff) -> String {
 ///
 /// The `<summary>` is a block of HTML, so its words are [`quoted_html`]. GitHub reads no mark of
 /// markdown there, but it reads a mention and a reference to an issue.
-fn pack_detail(pd: &PackDiff) -> String {
+fn pack_detail(pd: &PackDiff, full: Full) -> String {
     let mut body = String::new();
     if let Some(line) = upstream_line(pd, &Paint::off(), code_span) {
         body.push_str(&format!("{line}\n\n"));
     }
     if pd.values.changed && pd.values.parseable && !pd.values.diff.is_empty() {
-        let lines: String = pd.values.diff.iter().map(leaf).collect();
+        let lines: String = pd.values.diff.iter().map(|l| leaf(l, full)).collect();
         body.push_str(&code_block("diff", &lines));
     }
     if pd.values.changed && !pd.values.parseable {
@@ -315,24 +318,31 @@ fn markdown_labels(c: &Chain, labels: &[Label]) -> String {
 }
 
 impl Renderer for MarkdownRenderer {
-    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: bool) -> Result<String> {
+    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: Full) -> Result<String> {
         let mut o = heading_table(d);
         o.push_str(&result_section(d));
         o.push_str(&pack_table(d));
-        o.push_str(&variables_section(d));
+        o.push_str(&variables_section(d, full));
         if let Some(line) = artifacts_summary(d) {
             o.push_str(&format!("**Images:** {line}\n\n"));
         }
-        o.push_str(&tiers_section(d));
-        o.push_str(&cluster_values_section(d));
+        o.push_str(&tiers_section(d, full));
+        o.push_str(&cluster_values_section(d, full));
         for pd in d.packs.iter().filter(|p| p.status == Status::Changed) {
-            o.push_str(&pack_detail(pd));
+            o.push_str(&pack_detail(pd, full));
         }
         if let Some(note) = pack_order_note(d) {
             o.push_str(&format!("> note: {note}\n\n"));
         }
-        if full {
-            o.push_str(&super::unified::full_diffs(a, b, d, &Paint::off(), true));
+        if full.is_on() {
+            o.push_str(&super::unified::full_diffs(
+                a,
+                b,
+                d,
+                &Paint::off(),
+                full,
+                true,
+            ));
         }
         Ok(o)
     }

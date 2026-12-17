@@ -1,0 +1,13 @@
+$ strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.2 --full
+...
+--- a: csi/csi-aws-ebs values
++++ b: csi/csi-aws-ebs values
+@@ -28,7 +28,7 @@
+           # defaults to WaitForFirstConsumer
+         volumeBindingMode: WaitForFirstConsumer
+         # defaults to Delete
+-        reclaimPolicy: Delete
++        reclaimPolicy: Retain
+         parameters:
+           # File system type: xfs, ext2, ext3, ext4
+           csi.storage.k8s.io/fstype: "ext4"

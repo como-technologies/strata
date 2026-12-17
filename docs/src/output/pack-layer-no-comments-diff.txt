@@ -1,0 +1,13 @@
+$ strata compare 'pack:Public Repo/csi-aws-ebs@1.65.0' aws-stack@1.1.2 --full --no-comments
+...
+--- a: csi/csi-aws-ebs values
++++ b: csi/csi-aws-ebs values
+@@ -21,7 +21,7 @@
+         annotations:
+           storageclass.kubernetes.io/is-default-class: "true"
+         volumeBindingMode: WaitForFirstConsumer
+-        reclaimPolicy: Delete
++        reclaimPolicy: Retain
+         parameters:
+           csi.storage.k8s.io/fstype: "ext4"
+           type: "gp2"

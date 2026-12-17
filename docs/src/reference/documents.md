@@ -489,8 +489,23 @@ A comparison of two sides, `a` and `b`.
 
 Each changed value is a leaf with `op`, `path`, `segments`, `old`, and `new`. A
 leaf is a scalar or an empty container. The path joins keys with a dot. A list
-item is `[i]`. When each item of a list is an object with a unique `name`, the
-item is `[name=<value>]`, so an inserted item shows as one addition.
+item is `[i]`. When each item of a list has a unique `name` on both sides, the
+item is `[name=<value>]`. So an inserted item shows as one addition.
+
+Strata compares each other list by the longest common run of equal items. So
+one image that goes from the middle of `pack.content.images` is one `removed`
+leaf, and the items after it do not show as changed. Between two runs, the items
+of the two sides pair in order, and each item that has no pair is `added` or
+`removed`. An item that only side A holds has its index on side A. Each other
+item has its index on side B.
+
+A scalar or an empty container against a list or a map with items is one
+`changed` leaf. `old` and `new` then hold
+the whole value of each side. So `tolerations: []` that gets one item is one
+change of `tolerations`, and no removal.
+
+The leaves are in the order of their paths. An index sorts as a number, so
+`images[4]` comes before `images[10]`.
 
 `segments` is the path as a list. A key is a string, an index is an integer,
 and a named item is an object `{"name": ...}`. The schema gives each segment an
@@ -505,6 +520,11 @@ with `manifest <name>` in place of `values`. The key and the name have the
 escapes of
 [A control character of a text of Palette](./formats.md#a-control-character-of-a-text-of-palette),
 so each header is one line.
+
+Each side of the text ends with a line break in the diff. So when one side ends
+with a line break and the other does not, the last line does not show as
+removed and added again. The text has no line `\ No newline at end of file`. With `compare --full --no-comments`, the text has
+no line that is only a comment or only blanks.
 
 `compare --json --full` writes the field. So does `verify --json --full`, for one
 record. Without `--full`, the document has no `unified`.

@@ -21,7 +21,7 @@ use serde_json::Value;
 use crate::closed_set::ClosedSet;
 use crate::closed_set::impl_texts;
 use crate::closed_set::unknown::report::Report;
-use crate::diff::Diff;
+use crate::diff::{Diff, Full};
 use crate::error::{MESSAGE_AT, Result};
 use crate::json::opt_str;
 use crate::model::cluster_state::ClusterState;
@@ -62,13 +62,13 @@ impl_texts!(pub Format {
 /// Turns a diff into text.
 pub trait Renderer {
     /// Render the diff. `full` adds unified diffs of raw values and changed manifests where the
-    /// format supports them.
+    /// format supports them. It also keeps each long value of a text report whole: see [`Full`].
     ///
     /// # Errors
     ///
     /// [`Error::Serialize`](crate::Error::Serialize) when the JSON renderer cannot write the
     /// document. The terminal renderer and the markdown renderer give no error.
-    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: bool) -> Result<String>;
+    fn render(&self, d: &Diff, a: &Snapshot, b: &Snapshot, full: Full) -> Result<String>;
 
     /// The line that states the outcome of `verify`, after the lines of `--who` and of each pack
     /// that Palette marks invalid.
@@ -251,9 +251,10 @@ pub fn renderer(format: Format, paint: Paint, compact: bool) -> Box<dyn Renderer
     }
 }
 
-/// A leaf value as the reports show it, or `null` for a side that has none.
-fn shown(v: Option<&Value>) -> String {
-    v.map(show).unwrap_or_else(|| "null".to_string())
+/// A leaf value as the reports show it, or `null` for a side that has none: see [`show`].
+fn shown(v: Option<&Value>, full: Full) -> String {
+    v.map(|v| show(v, full))
+        .unwrap_or_else(|| "null".to_string())
 }
 
 /// The first twelve characters of a hash, or `-` for an empty one.
@@ -277,11 +278,18 @@ pub(crate) fn short_digest(digest: &str) -> String {
     }
 }
 
-/// JSON rendering of a leaf value, truncated for the text reports; the JSON document carries all of it.
-pub(crate) fn show(v: &Value) -> String {
+/// The most characters of a leaf value that a text report shows without `--full`.
+const SHOWN_CHARS: usize = 120;
+
+/// JSON rendering of a leaf value for the text reports.
+///
+/// Without `--full`, `full` is [`Full::Off`], and a value of more than [`SHOWN_CHARS`] characters
+/// shows its start, its length, and the flag that shows it whole. The JSON document carries all of
+/// it.
+pub(crate) fn show(v: &Value, full: Full) -> String {
     let t = serde_json::to_string(v).unwrap_or_default();
     let n = t.chars().count();
-    if n > 120 {
+    if n > SHOWN_CHARS && !full.is_on() {
         format!("{} ({n} chars, see --full)", cut(&t, 101))
     } else {
         t
@@ -389,13 +397,22 @@ mod tests {
     #[test]
     fn a_long_value_shows_its_start_with_a_mark_and_its_length() {
         let long = Value::from("x".repeat(130));
-        let shown = show(&long);
+        let shown = show(&long, Full::Off);
         assert!(
             shown.starts_with(&format!("\"{}…", "x".repeat(99))),
             "{shown}"
         );
         assert!(shown.ends_with(" (132 chars, see --full)"), "{shown}");
-        assert_eq!(show(&Value::from("short")), "\"short\"");
+        assert_eq!(show(&Value::from("short"), Full::Off), "\"short\"");
+    }
+
+    #[test]
+    fn with_full_a_long_value_shows_whole() {
+        // a content of a file of kubeadmconfig, of 265 characters
+        let long = Value::from("y".repeat(263));
+        for full in [Full::Lines, Full::NoComments] {
+            assert_eq!(show(&long, full), format!("\"{}\"", "y".repeat(263)));
+        }
     }
 
     #[test]

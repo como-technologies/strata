@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 use strata::api::{MemoryApi, Palette};
 use strata::term::color::Paint;
-use strata::diff::ImpactLevel;
+use strata::diff::{Full, ImpactLevel};
 use strata::error::FailureClass;
 use strata::ops;
 use strata::term::progress::Progress;
@@ -80,7 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (a, b) = (snapshot("uid-1")?, snapshot("uid-2")?);
     let diff = ops::compare(&a, &b, at);
 
-    let text = render::renderer(Format::Json, Paint::off(), true).render(&diff, &a, &b, false)?;
+    let text = render::renderer(Format::Json, Paint::off(), true).render(&diff, &a, &b, Full::Off)?;
     let doc: Value = serde_json::from_str(&text)?;
     println!("{}", serde_json::to_string_pretty(&doc["summary"])?);
 
