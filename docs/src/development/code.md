@@ -257,10 +257,9 @@ A finding is one of these:
    on an added line is a copy of each set that holds it. An ASCII character, such
    as `:`, is in the sets of many rules, so it alone makes no copy.
 
-A const, a function, a set, or a character of the kinds 3, 4, and 5 is a copy
-also when neither of the two can name the other. Two private items of two
-modules are such a copy. Move the value, the body, or the set to one place that
-both can name.
+A finding of the kinds 3, 4, and 5 is a copy also when neither of the two can
+name the other. Two private items of two modules are such a copy. Move the
+value, the body, or the set to one place that both can name.
 
 The route helpers of the tests, `tests/common/palette.rs`, name each route of
 Palette again on purpose. A test reads no route from the code under test, so

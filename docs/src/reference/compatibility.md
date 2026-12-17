@@ -1306,8 +1306,7 @@ field, a value, an input, or an option is in the sections above.
   secret. In the values of a pack, `snapshot --macros` keeps the digest of its
   value. See
   [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
-  A record of a cluster group shows the name of such a macro, and holds no
-  digest of it: see
+  A record of a cluster group shows the name of the macro, with no digest: see
   [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
   - Releases 0.20.0 to 0.39.0 wrote `********` over such a value of a cluster
     group. So a record of such a group did not show which macro the value
