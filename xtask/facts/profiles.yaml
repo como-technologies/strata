@@ -174,7 +174,7 @@ facts:
     code:
       - src/snapshot/variable.rs
 
-  - id: pack-of-draft
+  - id: pack-version
     kind: request
     request: GET /v1/packs/{uid}
     reads:

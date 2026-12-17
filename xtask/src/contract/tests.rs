@@ -451,7 +451,7 @@ fn each_get_request_of_the_list_has_a_subject_or_is_named_here_as_having_none() 
             "the fact has no listing of the deployments",
         ),
         (
-            "pack-of-draft",
+            "pack-version",
             "the uid of a pack version comes from a profile, and no source reads it",
         ),
     ];

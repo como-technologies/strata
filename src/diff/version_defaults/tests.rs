@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::closed_set::ClosedSet;
 use crate::diff::Op;
 use crate::diff::pack::compared_pack_diff;
 use crate::snapshot::Pack;
@@ -151,7 +152,10 @@ fn the_document_writes_the_mark_and_the_state_only_when_they_are_there() {
             .mark_new_version(Some(DEFAULTS_1), Some(DEFAULTS_2)),
     );
     let after = serde_json::to_value(&p).unwrap();
-    assert_eq!(after["values"]["versionDefaults"], "read");
+    assert_eq!(
+        after["values"]["versionDefaults"],
+        VersionDefaults::Read.as_str()
+    );
     let marked: Vec<&Value> = after["values"]["diff"]
         .as_array()
         .unwrap()

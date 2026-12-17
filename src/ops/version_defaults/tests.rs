@@ -12,7 +12,7 @@ use crate::ops::{SnapshotOptions, compare, snapshot_for, verify};
 use crate::snapshot::Snapshot;
 
 /// The time of each record and of each diff.
-const AT: &str = "2026-09-17T00:00:00Z";
+const AT: &str = "2026-09-17T06:00:00Z";
 
 /// The default values of the two versions of the pack. The registry moves `image.tag`, and keeps
 /// `replicas`.
@@ -20,12 +20,12 @@ const DEFAULTS_1: &str = "image:\n  tag: v1\nreplicas: 1\n";
 const DEFAULTS_2: &str = "image:\n  tag: v2\nreplicas: 1\n";
 
 /// The pack uid of each version.
-const PACK_1: &str = "64f0000000000000000000c1";
-const PACK_2: &str = "64f0000000000000000000c2";
+const PACK_1: &str = "64f00000000000000000c1c1";
+const PACK_2: &str = "64f00000000000000000c1c2";
 
 /// The uid of each profile version.
-const PROFILE_1: &str = "64f0000000000000000000a1";
-const PROFILE_2: &str = "64f0000000000000000000a2";
+const PROFILE_1: &str = "64f00000000000000000a1a1";
+const PROFILE_2: &str = "64f00000000000000000a1a2";
 
 /// `api` with the profile version `uid`, which pins the pack `pack` at `version` with `values`.
 fn with_profile(api: MemoryApi, uid: &str, version: &str, pack: &str, values: &str) -> MemoryApi {
