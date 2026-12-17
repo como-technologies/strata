@@ -11,6 +11,7 @@ use strata::error::Error;
 use strata::model::cloud::CLOUD_ALL;
 use strata::model::profile_type::ProfileType;
 use strata::ops;
+use strata::reference::CLUSTER_PREFIX;
 use strata::snapshot::{SubjectKind, Template};
 use strata::term::progress::Progress;
 
@@ -163,7 +164,7 @@ fn a_profile_record_and_a_cluster_record_mask_the_field_at_the_same_path_and_ver
     for values in samples() {
         let api = running(&values);
         let profile = snapshot_of(&api, PROFILE).unwrap();
-        let cluster = snapshot_of(&api, &format!("cluster:{CLUSTER}")).unwrap();
+        let cluster = snapshot_of(&api, &format!("{CLUSTER_PREFIX}{CLUSTER}")).unwrap();
         for (what, snap) in [("profile", &profile), ("cluster", &cluster)] {
             assert!(
                 !snap.to_json(false).unwrap().contains(SECRET),

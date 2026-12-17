@@ -28,6 +28,10 @@ use crate::api::raw::RawProfile;
 use crate::error::Result;
 use crate::json::{first_nonempty, str_at};
 
+/// The pointer of the uid of a pack in a template of Palette, and in an entry of `packValues` of the
+/// answer of `GET /v1/packs/{uid}`.
+pub(super) const PACK_UID_AT: &str = "/packUid";
+
 /// Where a pack of a document of Palette holds its uid, its name, and its values.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum PackForm {
@@ -43,7 +47,7 @@ impl PackForm {
     /// The pointer of the uid of a pack in this form.
     pub(super) fn uid_at(self) -> &'static str {
         match self {
-            PackForm::Template => "/packUid",
+            PackForm::Template => PACK_UID_AT,
             PackForm::Manifests => "/metadata/uid",
         }
     }

@@ -2,9 +2,9 @@
 //!
 //! The schema of a pack, from `GET /v1/packs/{uid}`, can give a field of its values the format
 //! `password`. Strata writes `********` over each such field in the values of each pack that a
-//! record holds, so that no record keeps a field of the schema with the format `password` in
-//! clear. The packs are those of the two templates of a profile, and of the templates of a
-//! cluster, an edge host, and a cluster group. Their answers of `packs/manifests` get the mask too.
+//! record holds. So no record keeps a field of the schema with the format `password` in clear. The
+//! packs are those of the two templates of a profile, and of the templates of a cluster, an edge
+//! host, and a cluster group. Their answers of `packs/manifests` get the mask too.
 //!
 //! Palette serves the packs of a draft with no mask. Strata does not depend on the mask of Palette
 //! for the other packs either: see "Secrets in the values" in `profiles.md`.
@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::packs::{self, PackForm};
+use super::packs::{self, PACK_UID_AT, PackForm};
 use super::{PASSWORD, PROFILE_TEMPLATES, aliases, console, mask_values, readable};
 use crate::api::has_draft;
 use crate::closed_set::ClosedSet;
@@ -36,12 +36,12 @@ pub(super) fn is_password_format(format: &str) -> bool {
     })
 }
 
-/// The names of the secret fields of the pack `uid`, from the answer of `GET /v1/packs/{uid}`:
-/// each `packValues[].schema[]` of that pack whose format is a password.
+/// The names of the secret fields of the pack `uid`, from the answer of `GET /v1/packs/{uid}`. They
+/// are each `packValues[].schema[]` of that pack whose format is a password.
 pub(crate) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
     arr(pack, "/packValues")
         .iter()
-        .filter(|v| str_at(v, "/packUid") == uid)
+        .filter(|v| str_at(v, PACK_UID_AT) == uid)
         .flat_map(|v| arr(v, "/schema"))
         .filter(|s| is_password_format(str_at(s, "/format")))
         .filter_map(|s| opt_text(s, "/name"))
@@ -73,7 +73,7 @@ pub(crate) fn cluster_pack_uids(cluster: &Value) -> Vec<String> {
 fn schema_uids<'a>(packs: impl Iterator<Item = &'a Value>) -> Vec<String> {
     let mut uids: Vec<String> = packs
         .filter(|pk| PackType::parse(str_at(pk, "/type")) != Some(PackType::Manifest))
-        .filter_map(|pk| opt_text(pk, "/packUid"))
+        .filter_map(|pk| opt_text(pk, PACK_UID_AT))
         .collect();
     uids.sort();
     uids.dedup();
