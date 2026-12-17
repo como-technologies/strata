@@ -1,0 +1,8 @@
+kind: List
+items:
+- &base
+  kind: Secret
+  stringData: {token: a}
+- <<: [*base, {data: {pin: MTIzNA==}}]
+  stringData:
+    token: b

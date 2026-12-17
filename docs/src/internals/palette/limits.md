@@ -215,6 +215,12 @@ the run shows a fact beside the rule, and not the rule itself.
   [Secrets in the values](profiles.md#secrets-in-the-values). When Palette
   masks the draft too, the values hold `********` already, and the mask of
   strata changes nothing.
+- **The content of a manifest.** Palette serves it as the profile holds it, with
+  no mask, also each value of a Kubernetes Secret.
+  Strata writes the mask itself: see
+  [A Secret in the content of a manifest](profiles.md#a-secret-in-the-content-of-a-manifest).
+  When Palette masks such a value too, the content holds `********` already,
+  and the mask of strata changes nothing.
 - **The variables in the pack values of a cluster.** Palette writes the value
   of a variable into the pack values of a cluster on one condition. The request
   sets `resolvePackValues` on `GET /v1/spectroclusters/{uid}`, or
@@ -229,9 +235,10 @@ the run shows a fact beside the rule, and not the rule itself.
   `compare --repave` asks Palette for its answer for a cluster.
 - **The values in a notification event.** An event of the values of a pack
   holds the full values in `packValues`. It holds the names of the password
-  fields in `passwordFields`. Palette serves the event with no mask, and masks the values
-  only in its own log. So `--raw-dir` masks the values before it saves the
-  notifications: see
+  fields in `passwordFields`. An event of a manifest holds the digest of its
+  content in `manifestDigest`. Palette serves the event with no mask, and masks
+  the values only in its own log. So `--raw-dir` masks the values and the
+  digests before it saves the notifications: see
   [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
 - **The zones that do not offer an instance type.** A type that the list does
   not mark can still fail in the cloud. See

@@ -195,9 +195,11 @@ pub struct Manifest {
     pub name: String,
     /// Manifest uid.
     pub uid: String,
-    /// Digest as reported by Palette.
+    /// Digest as reported by Palette, or `********` when strata masked a value of a Secret in the
+    /// content: the digest is a digest of the content.
     pub digest: String,
-    /// Raw YAML content.
+    /// Raw YAML content. Strata writes `********` over each value of `data` and `stringData` of
+    /// each Secret in it.
     pub content: String,
     /// sha256 of the canonical content, or of the trimmed text when unparseable.
     pub content_hash: String,

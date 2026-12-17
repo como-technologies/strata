@@ -6,7 +6,10 @@
 //! also writes the mask over each password in the values of a cluster group that a record or a
 //! saved answer keeps. It writes the same mask over each password in the values of each pack: see
 //! [`packs`]. It also writes it over the console address of a pack of virtual machines: see
-//! [`console`].
+//! [`console`]. It writes it over each value of a Secret in the content of a manifest too: see
+//! [`manifests`]. When a YAML text can hold an alias, each mask also covers each copy of a masked
+//! value: see [`aliases`]. Each mask that reads keys refuses a text that can hold the tag of
+//! binary data: see [`binary`].
 //!
 //! The body of an error of an answer holds no copy of the API key: see [`mask_secret`].
 
@@ -24,7 +27,10 @@ use crate::json::{arr, opt_text, str_at};
 use crate::model::pack_type::PackType;
 use crate::snapshot::macro_names;
 
+mod aliases;
+mod binary;
 pub(crate) mod console;
+pub(crate) mod manifests;
 pub(crate) mod packs;
 
 /// The text that Palette writes over a secret, such as the value of a sensitive variable.
@@ -33,6 +39,10 @@ pub const MASKED: &str = "********";
 /// The end of a key that names a password, in small letters, as in `adminPassword`. It is also the
 /// name of the schema format of a secret, `${password}`.
 pub(crate) const PASSWORD: &str = "password";
+
+/// The merge key of YAML. go-yaml puts each entry of the map under this key into the map that
+/// holds the key. When a list is under the key, each map of the list gives its entries.
+const MERGE_KEY: &str = "<<";
 
 /// The length of a long secret, in characters. A shorter secret can be a part of a word.
 const LONG_SECRET: usize = 16;
@@ -86,6 +96,17 @@ pub(super) fn is_password_format(format: &str) -> bool {
     })
 }
 
+/// Put the mask over `field` of `object`, when the field holds a value. A null or empty value
+/// stays as it is, so a saved directory still says that it held none.
+pub(crate) fn mask_field(object: &mut Value, field: &str) {
+    if let Some(v) = object
+        .get_mut(field)
+        .filter(|v| !v.is_null() && v.as_str() != Some(""))
+    {
+        *v = Value::String(MASKED.to_string());
+    }
+}
+
 /// The names of the secret fields of the pack `uid`, from the answer of `GET /v1/packs/{uid}`:
 /// each `packValues[].schema[]` of that pack whose format is a password.
 pub(super) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
@@ -114,7 +135,7 @@ pub(super) fn draft_pack_uids(profile: &Value) -> Vec<String> {
 /// Write `********` over each secret of the draft packs of a profile, as Palette does for the
 /// published packs. `secrets` gives the secret fields of each pack, by pack uid. The values of a
 /// draft pack are in `spec.draft.packs` of `profile`, and in `spec.packs` of `manifests`, the
-/// answer of `packs/manifests`.
+/// answer of `packs/manifests`. Such values also get the mask of a record: see [`draft_values`].
 ///
 /// Strata finds a secret field only in values that the parser reads. When the parser cannot read
 /// the values of a pack with a secret field, strata cannot make sure that they hold no secret in
@@ -129,8 +150,9 @@ pub(super) fn mask_draft_packs(
     }
     let mask_at = |v: &mut Value, fields: &[String], name: &str| -> Result<()> {
         if let Some(text) = v.as_str().filter(|t| !t.is_empty()) {
-            readable(text, &format!("the values of the draft pack {name}"))?;
-            *v = Value::String(mask_values(text, fields)?);
+            let what = format!("the values of the draft pack {name}");
+            readable(text, &what)?;
+            *v = Value::String(draft_values(text, fields, name, &what)?);
         }
         Ok(())
     };
@@ -159,6 +181,20 @@ pub(super) fn mask_draft_packs(
     Ok(())
 }
 
+/// `values`, the values of the draft pack `name`, with `********` over each field of `fields`.
+/// They also get the mask of a record: see [`packs::mask_pack`].
+///
+/// The mask of the fields can write the values again from the parsed YAML, with no alias. Then the
+/// mask of a record cannot find the copies of its values. So this read writes the mask of a record
+/// too. It then finds each copy of a masked value in `values`, as Palette gives them: see
+/// [`aliases::mask_text_copies`]. A record later finds no value that it must mask. `what` names the
+/// values in the error.
+fn draft_values(values: &str, fields: &[String], name: &str, what: &str) -> Result<String> {
+    let masked = mask_values(values, fields, what)?;
+    let masked = packs::mask_pack(name, console::ConsolePack::from_text(name), &masked)?;
+    aliases::mask_text_copies(values, &masked, what)
+}
+
 /// An error when the parser cannot read `values`, which `what` names: then strata cannot find
 /// each secret in them.
 ///
@@ -185,15 +221,9 @@ fn readable(values: &str, what: &str) -> Result<()> {
 /// variable, `{{.spectro.var.NAME}}`. Strata does the same. Values that are not YAML stay as they
 /// are, as in Palette.
 ///
-/// Strata writes the mask as [`put_values`] writes a value.
-pub(super) fn mask_values(values: &str, fields: &[String]) -> Result<String> {
-    put_values(
-        values,
-        fields,
-        MASKED,
-        holds_secret,
-        "the masked values of a pack",
-    )
+/// Strata writes the mask as [`put_values`] writes a value. `what` names the values in the error.
+pub(super) fn mask_values(values: &str, fields: &[String], what: &str) -> Result<String> {
+    put_values(values, fields, MASKED, holds_secret, what)
 }
 
 /// `values` with the text `value` at each field of `fields` whose value `takes` accepts. A field
@@ -203,7 +233,11 @@ pub(super) fn mask_values(values: &str, fields: &[String]) -> Result<String> {
 /// Strata reads the values as the canonical form reads them: see [`untagged_documents`]. So the
 /// record of the values gets the value at each field that its canonical form holds. Each document
 /// of the values gets it. A key with a tag is its text: see [`each_at`]. So when two keys of a map
-/// differ only in a tag, the value of each key gets it.
+/// differ only in a tag, the value of each key gets it. A merge key gives a map the entries of the
+/// maps under it, so a field can be in such a map too.
+///
+/// When `value` is the mask and the values can hold an alias, the mask also goes over each copy of
+/// a masked value: see [`aliases`]. A key that holds such a copy gives an error.
 ///
 /// Strata changes only the line of each field, so the rest of the text stays. When it cannot
 /// change one line alone, for example for a block scalar, it writes the values again from the
@@ -219,6 +253,7 @@ fn put_values(
     let Some(mut docs) = untagged_documents(values) else {
         return Ok(values.to_string());
     };
+    let before = (value == MASKED && aliases::can_hold_alias(values)).then(|| docs.clone());
     let mut text = Some(values.to_string());
     let mut changed = false;
     for field in fields {
@@ -240,6 +275,12 @@ fn put_values(
         text = text
             .and_then(|t| edit_line(&t, &path, &single_quoted(value)))
             .filter(|t| untagged_documents(t).is_some_and(|read| read == docs));
+    }
+    if let Some(before) = before.filter(|_| changed) {
+        for (clear, doc) in before.iter().zip(&mut docs) {
+            aliases::mask_copies(clear, doc, what)?;
+        }
+        text = text.filter(|t| untagged_documents(t).is_some_and(|read| read == docs));
     }
     match (changed, text) {
         (false, _) => Ok(values.to_string()),
@@ -285,6 +326,7 @@ fn serialize_error(message: String) -> Error {
 
 /// Put each value at `path` in `doc` into `out`, through maps only. A key with a tag is its text,
 /// as for [`Tree::each_child`]. So two keys of a map that differ only in a tag give two values.
+/// Each map under a merge key gives its entries to the map that holds the key: see [`MERGE_KEY`].
 fn each_at<'a>(doc: &'a mut Yaml, path: &[&str], out: &mut Vec<&'a mut Yaml>) {
     let Some((key, rest)) = path.split_first() else {
         out.push(doc);
@@ -293,8 +335,13 @@ fn each_at<'a>(doc: &'a mut Yaml, path: &[&str], out: &mut Vec<&'a mut Yaml>) {
     if let Yaml::Mapping(map) = doc {
         for (k, v) in map.iter_mut() {
             // `as_str` reads a key through its tag
-            if k.as_str() == Some(*key) {
-                each_at(v, rest, out);
+            match k.as_str() {
+                Some(k) if k == *key => each_at(v, rest, out),
+                Some(MERGE_KEY) => match v {
+                    Yaml::Sequence(maps) => maps.iter_mut().for_each(|m| each_at(m, path, out)),
+                    map => each_at(map, path, out),
+                },
+                _ => {}
             }
         }
     }
@@ -337,14 +384,19 @@ fn holds_secret(v: &impl ScalarText) -> bool {
 
 /// True when the mask of a cluster group covers `value` under `key`. The key names a secret when
 /// it ends with `password`, in capitals or not: `password` or `adminPassword`. The value is a
-/// scalar that [`holds_secret`] covers, and that holds no user macro.
+/// secret by the rule of [`is_secret_value`].
+fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
+    key.to_ascii_lowercase().ends_with(PASSWORD) && is_secret_value(value)
+}
+
+/// True when a mask of strata covers `value` at the place of a secret: a scalar that
+/// [`holds_secret`] covers, and that holds no user macro.
 ///
 /// A user macro, `{{.spectro.macro.NAME}}`, names a value that Palette gives when it applies the
 /// profile. The name is no secret. So it keeps its text, and `snapshot --macros` keeps the digest
 /// of its value: see [`macro_names`].
-fn is_group_secret(key: &str, value: &impl ScalarText) -> bool {
-    key.to_ascii_lowercase().ends_with(PASSWORD)
-        && holds_secret(value)
+fn is_secret_value(value: &impl ScalarText) -> bool {
+    holds_secret(value)
         && value
             .scalar_text()
             .is_some_and(|text| macro_names(&text).is_empty())
@@ -361,6 +413,10 @@ pub(crate) trait Tree: ScalarText + Sized {
 
     /// The value that the mask writes over a secret.
     fn masked() -> Self;
+
+    /// True when `takes` takes the text of a key of this map, or of a scalar in such a key at each
+    /// depth. A node that is no map gives false.
+    fn any_key(&self, takes: &impl Fn(&str) -> bool) -> bool;
 }
 
 impl Tree for Value {
@@ -375,6 +431,10 @@ impl Tree for Value {
     fn masked() -> Self {
         Value::String(MASKED.to_string())
     }
+
+    fn any_key(&self, takes: &impl Fn(&str) -> bool) -> bool {
+        matches!(self, Value::Object(map) if map.keys().any(|k| takes(k)))
+    }
 }
 
 impl Tree for Yaml {
@@ -388,6 +448,23 @@ impl Tree for Yaml {
 
     fn masked() -> Self {
         Yaml::String(MASKED.to_string())
+    }
+
+    fn any_key(&self, takes: &impl Fn(&str) -> bool) -> bool {
+        matches!(self, Yaml::Mapping(map) if map.keys().any(|k| any_text(k, takes)))
+    }
+}
+
+/// True when `takes` takes the text of a scalar of `node`, at each depth. A tag is no part of a
+/// node.
+fn any_text(node: &Yaml, takes: &impl Fn(&str) -> bool) -> bool {
+    match node {
+        Yaml::Tagged(tagged) => any_text(&tagged.value, takes),
+        Yaml::Mapping(map) => map
+            .iter()
+            .any(|(k, v)| any_text(k, takes) || any_text(v, takes)),
+        Yaml::Sequence(items) => items.iter().any(|v| any_text(v, takes)),
+        scalar => scalar.scalar_text().is_some_and(|t| takes(&t)),
     }
 }
 
@@ -413,6 +490,27 @@ fn masked_copy<T: Tree + Clone + PartialEq>(values: &T) -> Option<T> {
     (masked != *values).then_some(masked)
 }
 
+/// The values of a cluster group, as an error of their mask names them.
+const GROUP_VALUES: &str = "the values of a cluster group";
+
+/// Write the mask of [`mask_password_keys`] over `values`, the canonical form of `text`, the YAML
+/// text of the values of a cluster group. When `text` can hold an alias, the mask also goes over
+/// each copy of a masked value: see [`aliases`].
+///
+/// # Errors
+///
+/// [`Error::Serialize`] when a key holds a copy of a masked value, or when `text` can hold the tag
+/// of binary data: see [`binary`].
+pub(crate) fn mask_group_canon(values: &mut Value, text: &str) -> Result<()> {
+    binary::no_binary_tag(text, GROUP_VALUES)?;
+    let before = aliases::can_hold_alias(text).then(|| values.clone());
+    mask_password_keys(values);
+    match before {
+        Some(before) => aliases::mask_copies(&before, values, GROUP_VALUES),
+        None => Ok(()),
+    }
+}
+
 /// `values`, the YAML text of the values of a cluster group, with `********` over each password,
 /// as a record keeps them.
 ///
@@ -428,9 +526,13 @@ fn masked_copy<T: Tree + Clone + PartialEq>(values: &T) -> Option<T> {
 /// keys as they are, and strata writes them again from the parsed YAML.
 pub(crate) fn mask_group_values(values: &str) -> Result<String> {
     let masked = match canon_yaml(values) {
-        Canon::Parsed(parsed) => masked_copy(&parsed)
-            .map(|m| to_yaml(&m, "the masked values of a cluster group"))
-            .transpose()?,
+        Canon::Parsed(parsed) => {
+            let mut masked = parsed.clone();
+            mask_group_canon(&mut masked, values)?;
+            (masked != parsed)
+                .then(|| to_yaml(&masked, "the masked values of a cluster group"))
+                .transpose()?
+        }
         Canon::Unparseable(_) => mask_documents(
             values,
             "the masked values of a cluster group, which have a key that is not text",
@@ -449,10 +551,12 @@ pub(crate) fn mask_group_values(values: &str) -> Result<String> {
 /// # Errors
 ///
 /// [`Error::Serialize`], which names `file`, when the parser cannot read `values`, or when
-/// [`mask_group_values`] cannot write the masked values.
+/// [`mask_group_values`] cannot write the masked values. Values that can hold the tag of binary
+/// data give it too: see [`binary`].
 pub(crate) fn saved_group_values(values: &str, file: &Path) -> Result<String> {
     let what = format!("{}: the values of the cluster group", file.display());
     readable(values, &what)?;
+    binary::no_binary_tag(values, &what)?;
     mask_group_values(values)
 }
 
@@ -465,14 +569,46 @@ pub(crate) fn saved_group_values(values: &str, file: &Path) -> Result<String> {
 /// write a key that is a map: then the result is an error, and never values with a password in
 /// clear. `what` names the values in the error.
 fn mask_documents(values: &str, what: &str) -> Result<Option<String>> {
-    let Some(docs) = untagged_documents(values) else {
+    masked_documents(
+        values,
+        what,
+        |docs| docs.iter_mut().for_each(mask_password_keys),
+        mask_lines,
+    )
+}
+
+/// `text` with the mask that `mask` writes over its documents, when the parser reads `text` as
+/// YAML. `None` when the parser cannot read it, or when `mask` changes no document.
+///
+/// When `text` can hold an alias, the mask also goes over each copy of a masked value: see
+/// [`aliases`]. A key that holds such a copy gives an error. So does a text that the parser reads
+/// and that can hold the tag of binary data: see [`binary`].
+///
+/// Strata first takes the text that `edit` gives, which changes only the line of each secret. When
+/// that text does not read as the masked documents, it writes the documents again, with no
+/// comments. A parser cannot write a key that is a map: then the result is an error, and never a
+/// text with a secret in clear. `what` names the text in the error.
+fn masked_documents(
+    text: &str,
+    what: &str,
+    mask: impl FnOnce(&mut [Yaml]),
+    edit: impl FnOnce(&str) -> String,
+) -> Result<Option<String>> {
+    let Some(docs) = untagged_documents(text) else {
         return Ok(None);
     };
-    // the documents are the items of a list, as the canonical form of several documents is a list
-    let Some(Yaml::Sequence(masked)) = masked_copy(&Yaml::Sequence(docs)) else {
+    binary::no_binary_tag(text, what)?;
+    let mut masked = docs.clone();
+    mask(&mut masked);
+    if aliases::can_hold_alias(text) {
+        for (before, doc) in docs.iter().zip(&mut masked) {
+            aliases::mask_copies(before, doc, what)?;
+        }
+    }
+    if masked == docs {
         return Ok(None);
-    };
-    let edited = mask_lines(values);
+    }
+    let edited = edit(text);
     if untagged_documents(&edited).is_some_and(|read| read == masked) {
         return Ok(Some(edited));
     }
@@ -612,13 +748,14 @@ fn split_key(body: &str) -> Option<(&str, &str)> {
 /// line of a block scalar. The caller reads the result again to check it.
 fn mask_lines(text: &str) -> String {
     text.split('\n')
-        .map(|line| masked_line(line).unwrap_or_else(|| line.to_string()))
+        .map(|line| masked_line(line, is_group_secret).unwrap_or_else(|| line.to_string()))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// `line` with the mask over its value, or `None` when the line is no secret.
-fn masked_line(line: &str) -> Option<String> {
+/// `line` with the mask over its value, or `None` when `secret` does not take the key and the
+/// value of the line.
+fn masked_line(line: &str, secret: impl Fn(&str, &Yaml) -> bool) -> Option<String> {
     let mut body = line.trim_start_matches(' ');
     while let Some(item) = body.strip_prefix("- ") {
         body = item.trim_start_matches(' ');
@@ -626,7 +763,7 @@ fn masked_line(line: &str) -> Option<String> {
     let (key, rest) = split_key(body)?;
     // the value is one document: a text with no document, or with more, is no scalar
     let [value] = <[Yaml; 1]>::try_from(untagged_documents(rest.trim())?).ok()?;
-    if !is_group_secret(key, &value) {
+    if !secret(key, &value) {
         return None;
     }
     let end = if line.ends_with('\r') { "\r" } else { "" };

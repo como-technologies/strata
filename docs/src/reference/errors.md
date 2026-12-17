@@ -77,7 +77,7 @@ the kind.
 | `io` | Strata cannot read or write the file. | `path` |
 | `empty-file` | A file in a `--from-raw` directory is empty. | `path` |
 | `file-not-json` | A file in a `--from-raw` directory is not JSON. | `path` |
-| `serialize` | Strata could not write a document. A mask of a secret also gives it: strata cannot read the values, or cannot write them again. See [Values that the parser cannot read](../internals/hashes.md#values-that-the-parser-cannot-read). | |
+| `serialize` | Strata could not write a document. A mask of a secret also gives it: strata cannot read the values, or cannot write them again. See [Values that the parser cannot read](../internals/hashes.md#values-that-the-parser-cannot-read). The values can also hold the tag of binary data: see [The tag of binary data](../internals/palette/profiles.md#the-tag-of-binary-data). | |
 
 The `message` of `api` gives the code and the message of Palette. `body`
 holds the body as Palette sent it. Here the role of the key does not give

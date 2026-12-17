@@ -9486,7 +9486,7 @@ fn a_raw_cluster_directory_masks_the_values_of_each_pack_in_the_notifications() 
         .unwrap()
         .save_dir(&saved, "t0")
         .unwrap();
-    let text = fs::read_to_string(saved.join("notifications.json")).unwrap();
+    let text = fs::read_to_string(saved.join(strata::api::RawCluster::NOTIFICATIONS)).unwrap();
     assert!(!text.contains("barney-clear-secret"), "{text}");
     assert!(!text.contains("replicas"), "{text}");
     let saved: Value = serde_json::from_str(&text).unwrap();
@@ -9496,6 +9496,39 @@ fn a_raw_cluster_directory_masks_the_values_of_each_pack_in_the_notifications() 
     assert_eq!(event["passwordFields"], "pack.adminPassword");
     assert_eq!(event["appTierValues"], "");
     assert_eq!(event["message"], "csi-aws-ebs 1.30.0 values are updated");
+}
+
+#[test]
+fn a_raw_cluster_directory_masks_the_digest_of_each_manifest_in_the_notifications() {
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let (_, addon) = merged_uids(dir.path());
+    // an event of a manifest gives the digest of its content, and no content
+    let mut notification = values_notification(&addon);
+    notification["action"]["events"]["e1"] = serde_json::json!({
+        "profileUid": addon, "packName": "csi-aws-ebs", "type": "PackManifestUpdate",
+        "manifestName": "db", "manifestUid": "m1", "manifestDigest": "digest-of-a-pack-secret"});
+    notification["action"]["events"]["e2"] = serde_json::json!({
+        "type": "AppTierManifestUpdate", "appTierManifestName": "db",
+        "appTierManifestDigest": "digest-of-a-tier-secret"});
+    let api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-merged").with(
+        notifications_route(),
+        notifications_page(vec![notification], ""),
+    );
+    let saved = dir.path().join("raw");
+    Palette::new(api)
+        .fetch_subject(SubjectKind::Cluster, CLUSTER_UID, &Progress::silent())
+        .unwrap()
+        .save_dir(&saved, "t0")
+        .unwrap();
+    let text = fs::read_to_string(saved.join(strata::api::RawCluster::NOTIFICATIONS)).unwrap();
+    assert!(!text.contains("digest-of-a"), "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    let events = &saved[0]["action"]["events"];
+    assert_eq!(events["e1"]["manifestDigest"], strata::api::MASKED);
+    assert_eq!(events["e2"]["appTierManifestDigest"], strata::api::MASKED);
+    // the name of a manifest is no secret
+    assert_eq!(events["e1"]["manifestName"], "db");
 }
 
 #[test]

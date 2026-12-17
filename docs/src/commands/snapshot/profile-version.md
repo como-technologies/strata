@@ -188,13 +188,15 @@ does the same for a profile with a draft. See
 [Secrets in the values](../../internals/palette/profiles.md#secrets-in-the-values).
 Strata also writes it over each value whose key names a password: see
 [A key that names a password](../../internals/palette/profiles.md#a-key-that-names-a-password).
+It writes it over each value of a Secret in a manifest too: see
+[A Secret in the content of a manifest](../../internals/palette/profiles.md#a-secret-in-the-content-of-a-manifest).
 
 `same-release`, `compare`, and `verify` name each masked value. See
 [A secret changes in a pack value](../../use-cases/masked-value.md).
 
 A record does not hold the value of a sensitive profile variable. Each other
 secret stays: a secret in a value that the schema does not mark and whose key
-names no password, or in a manifest. So a record of a profile whose pack values
+names no password. A secret in a manifest outside a Secret stays too. So a record of a profile whose pack values
 or manifests hold such a
 secret carries that secret. Keep that record in the object store, and not in the repository.
 A cluster record also holds the value of each variable that nobody marked
