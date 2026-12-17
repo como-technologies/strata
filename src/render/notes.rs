@@ -13,9 +13,9 @@ use crate::text::{and_list, dash, plural};
 
 /// True when the two sides are releases of each other: two profile-shaped sides, or two versions
 /// of one pack. A reader can compare a pack with a profile, or one pack with another pack, and no
-/// cluster can make that transition. Between two packs, the pack rows
-/// and the impact then describe a move that cannot happen. Beside a pack, a profile holds the
-/// layer of that pack alone, with no impact: see [`Diff::pack_side`].
+/// cluster can make that transition. Between two packs, the pack rows and the impact then
+/// describe a move that cannot happen. Beside a pack, a profile holds the layer of that pack
+/// alone, with no impact: see [`Diff::pack_side`].
 pub(crate) fn releases_of_each_other(d: &Diff) -> bool {
     match (&d.a.pack, &d.b.pack) {
         (None, None) => true,

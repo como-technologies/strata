@@ -40,9 +40,9 @@ impl Full {
     /// The lines of `text` that the unified text compares, each with a line break at its end.
     ///
     /// One side can end with a line break, and the other side not. Without the added line break,
-    /// the diff then shows the last line as removed and added again. With [`Full::NoComments`], a line
-    /// that is only a comment, `#` after blanks, or only blanks is not in the text. The rule reads
-    /// each line as text, also a line of a block scalar.
+    /// the diff then shows the last line as removed and added again. With [`Full::NoComments`], a
+    /// line that is only a comment, `#` after blanks, or only blanks is not in the text. The rule
+    /// reads each line as text, also a line of a block scalar.
     fn lines(self, text: &str) -> String {
         let kept = text.split_inclusive('\n').filter(|line| {
             let t = line.trim();

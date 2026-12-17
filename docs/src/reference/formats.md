@@ -37,7 +37,7 @@ does change it.
   its length. With `--full`, the report shows each value whole. The JSON
   document always keeps the full value.
 - A changed value that reads a profile variable on side B, and not on side A,
-  ends with `(from a variable)`, as in
+  ends with `(from a variable)`. An example is
   `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
 - Strata cuts a root to its first twelve characters. It cuts the hash of an
   upstream digest the same way, and keeps the name of the algorithm:

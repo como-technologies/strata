@@ -1321,8 +1321,8 @@ field, a value, an input, or an option is in the sections above.
   - Release 0.40.0 refused each tag token that starts with `!!` and holds a
     `%`, such as `!!str%20`. Such a text now gives a record when its tag is not
     the tag of binary data.
-- **`compare` of a `pack:` ref and another kind of ref compares the layer of that pack alone.**
-  See [Compare a pack version with its layer in a
+- **A `pack:` ref beside another kind of ref compares its layer alone.** See [Compare a pack
+  version with its layer in a
   profile](../use-cases/pack-versions.md#5-compare-a-pack-version-with-its-layer-in-a-profile).
   - The other side holds only the pack of that name, and the variables that its values use.
     `rootA` or `rootB` of that side covers only these, so it is not the root of its record.
@@ -1331,28 +1331,26 @@ field, a value, an input, or an option is in the sections above.
     Before, the exit was `1` for each such pair.
   - A note names the pack. It replaces the note "the two sides are not releases of each other"
     for this pair. That note stays for two packs of two names.
-- **The leaves of a list compare by the longest common run of equal items.** This holds for
-  `packs[].values.diff`, the fields of a variable, and the tiers of a cluster, in `compare`,
-  `verify`, and `same-release`. See [The diff document](./documents.md).
+- **The leaves of a list compare by the longest common run.** This holds for each leaf of
+  `compare`, `verify`, and `same-release`. See [The diff document](./documents.md).
   - One item that goes from the middle of a list is one `removed` leaf. Before, each item after
     it was a `changed` leaf too. The counts `changedCount`, `addedCount`, and `removedCount` agree.
   - An item that only side A holds has its index on side A. Each other item has its index on
     side B. Before, the two sides had one index.
   - A list of objects with a unique `name` uses `[name=<value>]` only when the items of both
     sides have one. Before, each side read its own list.
-  - A path that holds a scalar or an empty container on one side, and a list or a map with items
-    on the other, is one `changed` leaf. `old` and `new` hold the whole value of each side. Before,
+  - A scalar or an empty container against a list or a map with items is one `changed` leaf. `old` and `new` hold the whole value of each side. Before,
     the path was a `removed` leaf, and each item was an `added` leaf.
   - The leaves sort by their segments, so an index sorts as a number: `images[4]` comes before
     `images[10]`.
 - **`compare --full` and `verify --full` show each long value whole.** Before, they cut a value of
-  more than 120 characters, as the report without `--full` does.
+  more than 120 characters.
 - **The unified text has no line `\ No newline at end of file`.** Each side ends with a line break
-  in the diff, so a text with no line break at its end does not show its last line as changed.
-  This holds for the text of `--full` and for the field `unified`.
-- **A changed value that reads a profile variable on side B alone ends with
-  `(from a variable)`.** The terminal report and the markdown comment write it after the value.
-  The JSON document does not change.
+  in the diff. So the last line of a text with no line break does not show as changed. This holds
+  for the text of `--full` and for the field `unified`.
+- **A value that becomes a profile variable ends with `(from a variable)`.** The terminal report
+  and the markdown comment show it. It marks a changed value that reads a variable on side B
+  alone. The JSON document does not change.
 
 ### For a user of the CI drop-ins
 
@@ -1381,9 +1379,8 @@ field, a value, an input, or an option is in the sections above.
   `Full::Off` for `false`, and `Full::Lines` for `true`. `Full::NoComments` is the
   text of `--full --no-comments`, and `Full::of_flags` gives the value of the two
   flags. An implementation of the trait must take the new type.
-- **`diff::leaf_diff` and `diff::compute` follow the new rules of the leaves and of
-  a `pack:` side, as above.** `diff::Segment` has `PartialOrd` and `Ord`, in the
-  order of the paths.
+- **`diff::leaf_diff` and `diff::compute` follow the new rules above.**
+  `diff::Segment` has `PartialOrd` and `Ord`, in the order of the paths.
 
 ## Release 0.40.0: changes that need action
 

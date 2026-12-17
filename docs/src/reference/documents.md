@@ -489,9 +489,8 @@ A comparison of two sides, `a` and `b`.
 
 Each changed value is a leaf with `op`, `path`, `segments`, `old`, and `new`. A
 leaf is a scalar or an empty container. The path joins keys with a dot. A list
-item is `[i]`. When each item of a list is an object with a unique `name` on
-both sides, the item is `[name=<value>]`, so an inserted item shows as one
-addition.
+item is `[i]`. When each item of a list has a unique `name` on both sides, the
+item is `[name=<value>]`. So an inserted item shows as one addition.
 
 Strata compares each other list by the longest common run of equal items. So
 one image that goes from the middle of `pack.content.images` is one `removed`
@@ -500,8 +499,8 @@ of the two sides pair in order, and each item that has no pair is `added` or
 `removed`. An item that only side A holds has its index on side A. Each other
 item has its index on side B.
 
-A path that holds a scalar or an empty container on one side, and a list or a
-map with items on the other, is one `changed` leaf. `old` and `new` then hold
+A scalar or an empty container against a list or a map with items is one
+`changed` leaf. `old` and `new` then hold
 the whole value of each side. So `tolerations: []` that gets one item is one
 change of `tolerations`, and no removal.
 

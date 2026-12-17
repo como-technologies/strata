@@ -482,9 +482,9 @@ fn compared<'a>(a: &'a Snapshot, b: &'a Snapshot) -> (Cow<'a, Snapshot>, Cow<'a,
 /// Compare two snapshots. `verify` is attached when this is the second half of a verification.
 ///
 /// A pack version of a registry against another kind of record compares the layer of that pack
-/// alone. The layer holds its pack, and the variables that its values use. The root of the other side covers only
-/// these. A pack version is no release of a profile, and no cluster makes such a move. So each
-/// pack has no impact.
+/// alone. The layer holds its pack, and the variables that its values use. The root of the other
+/// side covers only these. A pack version is no release of a profile, and no cluster makes such a
+/// move. So each pack has no impact.
 pub fn compute(a: &Snapshot, b: &Snapshot, generated_at: &str, verify: Option<Verify>) -> Diff {
     let (a, b) = compared(a, b);
     let (a, b) = (a.as_ref(), b.as_ref());

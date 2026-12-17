@@ -130,7 +130,8 @@ impl OpLine {
     /// tier. `full` gives the length of a value: see [`show`].
     ///
     /// A value that reads a profile variable on side B, and not on side A, has [`FROM_VARIABLE`]
-    /// after it. An example is `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
+    /// after it. An example:
+    /// `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
     pub(crate) fn leaf(path: &str, l: &Leaf, full: Full) -> Self {
         let mut new = shown(l.new.as_ref(), full);
         if l.op == Op::Changed && reads_variable(l.new.as_ref()) && !reads_variable(l.old.as_ref())
