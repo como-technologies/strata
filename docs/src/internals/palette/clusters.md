@@ -775,9 +775,11 @@ load balancer. A live run shows what the build does next:
 | AWS | `controlPlaneLoadBalancer` is `internal` | The cluster stays `Provisioning` for one hour. The condition `ControlPlaneNodeAdditionDone` stays `False`, with the reason `LaunchControlPlaneNode`. |
 | EKS | `controlPlaneLoadBalancer` is `internal`, and `endpointAccess.public` is `true` | The cluster gets to `Running`. |
 
-`api-endpoint-reach` stops both bodies before the build. On EKS, that answer is
-wrong. [api-server-reach.sh](../../development/live-runs.md#api-server-reachsh)
-gives the checks.
+`api-endpoint-reach` follows this result. It gives `FAIL` for the AWS body
+before the build. On EKS, it does not read `controlPlaneLoadBalancer`, and it
+gives `FAIL` for an endpoint that is private alone.
+[api-server-reach.sh](../../development/live-runs.md#api-server-reachsh) gives
+the checks.
 
 ## A cluster on GCP
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The API server of a cluster behind an internal load balancer (#1117): does Palette build such a
-# cluster? `api-endpoint-reach` and `azure-private-api-server` fail the entity before the build. Each
-# case creates one cluster through the API, from the clean body of its engine with one fault. It
-# watches the build, deletes the cluster, and reads the inventory of the cloud. The checks of the
+# cluster? `api-endpoint-reach` and `azure-private-api-server` failed the entity before the build.
+# Each case creates one cluster through the API, from the clean body of its engine with one fault.
+# It watches the build, deletes the cluster, and reads the inventory of the cloud. The checks of the
 # build record what they see, and expect no result: the two rules follow the result after the run.
 #
 #   examples/live/api-server-reach.sh BODIES
