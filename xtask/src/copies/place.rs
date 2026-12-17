@@ -109,8 +109,8 @@ const RUST_COMPARES: [&str; 4] = [
     "debug_assert_ne!",
 ];
 
-/// The macro of Rust that builds a JSON value. Its arguments are a JSON input in a test, and the
-/// key of each of its objects is a key of a document in each code.
+/// The macro of Rust that builds a JSON value. Its arguments are a JSON input in a test. The key of
+/// each of its objects is a key of a document in each code.
 const JSON_MACRO: &str = "json!";
 
 /// The keywords that stop the read of an operand, with the class of a literal after each one. A
@@ -383,8 +383,8 @@ fn is_key(frames: &[Frame], at: usize) -> bool {
 }
 
 /// True for the key of an object of a [`JSON_MACRO`] call, also of an object in an object:
-/// `json!({"key": value})`. The key is a key of a document, also in code that is no test, such as
-/// the key `message` of an answer of Palette that the stand-in writes. A value of the object keeps
+/// `json!({"key": value})`. The key is a key of a document, also in code that is no test. An
+/// example is the key `message` of an answer of Palette that the stand-in writes. A value of the object keeps
 /// the class of its place.
 fn is_json_key(frames: &[Frame], at: usize) -> bool {
     is_key(frames, at)

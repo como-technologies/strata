@@ -2,9 +2,9 @@
 //!
 //! The crate names each route in a const of its own that is not public. So this file names the
 //! route again, in one place. `tests/common/mod.rs` re-exports it for the tests. The libraries
-//! of `benches/` and `fuzz/`, the tests of `strata-preflight`, the test of the knurl adapter in
-//! `crates/strata-knurl/`, and the unit tests of `src/api/http.rs` include it with `#[path]`. So
-//! no second list of the routes exists.
+//! of `benches/` and `fuzz/`, the tests of `strata-preflight`, and the unit tests of
+//! `src/api/http.rs` include it with `#[path]`. So does the test of the knurl adapter. So no second
+//! list of the routes exists.
 //!
 //! The stand-in of `xtask/` builds the body of each error and the message of a denial with it, as
 //! the tests do. It also takes from it each route that it serves and that a helper here gives. So
@@ -489,8 +489,8 @@ pub fn pack_listing_route(name: &str) -> String {
     pack_page_route(Some(name), 0)
 }
 
-/// The page of the pack listing that starts at `offset`, with 100 packs at most: of the pack `name`,
-/// or of each pack with no name. strata asks for a page of one pack, and `api.sh` of the live example
+/// The page of the pack listing that starts at `offset`, with 100 packs at most. It lists the pack
+/// `name`, or each pack with no name. strata asks for a page of one pack, and `api.sh` of the live example
 /// asks for a page of each pack too.
 pub fn pack_page_route(name: Option<&str>, offset: usize) -> String {
     let filter = name
