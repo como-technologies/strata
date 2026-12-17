@@ -7647,23 +7647,51 @@ fn the_inventory_and_recovery_scripts_take_the_name_of_cluster_a_from_the_variab
     }
 }
 
+/// The start of the block of the provider `spectrocloud/spectrocloud` in `required_providers` of a
+/// module of the live example.
+const REQUIRED_PROVIDER: &str = "spectrocloud = {";
+/// The start of the block of the provider `spectrocloud/spectrocloud` in a lock file of OpenTofu.
+const LOCKED_PROVIDER: &str = "provider \"registry.opentofu.org/spectrocloud/spectrocloud\" {";
+/// The file of the module of `version-states.sh` that pins the provider.
+const VERSION_MODULE_MAIN: &str = "terraform-version/main.tf";
+
+/// The text that the block of the provider in `text` gives to `key`, with no quotes. `start` is
+/// the start of the block: [`REQUIRED_PROVIDER`] or [`LOCKED_PROVIDER`].
+fn provider_setting(text: &str, start: &str, key: &str) -> Option<String> {
+    let block = text.split(start).nth(1)?.split('}').next()?;
+    block
+        .lines()
+        .find_map(|l| assigned(l, key))
+        .map(|value| value.trim_matches('"').to_string())
+}
+
 /// The test reads the version of the provider `spectrocloud/spectrocloud` in `terraform/`,
 /// `terraform-platform/`, and `terraform-version/`, and in each lock file that the repository
 /// holds. It also reads the section of the provider in `live-runs.md`.
 #[test]
 fn each_module_of_the_live_example_pins_the_provider_version_that_live_runs_md_names() {
-    let required = "spectrocloud = {";
-    let locked = "provider \"registry.opentofu.org/spectrocloud/spectrocloud\" {";
     let pins = [
-        ("terraform/versions.tf", required, "version"),
-        ("terraform-platform/versions.tf", required, "version"),
-        ("terraform-version/main.tf", required, "version"),
-        ("terraform/.terraform.lock.hcl", locked, "version"),
-        ("terraform/.terraform.lock.hcl", locked, "constraints"),
-        ("terraform-platform/.terraform.lock.hcl", locked, "version"),
+        ("terraform/versions.tf", REQUIRED_PROVIDER, "version"),
+        (
+            "terraform-platform/versions.tf",
+            REQUIRED_PROVIDER,
+            "version",
+        ),
+        (VERSION_MODULE_MAIN, REQUIRED_PROVIDER, "version"),
+        ("terraform/.terraform.lock.hcl", LOCKED_PROVIDER, "version"),
+        (
+            "terraform/.terraform.lock.hcl",
+            LOCKED_PROVIDER,
+            "constraints",
+        ),
         (
             "terraform-platform/.terraform.lock.hcl",
-            locked,
+            LOCKED_PROVIDER,
+            "version",
+        ),
+        (
+            "terraform-platform/.terraform.lock.hcl",
+            LOCKED_PROVIDER,
             "constraints",
         ),
     ];
@@ -7671,19 +7699,8 @@ fn each_module_of_the_live_example_pins_the_provider_version_that_live_runs_md_n
         .iter()
         .map(|(file, start, key)| {
             let text = std::fs::read_to_string(live_script(file)).unwrap();
-            let block = text
-                .split(start)
-                .nth(1)
-                .unwrap_or_else(|| panic!("{file} has no {start:?}"))
-                .split('}')
-                .next()
-                .unwrap();
-            block
-                .lines()
-                .find_map(|l| assigned(l, key))
+            provider_setting(&text, start, key)
                 .unwrap_or_else(|| panic!("{file} gives no {key} to the provider"))
-                .trim_matches('"')
-                .to_string()
         })
         .collect();
     let version = &found[0];
@@ -7696,6 +7713,90 @@ fn each_module_of_the_live_example_pins_the_provider_version_that_live_runs_md_n
         section.contains(&format!("pins the Spectro Cloud provider at {version}.")),
         "{section}"
     );
+}
+
+/// A `tofu` that keeps the lock file of a module as `tofu init` does. `init` refuses a lock file of
+/// another version than `$FAKE_PIN` with exit 1, unless the command has `-upgrade`. Then it writes
+/// `$FAKE_PIN` in the lock file that the test gives the module. `output -json` prints
+/// `$FAKE_OUTPUTS`, and each other command passes with no output. It logs each command to
+/// `$FAKE_TOFU_LOG`.
+const FAKE_TOFU_LOCK: &str = r#"#!/usr/bin/env bash
+echo "$*" >> "$FAKE_TOFU_LOG"
+lock=${1#-chdir=}/.terraform.lock.hcl
+case "${2-}" in
+  output) [ "${3-}" != -json ] || cat "$FAKE_OUTPUTS" ;;
+  init)
+    locked=$(sed -n 's/^  version *= "\(.*\)"$/\1/p' "$lock")
+    if [ "$locked" != "$FAKE_PIN" ] && [[ " $* " != *" -upgrade "* ]]; then
+      echo "Error: the locked provider $locked does not match the version constraint $FAKE_PIN" >&2
+      exit 1
+    fi
+    sed -E 's/^(  (version|constraints) *= )".*"$/\1"'"$FAKE_PIN"'"/' "$lock" > "$lock.new"
+    mv "$lock.new" "$lock"
+    ;;
+esac
+"#;
+
+/// #1155: Git ignores the lock file of `terraform-version/`, so a lab keeps the lock file of its
+/// last run. After a change of the pin, that file holds an older version of the provider. The
+/// stand-in refuses it to a plain `tofu init`, as `tofu` does. `version-states.sh` gets past its
+/// `tofu init` and applies, and the lock file then holds the version that the module pins.
+#[test]
+fn version_states_sh_installs_the_pinned_provider_over_a_lock_file_of_an_older_version() {
+    let pin = provider_setting(
+        &std::fs::read_to_string(live_script(VERSION_MODULE_MAIN)).unwrap(),
+        REQUIRED_PROVIDER,
+        "version",
+    )
+    .expect("the module pins the provider");
+    let older = "0.1.0";
+    assert_ne!(pin, older);
+
+    let mut stage = Stage::new(serde_json::json!({"project_uid": "p-1", "cluster_uid": "c-a"}));
+    let tfvars = stage.path("terraform.tfvars");
+    std::fs::write(&tfvars, "palette_project = \"lab\"\n").unwrap();
+    stage.env("TFVARS", tfvars.to_str().unwrap());
+    stage.env("FAKE_PIN", &pin);
+    stage.command("tofu", FAKE_TOFU_LOCK);
+    let live = stage.copy_live();
+    executable(&live.join("baseline.sh"), "#!/usr/bin/env bash\nexit 0\n");
+    let module = live
+        .join(VERSION_MODULE_MAIN)
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    std::fs::create_dir_all(&module).unwrap();
+    let lock = module.join(".terraform.lock.hcl");
+    std::fs::write(
+        &lock,
+        format!(
+            "{LOCKED_PROVIDER}\n  version     = \"{older}\"\n  constraints = \"{older}\"\n}}\n"
+        ),
+    )
+    .unwrap();
+    let locked = |key: &str| {
+        provider_setting(
+            &std::fs::read_to_string(&lock).unwrap(),
+            LOCKED_PROVIDER,
+            key,
+        )
+    };
+
+    let plain = Command::new(stage.path("bin/tofu"))
+        .arg(format!("-chdir={}", module.display()))
+        .args(["init", "-input=false"])
+        .env("FAKE_PIN", &pin)
+        .env("FAKE_TOFU_LOG", stage.path("plain.log"))
+        .output_locked()
+        .unwrap();
+    assert_eq!(plain.status.code(), Some(1), "{}", text(&plain.stderr));
+    assert_eq!(locked("version").as_deref(), Some(older));
+
+    let (_, steps) = stage.run("version-states.sh", &[]);
+    passed(&steps, &["init", "apply-1"]);
+    for key in ["version", "constraints"] {
+        assert_eq!(locked(key).as_deref(), Some(pin.as_str()), "{key}");
+    }
 }
 
 /// The scripts name the registry of the lab with `public_repo` in `lib.sh`, and OpenTofu makes the
@@ -11685,6 +11786,39 @@ fn lab_stage() -> Stage {
     std::fs::create_dir_all(&repo).unwrap();
     init_repo(&repo);
     stage
+}
+
+/// #1155: `loop.sh 4` resumes the run in `OUT`. The test runs it with `OUT` not set, and with an
+/// `OUT` that holds no `repo/` of stages 1 to 3. The script stops with exit 2, and the message names
+/// `OUT`. It makes no folder of a run, reads no output of OpenTofu, and calls no strata.
+#[test]
+fn loop_sh_refuses_a_stage_above_1_when_out_holds_no_repo_of_the_stages_before_it() {
+    for (out, says) in [
+        (
+            None,
+            "loop: FROM_STAGE 4 resumes the run in OUT, and OUT is not set; ",
+        ),
+        (
+            Some("out"),
+            "loop: FROM_STAGE 4 resumes the run in OUT, and OUT holds no repo/ of stages 1 to 3: ",
+        ),
+    ] {
+        let mut stage = lab_stage();
+        std::fs::remove_dir_all(stage.path("out/repo")).unwrap();
+        let live = stage.copy_live();
+        // the script reads an empty OUT as OUT not set
+        let out = out.map_or(String::new(), |rel| stage.path(rel).display().to_string());
+        stage.env("OUT", &out);
+        let (o, steps) = stage.run("loop.sh", &["4"]);
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(2), "{out:?}: {err}");
+        assert!(err.contains(says), "{out:?}: {err}");
+        assert!(check_ids(&steps).is_empty(), "{out:?}: {steps}");
+        assert!(!live.join("runs").exists(), "{out:?}: a folder of a run");
+        for log in ["tofu.log", "strata/calls"] {
+            assert!(!stage.path(log).exists(), "{out:?}: {log}");
+        }
+    }
 }
 
 #[test]

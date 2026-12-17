@@ -718,8 +718,9 @@ live example only through a release of the provider that uses it. Do these steps
    `tofu get` installs the modules of `terraform-platform/`. Without them, `tofu providers lock`
    stops with "This module is not yet installed".
 5. In `terraform/` and `terraform-platform/`, run `tofu init -backend=false -lockfile=readonly`.
-   Git ignores the lock file of `terraform-version/`, so there run `tofu init -backend=false`, which
-   writes it. Then run `tofu validate` in each module.
+   Git ignores the lock file of `terraform-version/`, so there run
+   `tofu init -backend=false -upgrade`. It writes the lock file, also over a lock file of the
+   version before, which a plain `tofu init` refuses. Then run `tofu validate` in each module.
 6. List the facts that the release can change, and their live checks, in
    [The release of the provider](./live-runs.md#the-release-of-the-provider). The live window of
    the lead runs them on the release. Then the page states each result.
