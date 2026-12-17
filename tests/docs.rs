@@ -4398,10 +4398,11 @@ fn the_section_of_release_0_27_0_gives_the_action_for_the_two_breaking_changes_o
 
     let rust_library = section(&page, "## The Rust library");
     assert!(
-        one_line(rust_library).contains("Thirteen sections list the changes that need action"),
-        "the section of the Rust library does not name thirteen sections"
+        one_line(rust_library).contains("Fourteen sections list the changes that need action"),
+        "the section of the Rust library does not name fourteen sections"
     );
     for anchor in [
+        "(#release-0410-changes-that-need-action)",
         "(#release-0400-changes-that-need-action)",
         "(#release-0390-changes-that-need-action)",
         "(#release-0380-changes-that-need-action)",
