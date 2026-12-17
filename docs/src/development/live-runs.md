@@ -1182,8 +1182,9 @@ that the case names can then leave the catalog. A case that fails shows that the
 route does not answer the check, and the rule stays. See
 [A check that a validate route answers](../reference/preflight-rules.md#a-check-that-a-validate-route-answers).
 
-One case expects the opposite result. The route takes the body of `pack-cloud-support`, so its
-two checks expect the verdict `passed` and no message.
+One case expects the opposite result. The body of `pack-cloud-support` holds an add-on profile
+of the cloud type `all`. The route takes it, so its two checks expect the verdict `passed` and no
+message.
 
 | Check | Expected exit | What it shows |
 |---|---|---|
@@ -1195,13 +1196,14 @@ two checks expect the verdict `passed` and no message.
 | `azure-ssh-key-empty`, `azure-ssh-key-empty-says` | 0 | #243: the route refuses an empty `sshKey` (`azure-ssh-key`). No result yet: the lab has no cloud account of Azure (#409). |
 | `pack-state-disabled`, `pack-state-deleted`, each with `-says` | 0 | #243: the route refuses a profile that holds a pack in the state `disabled` or `deleted` (`pack-state`). No live run can show it: Palette refuses a new profile with such a pack at the create, as the cases of [`route-bodies.sh`](#route-bodiessh) show. |
 | `profile-cloud-mismatch`, `profile-cloud-mismatch-says` | 0 | #243, #415: the route refuses a body with a profile of another cloud type with HTTP 500 and `ClusterProfilesNotSupported`. `palette-validate` gives the verdict `failed` with the message of Palette. The rule `profile-cloud-mismatch` has left the catalog. |
-| `pack-cloud-support`, `pack-cloud-support-says` | 0 | #415: the route takes a body with a pack version that does not list the cloud type. `palette-validate` passes and gives no message. So no route answers `pack-cloud-support`, and the rule stays in the catalog as a gap that preflight fills. |
+| `pack-cloud-support`, `pack-cloud-support-says` | 0 | #415: the body holds an add-on profile of the cloud type `all`, with a pack version that does not list the cloud type. The route takes the body. `palette-validate` passes and gives no message. Palette checks no pack of such a profile against a cloud. So `pack-cloud-support` gives no `FAIL` for the pack either (#1123). |
 | `cidr-overlap`, `cidr-overlap-says` | 0 | #816: the route refuses a body whose pod CIDR overlaps the CIDR of its VPC, with `K8SCidrOverlap`. `palette-validate` gives the verdict `failed` with the message of Palette, also when the status is `500`. A live run of the first body, with no subnet for the pools, failed both checks. The route refused that body with `RequiredParam` (#824). A live run of the body with the subnets passes both checks. |
 | `cidr-variable`, `cidr-variable-says` | 0 | #829: the route refuses a body whose pod CIDR comes from the variable `pod_cidr` of a profile, with `K8SCidrOverlap`. The body gives the variable a CIDR in the VPC. A live run passed. |
 | `cidr-variable-reports`, `cidr-variable-marks` | ?, 0 | #614, #829: `palette-validate` writes `report.md`, `report.json`, and `report.html` with `--out`. Each report holds `[value of pod_cidr]`, the mark of the variable, and not the value of the variable. `report.md` writes a `\` before each bracket of the mark, so there the check also takes `\[value of pod_cidr\]` (#916). A live run passed. |
 | `vsphere-static-ip-pool-empty`, `vsphere-static-ip-pool-dhcp`, each with `-says` | 0 | #243: the route refuses a static network with no `parentPoolUid`, and a static network on a DHCP cluster (`vsphere-static-ip-pool`). No result yet: the lab has no cloud account of vSphere (#409). |
 | `vsphere-controlplane-endpoint-no-host`, `edge-vip-multi-node-no-host`, each with `-says` | 0 | #243: the route refuses the type `VIP` with an empty host (`vsphere-controlplane-endpoint`, `edge-vip-multi-node`). No result yet: the lab has no cloud account of vSphere or Edge (#409). |
 | `vsphere-controlplane-endpoint-bad-domain`, `edge-vip-multi-node-bad-host`, each with `-says` | 0 | #1117: the route refuses a `ddnsSearchDomain` that is not a DNS name with `InvalidDNS` (`vsphere-controlplane-endpoint`). It refuses a VIP host that is not an IP address or a host name with `InvalidAddress` (`edge-vip-multi-node`). No result yet: the lab has no cloud account of vSphere or Edge (#409). |
+| `palette-validate-edge-bad-domain`, `palette-validate-edge-bad-domain-says` | 0 | #1123: the route of Edge refuses a `ddnsSearchDomain` that is not a DNS name with `InvalidDNS`. No rule copies the check, because `palette-validate` reports the refusal of the route. No result yet: the lab has no cloud account of Edge (#409). |
 | `azure-subnets-in-vnet-no-cidr`, `azure-subnets-in-vnet-no-cidr-says` | 0 | #243: the route refuses a `vnetName` with an empty `vnetCidrBlock` (`azure-subnets-in-vnet`). No result yet: the lab has no cloud account of Azure (#409). |
 | `ntp-servers-vsphere`, `ntp-servers-edge`, `ntp-servers-maas`, each with `-says` | 0 | #243: the route refuses a server that is not an address or a name (`ntp-servers`). No result yet: the lab has no cloud account of vSphere, Edge, or MAAS (#409). |
 
@@ -1292,20 +1294,21 @@ profile of each case above.
 
 ## api-server-reach.sh
 
-The script creates clusters, and the cloud bills each cluster until its delete. It asks whether
+The script creates a cluster, and the cloud bills the cluster until its delete. It asks whether
 Palette builds a cluster whose API server is behind an internal load balancer (#1117).
-`api-endpoint-reach` and `azure-private-api-server` failed such an entity before the build. Each
-case creates one cluster through the API, from the clean body of its engine with one fault. It
-watches the build, deletes the cluster, and reads the inventory of the cloud.
+`api-endpoint-reach` and `azure-private-api-server` failed such an entity before the build. A run
+makes the case of one engine: `aws`, `eks`, or `aks`. The case creates one cluster through the
+API, from the clean body of the engine with one fault. It watches the build, deletes the cluster,
+and reads the inventory of the cloud.
 
-It needs the key, a directory with the body of a create for each engine, and the cloud accounts
-that the bodies name. The AKS case needs a cloud account of Azure, which the lab does not have. A
-case whose body is not in the directory is skipped, and `steps.log` names it. The lab builds the
-profiles of one cloud at a time, so each engine needs its own run, with `just live-down` between
-the two runs.
+The lab builds the profiles of one cloud at a time, so each engine needs its own run, with
+`just live-down` between two runs. A run needs the key, a directory with the body of a create of
+its engine, and the cloud account that the body names. A run with no engine, another engine, or no
+body of its engine stops with exit `2` before the first request. The AKS case needs a cloud
+account of Azure, which the lab does not have.
 
 In a live window, the script runs after the checks that keep the baseline, and before the
-destructive ones. It builds its own clusters beside the lab and deletes them, so it needs no clean
+destructive ones. It builds its own cluster beside the lab and deletes it, so it needs no clean
 state. After the run, each rule follows the result: a case that reaches `Running` shows that its
 rule gives a wrong `FAIL`.
 

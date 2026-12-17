@@ -111,12 +111,16 @@ Strata does not send these refusals again either. `palette-validate` reads each
 one as the answer of the route, with the verdict `failed` and the message of
 Palette.
 
-The same live run shows what the route does not check. It takes a body with an
-add-on profile that holds a pack version that does not list the cloud type, and
-`palette-validate` passes. Palette refuses such a pack at the create. So no
-route answers this check before the create, and `pack-cloud-support` is a gap
-that preflight fills: see
-[The gaps that preflight fills](../../reference/preflight-rules.md#the-gaps-that-preflight-fills).
+The same live run shows that the route takes a body with an add-on profile of
+the cloud type `all` that holds a pack version that does not list the cloud
+type. `palette-validate` passes. Palette checks each pack against the cloud type
+of its own profile, and a profile of the cloud type `all` against no cloud. So
+the create takes such a pack too. The route and the create refuse a pack that
+does not support the cloud type of a profile of the cloud type of the cluster,
+with `PackNotSupported`. The create of that profile refuses the pack first. The
+code of Palette shows it; no live run shows it yet. `pack-cloud-support` follows
+this rule: see
+[The checks that wait for a call of the route](../../reference/preflight-rules.md#the-checks-that-wait-for-a-call-of-the-route).
 
 A live run on an EKS body shows the check of the AMI type of a pool. The route
 takes the clean body. It refuses the type `AL2_x86_64` with

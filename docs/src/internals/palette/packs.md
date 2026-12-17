@@ -531,6 +531,12 @@ support the cloud of the profile, with the code `PackNotSupported`. The rule:
   `all`, it supports each cloud. When one of them is `custom`, it supports each
   custom cloud: a cloud type that Palette does not know.
 
+The validate route and the create of a cluster make the same check on each
+profile. They read the cloud of the profile, and not the cloud of the cluster. So
+they take each pack of a profile of the cloud type `all`. The code of Palette
+shows it; a live run shows it for the validate route: see
+[The validate routes](./validate-routes.md#post-v1spectroclusterscloudtypevalidate).
+
 Strata uses this rule in each place that needs it: `strata packs --cloud`,
 `strata behind`, and the check of a candidate. That check runs before the
 create: see [The gaps that strata fills](profiles.md#the-gaps-that-strata-fills).

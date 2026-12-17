@@ -1,0 +1,56 @@
+{
+  "_base": "clean.json",
+  "_note": "an add-on profile of the cloud type all holds a pack version that does not list gcp: Palette checks the packs of such a profile against no cloud, and takes it",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "profiles": [
+          {
+            "uid": "prof-addon-all",
+            "packValues": [
+              {
+                "name": "nginx-aws",
+                "tag": "1.0.0",
+                "type": "spectro"
+              }
+            ],
+            "variables": []
+          }
+        ]
+      }
+    },
+    "profiles": [
+      {
+        "schema": "strata-snapshot/1",
+        "source": {
+          "uid": "prof-addon-all",
+          "name": "addon-stack",
+          "version": "1.0.0",
+          "cloudType": "all",
+          "type": "add-on"
+        },
+        "packs": [
+          {
+            "key": "addon/nginx-aws",
+            "layer": "addon",
+            "name": "nginx-aws",
+            "version": "1.0.0",
+            "tag": "1.0.0",
+            "packUid": "pk-addon-aws",
+            "registryUid": "5eecc89d0b150045ae661cef",
+            "valuesCanon": null
+          }
+        ]
+      }
+    ],
+    "packs": {
+      "pk-addon-aws": {
+        "name": "nginx-aws",
+        "layer": "addon",
+        "cloudTypes": [
+          "aws"
+        ]
+      }
+    }
+  }
+}

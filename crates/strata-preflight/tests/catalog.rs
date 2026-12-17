@@ -721,14 +721,66 @@ fn a_check_that_the_validate_route_answers_is_not_a_rule_of_the_catalog() {
     assert!(back.is_empty(), "a copy of the route is back: {back:?}");
 }
 
-/// A rule that no validate route answers stays in the catalog as a gap that preflight fills. Its
-/// note names the route that takes the fault (#415).
+/// The test reads the `what` of `pack-cloud-support`. It must name the code that refuses a pack,
+/// and the refusal of a profile of another cloud type. It must also name the body that the validate
+/// route takes: a profile of the cloud type `all` (#415).
 #[test]
-fn a_rule_that_the_cluster_validate_route_does_not_answer_says_so_in_its_note() {
+fn the_note_of_pack_cloud_support_names_the_answer_of_the_route_for_each_cloud_type_of_a_profile() {
     let catalog = catalog::builtin().unwrap();
     let rule = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
-    assert!(rule.what.contains("no route answers"), "{}", rule.what);
-    assert!(rule.what.contains("palette-validate"), "{}", rule.what);
+    let what = rule.what.split_whitespace().collect::<Vec<_>>().join(" ");
+    for needle in [
+        "`PackNotSupported`",
+        "the validate route takes such a body",
+        "A profile of the cloud type `all` is checked against no cloud",
+        "`ClusterProfilesNotSupported`",
+    ] {
+        assert!(what.contains(needle), "{needle}: {what}");
+    }
+}
+
+/// The test runs `pack-cloud-support` on the GCP fixture with an add-on profile of the cloud type
+/// `all` that holds a pack of AWS alone. Then it gives that profile the cloud type `aws`, `gcp`, and
+/// no cloud type.
+#[test]
+fn pack_cloud_support_reads_the_packs_of_a_profile_of_the_cloud_type_of_the_cluster_alone() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(PACK_CLOUD_SUPPORT).unwrap();
+    let jq = Jq::new();
+    for (cloud_type, fails) in [
+        (Some("all"), false),
+        (Some("aws"), false),
+        (Some("gcp"), true),
+        (None, true),
+    ] {
+        let mut doc = fixture::load(&fixture_path("gcp", "pack-no-gcp-addon-all.json")).unwrap();
+        let profile = doc["profiles"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|p| p["source"]["uid"] == "prof-addon-all")
+            .unwrap();
+        let source = profile["source"].as_object_mut().unwrap();
+        match cloud_type {
+            Some(cloud_type) => source.insert("cloudType".into(), serde_json::json!(cloud_type)),
+            None => source.remove("cloudType"),
+        };
+        let out = outcome_of(rule, doc, &jq);
+        if fails {
+            assert_eq!(
+                out.messages,
+                ["pack nginx-aws@1.0.0 of profile addon-stack supports aws, not gcp"],
+                "{cloud_type:?}"
+            );
+        } else {
+            assert_eq!(
+                out.verdict,
+                Verdict::Passed,
+                "{cloud_type:?}: {:?}",
+                out.messages
+            );
+        }
+    }
 }
 
 /// The fault is in the second item, not the first (#144). The cases are a profile that comes
@@ -1066,6 +1118,48 @@ fn the_quota_rules_count_the_vcpus_of_a_pool_from_the_cpu_that_palette_lists() {
         );
         assert_eq!(out.ran.requests().len(), 1, "{id}: one request of Palette");
         assert_eq!(out.ran.requests()[0].ran(), ran, "{id}");
+    }
+}
+
+/// The test runs `aws-quotas` on three fixtures. On AWS, a worker pool has the annotation
+/// `node-tenancy: dedicated-host`, and then the control plane pool also has the capacity type
+/// `spot`. On EKS, a worker pool has the annotation. Each row gives the vCPUs that the message
+/// must count, or none for a pass.
+#[test]
+fn aws_quotas_counts_a_spot_control_plane_on_aws_and_no_pool_on_dedicated_hosts() {
+    let catalog = catalog::builtin().unwrap();
+    let [aws_quotas, ..] = INSTANCE_TYPE_READERS;
+    let rule = catalog.rule(aws_quotas).unwrap();
+    for (fixture, expected) in [
+        ("aws/vcpu-quota-low-dedicated-host.json", None),
+        (
+            "aws/vcpu-quota-control-plane-spot.json",
+            Some(
+                "quota L-1216C47A in us-east-2 is 2.0, and the pools ask for 4 vCPUs: 1 x t3.xlarge",
+            ),
+        ),
+        (
+            "eks/vcpu-quota-low-dedicated-host.json",
+            Some(
+                "quota L-1216C47A in us-east-2 is 4.0, and the pools ask for 8 vCPUs: 2 x t3.xlarge",
+            ),
+        ),
+    ] {
+        let path = catalog::rules_dir().join("fixtures").join(fixture);
+        let out = outcome_of(rule, fixture::load(&path).unwrap(), &Jq::new());
+        match expected {
+            None => assert_eq!(
+                out.verdict,
+                Verdict::Passed,
+                "{fixture}: {:?}",
+                out.messages
+            ),
+            Some(text) => assert_eq!(
+                out.messages,
+                [format!("the on-demand vCPU {text}")],
+                "{fixture}"
+            ),
+        }
     }
 }
 
@@ -1489,9 +1583,9 @@ fn kms_fails_a_disabled_key_that_the_list_of_keys_holds() {
     }
 }
 
-/// `ssh-key-format` skips an SSH key that holds the marker `autogenerate`, in lower case, on
-/// vSphere alone. The vSphere routes skip the marker, and the Edge and MAAS routes refuse it with
-/// `SshKeyValidationFailure` (#1116). The rule fails the marker in another case on each engine.
+/// The test gives the clean fixture of vSphere, MAAS, and Edge an SSH key with the marker
+/// `autogenerate`, in lower case and in mixed case. `ssh-key-format` must pass the lower case
+/// marker on vSphere, and fail each other key with its message.
 #[test]
 fn ssh_key_format_skips_the_lower_case_marker_autogenerate_on_vsphere_alone() {
     const LOWER: &str = "ops:autogenerate:rsa:4096:";
@@ -1587,6 +1681,38 @@ fn skip_k8s_upgrade_notes_a_worker_pool_with_the_value_enabled_on_an_engine_that
     }
 }
 
+/// The test runs `maas-os-image` on three fixtures of a `generic-byoi` OS pack. The pack has the five
+/// image annotations of the pack of Spectro Cloud, no image annotation, or no annotation and no
+/// `osImageOverride`.
+#[test]
+fn maas_os_image_reads_the_image_annotations_of_generic_byoi_and_maps_no_release_for_it() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("maas-os-image").unwrap();
+    let jq = Jq::new();
+    let load = |file: &str| fixture::load(&fixture_path("maas", file)).unwrap();
+    let out = outcome_of(rule, load("byoi-annotations.json"), &jq);
+    assert_eq!(out.verdict, Verdict::Passed, "{:?}", out.messages);
+    let missing = "OS pack generic-byoi of profile maas-stack: the image annotations os_version, \
+                   os_spectro_version, k8s_version, k8s_spectro_version of the OS and Kubernetes \
+                   packs are missing or empty, so Palette names no image, and the cluster stops in \
+                   Provisioning with MissingPackImageAnnotations";
+    assert_eq!(
+        outcome_of(rule, load("byoi-no-annotations.json"), &jq).messages,
+        [missing]
+    );
+    let mut doc = load("byoi-no-annotations.json");
+    doc["profiles"][0]["packs"][0]["valuesCanon"]["pack"]["osImageOverride"] =
+        serde_json::json!("");
+    assert_eq!(
+        outcome_of(rule, doc, &jq).messages,
+        [
+            missing,
+            "OS pack generic-byoi of profile maas-stack lacks pack.osImageOverride: Palette refuses \
+             it with \"generic-byoi pack requires osImageOverride\""
+        ]
+    );
+}
+
 /// `maas-os-image` reads the image annotations of the OS and Kubernetes packs, as Palette does.
 /// It does not read the name or the version of the OS pack (#1117). With no document of the OS pack, the
 /// rule is `SKIP`. The message of `generic-byoi` names each missing value, as Palette does.
@@ -1664,7 +1790,8 @@ fn edge_two_node_finds_k3s_by_the_engine_annotation_of_a_pack_and_not_by_its_nam
         messages("two-node-k3s-name.json"),
         [format!(
             "no pack of the profiles has the annotation {ENGINE_ANNOTATION} with the value k3s \
-             (the Kubernetes pack is k3s-custom): Palette refuses the two-node cluster with \
+             (the Kubernetes pack is k3s-custom): the validate route refuses the two-node cluster \
+             with TwoNodeClusterPackMissing, and the create with ClusterCreationFailed, caused by \
              TwoNodeClusterPackMissing"
         )]
     );
@@ -1687,8 +1814,53 @@ fn edge_two_node_finds_k3s_by_the_engine_annotation_of_a_pack_and_not_by_its_nam
     assert_eq!(
         messages("two-node-off-worker-priority.json"),
         [
-            "twoNodeCandidatePriority is set on 1 host and isTwoNodeCluster is off: Palette refuses \
-          it with TwoNodeClusterNotEnabled"
+            "twoNodeCandidatePriority is set on 1 host and isTwoNodeCluster is off: the create \
+          refuses it with ClusterCreationFailed, caused by TwoNodeClusterNotEnabled"
+        ]
+    );
+}
+
+/// The test runs `edge-two-node` on the Edge fixtures of three control plane hosts and of two
+/// primary candidates. It also runs the rule on the clean two-node fixture with a priority on a
+/// worker host. Each message must name the code of the create, `ClusterCreationFailed`, and the
+/// code of its cause.
+#[test]
+fn edge_two_node_names_the_code_of_the_create_and_the_code_of_its_cause() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("edge-two-node").unwrap();
+    let jq = Jq::new();
+    let load = |file: &str| fixture::load(&fixture_path("edge", file)).unwrap();
+    assert_eq!(
+        outcome_of(rule, load("two-node-three-hosts.json"), &jq).messages,
+        [
+            "isTwoNodeCluster with 3 control plane hosts: the create refuses it with \
+             ClusterCreationFailed, caused by InvalidTwoNodeClusterNodeCount (\"Two-node cluster \
+             can only support two control-plane edge hosts\")"
+        ]
+    );
+    assert_eq!(
+        outcome_of(rule, load("two-node-two-primary.json"), &jq).messages,
+        [
+            "the two-node candidate priorities are primary, primary: Palette needs one primary and \
+             one secondary. The create refuses it with ClusterCreationFailed, caused by \
+             InvalidTwoNodeCandidatesPriority"
+        ]
+    );
+    let mut worker = load("two-node-clean.json");
+    worker["entity"]["spec"]["machinepoolconfig"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "cloudConfig": {"edgeHosts": [{"hostUid": "edge-host-w-1", "hostName": "w-1",
+                "twoNodeCandidatePriority": "secondary"}]},
+            "poolConfig": {"name": "worker-pool", "size": 1, "isControlPlane": false}
+        }));
+    assert_eq!(
+        outcome_of(rule, worker, &jq).messages,
+        [
+            "worker pool worker-pool sets twoNodeCandidatePriority: candidates are control plane \
+             hosts alone. The create refuses it with ClusterCreationFailed, caused by \
+             InvalidTwoNodeCandidates"
         ]
     );
 }
@@ -1826,6 +1998,106 @@ fn edge_overlay_cidr_reads_an_ipv6_cidr_and_names_the_refusal_of_an_ipv6_vip() {
           (EdgeNativeConfigNotSupported)"
         ]
     );
+}
+
+/// The test runs `palette-validate` and `edge-vip-multi-node` on the Edge fixture with a
+/// `ddnsSearchDomain` that is not a DNS name. The validate route of the fixture refuses it with
+/// `InvalidDNS`. Then it runs `edge-vip-multi-node` on the Edge fixture of the type `DDNS` with no
+/// host and no `ddnsSearchDomain`.
+#[test]
+fn palette_validate_reports_the_refusal_of_an_edge_search_domain_that_edge_vip_multi_node_does_not_copy()
+ {
+    let catalog = catalog::builtin().unwrap();
+    let jq = Jq::new();
+    let bad_domain = || fixture::load(&fixture_path("edge", "ddns-domain-bad.json")).unwrap();
+    let validate = catalog.rule("palette-validate").unwrap();
+    assert_eq!(
+        outcome_of(validate, bad_domain(), &jq).messages,
+        ["Palette refused the entity: InvalidDNS: Invalid dns name 'bad domain!'"]
+    );
+    let vip = catalog.rule("edge-vip-multi-node").unwrap();
+    let out = outcome_of(vip, bad_domain(), &jq);
+    assert_eq!(out.verdict, Verdict::Passed, "{:?}", out.messages);
+    let no_host = fixture::load(&fixture_path("edge", "ddns-no-host.json")).unwrap();
+    assert_eq!(
+        outcome_of(vip, no_host, &jq).messages,
+        [
+            "controlPlaneEndpoint.type is DDNS with no host and no ddnsSearchDomain: no route \
+             refuses it, and no live run shows what the build does with it yet"
+        ]
+    );
+}
+
+/// The test runs `edge-overlay-cidr` on the clean overlay fixture of Edge with each host and CIDR of
+/// the table. Many of them hold an IPv4-mapped IPv6 address. Each row gives the answer that the
+/// rule must give: a pass, or the message of one refusal.
+#[test]
+fn edge_overlay_cidr_reads_an_ipv4_mapped_ipv6_host_and_cidr_as_their_ipv4_address() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("edge-overlay-cidr").unwrap();
+    let jq = Jq::new();
+    let (pass, ipv6, invalid, outside) = ("", "ipv6", "invalid", "outside");
+    for (host, cidr, want) in [
+        ("::ffff:100.64.128.1", "100.64.128.0/18", pass),
+        ("::FFFF:6440:8001", "100.64.128.0/18", pass),
+        ("0:0:0:0:0:ffff:100.64.128.1", "100.64.128.0/18", pass),
+        ("0:0:0:0:0:ffff::", "0.0.0.0/30", pass),
+        ("::ffff:100.64.200.1", "100.64.128.0/18", outside),
+        ("100.64.128.1", "::ffff:100.64.128.0/114", pass),
+        ("::ffff:100.64.128.1", "::ffff:100.64.128.0/114", pass),
+        ("100.64.128.1", "::ffff:100.64.128.0/96", pass),
+        ("100.64.128.1", "::ffff:100.64.128.0/90", outside),
+        ("::ffff:0:100.64.128.1", "100.64.128.0/18", ipv6),
+        ("::1:ffff:100.64.128.1", "100.64.128.0/18", ipv6),
+        ("100.64.128.1", "::ffff:100.64.128.0/129", invalid),
+        ("100.64.128.1", "100.64.128.0/33", invalid),
+        ("100.64.128.1", "100.64.128.0/018", pass),
+        ("100.64.128.1", "1::2::3/64", invalid),
+        ("100.64.128.1", "300.64.128.0/18", invalid),
+    ] {
+        let mut doc = fixture::load(&fixture_path("edge", "overlay-clean.json")).unwrap();
+        let config = &mut doc["entity"]["spec"]["cloudConfig"];
+        config["controlPlaneEndpoint"]["host"] = serde_json::json!(host);
+        config["overlayNetworkConfiguration"]["cidr"] = serde_json::json!(cidr);
+        let out = outcome_of(rule, doc, &jq);
+        let message = match want {
+            "ipv6" => format!(
+                "controlPlaneEndpoint.host {host} is an IPv6 address: the validate route and the \
+                 create refuse an IPv6 control plane endpoint with the overlay network \
+                 (EdgeNativeConfigNotSupported)"
+            ),
+            "invalid" => format!(
+                "overlayNetworkConfiguration.cidr {cidr} is not a CIDR: Palette refuses the create \
+                 with InvalidCidr"
+            ),
+            "outside" => format!(
+                "controlPlaneEndpoint.host {host} is outside the overlay CIDR {cidr}: Palette \
+                 refuses the create with IPNotWithinCidrRange"
+            ),
+            _ => {
+                assert_eq!(
+                    out.verdict,
+                    Verdict::Passed,
+                    "{host} {cidr}: {:?}",
+                    out.messages
+                );
+                continue;
+            }
+        };
+        assert_eq!(out.messages, [message], "{host} {cidr}");
+    }
+}
+
+/// The test reads the engines of `api-endpoint-reach`, and asks the rule whether it applies to each
+/// engine of GCP and of AWS.
+#[test]
+fn api_endpoint_reach_names_aws_and_eks_alone() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule(API_ENDPOINT_REACH).unwrap();
+    assert_eq!(rule.engines, ["aws", "eks"]);
+    for (engine, applies) in [("aws", true), ("eks", true), ("gcp", false), ("gke", false)] {
+        assert_eq!(rule.applies_to(engine), applies, "{engine}");
+    }
 }
 
 /// `api-endpoint-reach` gives no `FAIL` for an EKS cluster with an internal

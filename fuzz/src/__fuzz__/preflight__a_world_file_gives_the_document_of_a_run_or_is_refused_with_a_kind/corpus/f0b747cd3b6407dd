@@ -1,0 +1,19 @@
+{
+  "_base": "byoi-clean.json",
+  "_note": "a generic-byoi OS pack with no image annotations: after the create, Palette names no image, and the cluster stops in Provisioning with MissingPackImageAnnotations",
+  "_patch": {
+    "packs": {
+      "pk-os-byoi": {
+        "name": "generic-byoi",
+        "layer": "os",
+        "cloudTypes": ["maas"],
+        "packValues": [
+          {
+            "packUid": "pk-os-byoi",
+            "annotations": {}
+          }
+        ]
+      }
+    }
+  }
+}

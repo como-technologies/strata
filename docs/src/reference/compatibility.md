@@ -1241,6 +1241,32 @@ field, a value, an input, or an option is in the sections above.
   - A script that reads each path as a path of the values must skip a path
     that starts with `manifests[name=`.
   - Release 0.40.0 named only the masked values in the values of a pack.
+- **Seven rules of `strata preflight` follow the code of Palette in more cases.** See
+  [A value that Palette reads](./preflight-rules.md#a-value-that-palette-reads).
+  - `pack-cloud-support` reads each pack against the cloud type of its profile, and skips a
+    profile of the cloud type `all`. So a pack of such a profile gives `PASS`. Before, it gave
+    `FAIL` when the pack did not list the cloud type of the cluster. The title of the rule is "Each
+    pack version supports the cloud type of its profile", and the owner of its fix is `none`. See
+    [The checks that wait for a call of the route](./preflight-rules.md#the-checks-that-wait-for-a-call-of-the-route).
+  - `edge-overlay-cidr` reads an IPv4-mapped IPv6 host, such as `::ffff:100.64.128.1`, as its
+    IPv4 address. Before, such a host gave `FAIL` with `EdgeNativeConfigNotSupported`. It reads an
+    IPv4-mapped CIDR with a prefix of 96 or more as an IPv4 range. A prefix that Palette does not
+    take, such as `/33` for IPv4, now gives `FAIL` with `InvalidCidr`.
+  - `aws-quotas` does not count an AWS pool with the annotation `node-tenancy: dedicated-host`. It
+    counts an AWS control plane pool with the capacity type `spot`. Before, it did the opposite
+    for both.
+  - `maas-os-image` reads the image annotations of a `generic-byoi` pack. Such a pack with no
+    image annotations gives `FAIL` with `MissingPackImageAnnotations`. Before, the rule read only
+    the three values of the pack.
+  - Each message of `edge-two-node` names `ClusterCreationFailed`, the code of the create, and the
+    code of its cause. The message of the k3s engine also names `TwoNodeClusterPackMissing` of the
+    validate route.
+  - `api-endpoint-reach` applies to AWS and EKS alone. Before, it named GCP and GKE too, and gave
+    `PASS` there.
+  - The message of `edge-vip-multi-node` for the type `DDNS` with no host says that no route
+    refuses it, and that no live run shows the build.
+  - `rules[].title`, `rules[].engines`, `rules[].check`, `rules[].what`, `rules[].fix`, and
+    `rules[].evidence` of `--rules --json` hold the new texts and programs.
 
 ### For a user of the CI drop-ins
 

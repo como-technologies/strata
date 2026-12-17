@@ -208,8 +208,8 @@ facts:
     rules:
       - palette-validate
 
-  # The fact preflight-gap-pack-cloud-support in preflight.yaml holds the pack that this route
-  # takes and that the create refuses.
+  # The fact preflight-pack-cloud-type-all in preflight.yaml holds the pack of a profile of the
+  # cloud type all that this route and the create take.
 
   - id: validate-create-variables
     kind: behavior

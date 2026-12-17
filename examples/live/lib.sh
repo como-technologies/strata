@@ -420,6 +420,28 @@ wait_running() {
   die "cluster $1 is not Running after an hour: $state; see $PWD/diagnostics"
 }
 
+# cluster_state UID: the state of the cluster UID in Palette, or `absent` when Palette gives no
+# document of the cluster
+cluster_state() {
+  local doc
+  doc=$("$live/api.sh" get "/v1/spectroclusters/$1" 2> /dev/null) || { echo absent; return; }
+  jq -r '.status.state // ""' <<<"$doc"
+}
+
+# wait_cluster_gone UID: wait up to forty minutes until Palette gives no document of the cluster
+# UID, or the document reports Deleted. Print each state on the way. Exit 1 when the cluster is not
+# gone.
+wait_cluster_gone() {
+  local state last=""
+  for _ in $(seq 1 80); do
+    state=$(cluster_state "$1")
+    [ "$state" = "$last" ] || { echo "$(date -u +%TZ) $state"; last=$state; }
+    case "$state" in absent | Deleted) return 0 ;; esac
+    sleep 30
+  done
+  return 1
+}
+
 # kube CLUSTER_UID ARGS...: run kubectl with ARGS inside the cluster, and print its output and its
 # errors, with a limit of 60 seconds. KUBE_TIMEOUT gives another limit in seconds. KUBE_STDERR=1
 # keeps the errors on standard error, so that a caller can read JSON. The kubeconfig lives in a

@@ -10073,6 +10073,7 @@ fn validate_route_sh_sends_each_fault_to_the_route_and_expects_a_refusal_that_na
         "edge-two-node-pxk",
         "azure-ssh-key-empty",
         "ntp-servers-edge",
+        "palette-validate-edge-bad-domain",
         "pack-cloud-support",
         CIDR_CASE,
     ] {
@@ -11171,10 +11172,10 @@ const REACH_CASES: [(&str, Cloud, &str); 3] = [
     ("aks-internal-lb", Cloud::Aks, "c-aks"),
 ];
 
-/// A stage for api-server-reach.sh with the clean bodies of `engines` in `bodies/`. Palette takes
+/// A stage for api-server-reach.sh with the clean body of each engine in `bodies/`. Palette takes
 /// each create, and gives the cluster the state `state`. After the delete of the cluster, it gives
 /// `Deleted` when `deletes` is true, and `state` when it is false.
-fn reach_stage(engines: &[Cloud], state: ClusterState, deletes: bool) -> Stage {
+fn reach_stage(state: ClusterState, deletes: bool) -> Stage {
     let mut stage = Stage::new(serde_json::json!({}));
     std::fs::create_dir_all(stage.path("bodies")).unwrap();
     stage.command("aws", FAKE_AWS);
@@ -11185,16 +11186,9 @@ fn reach_stage(engines: &[Cloud], state: ClusterState, deletes: bool) -> Stage {
     };
     let (state, after) = (state.as_str(), after.as_str());
     for (id, engine, uid) in REACH_CASES {
-        if !engines.contains(&engine) {
-            continue;
-        }
         let clean = serde_json::json!({"metadata": {"name": "clean"},
             "spec": {"cloudConfig": {"region": "us-east-2"}}});
-        std::fs::write(
-            stage.path(&format!("bodies/{}-clean.json", engine.as_str())),
-            clean.to_string(),
-        )
-        .unwrap();
+        std::fs::write(stage.path(&reach_body(engine)), clean.to_string()).unwrap();
         stage.route(
             &create_route(engine.as_str()),
             &serde_json::json!({ "uid": uid }).to_string(),
@@ -11217,11 +11211,20 @@ printf '{{"metadata": {{"uid": "{uid}"}}, "status": {{"state": "%s"}}}}' "$state
     stage
 }
 
-/// Run api-server-reach.sh on a stage of [`reach_stage`]. Gives the output, steps.log, and the stage.
-fn reach_run(engines: &[Cloud], state: ClusterState, deletes: bool) -> (Output, String, Stage) {
-    let stage = reach_stage(engines, state, deletes);
+/// The path of the clean body of `engine` in a stage of [`reach_stage`].
+fn reach_body(engine: Cloud) -> String {
+    format!("bodies/{}-clean.json", engine.as_str())
+}
+
+/// Run api-server-reach.sh for `engine` on a stage of [`reach_stage`]. Gives the output, steps.log,
+/// and the stage.
+fn reach_run(engine: Cloud, state: ClusterState, deletes: bool) -> (Output, String, Stage) {
+    let stage = reach_stage(state, deletes);
     let bodies = stage.path("bodies");
-    let (o, steps) = stage.run("api-server-reach.sh", &[bodies.to_str().unwrap()]);
+    let (o, steps) = stage.run(
+        "api-server-reach.sh",
+        &[engine.as_str(), bodies.to_str().unwrap()],
+    );
     (o, steps, stage)
 }
 
@@ -11238,16 +11241,17 @@ fn reach_verdicts<'a>(steps: &'a str, id: &str) -> Vec<(&'a str, i32)> {
         .collect()
 }
 
-/// The checks of each case, in order: what the rule answers, the create, the build, the delete,
-/// and the inventory. The first three judge nothing, because the rules follow their result after
-/// the run. A build that reaches `Running` gives 0.
+/// A run of the AWS engine and a run of the EKS engine, each on a stage with the body of each
+/// engine. The checks of the case of the run, in order: what the rule answers, the create, the
+/// build, the delete, and the inventory. The first three judge nothing, because the rules follow
+/// their result after the run. A build that reaches `Running` gives 0. The run sends no request
+/// for the case of another engine.
 #[test]
-fn api_server_reach_sh_builds_one_cluster_for_each_case_records_what_it_sees_and_deletes_it() {
+fn api_server_reach_sh_makes_the_case_of_its_engine_alone_records_what_it_sees_and_deletes_it() {
     let [pass, _, seen] = VERDICTS;
-    let (o, steps, stage) = reach_run(&[Cloud::Aws, Cloud::Eks], ClusterState::Running, true);
-    assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
-    let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
     for (id, engine, uid) in &REACH_CASES[..2] {
+        let (o, steps, stage) = reach_run(*engine, ClusterState::Running, true);
+        assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
         assert_eq!(
             reach_verdicts(&steps, id),
             [(seen, 1), (seen, 0), (seen, 0), (pass, 0), (pass, 0)],
@@ -11262,14 +11266,19 @@ fn api_server_reach_sh_builds_one_cluster_for_each_case_records_what_it_sees_and
                 "spec": {"cloudConfig": {"region": "us-east-2",
                     "controlPlaneLoadBalancer": "internal"}}})
         );
+        let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap();
         let delete = format!("DELETE {}\n", cluster_route(uid));
         assert!(calls.contains(&delete), "{calls}");
+        for (other, other_engine, other_uid) in REACH_CASES {
+            if other_engine == *engine {
+                continue;
+            }
+            assert!(reach_verdicts(&steps, other).is_empty(), "{steps}");
+            let create = create_route(other_engine.as_str());
+            assert!(!calls.contains(&format!("{create}\n")), "{calls}");
+            assert!(!calls.contains(&cluster_route(other_uid)), "{calls}");
+        }
     }
-    // the lab has no body of AKS: the case is named, and makes no request
-    let (aks, engine, _) = REACH_CASES[2];
-    assert!(steps.contains(&format!("skipped {aks}: no ")), "{steps}");
-    assert!(reach_verdicts(&steps, aks).is_empty(), "{steps}");
-    assert!(!calls.contains(&create_route(engine.as_str())), "{calls}");
 }
 
 /// The fault of the AKS case is an internal load balancer of the API server, the fault that
@@ -11280,7 +11289,7 @@ fn api_server_reach_sh_records_a_build_that_is_not_running_and_fails_on_a_delete
 {
     let [_, fail, seen] = VERDICTS;
     let (aks, engine, _) = REACH_CASES[2];
-    let (o, steps, stage) = reach_run(&[engine], ClusterState::Provisioning, false);
+    let (o, steps, stage) = reach_run(engine, ClusterState::Provisioning, false);
     assert_eq!(o.status.code(), Some(1), "{steps}{}", text(&o.stderr));
     assert_eq!(
         reach_verdicts(&steps, aks),
@@ -11301,14 +11310,70 @@ fn api_server_reach_sh_records_a_build_that_is_not_running_and_fails_on_a_delete
     );
 }
 
-/// The section of api-server-reach.sh in `live-runs.md` names each check that a run of the three
-/// cases makes, and no other check.
+/// A run takes one engine of the cases and the directory of the bodies. Each other set of arguments
+/// stops the run with exit 2, and sends no request. Such a set has no engine, the directory alone,
+/// an engine with no case, two engines, or no body of the engine.
+#[test]
+fn api_server_reach_sh_stops_before_a_request_without_one_engine_of_the_cases_and_its_body() {
+    let stage = reach_stage(ClusterState::Running, true);
+    let bodies = stage.path("bodies");
+    let bodies = bodies.to_str().unwrap();
+    let (aws, eks) = (Cloud::Aws.as_str(), Cloud::Eks.as_str());
+    std::fs::remove_file(stage.path(&reach_body(Cloud::Eks))).unwrap();
+    for args in [
+        vec![],
+        vec![bodies],
+        vec![aws],
+        vec![Cloud::Gcp.as_str(), bodies],
+        vec![aws, eks, bodies],
+        vec![eks, bodies],
+    ] {
+        let (o, steps) = stage.run("api-server-reach.sh", &args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {steps}");
+        assert!(check_ids(&steps).is_empty(), "{args:?}: {steps}");
+    }
+    let calls = std::fs::read_to_string(stage.path("curl.log")).unwrap_or_default();
+    assert_eq!(calls, "");
+}
+
+/// The test reads each live script. Each script that asks Palette to delete a cluster calls
+/// `wait_cluster_gone` of lib.sh, and only lib.sh defines it. No other script holds a loop of the
+/// forty minutes of the wait, 80 rounds of 30 seconds.
+#[test]
+fn each_live_script_that_deletes_a_cluster_waits_with_the_one_wait_of_lib_sh() {
+    let lib = "lib.sh";
+    let mut deleters = Vec::new();
+    for entry in std::fs::read_dir(live_script("")).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.extension().is_some_and(|e| e == "sh") {
+            continue;
+        }
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        let code = without_comments(&std::fs::read_to_string(&path).unwrap());
+        if code.contains("api.sh\" delete-cluster") {
+            assert!(code.contains("wait_cluster_gone \""), "{file}");
+            deleters.push(file.clone());
+        }
+        if file != lib {
+            assert!(!code.contains("wait_cluster_gone()"), "{file}");
+            assert!(!code.contains("seq 1 80"), "{file}");
+        }
+    }
+    deleters.sort();
+    assert_eq!(deleters, ["api-server-reach.sh", "cluster.sh"]);
+    assert!(code_of(&format!("examples/live/{lib}")).contains("wait_cluster_gone()"));
+}
+
+/// The section of api-server-reach.sh in `live-runs.md` names each check that the runs of the
+/// three engines make, and no other check.
 #[test]
 fn the_section_of_api_server_reach_sh_names_each_check_of_each_case() {
-    let engines = REACH_CASES.map(|(_, engine, _)| engine);
-    let (o, steps, _) = reach_run(&engines, ClusterState::Running, true);
-    assert_eq!(o.status.code(), Some(0), "{steps}");
-    let mut ran = check_ids(&steps);
+    let mut ran = Vec::new();
+    for (_, engine, _) in REACH_CASES {
+        let (o, steps, _) = reach_run(engine, ClusterState::Running, true);
+        assert_eq!(o.status.code(), Some(0), "{steps}");
+        ran.extend(check_ids(&steps).into_iter().map(str::to_string));
+    }
     ran.sort_unstable();
     let mut on_page = page_check_ids("api-server-reach.sh");
     on_page.sort();

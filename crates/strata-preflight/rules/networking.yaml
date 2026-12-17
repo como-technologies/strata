@@ -603,7 +603,7 @@ rules:
 
   - id: api-endpoint-reach
     title: The pilot can reach the API server of the cluster
-    engines: [aws, eks, gcp, gke]
+    engines: [aws, eks]
     tier: static
     severity: fail
     status: source
@@ -613,6 +613,9 @@ rules:
       A live run shows that an AWS cluster with an internal `controlPlaneLoadBalancer` stays
       `Provisioning`. An EKS cluster with the same field and a public endpoint gets to `Running`.
       So on EKS the check reads `endpointAccess` alone.
+
+      The API model of the cloud config of GCP and GKE holds no `controlPlaneLoadBalancer` and no
+      `endpointAccess`, so the rule names AWS and EKS alone.
     check:
       kind: static
       expr: |
@@ -966,6 +969,10 @@ rules:
       Palette must reach the API server. The check reads the load balancer fields, and the PCG
       annotation of the account when the world has one. For AKS, a private cluster with a custom
       `privateDNSZone` needs the name `private.<region>.azmk8s.io`.
+
+      No live run shows the build of an AKS cluster with an internal load balancer of the API
+      server yet: the lab has no cloud account of Azure. When the lab has one, a live run builds
+      such a cluster, and the rule follows its result.
     check:
       kind: static
       expr: |
@@ -1141,6 +1148,15 @@ rules:
       A host name has two labels or more, of lower-case letters, digits, and `-`. Its last label
       has two letters or more, or starts with `xn--`. A first label of digits alone must be part of
       an IPv4 address.
+
+      The check gives `FAIL` for the type `DDNS` with no host and no `ddnsSearchDomain`. No route
+      refuses such an endpoint, and no live run shows what the build does with it yet. A live run
+      on Edge decides this part: the rule follows its result, or names strata as the owner.
+
+      For each type, the validate route and the create refuse a `ddnsSearchDomain` that is not a
+      DNS name with `InvalidDNS`. The route answers before the create, so the check does not copy
+      it: `palette-validate` reports the refusal. The code of Palette shows it; no live run shows
+      it yet.
     check:
       kind: static
       expr: |
@@ -1160,7 +1176,7 @@ rules:
             | [ ( if (["VIP", "External", "DDNS"] | index($type)) == null then "controlPlaneEndpoint.type \($t) is not VIP, External, DDNS, or IP: the API refuses it" else empty end ),
                 ( if $type == "VIP" and $h == "" then "controlPlaneEndpoint.type is \($t | if . == "" then "empty" else . end) and the host is empty: the validate route and the create refuse it with ShouldNotBeEmpty, and kube-vip gets no address" else empty end ),
                 ( if $type == "VIP" and $h != "" and ($h | is_address | not) then "controlPlaneEndpoint.host \($h) is not an IPv4 address, an IPv6 address, or a host name: the validate route and the create refuse it with InvalidAddress" else empty end ),
-                ( if $type == "DDNS" and $h == "" and (($e.ddnsSearchDomain // "") == "") then "controlPlaneEndpoint.type is DDNS with no host and no ddnsSearchDomain" else empty end ) ]
+                ( if $type == "DDNS" and $h == "" and (($e.ddnsSearchDomain // "") == "") then "controlPlaneEndpoint.type is DDNS with no host and no ddnsSearchDomain: no route refuses it, and no live run shows what the build does with it yet" else empty end ) ]
           end
     fix:
       owner: palette
@@ -1174,6 +1190,8 @@ rules:
         note: kube-vip is disabled when the VIP is the address of the host, as in a single-node cluster
       - kind: source
         note: an empty type or IP becomes VIP; with the endpoint object there, the validate route and the create refuse an empty VIP host with ShouldNotBeEmpty, and a VIP host that is not an IPv4 address, an IPv6 address, or a host name with InvalidAddress; with no endpoint object, they check nothing
+      - kind: source
+        note: the validate route and the create refuse a ddnsSearchDomain of each type that is not a DNS name with InvalidDNS; no route refuses the type DDNS with no host and no ddnsSearchDomain
     tests:
       - fault: fixtures/edge/vip-no-host.json
         clean: fixtures/edge/clean.json
@@ -1181,6 +1199,8 @@ rules:
       - clean: fixtures/edge/vip-ipv6.json
       - fault: fixtures/edge/vip-bad-address.json
       - fault: fixtures/edge/vip-no-endpoint.json
+      - fault: fixtures/edge/ddns-no-host.json
+      - clean: fixtures/edge/ddns-domain-bad.json
 
   - id: edge-overlay-cidr
     title: The overlay network has a CIDR that holds the VIP
@@ -1199,21 +1219,42 @@ rules:
       Palette also parses an IPv6 CIDR. An IPv4 host is outside such a range. The validate route
       and the create refuse an IPv6 host with the overlay network: `EdgeNativeConfigNotSupported`.
       The code of Palette shows it; no live run shows it yet.
+
+      Palette reads an IPv4-mapped IPv6 address, such as `::ffff:100.64.128.1`, as its IPv4
+      address. So such a host gets no `EdgeNativeConfigNotSupported`, and the check compares its
+      IPv4 address with the range. An IPv4-mapped CIDR with a prefix of 96 or more is the IPv4
+      range of the last 32 bits. The code of Palette shows it; no live run shows it yet.
     check:
       kind: static
       expr: |
+        def from_dec: explode | reduce .[] as $c (0; . * 10 + $c - 48);
+        def from_hex: ascii_downcase | explode | reduce .[] as $c (0; . * 16 + (if $c >= 97 then $c - 87 else $c - 48 end));
+        def ipv6_groups:
+          (if test("\\.") then (split(":") | last) else null end) as $v4
+          | (if $v4 == null then . else .[0:(length - ($v4 | length))] + "0:0" end)
+          | split("::") | map(if . == "" then [] else split(":") | map(from_hex) end)
+          | (if length == 2 then .[0] + [range(8 - (.[0] | length) - (.[1] | length)) | 0] + .[1] else .[0] end)
+          | if $v4 == null then . else .[0:6] + ($v4 | split(".") | map(tonumber) | [.[0] * 256 + .[1], .[2] * 256 + .[3]]) end;
+        def unmapped:
+          if is_ipv6 then ipv6_groups as $g
+            | if $g[0:6] == [0, 0, 0, 0, 0, 65535] then "\($g[6] / 256 | floor).\($g[6] % 256).\($g[7] / 256 | floor).\($g[7] % 256)" else . end
+          else . end;
+        def cidr:
+          split("/") as $p
+          | if ($p | length) != 2 or ($p[1] | test("^[0-9]+$") | not) then null
+            elif ($p[0] | is_ipv4) then (if ($p[1] | from_dec) <= 32 then { v4: true, address: $p[0], prefix: ($p[1] | from_dec) } else null end)
+            elif ($p[0] | is_ipv6) then (($p[1] | from_dec) as $n | ($p[0] | unmapped) as $a
+              | if $n > 128 then null elif $n >= 96 and $a != $p[0] then { v4: true, address: $a, prefix: ($n - 96) } else { v4: false } end)
+            else null end;
         def ip2n: split(".") | map(tonumber) | reduce .[] as $o (0; . * 256 + $o);
-        def net: split("/") | { n: (.[0] | ip2n), p: (.[1] | tonumber) };
-        def inside($outer): (net) as $i | ($outer | net) as $o | ($i.p >= $o.p) and (($i.n / pow(2; 32 - $o.p) | floor) == ($o.n / pow(2; 32 - $o.p) | floor));
-        def is_cidr: test("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$");
-        def is_ipv6_cidr: contains(":") and test("^[0-9A-Fa-f:.]+/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$");
-        def is_ip: test("^([0-9]{1,3}\\.){3}[0-9]{1,3}$");
-        (.entity.spec.cloudConfig.overlayNetworkConfiguration.cidr // "") as $cidr | (.entity.spec.cloudConfig.controlPlaneEndpoint.host // "") as $h
-        | if (($cidr | is_cidr) or ($cidr | is_ipv6_cidr) | not) then ["overlayNetworkConfiguration.cidr \($cidr) is not a CIDR: Palette refuses the create with InvalidCidr"]
+        def inside($c): (ip2n / pow(2; 32 - $c.prefix) | floor) == ($c.address | ip2n / pow(2; 32 - $c.prefix) | floor);
+        (.entity.spec.cloudConfig.overlayNetworkConfiguration.cidr // "") as $cidr | ($cidr | cidr) as $c
+        | (.entity.spec.cloudConfig.controlPlaneEndpoint.host // "") as $h | ($h | unmapped) as $a
+        | if $c == null then ["overlayNetworkConfiguration.cidr \($cidr) is not a CIDR: Palette refuses the create with InvalidCidr"]
           elif $h == "" then ["the overlay network is on and controlPlaneEndpoint.host is empty: Palette checks the host against the CIDR and refuses an empty one; the first address of \($cidr) is the overlay VIP"]
-          elif ($h | contains(":")) then ["controlPlaneEndpoint.host \($h) is an IPv6 address: the validate route and the create refuse an IPv6 control plane endpoint with the overlay network (EdgeNativeConfigNotSupported)"]
-          elif ($h | is_ip | not) then ["controlPlaneEndpoint.host \($h) is not an IP, and the overlay check needs one inside \($cidr)"]
-          elif ($cidr | is_ipv6_cidr) or ("\($h)/32" | inside($cidr) | not) then ["controlPlaneEndpoint.host \($h) is outside the overlay CIDR \($cidr): Palette refuses the create with IPNotWithinCidrRange"]
+          elif ($a | contains(":")) then ["controlPlaneEndpoint.host \($h) is an IPv6 address: the validate route and the create refuse an IPv6 control plane endpoint with the overlay network (EdgeNativeConfigNotSupported)"]
+          elif ($a | is_ipv4 | not) then ["controlPlaneEndpoint.host \($h) is not an IP, and the overlay check needs one inside \($cidr)"]
+          elif ($c.v4 | not) or ($a | inside($c) | not) then ["controlPlaneEndpoint.host \($h) is outside the overlay CIDR \($cidr): Palette refuses the create with IPNotWithinCidrRange"]
           else [] end
     fix:
       owner: palette
@@ -1223,6 +1264,8 @@ rules:
         note: with the overlay on, Palette tests that controlPlaneEndpoint.host is inside the CIDR; it returns InvalidCidr and IPNotWithinCidrRange
       - kind: source
         note: Palette parses an IPv6 CIDR, and the validate route and the create refuse an IPv6 control plane endpoint with the overlay network with EdgeNativeConfigNotSupported
+      - kind: source
+        note: Palette reads an IPv4-mapped IPv6 host as its IPv4 address, and an IPv4-mapped CIDR with a prefix of 96 or more as the IPv4 range of the last 32 bits
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/edge/networking/vxlan-overlay/
         note: the first IP address in the overlay CIDR range is the overlay VIP; the range cannot change after the create
@@ -1232,6 +1275,7 @@ rules:
       - fault: fixtures/edge/overlay-bad-cidr.json
       - fault: fixtures/edge/overlay-ipv6-cidr.json
       - fault: fixtures/edge/overlay-ipv6-vip.json
+      - clean: fixtures/edge/overlay-mapped-vip.json
 
   - id: edge-host-nic
     title: The NIC of an edge host exists, and a host with two NICs has a static IP or the overlay
@@ -1327,7 +1371,12 @@ rules:
       mapping is for the datacenter and the network of the control plane pool. With none, the
       create fails with `MissingDDnsMapping`. A `ddnsSearchDomain` that differs from the mapping
       fails with `InvalidDDNSSearchDomain`. `GET /v1/users/assets/vsphere/dnsMapping` gives the
-      mapping, and the reproduce line reads it. The docs say DHCP needs Dynamic DNS.
+      mapping, and the reproduce line reads it. The docs say DHCP needs Dynamic DNS. The code of
+      Palette shows the two refusals; no live run shows them yet.
+
+      No live run shows the answer of the mapping route for a missing mapping yet, so the check
+      does not call the route. When a live run shows that answer, a check of the Palette tier calls
+      the route before the create.
     check:
       kind: static
       expr: |
