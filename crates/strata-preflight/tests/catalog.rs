@@ -1128,7 +1128,8 @@ fn the_quota_rules_count_the_vcpus_of_a_pool_from_the_cpu_that_palette_lists() {
 #[test]
 fn aws_quotas_counts_a_spot_control_plane_on_aws_and_no_pool_on_dedicated_hosts() {
     let catalog = catalog::builtin().unwrap();
-    let rule = catalog.rule("aws-quotas").unwrap();
+    let [aws_quotas, ..] = INSTANCE_TYPE_READERS;
+    let rule = catalog.rule(aws_quotas).unwrap();
     for (fixture, expected) in [
         ("aws/vcpu-quota-low-dedicated-host.json", None),
         (
