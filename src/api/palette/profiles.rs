@@ -436,7 +436,8 @@ impl<A: PaletteApi> Palette<A> {
     ///
     /// # Errors
     ///
-    /// The error of the first request that fails.
+    /// The error of the first request that fails. [`Error::Serialize`] when the parser cannot read
+    /// the values of a pack with a password field of its schema.
     pub fn fetch_profile(&self, uid: &str, progress: &Progress) -> Result<RawProfile> {
         progress.note(&format!("fetching profile {uid}"));
         let profile = self.profile_document(uid)?;

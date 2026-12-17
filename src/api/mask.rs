@@ -2,13 +2,13 @@
 //!
 //! The schema of a pack can give a value the format `password`. Strata writes `********` over each
 //! such value of each pack that a record holds: see [`schema`]. So a record and a saved answer hold
-//! no clear secret. Strata also writes the mask over each password in the values of a
-//! cluster group that a record or a saved answer keeps. It writes the same mask over each password
-//! in the values of each pack: see [`packs`]. It also writes it over the console address of a pack
-//! of virtual machines: see [`console`]. It writes it over each value of a Secret in the content of
-//! a manifest too: see [`manifests`]. When a YAML text can hold an alias, each mask also covers
-//! each copy of a masked value: see [`aliases`]. Each mask that reads keys refuses a text that can
-//! hold the tag of binary data: see [`binary`].
+//! no clear secret. Strata also writes the mask over each password in the values of a cluster
+//! group that a record or a saved answer keeps. It writes the same mask over each password in the
+//! values of each pack: see [`packs`]. It also writes it over the console address of a pack of
+//! virtual machines: see [`console`]. It writes it over each value of a Secret in the content of a
+//! manifest too: see [`manifests`]. When a YAML text can hold an alias, each mask also covers each
+//! copy of a masked value: see [`aliases`]. Each mask that reads keys refuses a text that can hold
+//! the tag of binary data: see [`binary`].
 //!
 //! The body of an error of an answer holds no copy of the API key: see [`mask_secret`].
 

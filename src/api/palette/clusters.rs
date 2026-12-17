@@ -115,6 +115,8 @@ impl<A: PaletteApi> Palette<A> {
     /// The error of the first request that fails. [`Error::ClusterNotFound`],
     /// [`Error::EdgeHostNotFound`], or [`Error::ClusterGroupNotFound`] when `id` is no uid and no
     /// name in the scope. The `NameAmbiguous` kind of the same object when two have the name.
+    /// [`Error::Serialize`] when the parser cannot read the values of a pack with a password field
+    /// of its schema.
     pub fn fetch_subject(
         &self,
         kind: SubjectKind,
@@ -348,7 +350,7 @@ impl<A: PaletteApi> Palette<A> {
     /// the uid of the copy.
     fn holder_raw(
         &self,
-        doc: Value,
+        mut doc: Value,
         progress: &Progress,
         read_copy: impl Fn(&str, &str, &str) -> Result<Value>,
     ) -> Result<RawCluster> {
@@ -365,7 +367,6 @@ impl<A: PaletteApi> Palette<A> {
         }
         let mut manifests = self.profile_manifests(&templates)?;
         own_manifests(&templates, read_copy, &mut manifests)?;
-        let mut doc = doc;
         self.mask_schema_of_cluster(&mut doc, &mut manifests, progress)?;
         Ok(RawCluster {
             manifests,
