@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use strata::config::KEY_VARS;
 use strata::diff::DIFF_SCHEMA;
 use strata::ops::{CHAIN_SCHEMA, VERIFY_SUMMARY_SCHEMA};
-use strata::render::palette_line;
+use strata::render::{Format, palette_line};
 use strata::snapshot::{SNAPSHOT_SCHEMA, Tier};
 
 use common::{
@@ -633,7 +633,15 @@ fn compare_with_full_shows_a_long_value_whole_and_without_it_cuts_the_value() {
         "{whole}"
     );
     assert!(!whole.contains("see --full"), "{whole}");
-    let markdown = run(&["compare", &fx.b, edited, "--full", "--format", "markdown"]).out;
+    let markdown = run(&[
+        "compare",
+        &fx.b,
+        edited,
+        "--full",
+        "--format",
+        Format::Markdown.as_str(),
+    ])
+    .out;
     assert!(
         markdown.contains(&format!("+ content: \"{long}\"\n")),
         "{markdown}"

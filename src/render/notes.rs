@@ -37,8 +37,8 @@ fn cross_kind_note(d: &Diff) -> Option<String> {
             ("B", "A")
         };
         return Some(format!(
-            "side {side} is a pack: side {other} and its root hold only the pack {} and the \
-             variables that its values use. No cluster makes this move, so no impact shows",
+            "side {side} is a pack version, so side {other} and its root hold only the pack {} and \
+             the variables that its values use. No cluster makes this move, so no impact shows",
             pack.name
         ));
     }

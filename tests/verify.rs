@@ -6152,13 +6152,13 @@ fn a_pack_beside_a_profile_compares_its_layer_alone_with_no_impact_and_exits_by_
         .iter()
         .find(|p| p.name == "kubernetes")
         .unwrap();
-    let pack_ref = format!("pack:kubernetes@{}", k8s.version);
+    let pack_ref = Ref::pack(None, "kubernetes", &k8s.version);
 
     // the registry gives the values of the profile: the layer is the pack
     let same = listed(serve_registry_for_b_with(dir.path(), |p| {
         p["values"].as_str().unwrap().into()
     }));
-    let pack = snapshot_of(&same, &pack_ref).unwrap();
+    let pack = snapshot_of_ref(&same, &pack_ref, "t0").unwrap();
     for (a, b) in [(&pack, &profile), (&profile, &pack)] {
         let d = ops::compare(a, b, "t1");
         let names: Vec<&str> = d.packs.iter().map(|p| p.name.as_str()).collect();
@@ -6169,7 +6169,7 @@ fn a_pack_beside_a_profile_compares_its_layer_alone_with_no_impact_and_exits_by_
 
     // the registry gives other values: one changed pack, with no impact
     let other = listed(serve_registry_for_b(dir.path()));
-    let pack = snapshot_of(&other, &pack_ref).unwrap();
+    let pack = snapshot_of_ref(&other, &pack_ref, "t0").unwrap();
     let d = ops::compare(&pack, &profile, "t1");
     assert_eq!(d.packs.len(), 1);
     assert_eq!(d.packs[0].status, strata::diff::Status::Changed);
@@ -6183,8 +6183,8 @@ fn a_pack_beside_a_profile_compares_its_layer_alone_with_no_impact_and_exits_by_
         .unwrap();
     assert!(
         text.contains(
-            "side A is a pack: side B and its root hold only the pack kubernetes and the \
-             variables that its values use. No cluster makes this move, so no impact shows"
+            "side A is a pack version, so side B and its root hold only the pack kubernetes and \
+             the variables that its values use. No cluster makes this move, so no impact shows"
         ),
         "{text}"
     );
@@ -6206,7 +6206,8 @@ fn a_pack_beside_a_profile_lists_only_the_variables_that_the_values_of_its_layer
         .unwrap();
     k8s.values = format!("{}\nid: \"{{{{.spectro.var.{used}}}}}\"\n", k8s.values);
     let api = listed(serve_registry_for_b(dir.path()));
-    let pack = snapshot_of(&api, &format!("pack:kubernetes@{}", k8s.version)).unwrap();
+    let pack_ref = Ref::pack(None, "kubernetes", &k8s.version);
+    let pack = snapshot_of_ref(&api, &pack_ref, "t0").unwrap();
     let d = ops::compare(&pack, &profile, "t1");
     let added: Vec<&str> = d
         .variables

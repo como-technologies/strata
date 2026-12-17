@@ -374,10 +374,13 @@ mod tests {
 
     #[test]
     fn a_value_that_becomes_a_variable_ends_with_the_mark_of_a_variable() {
-        let variable = "{{.spectro.var.cluster_id}}";
+        let (variable, other) = (
+            json!("{{.spectro.var.cluster_id}}"),
+            json!("{{.spectro.var.x}}"),
+        );
         let d = leaf_diff(
             &json!({"cluster": {"id": 0, "name": "{{ .spectro.var.name }}", "x": 1}}),
-            &json!({"cluster": {"id": variable, "name": "{{.spectro.var.other}}", "y": variable}}),
+            &json!({"cluster": {"id": variable, "name": other, "y": variable}}),
         );
         let lines: Vec<(String, String)> = d
             .iter()
@@ -391,15 +394,12 @@ mod tests {
             [
                 (
                     "cluster.id".to_string(),
-                    format!("\"{variable}\" ({FROM_VARIABLE})")
+                    format!("{variable} ({FROM_VARIABLE})")
                 ),
                 // a variable before and after, an added value, and a removed value have no mark
-                (
-                    "cluster.name".to_string(),
-                    "\"{{.spectro.var.other}}\"".to_string()
-                ),
+                ("cluster.name".to_string(), other.to_string()),
                 ("cluster.x".to_string(), "null".to_string()),
-                ("cluster.y".to_string(), format!("\"{variable}\"")),
+                ("cluster.y".to_string(), variable.to_string()),
             ]
         );
     }
