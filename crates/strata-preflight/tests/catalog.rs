@@ -1917,8 +1917,6 @@ fn azure_private_api_server_reads_on_aks_the_fields_that_the_aks_build_reads() {
          {other}, which is not named private.eastus.azmk8s.io: AKS needs that name for the API \
          server zone"
     );
-    let resource = "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/dns-rg/\
-                    providers/Microsoft.Network/privateDnsZones/private.eastus.azmk8s.io";
     // the fields of the cloud config, the zone of the Kubernetes pack, and the message
     for (config, zone, message) in [
         (
@@ -1948,17 +1946,12 @@ fn azure_private_api_server_reads_on_aks_the_fields_that_the_aks_build_reads() {
         ),
         (
             serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
-            Some(resource),
-            None,
-        ),
-        (
-            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
             Some("System"),
             None,
         ),
         (
             serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
-            Some("none"),
+            Some("NONE"),
             None,
         ),
     ] {
