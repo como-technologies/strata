@@ -1,0 +1,50 @@
+[package]
+name = "strata-tui"
+version = "0.41.0"
+edition = "2024"
+# The floor of the workspace: this crate uses the same `if let` chains as strata.
+rust-version.workspace = true
+description = "The terminal UI of strata: the answers of strata about Spectro Cloud Palette on screens, as k9s shows Kubernetes"
+license = "Apache-2.0"
+repository.workspace = true
+keywords = ["kubernetes", "spectrocloud", "palette", "tui", "drift"]
+categories = ["command-line-utilities", "development-tools"]
+# Only the package strata-palette goes to crates.io. A release ships this binary beside strata, and
+# `strata tui` runs it.
+publish = false
+
+[lib]
+name = "strata_tui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "strata-tui"
+path = "src/main.rs"
+
+[dependencies]
+# The Palette client, the commands, and their documents come from strata. This crate draws the
+# documents; strata never depends on it.
+strata = { path = "../..", package = "strata-palette" }
+clap = { version = "4", features = ["derive"] }
+# The screens. The backend of ratatui is crossterm, and this crate reads the keys with crossterm.
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+crossterm = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+# The same six lints as the root package: see "Comments" and "Errors" in
+# docs/src/development/code.md.
+[lints.clippy]
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+too_long_first_doc_paragraph = "deny"
+doc_markdown = "deny"
+unwrap_used = "deny"
+expect_used = "deny"

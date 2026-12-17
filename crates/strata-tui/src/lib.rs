@@ -1,0 +1,31 @@
+//! strata-tui shows the answers of strata on screens in a terminal, as `k9s` shows Kubernetes. A
+//! person moves between the screens with keys. `strata tui` and `strata` on a terminal run it.
+//!
+//! Each screen holds the document of a command of strata: the document that its `--json` prints.
+//! The screen draws that document, so the UI and the command always agree. The UI writes nothing
+//! to Palette, and its reads are the reads of the commands.
+//!
+//! The pieces:
+//!
+//! - [`read`]: the reads of a session. Each one runs a command through the library, and gives its
+//!   document with the arguments of the command.
+//! - [`app`]: the state of the UI, and what each key does to it. It makes no read: the binary runs
+//!   each read off the thread of the UI, and gives the answer back.
+//! - [`records`]: the screen `:records`, its rows, and the detail of a row.
+//! - [`draw`]: the frame and the views, with ratatui.
+//! - [`console`]: the terminal, which the UI gives back at the end and after a panic.
+//! - [`print`]: `--print SCREEN`, one screen with no UI.
+//! - [`failure`]: a read that failed, with the error code of Palette.
+//! - [`screen`]: the names of the screens.
+
+pub mod app;
+pub mod console;
+pub mod draw;
+pub mod failure;
+pub mod print;
+pub mod read;
+pub mod records;
+pub mod screen;
+
+/// The name of the tool, in the header and in each message.
+pub const TOOL_NAME: &str = "strata-tui";

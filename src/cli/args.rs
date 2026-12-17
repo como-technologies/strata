@@ -87,6 +87,8 @@ pub(crate) enum Cmd {
     /// pack version in a snapshot file, or each cluster of a tag: or filter: set in a directory
     #[command(after_help = SNAPSHOT_CLEAR_VALUES)]
     Snapshot(SnapshotArgs),
+    /// Open the terminal UI on the records; runs strata-tui
+    Tui(TuiArgs),
     /// Make sure that each record agrees with Palette now
     Verify(VerifyArgs),
 }
@@ -103,7 +105,11 @@ impl Cmd {
             Cmd::Report(a) => Some(&a.out),
             Cmd::SameRelease(a) => Some(&a.out),
             Cmd::Verify(a) => Some(&a.out),
-            Cmd::Candidate(_) | Cmd::Preflight(_) | Cmd::Schema { .. } | Cmd::Snapshot(_) => None,
+            Cmd::Candidate(_)
+            | Cmd::Preflight(_)
+            | Cmd::Schema { .. }
+            | Cmd::Snapshot(_)
+            | Cmd::Tui(_) => None,
         }
     }
 
@@ -120,7 +126,7 @@ impl Cmd {
         match self {
             Cmd::Candidate(a) => a.quiet.progress(),
             Cmd::Snapshot(a) => a.quiet.progress(),
-            Cmd::Preflight(_) | Cmd::Schema { .. } => Progress::silent(),
+            Cmd::Preflight(_) | Cmd::Schema { .. } | Cmd::Tui(_) => Progress::silent(),
             other => other
                 .out()
                 .map_or_else(Progress::silent, OutputArgs::progress),
@@ -529,6 +535,14 @@ pub(crate) struct PreflightArgs {
 }
 
 #[derive(Args)]
+#[command(disable_help_flag = true)]
+pub(crate) struct TuiArgs {
+    /// The arguments of strata-tui, as `strata-tui --help` lists them
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub(crate) args: Vec<std::ffi::OsString>,
+}
+
+#[derive(Args)]
 pub(crate) struct PacksArgs {
     /// The pack name, as the registry holds it
     pub(crate) name: String,
@@ -660,9 +674,10 @@ mod tests {
 
     /// The commands that read no Palette, so they take no project.
     ///
-    /// `preflight` runs `strata-preflight`, which reads the project from the environment.
+    /// `preflight` runs `strata-preflight`, which reads the project from the environment. `tui`
+    /// runs `strata-tui`, which takes the project of its own flags.
     /// `tests/projects.rs` keeps the same list, with `help`, which clap adds at the build.
-    const READS_NO_PALETTE: [&str; 3] = ["preflight", "report", "schema"];
+    const READS_NO_PALETTE: [&str; 4] = ["preflight", "report", "schema", "tui"];
 
     #[test]
     fn each_command_that_reads_palette_takes_one_project_by_uid_or_by_name() {

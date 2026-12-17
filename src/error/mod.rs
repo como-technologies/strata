@@ -589,8 +589,15 @@ fn take_again(schema: &str) -> &'static str {
 /// The reason that a record keeps for an answer of Palette that is an error:
 /// `HTTP <status>: <body>`. Palette ends a body with a newline, so the body comes with no blank
 /// at its ends.
-pub(crate) fn unread_reason(status: u16, body: &str) -> String {
+pub fn unread_reason(status: u16, body: &str) -> String {
     format!("HTTP {status}: {}", body.trim())
+}
+
+/// The HTTP status and the body of `reason`, a reason of the form of [`unread_reason`]. `None`
+/// for each other reason, such as the message of a request that did not complete.
+pub fn reason_answer(reason: &str) -> Option<(u16, &str)> {
+    let (status, body) = reason.strip_prefix("HTTP ")?.split_once(": ")?;
+    Some((status.parse().ok()?, body))
 }
 
 /// The words of `reason`, the reason that a record or a verdict keeps for a read that failed:
@@ -599,12 +606,8 @@ pub(crate) fn unread_reason(status: u16, body: &str) -> String {
 /// A reason of the form of [`unread_reason`] gives its status, then the code and the message of
 /// Palette, as the message of [`Error::Api`] gives them. Each other reason, such as the message of
 /// a request that did not complete, stays as it is.
-pub(crate) fn reason_words(reason: &str) -> String {
-    let answer = reason
-        .strip_prefix("HTTP ")
-        .and_then(|rest| rest.split_once(": "))
-        .filter(|(status, _)| status.parse::<u16>().is_ok());
-    match answer {
+pub fn reason_words(reason: &str) -> String {
+    match reason_answer(reason) {
         Some((status, body)) => format!("HTTP {status}: {}", answer_words(body)),
         None => reason.to_string(),
     }
@@ -694,7 +697,7 @@ impl Error {
     ///
     /// An answer of Palette that is an error gives `HTTP <status>: <body>`. Each other error gives
     /// its message. A text form gives the reason through [`reason_words`].
-    pub(crate) fn reason(&self) -> String {
+    pub fn reason(&self) -> String {
         match self {
             Error::Api { status, body, .. } => unread_reason(*status, body),
             e => e.to_string(),

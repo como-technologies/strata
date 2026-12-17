@@ -1,9 +1,10 @@
 [workspace]
-members = [".", "crates/strata-preflight", "crates/strata-report-endpoint", "xtask", "fuzz", "benches"]
+members = [".", "crates/strata-preflight", "crates/strata-tui", "crates/strata-report-endpoint", "xtask", "fuzz", "benches"]
 # The root package is the strata app: `cargo build` and `cargo test` at the root build it alone.
 # crates/ holds the other parts of strata, each in a folder with the name of its package:
 # strata-preflight is the second binary of the release, and another repository can depend on it by
-# name. strata-report-endpoint is a service on Cloud Run that no release carries. strata-knurl is
+# name. strata-tui is the third binary of the release, the terminal UI that `strata tui` runs.
+# strata-report-endpoint is a service on Cloud Run that no release carries. strata-knurl is
 # not a member: it builds on its own with `just adapter-test`, so strata never builds knurl.
 #
 # xtask/, fuzz/, and benches/ are the tools of the development, and no release carries them.

@@ -156,6 +156,8 @@ pub use crate::impl_closed_set;
 /// A [`ClosedSet`] is an enum that a document holds as text, so it needs serde and a schema. An
 /// enum that only names a word of Palette, such as the segment of a route, needs neither. The
 /// table is the one place that lists its values and their texts. No `match` repeats them.
+/// `crates/strata-tui/` uses the same macro, `strata::impl_texts`.
+#[macro_export]
 macro_rules! impl_texts {
     ($vis:vis $set:ident { $($variant:ident => $text:expr),+ $(,)? }) => {
         impl $set {
@@ -176,7 +178,7 @@ macro_rules! impl_texts {
         }
     };
 }
-pub(crate) use impl_texts;
+pub use crate::impl_texts;
 
 /// A value of the closed set `T` in a document that strata writes and reads.
 ///

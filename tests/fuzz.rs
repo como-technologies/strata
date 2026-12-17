@@ -397,16 +397,18 @@ fn a_diff_of_two_junk_records_answers() {
 }
 
 /// The commands that the fuzz run of the binary gives junk: each command that clap names, but
-/// `preflight`.
-///
-/// `preflight` runs another binary, `strata-preflight`, which has its own tests. Junk arguments
-/// must not start the checks of a cloud with the credentials of the machine.
+/// the commands of [`OTHER_BINARIES`].
 fn fuzz_commands() -> Vec<String> {
     common::command_names()
         .into_iter()
-        .filter(|name| name != "preflight")
+        .filter(|name| !OTHER_BINARIES.contains(&name.as_str()))
         .collect()
 }
+
+/// The commands that run another binary, which has its own tests. `preflight` runs
+/// `strata-preflight`: junk arguments must not start the checks of a cloud with the credentials
+/// of the machine. `tui` runs `strata-tui`, and junk arguments can open its UI.
+const OTHER_BINARIES: [&str; 2] = ["preflight", "tui"];
 
 /// One case of the fuzz run of the binary: `command` on `args`.
 ///
@@ -480,10 +482,19 @@ fn the_fuzz_run_gives_junk_to_each_command_that_clap_names() {
     // a parse that finds no command fails here, and not as a fuzz run with no command
     assert!(names.iter().any(|name| name == "compare"), "{names:?}");
     let commands = fuzz_commands();
-    for name in names.iter().filter(|name| *name != "preflight") {
+    for name in names
+        .iter()
+        .filter(|name| !OTHER_BINARIES.contains(&name.as_str()))
+    {
         assert!(commands.contains(name), "the fuzz run omits {name}");
     }
-    assert!(!commands.iter().any(|name| name == "preflight"));
+    for name in OTHER_BINARIES {
+        assert!(names.iter().any(|n| n == name), "clap names {name}");
+        assert!(
+            !commands.iter().any(|n| n == name),
+            "the fuzz run gives {name} no junk"
+        );
+    }
 }
 
 #[test]
