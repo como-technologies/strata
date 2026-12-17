@@ -1,0 +1,60 @@
+{
+  "_base": "clean.json",
+  "_note": "a private AKS cluster whose Kubernetes pack names the API server zone of its region",
+  "_patch": {
+    "entity": {
+      "spec": {
+        "cloudConfig": {
+          "apiServerAccessProfile": {
+            "enablePrivateCluster": true
+          }
+        }
+      }
+    },
+    "profiles": [
+      {
+        "source": {
+          "uid": "prof-aks-1"
+        },
+        "packs": [
+          {
+            "key": "os/ubuntu-aks",
+            "layer": "os",
+            "name": "ubuntu-aks",
+            "version": "1.0.0",
+            "tag": "1.0.0",
+            "packUid": "pk-os-aks",
+            "registryUid": "5eecc89d0b150045ae661cef",
+            "valuesCanon": null
+          },
+          {
+            "key": "k8s/kubernetes-aks",
+            "layer": "k8s",
+            "name": "kubernetes-aks",
+            "version": "1.32",
+            "tag": "1.32",
+            "packUid": "pk-k8s-aks",
+            "registryUid": "5eecc89d0b150045ae661cef",
+            "valuesCanon": {
+              "managedControlPlane": {
+                "apiServerAccessProfile": {
+                  "privateDNSZone": "private.eastus.azmk8s.io"
+                }
+              }
+            }
+          },
+          {
+            "key": "cni/cni-azure",
+            "layer": "cni",
+            "name": "cni-azure",
+            "version": "1.4.0",
+            "tag": "1.4.0",
+            "packUid": "pk-cni-aks",
+            "registryUid": "5eecc89d0b150045ae661cef",
+            "valuesCanon": null
+          }
+        ]
+      }
+    ]
+  }
+}

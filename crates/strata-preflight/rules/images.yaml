@@ -521,6 +521,13 @@ rules:
       `generic-byoi` image for its release, and the check does not map the name. The check reads
       the annotations of each OS pack. The code of Palette shows it; no live run shows it yet.
 
+      The build reads the form of `pack.osImageOverride` as it reads the annotation `imageId`.
+      First, it removes the prefix `<osName>/` from the value, with the same capital letters as
+      `pack.osName`. Then a value with no `/` names an image of MAAS, and each other value needs a
+      last part `<name>.tar.gz`, with no dot in `<name>`. If not, the build stops at the image step
+      with the event `ImageResolveFailed`. The check reads the form in the same way. The code of
+      Palette shows it; no live run shows it yet.
+
       The check reads the annotations in `packFacts`, so this part needs the key. The upload needs egress from the PCG to the image host; the reproduce lines
       read the boot resources of MAAS.
     check:
@@ -529,6 +536,8 @@ rules:
         def ubuntu: ["u-1804", "u-2004", "u-2204", "u-2404"];
         def image_of_annotations: ["imageId", "folder", "osName", "os_spectro_version", "sshUsername"];
         def has_image_annotations: . as $o | all(image_of_annotations[]; . as $a | $o | has($a));
+        def trimmed: sub("^\\s+"; "") | sub("\\s+$"; "");
+        def image_title: if contains("/") | not then . else (split("/") | last | split(".")) as $p | if ($p | length) == 3 and ($p[1:] | join(".")) == "tar.gz" then $p[0] else null end end;
         .packFacts as $f
         | [ .profiles[] | .source.name as $prof
             | ($f[([ .packs[] | select(.layer == "k8s") | .packUid ] | first) // ""].annotations // {}) as $k
@@ -538,12 +547,17 @@ rules:
                else [ ("os_version", "os_spectro_version") | select(($o[.] // "") == "") ] + [ ("k8s_version", "k8s_spectro_version") | select(($k[.] // "") == "") ] end) as $missing_image
             | ( if ($missing_image | length) > 0 then "OS pack \(.name) of profile \($prof): the image annotations \($missing_image | join(", ")) of the OS and Kubernetes packs are missing or empty, so Palette names no image, and the cluster stops in Provisioning with MissingPackImageAnnotations" else empty end ),
               ( if ((.name // "") | ascii_downcase) == "generic-byoi" then
-                  ((.valuesCanon.pack // {}) as $s | [ ("osImageOverride", "osName", "osVersion") | select(($s[.] // "") | strings | test("^\\s*$")) ]) as $missing
-                  | if ($missing | length) > 0 then "OS pack \(.name) of profile \($prof) lacks pack.\($missing | join(", pack.")): Palette refuses it with \"generic-byoi pack requires \($missing | join(", "))\"" else empty end
+                  .name as $pack | (.valuesCanon.pack // {}) as $s
+                  | [ ("osImageOverride", "osName", "osVersion") | select(($s[.] // "") | strings | test("^\\s*$")) ] as $missing
+                  | if ($missing | length) > 0 then "OS pack \($pack) of profile \($prof) lacks pack.\($missing | join(", pack.")): Palette refuses it with \"generic-byoi pack requires \($missing | join(", "))\""
+                    else ($s.osName | strings | trimmed) as $os
+                      | $s.osImageOverride | strings | trimmed
+                      | select(ltrimstr($os + "/") | image_title == null)
+                      | "OS pack \($pack) of profile \($prof) names \(.) in pack.osImageOverride: Palette needs the name of an image, or a file <name>.tar.gz with no dot in <name>, and the build stops at the image step with ImageResolveFailed" end
                 elif $o == null or ($missing_image | length) > 0 then empty
                 elif ($o | has_image_annotations) then
                   ($o.imageId | tostring) as $id
-                  | (if ($id | contains("/")) | not then $id else ($id | split("/") | last | if test("^[^.]+\\.tar\\.gz$") then sub("\\.tar\\.gz$"; "") else null end) end) as $image
+                  | ($id | image_title) as $image
                   | if $image == null then "OS pack \(.name) of profile \($prof) names \($id) in its annotation imageId: Palette needs the name of an image, or a file <name>.tar.gz"
                     elif any(ubuntu[]; . as $u | $image | contains($u)) then empty
                     else "OS pack \(.name) of profile \($prof) names the image \($image): Palette maps u-1804, u-2004, u-2204, and u-2404 to a MAAS base image, and refuses \($image) with \"unsupported image\"" end
@@ -567,6 +581,8 @@ rules:
         note: Palette reads the name generic-byoi in any case, and trims the spaces of the three BYOS values
       - kind: source
         note: after the create, Palette reads the image annotations of each OS pack, generic-byoi too; the build of generic-byoi reads the three BYOS values, maps a name with u-1804, u-2004, u-2204, or u-2404 to the base image of that release when osName is ubuntu, uses osName/osVersion as the base image in each other case, and refuses no name for its release
+      - kind: source
+        note: the build of generic-byoi reads the form of pack.osImageOverride as it reads imageId; it removes the prefix osName/, takes a value with no / as the name of an image of MAAS, and needs a last part <name>.tar.gz with no dot in <name> in each other case; another form stops the image step with the event ImageResolveFailed
       - kind: doc
         ref: https://docs.spectrocloud.com/integrations/generic-byoi/
         note: osImageOverride, osName, and osVersion for MAAS; with no match and no URL, the provisioning fails
@@ -578,6 +594,8 @@ rules:
         clean: fixtures/maas/clean.json
       - fault: fixtures/maas/byoi-no-override.json
         clean: fixtures/maas/byoi-clean.json
+      - fault: fixtures/maas/byoi-override-form.json
+        clean: fixtures/maas/byoi-override-prefix.json
       - fault: fixtures/maas/byoi-name-case.json
       - fault: fixtures/maas/byoi-spaces.json
       - fault: fixtures/maas/byoi-no-annotations.json
