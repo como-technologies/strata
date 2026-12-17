@@ -33,7 +33,10 @@ with no `registryName`, and the same root. See
 [The registry of each pack](profile-version.md#the-registry-of-each-pack).
 
 `profile.json`, `cluster.json`, and `manifests.json` keep the values of each
-pack. Before the save, strata writes `********` over each value whose key names
+pack. The read already wrote `********` over each value whose schema format is
+`password`: see
+[Secrets in the values](../../internals/palette/profiles.md#secrets-in-the-values).
+Before the save, strata writes `********` over each value whose key names
 a password, and over the console address of a pack of virtual machines. The
 record of the directory is the record of the fetch. When the parser cannot read
 the values of a pack, and they can hold a password, the save gives `serialize`.

@@ -12,6 +12,7 @@ use super::{
     VariablesRead, collection, named_entries, no_variables, or_unread, own_manifests, route,
     search_all, sorted_names, uids_named, unavailable_note, with_limit,
 };
+use crate::api::mask::schema;
 use crate::api::{PaletteApi, RawCluster, ReadErrors};
 use crate::error::{Error, Result, found};
 use crate::json::{arr, first_nonempty, set_at, str_at, take_items, text};
@@ -114,6 +115,8 @@ impl<A: PaletteApi> Palette<A> {
     /// The error of the first request that fails. [`Error::ClusterNotFound`],
     /// [`Error::EdgeHostNotFound`], or [`Error::ClusterGroupNotFound`] when `id` is no uid and no
     /// name in the scope. The `NameAmbiguous` kind of the same object when two have the name.
+    /// [`Error::Serialize`] when the parser cannot read the values of a pack with a password field
+    /// of its schema.
     pub fn fetch_subject(
         &self,
         kind: SubjectKind,
@@ -198,10 +201,16 @@ impl<A: PaletteApi> Palette<A> {
     }
 
     /// The rest of the raw documents of the cluster `uid`, whose document is `cluster`.
-    fn cluster_raw(&self, uid: &str, cluster: Value, progress: &Progress) -> Result<RawCluster> {
-        let manifests = self
+    fn cluster_raw(
+        &self,
+        uid: &str,
+        mut cluster: Value,
+        progress: &Progress,
+    ) -> Result<RawCluster> {
+        let mut manifests = self
             .api
             .get_json(&route(CLUSTERS, &[uid, "profiles", "packs", "manifests"]))?;
+        self.mask_schema_of_cluster(&mut cluster, &mut manifests, progress)?;
         let variables = self.cluster_variables(uid, progress)?;
         // the updates and the repave that wait, the bindings, and the namespaces are beside the
         // copy, not part of it. So strata records the error of a read, and still takes the record
@@ -250,10 +259,13 @@ impl<A: PaletteApi> Palette<A> {
     /// template in the shape of `spec.clusterProfileTemplates`, and they take the place of the
     /// templates of the cluster. The manifests of each come from its profile, `GET
     /// /v1/clusterprofiles/{uid}/packs/manifests`, since the cluster holds no copy of them yet.
+    /// Strata writes the mask over the password fields of the schema of each pack: see
+    /// `mask_schema_of_cluster`.
     ///
     /// # Errors
     ///
-    /// The error of the first request that fails.
+    /// The error of the first request that fails. [`Error::Serialize`] when the parser cannot read
+    /// the values of a pack with a password field.
     pub fn with_pending(&self, mut raw: RawCluster) -> Result<RawCluster> {
         let uid = text(&raw.cluster, "/metadata/uid");
         let updates = self
@@ -266,6 +278,9 @@ impl<A: PaletteApi> Palette<A> {
             &["spec", "clusterProfileTemplates"],
             Value::Array(profiles),
         );
+        // the signature of this public read stays, so the read of a new schema prints no note
+        let progress = Progress::silent();
+        self.mask_schema_of_cluster(&mut raw.cluster, &mut raw.manifests, &progress)?;
         Ok(raw)
     }
 
@@ -279,6 +294,18 @@ impl<A: PaletteApi> Palette<A> {
             manifests.push(serde_json::json!({"metadata": d["metadata"], "spec": d["spec"]}));
         }
         Ok(serde_json::json!({ "profiles": manifests }))
+    }
+
+    /// Write `********` over each value of the packs of `cluster` whose schema format is
+    /// `password`: in its templates, and in `manifests`. See [`schema::mask_cluster_fields`].
+    fn mask_schema_of_cluster(
+        &self,
+        cluster: &mut Value,
+        manifests: &mut Value,
+        progress: &Progress,
+    ) -> Result<()> {
+        let fields = self.password_fields(schema::cluster_pack_uids(cluster), progress)?;
+        schema::mask_cluster_fields(cluster, manifests, &fields)
     }
 
     /// The virtual clusters of a cluster group, `POST
@@ -323,7 +350,7 @@ impl<A: PaletteApi> Palette<A> {
     /// the uid of the copy.
     fn holder_raw(
         &self,
-        doc: Value,
+        mut doc: Value,
         progress: &Progress,
         read_copy: impl Fn(&str, &str, &str) -> Result<Value>,
     ) -> Result<RawCluster> {
@@ -340,6 +367,7 @@ impl<A: PaletteApi> Palette<A> {
         }
         let mut manifests = self.profile_manifests(&templates)?;
         own_manifests(&templates, read_copy, &mut manifests)?;
+        self.mask_schema_of_cluster(&mut doc, &mut manifests, progress)?;
         Ok(RawCluster {
             manifests,
             cluster: doc,

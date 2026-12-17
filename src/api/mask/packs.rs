@@ -21,27 +21,35 @@ use super::binary::can_hold_binary;
 use super::console::{ConsolePack, console_address};
 use super::manifests::{mask_entities, mask_manifests};
 use super::{
-    MASKED, PASSWORD, documents_yaml, edit_line, mask_documents, masked_copy, readable,
-    scalar_yaml, untagged_documents,
+    MASKED, PASSWORD, PROFILE_TEMPLATES, documents_yaml, edit_line, mask_documents, masked_copy,
+    readable, scalar_yaml, untagged_documents,
 };
 use crate::api::raw::RawProfile;
 use crate::error::Result;
 use crate::json::{first_nonempty, str_at};
-use crate::snapshot::Template;
 
-/// Where a pack of a document of Palette holds its name and its values.
+/// Where a pack of a document of Palette holds its uid, its name, and its values.
 #[derive(Debug, Clone, Copy)]
-enum PackForm {
-    /// A pack of a template, such as `spec.published.packs[]` of a profile: `name` and `values`.
+pub(super) enum PackForm {
+    /// A pack of a template, such as `spec.published.packs[]` of a profile: `packUid`, `name`,
+    /// and `values`.
     Template,
-    /// An entry of the answer of `packs/manifests`: `metadata.name` or `spec.name`, and
-    /// `spec.values`.
+    /// An entry of the answer of `packs/manifests`: `metadata.uid`, `metadata.name` or
+    /// `spec.name`, and `spec.values`.
     Manifests,
 }
 
 impl PackForm {
+    /// The pointer of the uid of a pack in this form.
+    pub(super) fn uid_at(self) -> &'static str {
+        match self {
+            PackForm::Template => "/packUid",
+            PackForm::Manifests => "/metadata/uid",
+        }
+    }
+
     /// The names that `pk` can give the pack in this form.
-    fn names(self, pk: &Value) -> Vec<&str> {
+    pub(super) fn names(self, pk: &Value) -> Vec<&str> {
         match self {
             PackForm::Template => vec![str_at(pk, "/name")],
             PackForm::Manifests => vec![str_at(pk, "/metadata/name"), str_at(pk, "/spec/name")],
@@ -49,7 +57,7 @@ impl PackForm {
     }
 
     /// The pointer of the values of a pack in this form.
-    fn values_at(self) -> &'static str {
+    pub(super) fn values_at(self) -> &'static str {
         match self {
             PackForm::Template => "/values",
             PackForm::Manifests => "/spec/values",
@@ -172,7 +180,7 @@ pub(crate) fn mask_profile(raw: &RawProfile) -> Result<Cow<'_, RawProfile>> {
         &mut masked,
     )?;
     changed |= mask_entities(out.manifest_entities.as_mut(), &mut masked)?;
-    for t in [Template::Published, Template::Draft] {
+    for t in PROFILE_TEMPLATES {
         let packs = out.profile.pointer_mut(&format!("/spec/{t}/packs"));
         changed |= mask_packs(packs, PackForm::Template, &mut masked)?;
     }

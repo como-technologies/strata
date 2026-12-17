@@ -271,7 +271,7 @@ fn version_record<A: PaletteApi>(
     at: &str,
     progress: &Progress,
 ) -> Result<Snapshot> {
-    // the read of a draft writes a mask over its secrets, so the read takes its own copy
+    // the read writes a mask over the secrets of each template, so the read takes its own copy
     let doc = documents.get(uid)?.clone();
     let raw = documents.palette.profile_raw(uid, doc, progress)?;
     Snapshot::from_raw(&raw, reference, at)

@@ -1,10 +1,13 @@
 //! The operations over any [`PaletteApi`]: find a profile or a cluster, and read the documents a
 //! snapshot is built from.
 
+use std::cell::RefCell;
+
 use serde_json::Value;
 
 use super::PaletteApi;
-use crate::error::{Error, Result, unread_reason};
+use super::mask::schema::{self, PasswordFields};
+use crate::error::{Error, Result, found, unread_reason};
 use crate::json::{arr, items, set_at, str_at, take_items, text};
 use crate::model::cloud::CLOUD_NESTED;
 use crate::model::conjunction::Conjunction;
@@ -294,12 +297,18 @@ pub(crate) struct SearchedClusters {
 /// Profile-level operations over any [`PaletteApi`].
 pub struct Palette<A: PaletteApi> {
     api: A,
+    /// The password fields of each pack whose schema this value read, by pack uid, also with no
+    /// field: see [`Palette::password_fields`].
+    schemas: RefCell<PasswordFields>,
 }
 
 impl<A: PaletteApi> Palette<A> {
     /// Wrap an API.
     pub fn new(api: A) -> Self {
-        Palette { api }
+        Palette {
+            api,
+            schemas: RefCell::default(),
+        }
     }
 
     /// The underlying API.
@@ -310,6 +319,39 @@ impl<A: PaletteApi> Palette<A> {
     /// The project the API is scoped to, if any; snapshots taken through it record this.
     pub fn project_uid(&self) -> Option<&str> {
         self.api.project_uid()
+    }
+
+    /// The fields of the values of each pack of `uids` whose schema format is `password`, by pack
+    /// uid: see [`schema::password_fields`]. A pack with no such field has no entry.
+    ///
+    /// The schema of a pack comes from `GET /v1/packs/{uid}`. This value reads it one time for each
+    /// pack. It keeps it for each later read of a profile or a cluster that holds the pack. A pack
+    /// that Palette no longer has (404) has no schema, so it has no such field.
+    fn password_fields(&self, uids: Vec<String>, progress: &Progress) -> Result<PasswordFields> {
+        let mut out = PasswordFields::new();
+        for uid in uids {
+            let known = self.schemas.borrow().get(&uid).cloned();
+            let fields = match known {
+                Some(fields) => fields,
+                None => {
+                    progress.note(&format!(
+                        "reading the schema of pack {uid} to find its password fields"
+                    ));
+                    // a pack with no schema marks no field, as Palette reads it
+                    let fields = found(self.pack_document(&uid))?
+                        .map(|pack| schema::password_fields(&pack, &uid))
+                        .unwrap_or_default();
+                    self.schemas
+                        .borrow_mut()
+                        .insert(uid.clone(), fields.clone());
+                    fields
+                }
+            };
+            if !fields.is_empty() {
+                out.insert(uid, fields);
+            }
+        }
+        Ok(out)
     }
 
     /// Give each item of a listing that Palette pages by `offset` to `each`, every page. `fetch`

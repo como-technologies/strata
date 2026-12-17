@@ -35,6 +35,7 @@ mod observer_deploy;
 mod observer_up;
 mod presets;
 mod projects;
+mod published_secret;
 mod registry_names;
 mod renumber;
 mod report;

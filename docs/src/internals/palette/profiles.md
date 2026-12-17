@@ -68,15 +68,36 @@ When the profile has a draft,
 These facts come from the code of Palette. No live run checks them: see
 [What the source of Palette says](limits.md#what-the-source-of-palette-says).
 
-So strata writes the mask itself. When a profile has a draft, strata reads the
-schema of each pack of the draft with `GET /v1/packs/{uid}`. That answer gives
-`packValues[].schema[]`, with the `name` of each value, such as
+So strata writes the mask itself, so that no record keeps a field of the schema
+with the format `password` in clear. Strata does not depend on the mask of
+Palette, also for a published version. It writes the mask over the values of
+each pack that a record holds:
+
+- the published template and the draft of a profile, and the answer of
+  `packs/manifests`;
+- the templates of a cluster, of an edge host, and of a cluster group, and the
+  pack manifests of each profile that they hold;
+- the templates of the update that waits for a cluster, which
+  `cluster:<cluster>@pending` reads.
+
+Strata reads the schema of each pack with `GET /v1/packs/{uid}`. That answer
+gives `packValues[].schema[]`, with the `name` of each value, such as
 `charts.kube-prometheus-stack.grafana.adminPassword`, and its `format`, such as
 `${password}`. Strata writes `********` over each value whose format is
-`password`, with the rules of Palette, in the draft and in `packs/manifests`.
-It does this before it makes the record, and before `--raw-dir` saves the
-answers. The record of a profile with a draft only holds `********`, and not
-the secret.
+`password`, with the rules of Palette. It does this before it makes the record,
+and before `--raw-dir` saves the answers. So a record holds `********`, and not
+the secret, also under a key that names no password.
+
+One command reads the schema of a pack one time, and uses it for each profile
+and each cluster that holds the pack. A progress note names each pack that it
+reads: `reading the schema of pack <uid> to find its password fields`. A record
+from `--from-raw` reads no schema. A directory that `--raw-dir` saved holds the
+mask already.
+
+A value that holds `********` already keeps its text. So the values of a pack
+that Palette masks do not change, and the root of the record does not change
+either. A profile record and a cluster record of one pack hold the mask at the
+same path. So `verify` and `compare` show no change there.
 
 Strata changes only the line of each secret, so the rest of the values text
 stays. When a value takes more than one line, strata writes the values again
@@ -86,17 +107,18 @@ Palette masks after the publish. Such a write loses each alias. So the read
 also writes the masks of a record over these values: see
 [An alias of a masked value](#an-alias-of-a-masked-value).
 
-Strata reads the values of a draft as the canonical form reads them. So the
+Strata reads the values of a pack as the canonical form reads them. So the
 mask covers a value with a tag, a value beside an integer of 65 to 128 bits,
 and each document of the values. A key with a tag is its text. When two keys of
 a map differ only in a tag, such as `!custom token` and `token`, the mask covers
 each value. A merge key `<<` gives a map the entries of the maps under it, so
 the mask covers a field in such a map too.
 
-When a pack of the draft has a password field, and the parser cannot read its
-values, strata cannot find each secret in them. Then a read of the profile gives
-`serialize`, which names the pack. Strata writes no record, and `--raw-dir`
-saves no file. See
+When a pack has a password field, and the parser cannot read its values, strata
+cannot find each secret in them. Then the read gives `serialize`, which names
+the pack and its template, such as `the values of the published pack grafana`.
+For a pack of a cluster, it names the template `applied`. Strata writes no
+record, and `--raw-dir` saves no file. See
 [Values that the parser cannot read](../hashes.md#values-that-the-parser-cannot-read).
 
 When Palette no longer has a pack, `GET /v1/packs/{uid}` answers HTTP 404.
@@ -250,10 +272,10 @@ value is a copy, so it masks each one.
 
 A mask can write the values again from the parsed YAML, which holds no alias.
 So when a second mask reads that text, strata finds the copies of its values in
-the text as Palette gives it. The read of a draft masks each field of the
-schema, and a record masks the values again. So the read also writes the masks
-of a record over the values of such a pack. They are the mask of each key that
-names a password, and the mask of the console address.
+the text as Palette gives it. The read of a profile or a cluster masks each
+field of the schema, and a record masks the values again. So the read also
+writes the masks of a record over the values of such a pack. They are the mask
+of each key that names a password, and the mask of the console address.
 
 Strata cannot write the mask over a key. So a key that is the same as a masked
 value gives `serialize`, which names the pack or the manifest. Strata then
@@ -294,15 +316,19 @@ the next bound, or at the end of the line. A line ends at each line break of
 go-yaml: a line feed, a carriage return, NEL, LS, or PS. A text can hold the tag
 when it holds one of these:
 
-- the tag token `!!binary`;
-- a tag token that starts with `!!` and holds a `%`, because a `%` can write a
-  letter of a tag with an escape;
+- a tag token whose escapes decode to the tag of binary data, `!!binary`. An
+  escape is a `%` and two hex digits, in capitals or not. It writes one
+  character of the tag, such as `%61` for `a`. The token `!!binary` has no
+  escape;
 - a verbatim tag token, which starts with `!<`;
 - a `%TAG` directive at the start of a line. go-yaml skips a byte order mark
   at the start of a line, so a directive after a byte order mark counts too.
 
 So a `!!` in a comment and a `%` in a value, such as `25%`, do not stop a
-record. A comment that holds such a tag token stops it.
+record. A tag token whose escapes decode to another tag does not stop it
+either, such as a password `"!Qaz%123"`. A `%` that is not the start of an
+escape gives no tag: the parser refuses such a tag itself. A comment that holds
+a tag token of the list stops a record.
 
 A record of such a text gives `serialize`, which names the pack, the manifest,
 or the values of the cluster group. `--raw-dir` and `save_dir` save no file. A

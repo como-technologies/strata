@@ -1,6 +1,11 @@
 $ strata verify releases/1.1.1/dev.json --who
 strata: verifying aws-stack@1.1.1 (uid 64e0000000000000000000c3) against live; recorded 2026-09-17T09:30:00Z
 strata: fetching profile 64e0000000000000000000c3
+strata: reading the schema of pack 6917446d9da9b9852faf5f60 to find its password fields
+strata: reading the schema of pack 6a6bd41b16c3cbf9999ad3be to find its password fields
+strata: reading the schema of pack 6a75f43fd410c3b56c0d4e51 to find its password fields
+strata: reading the schema of pack 6aa410eb144aaec799b5c0fa to find its password fields
+strata: reading the schema of pack 6aa410ec144aaec79d547a9e to find its password fields
 strata: reading the audit log of clusterprofile 64e0000000000000000000c3 since 2026-09-17T09:30:00Z
 strata: note: the audit log is unavailable (HTTP 403: AccessDenied: audit.list operation is not permitted, required permissions 'audit.list' in the scope(s) project or tenant or system); the verdict names no writer
 aws-stack@1.1.1 (uid 64e0000000000000000000c3)  ->  aws-stack@1.1.1 (uid 64e0000000000000000000c3)

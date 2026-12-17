@@ -21,12 +21,11 @@ use serde_yaml::Value as Yaml;
 
 use super::binary::can_hold_binary;
 use super::{
-    MERGE_KEY, Tree, is_secret_value, mask_field, masked_documents, masked_line, readable,
-    split_key, untagged_documents,
+    MERGE_KEY, PROFILE_TEMPLATES, Tree, is_secret_value, mask_field, masked_documents, masked_line,
+    readable, split_key, untagged_documents,
 };
 use crate::error::Result;
 use crate::json::str_at;
-use crate::snapshot::Template;
 
 /// The kind of a Kubernetes object that holds a secret.
 const SECRET_KIND: &str = "Secret";
@@ -129,7 +128,7 @@ pub(super) fn mask_entities(
             "the documents of the manifest {}",
             str_at(entity, "/metadata/name")
         );
-        for t in [Template::Published, Template::Draft] {
+        for t in PROFILE_TEMPLATES {
             let Some(side) = entity.pointer_mut(&format!("/spec/{t}")) else {
                 continue;
             };

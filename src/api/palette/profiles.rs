@@ -12,9 +12,10 @@ use super::{
     Palette, SEARCH_PAGE, TIER_CONTAINER_REGISTRY, TIER_INSTALL_ORDER, VariablesRead,
     install_order, listed_versions, no_variables, query_value, route, with_limit,
 };
-use crate::api::{PaletteApi, ProfileDownload, RawProfile, mask};
+use crate::api::mask::schema;
+use crate::api::{PaletteApi, ProfileDownload, RawProfile};
 use crate::closed_set::ClosedSet;
-use crate::error::{Error, Result, found};
+use crate::error::{Error, Result};
 use crate::json::{arr, opt_text, text};
 use crate::model::cloud::CLOUD_ALL;
 use crate::model::layer::Layer;
@@ -430,12 +431,13 @@ impl<A: PaletteApi> Palette<A> {
     /// on older Palette versions, the profile has no variables. If the profile is gone, the error
     /// of its document returns. Other errors return. For a profile that has a draft, also each of
     /// its manifests: see [`RawProfile::manifest_entities`].
-    /// Palette serves the draft packs with each secret in clear: strata masks them first, see
-    /// `mask_draft`.
+    /// Strata first writes the mask over each password field of the schema of each pack, in each
+    /// template: see `mask_schema`.
     ///
     /// # Errors
     ///
-    /// The error of the first request that fails.
+    /// The error of the first request that fails. [`Error::Serialize`] when the parser cannot read
+    /// the values of a pack with a password field of its schema.
     pub fn fetch_profile(&self, uid: &str, progress: &Progress) -> Result<RawProfile> {
         progress.note(&format!("fetching profile {uid}"));
         let profile = self.profile_document(uid)?;
@@ -456,7 +458,7 @@ impl<A: PaletteApi> Palette<A> {
         progress: &Progress,
     ) -> Result<RawProfile> {
         let mut manifests = self.profile_pack_manifests(uid)?;
-        self.mask_draft(&mut profile, &mut manifests, progress)?;
+        self.mask_schema(&mut profile, &mut manifests, progress)?;
         let manifest_entities = self.manifest_entities(uid, &profile, progress)?;
         let variables = self.variables_or(&route(PROFILES, &[uid]), no_variables(), progress)?;
         Ok(RawProfile {
@@ -471,31 +473,16 @@ impl<A: PaletteApi> Palette<A> {
         })
     }
 
-    /// Write `********` over each secret of the draft packs of a profile, as Palette does for the
-    /// published packs. Palette masks a value whose schema format is `password` in
-    /// `spec.published.packs`, but not in `spec.draft.packs`, and `packs/manifests` serves the
-    /// draft packs when the profile has a draft. The schema of each pack comes from
-    /// `GET /v1/packs/{uid}`. A pack that Palette no longer has (404) has no schema, so Palette
-    /// masks nothing in it, and strata does the same.
-    fn mask_draft(
+    /// Write `********` over each value of the packs of a profile whose schema format is
+    /// `password`: in each template, and in `packs/manifests`. See [`schema::mask_profile_fields`].
+    fn mask_schema(
         &self,
         profile: &mut Value,
         manifests: &mut Value,
         progress: &Progress,
     ) -> Result<()> {
-        let mut secrets = std::collections::BTreeMap::new();
-        for uid in mask::draft_pack_uids(profile) {
-            progress.note(&format!(
-                "reading the schema of pack {uid} to mask the draft"
-            ));
-            if let Some(pack) = found(self.pack_document(&uid))? {
-                let fields = mask::password_fields(&pack, &uid);
-                if !fields.is_empty() {
-                    secrets.insert(uid, fields);
-                }
-            }
-        }
-        mask::mask_draft_packs(profile, manifests, &secrets)
+        let fields = self.password_fields(schema::profile_pack_uids(profile), progress)?;
+        schema::mask_profile_fields(profile, manifests, &fields)
     }
 
     /// Each manifest of the two templates of a profile that has a draft, by manifest uid:

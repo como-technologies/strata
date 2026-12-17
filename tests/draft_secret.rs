@@ -189,13 +189,15 @@ fn a_masked_draft_has_the_values_digest_of_the_version_that_palette_masks() {
         profile_doc(grafana_template(masked), None),
         no_manifests(),
         no_variables(),
-    );
+    )
+    .with(pack_route(PACK), pack_doc());
     let a = snapshot_of(&draft, DRAFT_PROFILE_UID).unwrap();
     let b = snapshot_of(&published, DRAFT_PROFILE_UID).unwrap();
     assert_eq!(a.packs[0].values_hash, b.packs[0].values_hash);
     assert_eq!(a.content_digest(), b.content_digest());
-    // Palette masks a published profile: strata reads no schema for it
-    assert_eq!(published.calls(&pack_route(PACK)), 0);
+    // strata reads the schema of a published pack too, and keeps the text of the mask of Palette
+    assert_eq!(published.calls(&pack_route(PACK)), 1);
+    assert_eq!(b.packs[0].values, masked);
 }
 
 #[test]

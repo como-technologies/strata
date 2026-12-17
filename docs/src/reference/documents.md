@@ -242,9 +242,9 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     `containerRegistryUid`, each only when Palette gives it. A param whose name
     ends with `password` holds `********`. See
     [Edge hosts, cluster groups, and app profiles](../commands/snapshot/other-objects.md).
-  - `values`: the raw values YAML. Palette writes `********` over each value
-    whose schema format is `password`. Strata does the same for the packs of a
-    draft, and for each value whose key names a password: see
+  - `values`: the raw values YAML. Strata writes `********` over each value
+    whose schema format is `password`, and over each value whose key names a
+    password: see
     [Secrets in the values](../internals/palette/profiles.md#secrets-in-the-values).
     `valuesCanon`: the values as JSON with
     sorted keys, or `null` when the values do not parse (see

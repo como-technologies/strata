@@ -207,8 +207,10 @@ the run shows a fact beside the rule, and not the rule itself.
 - **The mask of a published pack and of a cluster copy.** Palette writes
   `********` over each value of the format `password` when it serves a
   published version, and when it serves the copies of the profiles of a
-  cluster. Strata does not depend on the schema for this. A record names each
-  value that is the text `********`. See
+  cluster. Strata does not depend on this mask. It reads the schema of each
+  pack, and writes the same mask itself: see
+  [Secrets in the values](profiles.md#secrets-in-the-values). A record names
+  each value that is the text `********`. See
   [A secret changes in a pack value](../../use-cases/masked-value.md).
 - **The mask of a draft.** Palette writes `********` over each value of the
   format `password` in the published packs only. It serves the packs of a

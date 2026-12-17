@@ -2,4 +2,9 @@ $ strata snapshot aws-stack@latest -o latest.json
 strata: looking up project dev
 strata: @latest is aws-stack@1.1.1
 strata: fetching profile 64e0000000000000000000c3
+strata: reading the schema of pack 6917446d9da9b9852faf5f60 to find its password fields
+strata: reading the schema of pack 6a6bd41b16c3cbf9999ad3be to find its password fields
+strata: reading the schema of pack 6a75f43fd410c3b56c0d4e51 to find its password fields
+strata: reading the schema of pack 6aa410eb144aaec799b5c0fa to find its password fields
+strata: reading the schema of pack 6aa410ec144aaec79d547a9e to find its password fields
 strata: wrote latest.json (root 088136c929bd)
