@@ -959,7 +959,8 @@ cluster A, and `AWS_PROFILE` to read the EC2 instances. It edits the release
 version and the add-on version in place, asks Palette with `compare --repave`,
 and puts each edit back. Cluster A takes no update. Stage 7 asks Palette with
 `compare --validate`. Stage 8 changes version 1.0.1, which nothing runs,
-through OpenTofu, and puts it back.
+through OpenTofu, and puts it back. Stage 10 edits version 1.0.1 in place, and
+puts it back.
 
 Stage 9 runs only with `VMO_CLUSTER=<uid>` of a cluster with the pack
 `virtual-machine-orchestrator` and no cluster template. It moves the console of
@@ -998,11 +999,17 @@ console forwards to the mark until Palette starts the forward service again.
 | `validate-usage`, `validate-usage-says` | 2, 0 | #134: two profile versions and no cluster are a usage error for `--validate`. |
 | `var-record-before`, `var-command` | 0 | #132: the Kubernetes pack of 1.0.1 has the kubeadm command `chmod 600 /var/lib/kubelet/config.yaml` |
 | `var-record`, `var-in-values` | 0 | #132: with `next_variable` and `next_variable_in_values`, 1.0.1 has the profile variable `strata_mode`, default `600`, and the command reads it in place of `600` |
-| `var-strata`, `var-strata-answer` | ? | #132: `compare --repave` of cluster A with 1.0.1 sends the uid of 1.0.1 alone, with no `packValues` and no variables. Palette says no repave: `required` false (recorded 1, 1) |
+| `var-strata`, `var-strata-answer` | ? | #132, #1134: `compare --repave` of cluster A with 1.0.1, with no variables. Strata 0.39.0 sent the uid of 1.0.1 alone, with no `packValues`, and Palette said no repave: `required` false (recorded 1, 1). Strata now sends the body of `var-none` with the uid of the add-on profile, so the code of Palette gives the answer of `var-none`. Strata then marks the key `from a variable`. No result yet for the new body. |
 | `var-none`, `var-default` | ? | #132: `tenant.sh repave` with `REPAVE_FORM=replace` sends the earlier body: the uid of 1.0.0, `replaceWithProfile` 1.0.1, and the `packValues` of 1.0.1. With no variables, and with `strata_mode` `600`, Palette says repave: `PackValuesUpdated` for `kubeadmconfig.postKubeadmCommands` (recorded 1, 1) |
 | `var-control`, `var-control-says` | 1, 0 | #132: the same earlier body with `strata_mode` `644`: Palette says repave for `kubeadmconfig.postKubeadmCommands` |
 | `var-swap` | ? | #864: `tenant.sh repave` sends the body of a swap. It has the uid of 1.0.1 and its `packValues` in place of 1.0.0, and the uid of the add-on profile. The code of Palette shows the same answer as `var-strata`. A live run gave `0`: Palette says no repave, as for `var-strata`. |
 | `var-undone` | 0 | 1.0.1 is as before the stage: its record from before verifies |
+| `move-record-before` | 0 | a record of 1.0.1 before stage 10 |
+| `move-same`, `move-same-says` | 1, 0 | #1134: `compare --repave` of cluster A with 1.0.1, which has the OS and Kubernetes text of 1.0.0 and another CSI value. Strata sends 1.0.0 with `replaceWithProfile` 1.0.1 and the `packValues` of 1.0.1, and Palette says no repave: `required` false and `agrees` true. No result yet: no live window ran stage 10. |
+| `move-key-edit` | 0 | the Kubernetes pack of 1.0.1 gets one more kubeadm command, through the API |
+| `move-key`, `move-key-says` | 1, 0 | #1134: the same question with the edited 1.0.1: Palette says `repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands)`. No result yet: no live window ran stage 10. |
+| `move-key-undo` | 0 | the Kubernetes pack of 1.0.1 back |
+| `move-undone` | 0 | 1.0.1 is as before stage 10: its record from before verifies |
 | `vmo-cluster`, `vmo-runs` | 0 | #717: the cluster runs `virtual-machine-orchestrator`, the values of the pack hold `consoleBaseAddress`, and no cluster template governs the cluster. No result yet: no live window ran stage 9. |
 | `vmo-clear` | 0 | #741: no line `consoleBaseAddress` of a pack of virtual machines in the document of the cluster holds `********`. Palette writes no mask over the console address, so strata writes the mask in each record. No result yet: no live window ran stage 9. |
 | `vmo-summary` | 0 | #717: the summary of the cluster gives the console address of the service `vm-dashboard`. No result yet: no live window ran stage 9. |
@@ -1017,8 +1024,9 @@ the kubeadm engine alone. The edit in place also opens an update notification fo
 
 In stage 8, `var-none`, `var-default`, and `var-control` give the same
 answer. So the value that the body gives a variable does not change the answer,
-and `compare --repave` sends no `variables[]`. The body of strata and the body
-of `tenant.sh` get two different answers for one move. This is the source for
+and `compare --repave` sends no `variables[]`. The body of strata 0.39.0 and the
+earlier body of `tenant.sh` got two different answers for one move. This is the
+source for
 [A variable in a field that repaves](../internals/palette/profiles.md#a-variable-in-a-field-that-repaves).
 
 ## registry-move-nodes.sh

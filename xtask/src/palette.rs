@@ -39,6 +39,10 @@
 //! gets only the subject that is the user of the key, as Palette answers it: see the module
 //! `rbacs`.
 //!
+//! The repave route of a cluster, `POST /v1/spectroclusters/{uid}/validate/repave`, gives its file
+//! when the tenant holds one. Else the stand-in builds the target of the body and compares it with
+//! the cluster, as Palette does: see the module `repave`.
+//!
 //! The route `POST /strata-report` is no route of Palette. It is a stand-in for the endpoint of the
 //! report, so that a page can show the send of strata: see `REPORT_ENDPOINT`.
 //!
@@ -64,6 +68,7 @@ use crate::tenant::{
 mod download;
 mod rbacs;
 mod reader;
+mod repave;
 mod report;
 use reader::{accepts_json, file_reader};
 pub use report::REPORT_ENDPOINT;
@@ -146,6 +151,9 @@ fn served(root: &Path, request: &Request) -> std::io::Result<(u16, Vec<u8>)> {
     }
     if request.target == REPORT_ENDPOINT {
         return Ok((REPORT_TAKEN_STATUS, REPORT_TAKEN.to_vec()));
+    }
+    if let Some(body) = repave::answered(root, request) {
+        return Ok((200, body));
     }
     if let Some(body) = file_reader(root, request) {
         return Ok((200, body));

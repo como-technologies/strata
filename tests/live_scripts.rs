@@ -6392,6 +6392,65 @@ fn repave_sh_stage_8_asks_palette_about_a_variable_in_a_repave_key_with_and_with
     );
 }
 
+#[test]
+fn repave_sh_stage_10_asks_palette_about_a_move_to_a_version_with_the_same_os_and_kubernetes_text()
+{
+    let mut outputs = baseline_outputs();
+    outputs["next_profile_uid"] = "n-1".into();
+    let mut stage = Stage::new(outputs);
+    stage.route(
+        &cluster_route("c-a"),
+        r#"{"metadata":{"name":"fred"},"status":{"state":"Running"},
+            "spec":{"clusterProfileTemplates":[{"uid":"r-1"},{"uid":"ad-1"}]}}"#,
+    );
+    stage.published("n-1", KUBERNETES_PACK, "{}");
+    stage.strata(
+        "compare cluster:c-a/strata-live-profile n-1 --repave --json",
+        1,
+        r#"{"paletteRepave":{"clusterUid":"c-a","required":false,"agrees":true}}"#,
+    );
+    stage.strata(
+        "compare cluster:c-a/strata-live-profile n-1 --repave",
+        1,
+        "root       aaa -> bbb   CHANGED\n\
+         palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands)\n",
+    );
+
+    let (o, steps) = stage.run("repave.sh", &["10"]);
+    assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
+    passed(
+        &steps,
+        &[
+            "move-record-before",
+            "move-same",
+            "move-same-says",
+            "move-key-edit",
+            "move-key",
+            "move-key-says",
+            "move-key-undo",
+            "move-undone",
+        ],
+    );
+    // the edit adds one kubeadm command to 1.0.1, and the undo takes it away
+    let commands: Vec<serde_json::Value> = stage
+        .sent("PUT", &profile_route("n-1"))
+        .iter()
+        .map(|b| b["spec"]["template"]["packs"][0]["values"].clone())
+        .collect();
+    assert_eq!(commands.len(), 2, "{commands:?}");
+    assert!(
+        commands[0]
+            .as_str()
+            .unwrap()
+            .contains("- 'echo strata-repave-test'"),
+        "{commands:?}"
+    );
+    assert!(
+        !commands[1].as_str().unwrap().contains("strata-repave-test"),
+        "{commands:?}"
+    );
+}
+
 /// Stage 2 of `tag-only.sh` asks the repave route about each move to a version with another tag of
 /// the OS pack. It sends the body of a swap, and then the earlier body of `tenant.sh` (#864).
 #[test]

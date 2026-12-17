@@ -2,7 +2,7 @@
 
 use super::DEV_ENV;
 use super::edits::RETAIN;
-use super::ids::{A111, A112, A116, A117, AWS_STANDARD, DEV, PAYMENTS};
+use super::ids::{A111, A112, A116, A117, A1122, AWS_STANDARD, DEV, JOURNAL, PAYMENTS};
 use crate::book::Runner;
 use crate::tenant::{Edit, PackRefusal};
 
@@ -59,6 +59,7 @@ pub(super) fn run(r: &mut Runner) {
     repave_disagree(r);
     repave_validate(r);
     repave_approval(r);
+    repave_variable(r);
     repave_template(r);
 }
 
@@ -314,5 +315,51 @@ fn repave_template(r: &mut Runner) {
         2,
         true,
         "strata compare cluster:payments aws-stack@1.1.1 --repave",
+    );
+    // the route of the template takes each profile by its uid, so each variable of a version gets
+    // its default. Palette can then say repave when no OS or Kubernetes pack changes (#1134)
+    r.step(
+        "repave-template-note",
+        1,
+        false,
+        "strata compare cluster:payments aws-stack@1.1.2 --repave",
+    );
+    r.excerpt(
+        "repave-template-note-lines",
+        "repave-template-note",
+        r"^(aws-stack|root |note |palette|      impact)",
+    );
+}
+
+/// The part of the chapter `repave` for a key from a profile variable.
+fn repave_variable(r: &mut Runner) {
+    // the tenant holds no answer of the repave route of journal. So the stand-in compares the
+    // target of the body with the cluster, as Palette does (#1134)
+    r.profile(
+        DEV,
+        A1122,
+        "1.1.22",
+        "aws-stack@1.1.1",
+        &[Edit::KubeadmCommand(
+            "chmod {{.spectro.var.kubelet_mode}} /var/lib/kubelet/kubeconfig",
+        )],
+    );
+    r.tenant(|t| t.cluster(DEV, JOURNAL, "journal", &[A111], &[]));
+    r.step(
+        "repave-variable",
+        1,
+        false,
+        "strata compare cluster:journal aws-stack@1.1.22 --repave",
+    );
+    r.excerpt(
+        "repave-variable-lines",
+        "repave-variable",
+        r"^(aws-stack|root |note |palette|[ ~] \[k8s|      impact)",
+    );
+    r.step(
+        "repave-variable-json",
+        1,
+        false,
+        "strata compare cluster:journal aws-stack@1.1.22 --repave --json | jq '.paletteRepave.reasons'",
     );
 }

@@ -1,0 +1,18 @@
+$ strata compare cluster:journal aws-stack@1.1.22 --repave
+aws-stack@1.1.1 on cluster journal (uid 64f1000000000000000000e9)  ->  aws-stack@1.1.22 (uid 64e00000000000000000011a)
+root       088136c929bd -> 8351f9f34cba   CHANGED
+consumers  aws-stack@1.1.22 has no consumers
+
+  variables unchanged
+
+  5 packs: 1 changed, 0 added, 0 removed, 4 unchanged
+  [os   ] ubuntu-aws                 24.04              unchanged
+~ [k8s  ] kubernetes                 1.36.2             AUTHORED
+      values: 0 changed, 1 added, 0 removed
+        + kubeadmconfig.postKubeadmCommands[1]: "chmod {{.spectro.var.kubelet_mode}} /var/lib/kubelet/kubeconfig"
+      impact: node/control plane config change, may repave
+  [cni  ] cni-cilium-oss             1.20.1             unchanged
+  [csi  ] csi-aws-ebs                1.65.0             unchanged
+  [addon] cert-manager               1.21.1             unchanged
+
+palette    repave: PackValuesUpdated kubernetes (kubeadmconfig.postKubeadmCommands from a variable)

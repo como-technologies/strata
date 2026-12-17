@@ -1,0 +1,14 @@
+$ strata compare cluster:journal aws-stack@1.1.22 --repave --json | jq '.paletteRepave.reasons'
+[
+  {
+    "code": "PackValuesUpdated",
+    "message": "Pack 'kubernetes' values are updated",
+    "pack": "kubernetes",
+    "keys": [
+      "kubeadmconfig.postKubeadmCommands"
+    ],
+    "variableKeys": [
+      "kubeadmconfig.postKubeadmCommands"
+    ]
+  }
+]

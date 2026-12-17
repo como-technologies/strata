@@ -10947,6 +10947,158 @@ fn the_repave_request_names_each_profile_that_the_target_cluster_gets() {
     );
 }
 
+/// The entry of `packValues` that the repave request gives each pack of `snap`: the values as the
+/// record holds them.
+fn sent_packs(snap: &strata::snapshot::Snapshot) -> Vec<Value> {
+    snap.packs
+        .iter()
+        .map(|p| serde_json::json!({"name": p.name, "tag": p.tag, "type": p.kind, "values": p.values}))
+        .collect()
+}
+
+#[test]
+fn the_repave_request_of_a_move_names_the_profile_that_the_cluster_runs_with_the_packs_of_the_version()
+ {
+    use strata::diff::ImpactLevel;
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let cluster_api = serve_cluster(MemoryApi::new(), dir.path(), "cluster-a");
+    let cluster = snapshot_cluster(&cluster_api, None).unwrap();
+    let a = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
+    let answer = serde_json::json!({"isRepaveRequired": true, "reasons": [{
+        "code": "PackValuesUpdated", "message": "Pack 'kubernetes' values are updated",
+        "pack": {"current": {"name": "kubernetes"},
+                 "diffConfigKeys": ["kubeadmconfig.apiServer.extraArgs", "pack.k8sHardening"]}}]});
+    let api = cluster_api.with(post(&validate_repave_route()), answer);
+    let palette = Palette::new(&api);
+
+    // another version with the same OS and Kubernetes packs. The body names the profile that the
+    // cluster runs, with the uid of the version in replaceWithProfile. Each pack of the version has
+    // its values as the record holds them, with no variable resolved (#1134)
+    let mut same = a.clone();
+    same.source.uid = "v2-uid".into();
+    let k8s = same.packs.iter_mut().find(|p| p.layer == "k8s").unwrap();
+    k8s.values = k8s.values.replace(
+        "audit-log-maxage: \"30\"",
+        "audit-log-maxage: \"{{ .spectro.var.max_age }}\"",
+    );
+    let r = ops::palette_repave(&palette, &cluster, &same, ImpactLevel::MayRepave).unwrap();
+    assert_eq!(
+        api.posted()[0].1,
+        serde_json::json!({"profiles": [{
+            "uid": a.source.uid, "replaceWithProfile": "v2-uid", "packValues": sent_packs(&same),
+        }]})
+    );
+    // the key whose value in the version reads a variable is marked, and the other key is not
+    assert_eq!(
+        r.reasons[0].keys,
+        ["kubeadmconfig.apiServer.extraArgs", "pack.k8sHardening"]
+    );
+    assert_eq!(
+        r.reasons[0].variable_keys,
+        ["kubeadmconfig.apiServer.extraArgs"]
+    );
+
+    // a move of the Kubernetes pack to another version. Palette takes a pack with another tag from
+    // the profile that the cluster runs, so the body names the version by its uid
+    let b = ops::snapshot_from_dir(&dir.path().join("b"), "b", "t0").unwrap();
+    ops::palette_repave(&palette, &cluster, &b, ImpactLevel::Repave).unwrap();
+    assert_eq!(
+        api.posted()[1].1,
+        serde_json::json!({"profiles": [{"uid": b.source.uid}]})
+    );
+    // so does a new name of the OS pack
+    let mut renamed = same.clone();
+    renamed
+        .packs
+        .iter_mut()
+        .find(|p| p.layer == "os")
+        .unwrap()
+        .name = "ubuntu-other".into();
+    ops::palette_repave(&palette, &cluster, &renamed, ImpactLevel::Repave).unwrap();
+    assert_eq!(
+        api.posted()[2].1,
+        serde_json::json!({"profiles": [{"uid": "v2-uid"}]})
+    );
+    // a version that the cluster runs gets the pack values on its own uid, as before
+    ops::palette_repave(&palette, &cluster, &a, ImpactLevel::None).unwrap();
+    assert_eq!(
+        api.posted()[3].1,
+        serde_json::json!({"profiles": [{"uid": a.source.uid, "packValues": sent_packs(&a)}]})
+    );
+}
+
+#[test]
+fn a_repave_with_no_os_or_kubernetes_change_in_the_table_gets_one_note_that_names_the_two_answers()
+{
+    use strata::diff::{ImpactLevel, PaletteRepave};
+    let dir = tempfile::tempdir().unwrap();
+    common::make_fixtures(dir.path());
+    let cluster = snapshot_cluster(
+        &serve_cluster(MemoryApi::new(), dir.path(), "cluster-a"),
+        None,
+    )
+    .unwrap();
+    let target = ops::snapshot_from_dir(&dir.path().join("b"), "b", "t0").unwrap();
+    let answer = serde_json::json!({"isRepaveRequired": true, "reasons": [{
+        "code": "PackValuesUpdated", "message": "Pack 'kubernetes' values are updated",
+        "pack": {"current": {"name": "kubernetes"},
+                 "diffConfigKeys": ["kubeadmconfig.apiServer.extraArgs", "pack.k8sHardening"]}}]});
+    let mut r = PaletteRepave::from_palette(CLUSTER_UID, &answer, ImpactLevel::ClusterWide);
+    r.reasons[0].variable_keys = vec!["kubeadmconfig.apiServer.extraArgs".into()];
+    let mut d = ops::compare(&cluster, &target, "t1");
+    d.summary.max_impact = ImpactLevel::ClusterWide;
+    d.palette_repave = Some(r);
+    let text = common::terminal()
+        .render(&d, &cluster, &target, false)
+        .unwrap();
+    // the key from a variable has its mark on the line of Palette
+    assert!(
+        text.contains(&render::palette_line(
+            "repave: PackValuesUpdated kubernetes (kubeadmconfig.apiServer.extraArgs from a \
+             variable, pack.k8sHardening)"
+        )),
+        "{text}"
+    );
+    // one note names the answer of Palette and the level of the table, and not the engine
+    let note = "note       Palette says repave for this cluster, and the impact table says \
+                cluster-wide, with no OS or Kubernetes change that repaves. Palette resolves \
+                each variable and each macro before it compares the values\n";
+    assert_eq!(text.matches(note).count(), 1, "{text}");
+    assert!(
+        !text.contains("does not describe its upgrade engine"),
+        "{text}"
+    );
+    let json: Value = serde_json::from_str(
+        &render::renderer(Format::Json, Paint::off(), false)
+            .render(&d, &cluster, &target, false)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        json["paletteRepave"]["reasons"][0]["variableKeys"],
+        serde_json::json!(["kubeadmconfig.apiServer.extraArgs"])
+    );
+
+    // a table that says repave, and no repave from Palette, keep the note of the engine
+    d.summary.max_impact = ImpactLevel::Repave;
+    d.palette_repave = Some(PaletteRepave::from_palette(
+        CLUSTER_UID,
+        &no_repave(),
+        ImpactLevel::Repave,
+    ));
+    let text = common::terminal()
+        .render(&d, &cluster, &target, false)
+        .unwrap();
+    assert!(
+        text.contains(
+            "note       the impact table says repave, and Palette says no repave for this \
+             cluster: the table does not describe its upgrade engine"
+        ),
+        "{text}"
+    );
+}
+
 #[test]
 fn compare_asks_palette_and_names_a_disagreement_with_the_impact_table() {
     use strata::diff::{ImpactLevel, PaletteRepave};
@@ -10994,9 +11146,10 @@ fn compare_asks_palette_and_names_a_disagreement_with_the_impact_table() {
         )),
         "{text}"
     );
+    // the table finds no OS or Kubernetes change, so the note names the two answers (#1134)
     assert!(
         text.contains(
-            "note       the impact table says in-place, and Palette says repave for this cluster"
+            "note       Palette says repave for this cluster, and the impact table says in-place"
         ),
         "{text}"
     );

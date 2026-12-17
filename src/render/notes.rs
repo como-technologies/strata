@@ -320,13 +320,28 @@ fn palette_repave_lines(d: &Diff) -> Vec<String> {
     template.into_iter().chain(answer).collect()
 }
 
+/// The mark of a key of a reason whose value comes from a profile variable: see
+/// [`PaletteRepaveReason::variable_keys`].
+const FROM_VARIABLE: &str = "from a variable";
+
 /// One reason of Palette for a repave: `PackValuesUpdated kubernetes
-/// (kubeadmconfig.postKubeadmCommands)`.
+/// (kubeadmconfig.postKubeadmCommands)`. A key from a variable has [`FROM_VARIABLE`] after it.
 fn repave_reason_text(x: &PaletteRepaveReason) -> String {
-    let keys = if x.keys.is_empty() {
+    let keys: Vec<String> = x
+        .keys
+        .iter()
+        .map(|k| {
+            if x.variable_keys.contains(k) {
+                format!("{k} {FROM_VARIABLE}")
+            } else {
+                k.clone()
+            }
+        })
+        .collect();
+    let keys = if keys.is_empty() {
         String::new()
     } else {
-        format!(" ({})", x.keys.join(", "))
+        format!(" ({})", keys.join(", "))
     };
     format!("{} {}{keys}", x.code, dash(&x.pack))
 }
@@ -341,19 +356,32 @@ fn palette_validation_lines(d: &Diff) -> Vec<String> {
 }
 
 /// The note when the impact table and Palette disagree about a repave.
+///
+/// A repave of Palette disagrees only with a level below `may-repave`: the table finds no change
+/// of the OS or Kubernetes layer that can repave. Palette compares the values after it resolves
+/// each variable and macro, and the table compares the text. So the note names the two answers.
+/// No repave of Palette disagrees only with the level `repave`: the table does not describe the
+/// engine of the cluster.
 fn palette_repave_note(d: &Diff) -> Option<String> {
     let r = d.palette_repave.as_ref().filter(|r| !r.agrees)?;
-    Some(format!(
-        "the impact table says {}, and Palette says {} for {}: the table does not describe its \
-         upgrade engine",
-        d.summary.max_impact.as_str(),
-        if r.required { "repave" } else { "no repave" },
-        if r.cluster_template.is_some() {
-            "the cluster template"
-        } else {
-            "this cluster"
-        }
-    ))
+    let level = d.summary.max_impact.as_str();
+    let subject = if r.cluster_template.is_some() {
+        "the cluster template"
+    } else {
+        "this cluster"
+    };
+    Some(if r.required {
+        format!(
+            "Palette says repave for {subject}, and the impact table says {level}, with no OS or \
+             Kubernetes change that repaves. Palette resolves each variable and each macro before \
+             it compares the values"
+        )
+    } else {
+        format!(
+            "the impact table says {level}, and Palette says no repave for {subject}: the table \
+             does not describe its upgrade engine"
+        )
+    })
 }
 
 /// The note for the packs with no upstream digest: `pack csi/x has no upstream digest: Palette

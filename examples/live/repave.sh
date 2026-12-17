@@ -35,6 +35,10 @@
 #      that it read, usually for at most 15 minutes. So the stage waits VMO_WAIT seconds (default
 #      960) before the first question. After each question, it reads the console for at most
 #      VMO_WAIT seconds
+#  10 a move of cluster A to version 1.0.1, which has the OS and Kubernetes text of 1.0.0 and
+#      another CSI value. strata names 1.0.0, with replaceWithProfile 1.0.1 and the packs of 1.0.1,
+#      and Palette says no repave (#1134). Then 1.0.1 gets one more kubeadm command through the
+#      API, and Palette names that key. Then the command goes. Cluster A takes no update
 #
 # AWS and GCP run one upgrade engine, so every answer here agrees with the table. A disagreement
 # needs another engine, such as Edge, and no live run has one. Needs the live example at its baseline with
@@ -46,7 +50,7 @@ set -uo pipefail
 script=repave
 from=${1:-1}
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
-case "$from" in 1|2|3|4|5|6|7|8|9) ;; *) usage; exit 2 ;; esac
+case "$from" in 1|2|3|4|5|6|7|8|9|10) ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
 
 
@@ -278,6 +282,24 @@ if stage 9 "validate/repave saves the address of the console of the VM Orchestra
   else
     vmo_stage "$VMO_CLUSTER"
   fi
+fi
+
+if stage 10 "a move of cluster A to 1.0.1, which has the OS and Kubernetes text of 1.0.0"; then
+  [ "$from" = 10 ] && require_baseline
+  N=$(out next_profile_uid)
+  check move-record-before 0 "a record of 1.0.1 before the stage" -- "$strata" snapshot "$N" -o move-before.json
+  check move-same 1 "#1134: compare --repave of cluster A with 1.0.1: one CSI value differs" -- \
+    "$strata" compare "cluster:$C/$release" "$N" --repave --json
+  check move-same-says 0 "#1134: strata names 1.0.0 with replaceWithProfile 1.0.1 and the packs of 1.0.1: Palette says no repave" -- \
+    jq -e '.paletteRepave | .required == false and .agrees == true' move-same.out
+  check move-key-edit 0 "the Kubernetes pack of 1.0.1 gets one more kubeadm command, through the API" -- \
+    "$live/api.sh" edit "$N" "$kubeadm_from" "$kubeadm_to"
+  check move-key 1 "#1134: compare --repave of cluster A with the edited 1.0.1" -- \
+    "$strata" compare "cluster:$C/$release" "$N" --repave
+  check move-key-says 0 "#1134: Palette names the pack, the reason, and the key" -- \
+    grep -qxF "$kubeadm_repave" move-key.out
+  check move-key-undo 0 "the Kubernetes pack of 1.0.1 back" -- "$live/api.sh" edit "$N" "$kubeadm_to" "$kubeadm_from"
+  check move-undone 0 "1.0.1 is as before the stage: its record from before verifies" -- "$strata" verify move-before.json
 fi
 
 echo
