@@ -11353,15 +11353,14 @@ fn api_server_reach_sh_makes_the_case_of_its_engine_alone_records_what_it_sees_a
     }
 }
 
-/// The fault of the AKS case is an internal load balancer of the API server, the fault that
-/// `azure-private-api-server` fails. A build that stays in another state gives 1, a delete that
-/// does not end fails the run, and the case has no inventory.
+/// A run of the AKS case. A build that stays in another state gives 1, a delete that does not end
+/// fails the run, and the case has no inventory.
 #[test]
 fn api_server_reach_sh_records_a_build_that_is_not_running_and_fails_on_a_delete_that_does_not_end()
 {
     let [_, fail, seen] = VERDICTS;
     let (aks, engine, _) = REACH_CASES[2];
-    let (o, steps, stage) = reach_run(engine, ClusterState::Provisioning, false);
+    let (o, steps, _) = reach_run(engine, ClusterState::Provisioning, false);
     assert_eq!(o.status.code(), Some(1), "{steps}{}", text(&o.stderr));
     assert_eq!(
         reach_verdicts(&steps, aks),
@@ -11375,10 +11374,36 @@ fn api_server_reach_sh_records_a_build_that_is_not_running_and_fails_on_a_delete
         )),
         "{steps}"
     );
+}
+
+/// A run of the AKS case on a clean body of AKS with `apiServerAccessProfile.enablePrivateCluster`
+/// `false` and a range of addresses. The create gets the clean body with the field `true`, the
+/// same range, and a name of its own. It gets no other field, and no `infraLBConfig`.
+#[test]
+fn api_server_reach_sh_makes_the_aks_case_private_with_the_access_profile_of_the_api_server() {
+    let (aks, engine, _) = REACH_CASES[2];
+    let stage = reach_stage(ClusterState::Running, true);
+    let range = ["10.0.0.0/8"];
+    let clean = serde_json::json!({"metadata": {"name": "clean"},
+        "spec": {"cloudConfig": {"location": "eastus",
+            "apiServerAccessProfile": {"enablePrivateCluster": false,
+                "authorizedIPRanges": range}}}});
+    std::fs::write(stage.path(&reach_body(engine)), clean.to_string()).unwrap();
+    let bodies = stage.path("bodies");
+    let (o, steps) = stage.run(
+        "api-server-reach.sh",
+        &[engine.as_str(), bodies.to_str().unwrap()],
+    );
+    assert_eq!(o.status.code(), Some(0), "{steps}{}", text(&o.stderr));
+    let engine = engine.as_str();
     let sent = stage.sent(Method::Post.as_str(), &create_route(engine));
+    assert_eq!(sent.len(), 1, "one create for {aks}");
     assert_eq!(
-        sent[0]["spec"]["cloudConfig"]["infraLBConfig"],
-        serde_json::json!({"apiServerLB": {"type": "Internal"}})
+        sent[0],
+        serde_json::json!({"metadata": {"name": format!("strata-reach-{engine}")},
+            "spec": {"cloudConfig": {"location": "eastus",
+                "apiServerAccessProfile": {"enablePrivateCluster": true,
+                    "authorizedIPRanges": range}}}})
     );
 }
 

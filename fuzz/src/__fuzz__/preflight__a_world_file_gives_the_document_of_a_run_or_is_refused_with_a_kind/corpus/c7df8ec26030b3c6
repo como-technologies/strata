@@ -1,0 +1,25 @@
+{
+  "_base": "byoi-clean.json",
+  "_note": "a generic-byoi OS pack with the five annotations of an image, as the pack of Spectro Cloud has them: the image step passes, and the build refuses no name of the image for its release",
+  "_patch": {
+    "packs": {
+      "pk-os-byoi": {
+        "name": "generic-byoi",
+        "layer": "os",
+        "cloudTypes": ["maas"],
+        "packValues": [
+          {
+            "packUid": "pk-os-byoi",
+            "annotations": {
+              "imageId": "byoi",
+              "folder": "byoi",
+              "osName": "byoi",
+              "os_spectro_version": "0",
+              "sshUsername": "root"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

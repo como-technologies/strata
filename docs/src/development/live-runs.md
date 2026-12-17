@@ -1311,8 +1311,13 @@ and reads the inventory of the cloud.
 The lab builds the profiles of one cloud at a time, so each engine needs its own run, with
 `just live-down` between two runs. A run needs the key, a directory with the body of a create of
 its engine, and the cloud account that the body names. A run with no engine, another engine, or no
-body of its engine stops with exit `2` before the first request. The AKS case needs a cloud
-account of Azure, which the lab does not have.
+body of its engine stops with exit `2` before the first request.
+
+The AWS case and the EKS case set `controlPlaneLoadBalancer` to `internal`. The AKS case sets
+`apiServerAccessProfile.enablePrivateCluster` to `true`. The AKS build reads that field for a
+private API server: see
+[The API server behind an internal load balancer](../internals/palette/clusters.md#the-api-server-behind-an-internal-load-balancer).
+The AKS case needs a cloud account of Azure, which the lab does not have.
 
 In a live window, the script runs after the checks that keep the baseline, and before the
 destructive ones. It builds its own cluster beside the lab and deletes it, so it needs no clean

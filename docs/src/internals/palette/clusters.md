@@ -783,8 +783,12 @@ the checks. The API model of the cloud config of GCP and GKE holds no
 `controlPlaneLoadBalancer` and no `endpointAccess`, so the rule names AWS and
 EKS alone.
 
-No live run shows an AKS cluster whose API server is behind an internal load
-balancer yet, because the lab has no cloud account of Azure. Until such a run,
+No live run shows an AKS cluster with a private API server yet, because the lab
+has no cloud account of Azure. For a private API server, the AKS build reads
+`apiServerAccessProfile.enablePrivateCluster` of the cloud config. Only the
+build of Azure reads `infraLBConfig.apiServerLB`. The code of Palette shows it;
+no live run shows it yet. The case `aks-internal-lb` of `api-server-reach.sh`
+sets `apiServerAccessProfile.enablePrivateCluster`. Until a run of that case,
 `azure-private-api-server` keeps the checks that the docs of Palette give.
 
 ## A cluster on GCP

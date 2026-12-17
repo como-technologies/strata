@@ -514,9 +514,12 @@ rules:
       After the create, Palette reads the image annotations of each OS pack, `generic-byoi` too.
       An OS pack with the five annotations of an image passes this step, and the `generic-byoi`
       pack of Spectro Cloud has them. Then the build reads the three values of `generic-byoi` in
-      place of the name of an image, and maps no release of Ubuntu. So the check reads the
-      annotations of each OS pack, and for `generic-byoi` it does not map the name. The code of
-      Palette shows it; no live run shows it yet.
+      place of the name of an image. It takes the name of the image from `pack.osImageOverride`.
+      When `pack.osName` is `ubuntu`, in any case, and the name holds `u-1804`, `u-2004`,
+      `u-2204`, or `u-2404`, the build maps the name to the base image of that release. In each
+      other case, the base image is `<osName>/<osVersion>`. So the build refuses no name of a
+      `generic-byoi` image for its release, and the check does not map the name. The check reads
+      the annotations of each OS pack. The code of Palette shows it; no live run shows it yet.
 
       The check reads the annotations in `packFacts`, so this part needs the key. The upload needs egress from the PCG to the image host; the reproduce lines
       read the boot resources of MAAS.
@@ -563,7 +566,7 @@ rules:
       - kind: source
         note: Palette reads the name generic-byoi in any case, and trims the spaces of the three BYOS values
       - kind: source
-        note: after the create, Palette reads the image annotations of each OS pack, generic-byoi too; the build of generic-byoi reads the three BYOS values and maps no release of Ubuntu
+        note: after the create, Palette reads the image annotations of each OS pack, generic-byoi too; the build of generic-byoi reads the three BYOS values, maps a name with u-1804, u-2004, u-2204, or u-2404 to the base image of that release when osName is ubuntu, uses osName/osVersion as the base image in each other case, and refuses no name for its release
       - kind: doc
         ref: https://docs.spectrocloud.com/integrations/generic-byoi/
         note: osImageOverride, osName, and osVersion for MAAS; with no match and no URL, the provisioning fails
