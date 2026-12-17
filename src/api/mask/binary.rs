@@ -25,14 +25,15 @@ const TOKEN_BOUNDS: [char; 12] = [' ', '\t', BOM, '"', '\'', ',', '[', ']', '{',
 /// line or after a [bound](TOKEN_BOUNDS). It stops at the next bound or at the end of the line.
 /// The result is true for each of these:
 ///
-/// - the tag token [`BINARY_TAG`];
-/// - a tag token that starts with `!!` and holds a `%`, which can write a letter of `binary` with an
-///   escape, such as `%61`;
+/// - a tag token whose escapes decode to [`BINARY_TAG`]: see [`unescaped`]. An escape can write a
+///   character of the suffix of each handle, such as `%61` for `a`. [`BINARY_TAG`] has no escape;
 /// - a verbatim tag token, which starts with `!<`;
 /// - a `%TAG` directive at the start of a line, which can give a handle the prefix of the tag.
 ///
-/// So a `!!` and a `%` in two tokens, or in a word, give false. The result can be true for a text
-/// with no such tag, such as a comment that holds a tag token.
+/// So a `!` and a `%` in two tokens, or in a word, give false. So does a tag token whose escapes
+/// decode to another tag, such as a password `!Qaz%123` in quotes. A `%` that starts no escape
+/// gives false too: the parser refuses such a tag itself. The result can be true for a text with
+/// no such tag, such as a comment that holds a tag token.
 pub(super) fn can_hold_binary(text: &str) -> bool {
     text.split(LINE_BREAKS).any(|line| {
         line.trim_start_matches(BOM).starts_with("%TAG")
@@ -43,9 +44,31 @@ pub(super) fn can_hold_binary(text: &str) -> bool {
 /// True when `token`, a token of a line, is a tag that can name binary data: see
 /// [`can_hold_binary`].
 fn is_binary_tag(token: &str) -> bool {
-    token == BINARY_TAG
-        || token.starts_with("!<")
-        || (token.starts_with("!!") && token.contains('%'))
+    token.starts_with("!<")
+        || (token.starts_with('!')
+            && unescaped(token).is_some_and(|tag| tag == BINARY_TAG.as_bytes()))
+}
+
+/// The bytes of `token` with each escape decoded, as YAML reads a tag. An escape is a `%` and two
+/// hex digits, in capitals or not, and it writes one byte. `None` when a `%` starts no escape.
+fn unescaped(token: &str) -> Option<Vec<u8>> {
+    let hex = |b: Option<u8>| match b? {
+        d @ b'0'..=b'9' => Some(d - b'0'),
+        d @ b'a'..=b'f' => Some(d - b'a' + 10),
+        d @ b'A'..=b'F' => Some(d - b'A' + 10),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(token.len());
+    let mut bytes = token.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let high = hex(bytes.next())?;
+            out.push((high << 4) | hex(bytes.next())?);
+        } else {
+            out.push(b);
+        }
+    }
+    Some(out)
 }
 
 /// An error when `text`, which `what` names, can hold a node with the tag of binary data: see

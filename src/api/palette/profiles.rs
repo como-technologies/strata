@@ -430,8 +430,8 @@ impl<A: PaletteApi> Palette<A> {
     /// on older Palette versions, the profile has no variables. If the profile is gone, the error
     /// of its document returns. Other errors return. For a profile that has a draft, also each of
     /// its manifests: see [`RawProfile::manifest_entities`].
-    /// Palette serves the draft packs with each secret in clear: strata masks them first, see
-    /// `mask_draft`.
+    /// Strata first writes the mask over each password field of the schema of each pack, in each
+    /// template: see `mask_schema`.
     ///
     /// # Errors
     ///
@@ -456,7 +456,7 @@ impl<A: PaletteApi> Palette<A> {
         progress: &Progress,
     ) -> Result<RawProfile> {
         let mut manifests = self.profile_pack_manifests(uid)?;
-        self.mask_draft(&mut profile, &mut manifests, progress)?;
+        self.mask_schema(&mut profile, &mut manifests, progress)?;
         let manifest_entities = self.manifest_entities(uid, &profile, progress)?;
         let variables = self.variables_or(&route(PROFILES, &[uid]), no_variables(), progress)?;
         Ok(RawProfile {
@@ -471,22 +471,24 @@ impl<A: PaletteApi> Palette<A> {
         })
     }
 
-    /// Write `********` over each secret of the draft packs of a profile, as Palette does for the
-    /// published packs. Palette masks a value whose schema format is `password` in
-    /// `spec.published.packs`, but not in `spec.draft.packs`, and `packs/manifests` serves the
-    /// draft packs when the profile has a draft. The schema of each pack comes from
-    /// `GET /v1/packs/{uid}`. A pack that Palette no longer has (404) has no schema, so Palette
-    /// masks nothing in it, and strata does the same.
-    fn mask_draft(
+    /// Write `********` over each value of the packs of a profile whose schema format is
+    /// `password`: in each template, and in `packs/manifests`. The schema of each pack comes from
+    /// `GET /v1/packs/{uid}`.
+    ///
+    /// Palette serves the packs of a draft in clear. It masks the published packs, but its mask
+    /// does not reach each such value, so strata writes the mask over them too: see
+    /// [`mask::mask_schema_packs`]. A pack that Palette no longer has (404) has no schema, so
+    /// Palette masks nothing in it, and strata does the same.
+    fn mask_schema(
         &self,
         profile: &mut Value,
         manifests: &mut Value,
         progress: &Progress,
     ) -> Result<()> {
         let mut secrets = std::collections::BTreeMap::new();
-        for uid in mask::draft_pack_uids(profile) {
+        for uid in mask::schema_pack_uids(profile) {
             progress.note(&format!(
-                "reading the schema of pack {uid} to mask the draft"
+                "reading the schema of pack {uid} to find its password fields"
             ));
             if let Some(pack) = found(self.pack_document(&uid))? {
                 let fields = mask::password_fields(&pack, &uid);
@@ -495,7 +497,7 @@ impl<A: PaletteApi> Palette<A> {
                 }
             }
         }
-        mask::mask_draft_packs(profile, manifests, &secrets)
+        mask::mask_schema_packs(profile, manifests, &secrets)
     }
 
     /// Each manifest of the two templates of a profile that has a draft, by manifest uid:

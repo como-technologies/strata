@@ -415,26 +415,45 @@ fn a_character_of_more_than_one_byte_after_spectro_does_not_panic() {
 }
 
 #[test]
-fn the_draft_packs_and_the_served_packs_are_masked_by_uid() {
+fn the_packs_of_each_template_and_the_served_packs_are_masked_by_uid() {
     let values = "password: s3cret\nuser: fred\n";
-    let mut profile = json!({"spec": {"draft": {"packs": [
-        {"packUid": "barney+1", "type": "spectro", "values": values},
-        {"packUid": "fred", "type": "spectro", "values": values},
-        {"packUid": "", "type": "spectro", "values": values},
-        {"packUid": "m1", "type": "manifest", "values": values}]}}});
+    let pack = |uid: &str, kind: &str| json!({"packUid": uid, "type": kind, "values": values});
+    let mut profile = json!({"spec": {
+        "published": {"packs": [pack("wilma", "spectro"), pack("barney+1", "spectro")]},
+        "draft": {"packs": [pack("barney+1", "spectro"), pack("fred", "spectro"),
+            pack("", "spectro"), pack("m1", "manifest")]}}});
     let mut manifests = json!({"spec": {"packs": [
         {"metadata": {"uid": "barney+1"}, "spec": {"values": values}},
         {"metadata": {"uid": "fred"}, "spec": {"values": values}}]}});
-    assert_eq!(draft_pack_uids(&profile), fields(&["barney+1", "fred"]));
-    let secrets = BTreeMap::from([("barney+1".to_string(), fields(&[PASSWORD]))]);
-    mask_draft_packs(&mut profile, &mut manifests, &secrets).unwrap();
+    assert_eq!(
+        schema_pack_uids(&profile),
+        fields(&["barney+1", "fred", "wilma"])
+    );
+    let secrets = BTreeMap::from([
+        ("barney+1".to_string(), fields(&[PASSWORD])),
+        ("wilma".to_string(), fields(&[PASSWORD])),
+    ]);
+    mask_schema_packs(&mut profile, &mut manifests, &secrets).unwrap();
     let masked = "password: '********'\nuser: fred\n";
+    let published = &profile["spec"]["published"]["packs"];
+    assert_eq!(published[0]["values"], masked);
+    assert_eq!(published[1]["values"], masked);
     let draft = &profile["spec"]["draft"]["packs"];
     assert_eq!(draft[0]["values"], masked);
     assert_eq!(draft[1]["values"], values);
     assert_eq!(draft[2]["values"], values);
     assert_eq!(manifests["spec"]["packs"][0]["spec"]["values"], masked);
     assert_eq!(manifests["spec"]["packs"][1]["spec"]["values"], values);
+}
+
+#[test]
+fn a_value_that_holds_the_mask_keeps_its_text() {
+    // Palette can write the mask in double quotes, with a comment after it
+    let values = "password: \"********\" # the mask of Palette\nuser: fred\n";
+    assert_eq!(
+        mask_values(values, &fields(&[PASSWORD]), "a test").unwrap(),
+        values
+    );
 }
 
 #[test]
@@ -896,7 +915,7 @@ fn masked_draft(name: &str, values: &str, field: &str) -> Result<RawProfile> {
     let mut raw = published_profile(name, values);
     raw.profile["spec"]["draft"] = raw.profile["spec"]["published"].take();
     let secrets = BTreeMap::from([("p1".to_string(), fields(&[field]))]);
-    mask_draft_packs(&mut raw.profile, &mut raw.manifests, &secrets)?;
+    mask_schema_packs(&mut raw.profile, &mut raw.manifests, &secrets)?;
     Ok(raw)
 }
 
@@ -1674,26 +1693,48 @@ const KEY_BASE64: &str = "YWRtaW5QYXNzd29yZA==";
 /// The prefix of the tags of the core schema of YAML, which the handle `!!` names.
 const YAML_TAG_PREFIX: &str = "tag:yaml.org,2002:";
 
-/// The content of a manifest whose Secret gets its kind or a field from a scalar with the tag of
-/// binary data. Each item writes the tag in one form, and the last one does not parse.
-fn binary_forms() -> Vec<String> {
-    let data = format!("stringData:\n  token: {CLEAR}\n");
-    let kind = |tag: &str| format!("kind: {tag} {KIND_BASE64}\n{data}");
-    let tag = binary::BINARY_TAG;
+/// Each spelling of the tag of binary data that a text can give with no `%TAG` directive.
+fn binary_tags() -> Vec<String> {
     vec![
-        kind(tag),
-        format!("kind: Secret\n{tag} {STRING_DATA_BASE64}:\n  token: {CLEAR}\n"),
-        kind(&format!("!<{YAML_TAG_PREFIX}binary>")),
-        format!("%TAG !e! {YAML_TAG_PREFIX}\n---\n{}", kind("!e!binary")),
-        kind("!!bin%61ry"),
-        format!("{}broken: [\n", kind(tag)),
+        binary::BINARY_TAG.to_string(),
+        format!("!<{YAML_TAG_PREFIX}binary>"),
+        // the short handle with an escape of a letter, in small letters or in capitals
+        "!!bin%61ry".to_string(),
+        "!!bi%6Eary".to_string(),
+        // a local tag whose suffix starts with an escape of `!`
+        "!%21binary".to_string(),
+        "!%21bi%6eary".to_string(),
     ]
 }
 
-/// Texts with `!!` in one token and a `%` in another token. They hold no tag of binary data.
-const TWO_TOKENS: [&str; 2] = [
+/// The content of a manifest whose Secret gets its kind or a field from a scalar with the tag of
+/// binary data. Each spelling of [`binary_tags`] writes the tag of the kind and of a key, and a
+/// `%TAG` directive writes it too. The last item does not parse.
+fn binary_forms() -> Vec<String> {
+    let data = format!("stringData:\n  token: {CLEAR}\n");
+    let kind = |tag: &str| format!("kind: {tag} {KIND_BASE64}\n{data}");
+    let key = |tag: &str| format!("kind: Secret\n{tag} {STRING_DATA_BASE64}:\n  token: {CLEAR}\n");
+    let mut forms: Vec<String> = binary_tags()
+        .iter()
+        .flat_map(|tag| [kind(tag), key(tag)])
+        .collect();
+    forms.push(format!(
+        "%TAG !e! {YAML_TAG_PREFIX}\n---\n{}",
+        kind("!e!binary")
+    ));
+    forms.push(format!("{}broken: [\n", kind(binary::BINARY_TAG)));
+    forms
+}
+
+/// Texts with no tag of binary data. They give a record.
+const NO_BINARY_TAG: [&str; 5] = [
+    // a `!!` in one token and a `%` in another token
     "# IMPORTANT!! read the notes\nreplicas: 2\nmaxUnavailable: 25%\n",
     "a: !!str x\nb: 50%\n",
+    // a tag token whose escapes decode to another tag, such as a password that starts with `!`
+    "token: \"!Qaz%123\"\n",
+    "token: !Qaz%123\n",
+    "a: !!str%20 x\n",
 ];
 
 #[test]
@@ -1705,8 +1746,15 @@ fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
         let read = untagged_documents(content).is_some();
         assert_eq!(read, i + 1 < forms.len(), "{content}");
     }
-    // the check reads each tag token, so a `!!` and a `%` in two tokens give false
-    for text in TWO_TOKENS {
+    // a local tag whose suffix starts with an escape of `!` is the verbatim tag `!<!!binary>`
+    let tag_of = |text: &str| match serde_yaml::from_str::<Yaml>(text).unwrap() {
+        Yaml::Tagged(tagged) => tagged.tag,
+        other => panic!("the parser gives no tag for {text:?}: {other:?}"),
+    };
+    assert_eq!(tag_of("!%21binary x"), tag_of("!<!!binary> x"));
+    // the check decodes each escape of a tag token, so a tag token that decodes to another tag
+    // gives false
+    for text in NO_BINARY_TAG {
         assert!(!binary::can_hold_binary(text), "{text:?}");
     }
     let tag = binary::BINARY_TAG;
@@ -1718,13 +1766,17 @@ fn strata_reads_each_text_that_can_hold_the_tag_of_binary_data() {
         "a: !!str 50%\n",
         &format!("a: x{tag}\n"),
         "a: x%TAG\n",
+        // an escape needs two hex digits: the parser refuses such a tag itself
+        "a: !!binary% x\n",
+        "a: !!bin%6 x\n",
+        "a: !!bin%6gry x\n",
+        // no tag token starts with a `%`
+        "a: \"%21%21binary\"\n",
     ] {
         assert!(!binary::can_hold_binary(text), "{text:?}");
     }
     let kind = format!("{tag} {KIND_BASE64}");
     for text in [
-        // a `%` can be the escape of a letter of a tag after `!!`
-        "a: !!str%20 x\n",
         // go-yaml reads a tag after each bound of a token, and after each line break
         &format!("{{a: 1,{kind}: x}}\n"),
         &format!("{{?{kind}: x}}\n"),
@@ -1774,32 +1826,34 @@ fn a_text_that_can_hold_the_tag_of_binary_data_gives_serialize_in_each_mask_that
             "the manifest db",
         );
     }
-    // a key of the values that names a password for Helm
-    let values = format!("{} {KEY_BASE64}: {CLEAR}\n", binary::BINARY_TAG);
-    let raw = published_profile("grafana", &values);
-    refused(record_of(&raw).map(|_| ()), &values, "the pack grafana");
-    assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
-    refused(
-        masked_draft("grafana", &values, SCHEMA_FIELD).map(|_| ()),
-        &values,
-        "the pack grafana",
-    );
-    let file = Path::new("cluster-group.json");
-    refused(
-        saved_group_values(&values, file).map(|_| ()),
-        &values,
-        "cluster-group.json",
-    );
-    refused(
-        crate::snapshot::policy::group_fields(&json!({"values": values})).map(|_| ()),
-        &values,
-        GROUP_VALUES,
-    );
+    // a key of the values that names a password for Helm, in each spelling of the tag
+    for tag in binary_tags() {
+        let values = format!("{tag} {KEY_BASE64}: {CLEAR}\n");
+        let raw = published_profile("grafana", &values);
+        refused(record_of(&raw).map(|_| ()), &values, "the pack grafana");
+        assert!(matches!(save_and_load(&raw), Err(Error::Serialize(_))));
+        refused(
+            masked_draft("grafana", &values, SCHEMA_FIELD).map(|_| ()),
+            &values,
+            "the pack grafana",
+        );
+        let file = Path::new("cluster-group.json");
+        refused(
+            saved_group_values(&values, file).map(|_| ()),
+            &values,
+            "cluster-group.json",
+        );
+        refused(
+            crate::snapshot::policy::group_fields(&json!({"values": values})).map(|_| ()),
+            &values,
+            GROUP_VALUES,
+        );
+    }
 }
 
 #[test]
-fn a_bang_bang_and_a_percent_in_two_tokens_give_no_error_in_each_mask_that_reads_keys() {
-    for values in TWO_TOKENS {
+fn a_text_with_no_tag_of_binary_data_gives_no_error_in_each_mask_that_reads_keys() {
+    for values in NO_BINARY_TAG {
         let raw = published_profile("grafana", values);
         assert_eq!(record_of(&raw).unwrap().packs[0].values, values);
         save_and_load(&raw).unwrap();
@@ -1813,6 +1867,14 @@ fn a_bang_bang_and_a_percent_in_two_tokens_give_no_error_in_each_mask_that_reads
         let raw = manifest_cluster(&content);
         mask_cluster(&mut raw.cluster.clone(), &mut raw.manifests.clone()).unwrap();
     }
+    // a password can start with `!` and hold a `%`: the record holds its mask
+    let values = "adminPassword: \"!Qaz%123\"\n";
+    let record = record_of(&published_profile("grafana", values)).unwrap();
+    assert!(
+        !record.to_json(false).unwrap().contains("Qaz"),
+        "{}",
+        kept_in_clear("the record", values, &["Qaz"])
+    );
 }
 
 /// A value with the tag of binary data stops the record, as a key with the tag does. The parser

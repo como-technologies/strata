@@ -3,7 +3,7 @@
 //! of a manifest.
 //!
 //! The mask is not public. The draft target reaches it as a program does: through the read of a
-//! profile that has a draft. The raw directory targets reach it through the save of a cluster and
+//! profile that has a draft, and of a published version. The raw directory targets reach it through the save of a cluster and
 //! of a profile. Each target checks the answer against a second way to say the same rule, in a few
 //! lines. The rule is that no secret stays in clear, and nothing else changes.
 
@@ -35,19 +35,25 @@ const PASSWORD_FORMAT: &str = "${password}";
 /// that is not there, an empty path, and a path with an escape.
 const ODD_FIELDS: [&str; 4] = ["no.such.field", "", ".", "a\\.b"];
 
-/// A Palette that serves a profile with one draft pack, which holds `values`. It also serves the
-/// schema of that pack, which marks each of `fields` as a secret.
-fn draft_api(values: &str, fields: &[String]) -> MemoryApi {
+/// A Palette that serves a profile with one pack, which holds `values`: in the draft, or with
+/// `published` in the published template. It also serves the schema of that pack, which marks
+/// each of `fields` as a secret.
+fn profile_api(values: &str, fields: &[String], published: bool) -> MemoryApi {
     let schema: Vec<Value> = fields
         .iter()
         .map(|name| json!({"name": name, "format": PASSWORD_FORMAT}))
         .collect();
     let pack = PackFixture::new("pack", "addon", "1.0.0", "p1", "r1", "", values);
-    let draft = template("aws", "add-on", json!([pack.pack_ref(&[])]));
+    let packs = template("aws", "add-on", json!([pack.pack_ref(&[])]));
+    let document = if published {
+        profile_document(UID, "demo", "1.0.0", packs, None)
+    } else {
+        profile_document(UID, "demo", "1.0.0", no_template(), Some(packs))
+    };
     serve_profile(
         MemoryApi::new(),
         UID,
-        profile_document(UID, "demo", "1.0.0", no_template(), Some(draft)),
+        document,
         manifests_answer(vec![pack.pack_manifests(Vec::new())]),
         no_variables(),
     )
@@ -57,17 +63,30 @@ fn draft_api(values: &str, fields: &[String]) -> MemoryApi {
     )
 }
 
-/// The values of the draft pack of the profile that [`draft_api`] serves, after the read of the
+/// The values of the draft pack of the profile that [`profile_api`] serves, after the read of the
 /// profile masked `fields`. The profile document and the manifests answer hold the same values, so
-/// they must be the same text.
+/// they must be the same text. The read of a published version gives the same mask too.
 pub(crate) fn mask_draft(values: &str, fields: &[String]) -> Option<String> {
-    let api = draft_api(values, fields);
+    let masked = mask_template(values, fields, false);
+    assert_eq!(
+        masked,
+        mask_template(values, fields, true),
+        "the draft and the published version mask {values:?} two ways"
+    );
+    masked
+}
+
+/// The values of the pack of the profile that [`profile_api`] serves with `published`, after the
+/// read of the profile masked `fields`, as [`mask_draft`] gives them.
+fn mask_template(values: &str, fields: &[String], published: bool) -> Option<String> {
+    let api = profile_api(values, fields, published);
     let raw = answer(Palette::new(&api).fetch_profile(UID, &Progress::silent()))?;
+    let at = if published { "published" } else { "draft" };
     let in_profile = raw
         .profile
-        .pointer("/spec/draft/packs/0/values")
+        .pointer(&format!("/spec/{at}/packs/0/values"))
         .and_then(Value::as_str)
-        .expect("the draft pack keeps its values");
+        .expect("the pack keeps its values");
     let in_manifests = raw
         .manifests
         .pointer("/spec/packs/0/spec/values")
@@ -75,7 +94,7 @@ pub(crate) fn mask_draft(values: &str, fields: &[String]) -> Option<String> {
         .expect("the manifests answer keeps its values");
     assert_eq!(
         in_profile, in_manifests,
-        "the draft and the manifests mask {values:?} two ways"
+        "the {at} and the manifests mask {values:?} two ways"
     );
     Some(in_profile.to_string())
 }

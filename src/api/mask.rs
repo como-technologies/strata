@@ -20,12 +20,13 @@ use std::path::Path;
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
+use crate::api::has_draft;
 use crate::closed_set::ClosedSet;
 use crate::content::canon::{Canon, canon_yaml, yaml_documents};
 use crate::error::{Error, Result};
 use crate::json::{arr, opt_text, str_at};
 use crate::model::pack_type::PackType;
-use crate::snapshot::macro_names;
+use crate::snapshot::{Template, macro_names};
 
 mod aliases;
 mod binary;
@@ -39,6 +40,9 @@ pub const MASKED: &str = "********";
 /// The end of a key that names a password, in small letters, as in `adminPassword`. It is also the
 /// name of the schema format of a secret, `${password}`.
 pub(crate) const PASSWORD: &str = "password";
+
+/// The two templates of a profile document. Each one holds packs with values and manifests.
+const PROFILE_TEMPLATES: [Template; 2] = [Template::Published, Template::Draft];
 
 /// The merge key of YAML. go-yaml puts each entry of the map under this key into the map that
 /// holds the key. When a list is under the key, each map of the list gives its entries.
@@ -126,11 +130,12 @@ pub(super) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
         .collect()
 }
 
-/// The uids of the draft packs of `profile` that can have a schema, sorted, each one time. A
-/// manifest pack has no schema, so this list does not have it.
-pub(super) fn draft_pack_uids(profile: &Value) -> Vec<String> {
-    let mut uids: Vec<String> = arr(profile, "/spec/draft/packs")
+/// The uids of the packs of the two templates of `profile` that can have a schema, sorted, each
+/// one time. A manifest pack has no schema, so this list does not have it.
+pub(super) fn schema_pack_uids(profile: &Value) -> Vec<String> {
+    let mut uids: Vec<String> = PROFILE_TEMPLATES
         .iter()
+        .flat_map(|t| arr(profile, &format!("/spec/{t}/packs")))
         .filter(|pk| PackType::parse(str_at(pk, "/type")) != Some(PackType::Manifest))
         .filter_map(|pk| opt_text(pk, "/packUid"))
         .collect();
@@ -139,15 +144,21 @@ pub(super) fn draft_pack_uids(profile: &Value) -> Vec<String> {
     uids
 }
 
-/// Write `********` over each secret of the draft packs of a profile, as Palette does for the
-/// published packs. `secrets` gives the secret fields of each pack, by pack uid. The values of a
-/// draft pack are in `spec.draft.packs` of `profile`, and in `spec.packs` of `manifests`, the
-/// answer of `packs/manifests`. Such values also get the mask of a record: see [`draft_values`].
+/// Write `********` over each secret field of the packs of a profile, by the schema of each pack.
+/// `secrets` gives the secret fields of each pack, by pack uid.
+///
+/// The values of a pack are in `spec.published.packs` and `spec.draft.packs` of `profile`, and in
+/// `spec.packs` of `manifests`, the answer of `packs/manifests`. That answer holds the packs of the
+/// draft when the profile has one, and else the published packs. Such values also get the mask of
+/// a record: see [`schema_values`].
+///
+/// Palette writes the same mask over the published packs, but strata does not depend on it: see
+/// "Secrets in the values" in `profiles.md`. A value that holds the mask stays as it is.
 ///
 /// Strata finds a secret field only in values that the parser reads. When the parser cannot read
 /// the values of a pack with a secret field, strata cannot make sure that they hold no secret in
 /// clear. Then the result is an error: see [`readable`].
-pub(super) fn mask_draft_packs(
+pub(super) fn mask_schema_packs(
     profile: &mut Value,
     manifests: &mut Value,
     secrets: &BTreeMap<String, Vec<String>>,
@@ -155,48 +166,55 @@ pub(super) fn mask_draft_packs(
     if secrets.is_empty() {
         return Ok(());
     }
-    let mask_at = |v: &mut Value, fields: &[String], name: &str| -> Result<()> {
-        if let Some(text) = v.as_str().filter(|t| !t.is_empty()) {
-            let what = format!("the values of the draft pack {name}");
-            readable(text, &what)?;
-            *v = Value::String(draft_values(text, fields, name, &what)?);
-        }
-        Ok(())
+    let served = if has_draft(profile) {
+        Template::Draft
+    } else {
+        Template::Published
     };
-    let draft = profile
-        .pointer_mut("/spec/draft/packs")
-        .and_then(Value::as_array_mut);
-    for pk in draft.into_iter().flatten() {
-        let name = str_at(pk, "/name").to_string();
-        if let Some(fields) = opt_text(pk, "/packUid").and_then(|u| secrets.get(&u))
-            && let Some(v) = pk.get_mut("values")
-        {
-            mask_at(v, fields, &name)?;
+    let mask_at = |v: &mut Value, fields: &[String], template: Template, name: &str| {
+        if let Some(text) = v.as_str().filter(|t| !t.is_empty()) {
+            let what = format!("the values of the {template} pack {name}");
+            readable(text, &what)?;
+            *v = Value::String(schema_values(text, fields, name, &what)?);
+        }
+        Ok::<(), Error>(())
+    };
+    for template in PROFILE_TEMPLATES {
+        let packs = profile
+            .pointer_mut(&format!("/spec/{template}/packs"))
+            .and_then(Value::as_array_mut);
+        for pk in packs.into_iter().flatten() {
+            let name = str_at(pk, "/name").to_string();
+            if let Some(fields) = opt_text(pk, "/packUid").and_then(|u| secrets.get(&u))
+                && let Some(v) = pk.get_mut("values")
+            {
+                mask_at(v, fields, template, &name)?;
+            }
         }
     }
-    let served = manifests
+    let packs = manifests
         .pointer_mut("/spec/packs")
         .and_then(Value::as_array_mut);
-    for pk in served.into_iter().flatten() {
+    for pk in packs.into_iter().flatten() {
         let name = str_at(pk, "/metadata/name").to_string();
         if let Some(fields) = opt_text(pk, "/metadata/uid").and_then(|u| secrets.get(&u))
             && let Some(v) = pk.pointer_mut("/spec/values")
         {
-            mask_at(v, fields, &name)?;
+            mask_at(v, fields, served, &name)?;
         }
     }
     Ok(())
 }
 
-/// `values`, the values of the draft pack `name`, with `********` over each field of `fields`.
-/// They also get the mask of a record: see [`packs::mask_pack`].
+/// `values`, the values of the pack `name`, with `********` over each field of `fields`. They also
+/// get the mask of a record: see [`packs::mask_pack`].
 ///
 /// The mask of the fields can write the values again from the parsed YAML, with no alias. Then the
 /// mask of a record cannot find the copies of its values. So this read writes the mask of a record
 /// too. It then finds each copy of a masked value in `values`, as Palette gives them: see
 /// [`aliases::mask_text_copies`]. A record later finds no value that it must mask. `what` names the
 /// values in the error.
-fn draft_values(values: &str, fields: &[String], name: &str, what: &str) -> Result<String> {
+fn schema_values(values: &str, fields: &[String], name: &str, what: &str) -> Result<String> {
     let masked = mask_values(values, fields, what)?;
     let masked = packs::mask_pack(name, console::ConsolePack::from_text(name), &masked)?;
     aliases::mask_text_copies(values, &masked, what)
@@ -226,11 +244,13 @@ fn readable(values: &str, what: &str) -> Result<()> {
 /// field is a path of keys with dots, such as `charts.app.adminPassword`. Palette does not mask a
 /// field that the values do not have, an empty value, a map or a list, or a value that holds a
 /// variable, `{{.spectro.var.NAME}}`. Strata does the same. Values that are not YAML stay as they
-/// are, as in Palette.
+/// are, as in Palette. A value that holds the mask stays as it is too, so the text of the values
+/// that Palette masks does not change.
 ///
 /// Strata writes the mask as [`put_values`] writes a value. `what` names the values in the error.
 pub(super) fn mask_values(values: &str, fields: &[String], what: &str) -> Result<String> {
-    put_values(values, fields, MASKED, holds_secret, what)
+    let takes = |v: &Yaml| holds_secret(v) && v.as_str() != Some(MASKED);
+    put_values(values, fields, MASKED, takes, what)
 }
 
 /// `values` with the text `value` at each field of `fields` whose value `takes` accepts. A field
