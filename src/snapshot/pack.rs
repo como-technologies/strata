@@ -281,9 +281,9 @@ impl Pack {
     /// of a manifest gives a path under the manifest, such as `manifests[name=db].data.token`.
     ///
     /// Palette writes that text over a value whose schema format is `password`. Strata writes it
-    /// over a value whose key names a password, over the console address of a pack of virtual
-    /// machines, and over each value of a Secret in a manifest. So the root covers the mask and not
-    /// the secret. A record holds no list of the paths, because the values and the manifests give
+    /// over a value whose key names a password, and over the console address of a pack of virtual
+    /// machines. It also writes it over each value of a Secret in a manifest. So the root covers the
+    /// mask and not the secret. A record holds no list of the paths, because the values and the manifests give
     /// them. A record of strata 0.25 and before holds `masked`, and strata ignores it.
     pub fn masked_paths(&self) -> Vec<String> {
         let mut paths = paths_of_text(&self.values_canon, MASKED);

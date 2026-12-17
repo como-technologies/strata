@@ -10,8 +10,8 @@
 # field `uid`, and the result of `name_or_uid` to `println!`. It also sends the API key of Palette.
 # Then it sends the result of `mask_secret`, a function of a mask, to the message of an assert.
 # The next assert names the sample and a key in place of it, as a test of a mask does. Then
-# `assert_eq!` takes the result as a value. The last assert checks a refusal that holds the API key,
-# and names the field in its message, as a test of the report endpoint does.
+# `assert_eq!` takes the result as a value. The last assert checks a refusal that holds the API key.
+# Its message names the field, as a test of the report endpoint does.
 # Each line of src/main.rs that sends a value ends with `// alert` or `// no alert`.
 #
 # `check` reads SARIF, the results of CodeQL on the crate in DIR. The results must hold one rule

@@ -1681,7 +1681,7 @@ fn the_language_of_a_fenced_block_is_no_copy_of_a_variant_with_its_text() {
 }
 
 /// A Rust file gives each `char` const and each const array or slice of `char` as a set of
-/// characters, with its first and its last line. A name in an array gives no character.
+/// characters. A set has its first and its last line. A name in an array gives no character.
 #[test]
 fn a_rust_file_gives_each_char_const_and_each_const_array_of_char_as_a_set() {
     let file = rust::read(
@@ -1711,7 +1711,7 @@ fn a_rust_file_gives_each_char_const_and_each_const_array_of_char_as_a_set() {
 /// The criterion of #1122. A new set that holds a character of another set that is not ASCII is
 /// a copy, also when neither can name the other. So is a new set with the same characters. A set
 /// that holds the ASCII characters of another set and more is no copy. A character literal on an
-/// added line that is not ASCII is a copy of each set that holds it, and an ASCII one is none.
+/// added line that is not ASCII is a copy of each set that holds it. An ASCII one is no copy.
 #[test]
 fn a_set_of_characters_with_the_rule_of_another_set_is_a_copy() {
     let repo = Repo::new();

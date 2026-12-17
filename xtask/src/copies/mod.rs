@@ -6,8 +6,8 @@
 //!
 //! The check reads the tree of `HEAD` and the lines that `git diff BASE...HEAD` adds in the Rust
 //! and Go files. It lists the values of the closed sets, the string consts, and the sets of
-//! characters of each package tree: the directory of a `Cargo.toml` or of a `go.mod`. A finding is
-//! one of three kinds:
+//! characters of each package tree. A package tree is the directory of a `Cargo.toml` or of a
+//! `go.mod`. A finding is one of three kinds:
 //!
 //! 1. A string literal on an added line holds a value of a closed set or of a const that its file
 //!    reaches, or a route that another line of its tree holds.

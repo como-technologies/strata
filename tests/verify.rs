@@ -26,7 +26,7 @@ use strata::model::profile_type::ProfileType;
 use strata::model::registry_kind::RegistryKind;
 use strata::model::update::MinorSkip;
 use strata::ops;
-use strata::reference::{CLUSTER_PREFIX, Ref};
+use strata::reference::{CLUSTER_GROUP_PREFIX, CLUSTER_PREFIX, Ref};
 use strata::term::progress::Progress;
 
 use common::CommandExt;
@@ -14105,7 +14105,7 @@ fn a_cluster_group_record_with_macro_digests_reads_the_values_of_the_group() {
 
 /// The criterion of #1122. A macro of the values of a cluster group keeps its name under a key
 /// that names a password, and gets no digest with `--macros`. Palette resolves no macro in the
-/// values of a group, so the record digests the macros of the packs alone, also when the answer
+/// values of a group. So the record digests the macros of the packs alone, also when the answer
 /// of `resolvedValues` gives the macro.
 #[test]
 fn a_macro_of_the_values_of_a_cluster_group_keeps_its_name_and_gets_no_digest() {
@@ -14126,7 +14126,7 @@ fn a_macro_of_the_values_of_a_cluster_group_keeps_its_name_and_gets_no_digest() 
         &Palette::new(api),
         "g1",
         true,
-        "clustergroup:g1",
+        &format!("{CLUSTER_GROUP_PREFIX}g1"),
         "t0",
         &Progress::silent(),
     )

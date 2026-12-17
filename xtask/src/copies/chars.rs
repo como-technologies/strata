@@ -71,8 +71,10 @@ fn shown_set(set: &CharSet) -> String {
     }
 }
 
-/// The sets that the change adds with the rule of another set of the same tree, and the character
-/// literals of the added lines that are not ASCII and that a set of the tree holds.
+/// The copies that the change adds: each new set with the rule of another set of its tree, and
+/// each character that a set holds.
+///
+/// A character counts on an added line, and only when it is not ASCII.
 pub fn char_copies(tree: &Tree, added: &Added) -> Vec<Hit> {
     let sets: Vec<(&Source, &CharSet)> = tree
         .files
