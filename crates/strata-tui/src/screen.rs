@@ -5,10 +5,13 @@
 pub enum Screen {
     /// One row for each record of the glob, with the answer of `verify`.
     Records,
+    /// One row for each profile version in the scope, with the answer of `list`.
+    Profiles,
 }
 
 strata::impl_texts!(pub Screen {
     Records => "records",
+    Profiles => "profiles",
 });
 
 impl Screen {
@@ -42,7 +45,11 @@ mod tests {
             Some(Screen::Records)
         );
         assert_eq!(Screen::named(" :records "), Some(Screen::Records));
-        assert_eq!(Screen::named(":profiles"), None);
+        assert_eq!(
+            Screen::named(&Screen::Profiles.command()),
+            Some(Screen::Profiles)
+        );
+        assert_eq!(Screen::named(":nodes"), None);
         assert_eq!(Screen::named(""), None);
         assert_eq!(Screen::Records.command(), ":records");
     }

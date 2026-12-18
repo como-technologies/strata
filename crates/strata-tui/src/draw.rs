@@ -9,11 +9,12 @@ use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Paragraph, Row as TableRow, Table, TableState, Widget};
+use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Widget};
 
-use crate::app::{App, Input, KEYS, View};
-use crate::records::{self, COLUMNS, Row};
+use crate::app::{App, Input, KEYS, View, columns};
+use crate::detail;
 use crate::screen::Screen;
+use crate::table::TableRow;
 
 /// The hint of the status line when no message waits.
 const HINT: &str =
@@ -37,9 +38,9 @@ pub fn frame(frame: &mut Frame, app: &App) {
         match app.view() {
             View::Table(screen) => {
                 let mut state = TableState::default().with_selected(Some(app.selected()));
-                frame.render_stateful_widget(table(app, Some(*screen)), body, &mut state);
+                frame.render_stateful_widget(table(app, *screen, true), body, &mut state);
             }
-            View::Row(path) => frame.render_widget(detail(app, path), body),
+            View::Row(screen, key) => frame.render_widget(detail(app, *screen, key), body),
         }
     }
     frame.render_widget(status(app), foot);
@@ -62,29 +63,34 @@ fn header(app: &App) -> Paragraph<'static> {
     Paragraph::new(Line::from(spans))
 }
 
-/// The table of the rows, with the frame of `screen`, or alone as `--print` writes it.
+/// The table of `screen`, with its frame, or alone as `--print` writes it.
 ///
-/// The frame names the screen, the count of the rows, and the filter. A table with a frame has a
-/// first column with the mark of each row.
-pub fn table(app: &App, screen: Option<Screen>) -> Table<'static> {
-    let rows = app.rows();
-    let cells: Vec<[String; 4]> = rows.iter().map(|r| r.cells(app.waiting())).collect();
-    let mut widths = widths(&cells);
-    let bold = Style::new().add_modifier(Modifier::BOLD);
-    let Some(screen) = screen else {
-        let head = TableRow::new(COLUMNS).style(bold);
-        return Table::new(cells.into_iter().map(TableRow::new), widths).header(head);
+/// The frame names the screen, the count of the rows, the filter, and `reading` while the read of
+/// the screen runs. A table with a frame holds the rows that the filter keeps, and has a first
+/// column with the mark of each row. A table alone holds each row.
+pub fn table(app: &App, screen: Screen, framed: bool) -> Table<'static> {
+    let headings = columns(screen);
+    let rows = if framed {
+        app.rows()
+    } else {
+        app.rows_of(screen)
     };
+    let mut widths = widths(headings, &rows);
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    if !framed {
+        let head = Row::new(headings.iter().copied()).style(bold);
+        return Table::new(rows.into_iter().map(|r| Row::new(r.cells)), widths).header(head);
+    }
     widths.insert(0, Constraint::Length(1));
-    let lines = rows
-        .iter()
-        .zip(cells)
-        .map(|(row, cells)| table_row(app, row, cells));
-    let head = TableRow::new([""].into_iter().chain(COLUMNS)).style(bold);
     let mut title = format!(" {} ({}) ", screen.command(), rows.len());
     if !app.filter().is_empty() {
         title.push_str(&format!("/{} ", app.filter()));
     }
+    if app.waiting(screen) {
+        title.push_str(&format!("{} ", detail::READING));
+    }
+    let lines = rows.into_iter().map(|row| table_row(app, row));
+    let head = Row::new([""].into_iter().chain(headings.iter().copied())).style(bold);
     Table::new(lines, widths)
         .header(head)
         .block(Block::bordered().title(title))
@@ -92,46 +98,65 @@ pub fn table(app: &App, screen: Option<Screen>) -> Table<'static> {
 }
 
 /// One row of the table, with its mark.
-fn table_row(app: &App, row: &Row<'_>, cells: [String; 4]) -> TableRow<'static> {
-    let mark = if app.marked(row.path) { MARK } else { "" };
-    TableRow::new([mark.to_string()].into_iter().chain(cells))
+fn table_row(app: &App, row: TableRow) -> Row<'static> {
+    let mark = if app.marked(&row.key) { MARK } else { "" };
+    Row::new([mark.to_string()].into_iter().chain(row.cells))
 }
 
-/// The count of characters of the longest text of `column` in `cells`, or of its heading.
-fn longest(cells: &[[String; 4]], column: usize) -> u16 {
-    let count = cells
+/// The count of characters of the longest text of `column` in `rows`, or of its heading in
+/// `headings`.
+fn longest(headings: &[&str], rows: &[TableRow], column: usize) -> u16 {
+    let heading = headings.get(column).map_or(0, |h| h.chars().count());
+    let count = rows
         .iter()
-        .map(|c| c[column].chars().count())
-        .chain([COLUMNS[column].len()])
+        .filter_map(|r| r.cells.get(column))
+        .map(|c| c.chars().count())
+        .chain([heading])
         .max()
         .unwrap_or_default();
     u16::try_from(count).unwrap_or(u16::MAX)
 }
 
-/// The width of each column: the longest text of each column of `cells` or its heading. The last
+/// The width of each column: the longest text of each column of `rows` or its heading. The last
 /// column takes the rest of the line.
-fn widths(cells: &[[String; 4]]) -> Vec<Constraint> {
-    let length = |column: usize| Constraint::Length(longest(cells, column));
-    vec![length(0), length(1), length(2), Constraint::Fill(1)]
+fn widths(headings: &[&str], rows: &[TableRow]) -> Vec<Constraint> {
+    let last = headings.len().saturating_sub(1);
+    (0..headings.len())
+        .map(|column| {
+            if column == last {
+                Constraint::Fill(1)
+            } else {
+                Constraint::Length(longest(headings, rows, column))
+            }
+        })
+        .collect()
 }
 
-/// The detail of the row of `path`.
-fn detail(app: &App, path: &str) -> Paragraph<'static> {
+/// The detail of the row `key` of `screen`. Its title is the first cell of the row.
+fn detail(app: &App, screen: Screen, key: &str) -> Paragraph<'static> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let lines: Vec<Line<'static>> = match app.detail(path) {
-        Some(detail) => detail
-            .lines()
+    let lines: Vec<Line<'static>> = match app.detail(screen, key) {
+        Some(lines) => lines
             .into_iter()
             .map(|line| match line {
-                records::Line::Heading(text) => Line::styled(text, bold),
-                records::Line::Text(text) => Line::raw(format!("  {text}")),
-                records::Line::Failed(text) => Line::styled(format!("  {text}"), bold),
+                detail::Line::Heading(text) => Line::styled(text, bold),
+                detail::Line::Text(text) => Line::raw(format!("  {text}")),
+                detail::Line::Failed(text) => Line::styled(format!("  {text}"), bold),
             })
             .collect(),
-        None => vec![Line::raw("the glob no longer holds this record")],
+        None => vec![Line::raw(format!(
+            "the screen {} no longer holds this row",
+            screen.command()
+        ))],
     };
-    let mark = if app.marked(path) { " marked" } else { "" };
-    Paragraph::new(lines).block(Block::bordered().title(format!(" {path}{mark} ")))
+    let name = app
+        .rows_of(screen)
+        .into_iter()
+        .find(|r| r.key == key)
+        .and_then(|r| r.cells.into_iter().next())
+        .unwrap_or_else(|| key.to_string());
+    let mark = if app.marked(key) { " marked" } else { "" };
+    Paragraph::new(lines).block(Block::bordered().title(format!(" {name}{mark} ")))
 }
 
 /// The help: each key and what it does.
@@ -160,22 +185,22 @@ fn status(app: &App) -> Paragraph<'static> {
     Paragraph::new(text)
 }
 
-/// The text of the table of `app`, as the UI draws it with no frame. Each row is one line, with no
-/// space at its end.
-pub fn table_text(app: &App) -> String {
-    let rows = app.rows();
-    let cells: Vec<[String; 4]> = rows.iter().map(|r| r.cells(app.waiting())).collect();
+/// The text of the table of `screen` in `app`, as the UI draws it with no frame. It holds each
+/// row of the screen. Each row is one line, with no space at its end.
+pub fn table_text(app: &App, screen: Screen) -> String {
+    let headings = columns(screen);
+    let rows = app.rows_of(screen);
     // each column, and one space between two columns
-    let width = (0..COLUMNS.len())
-        .map(|column| longest(&cells, column))
+    let width = (0..headings.len())
+        .map(|column| longest(headings, &rows, column))
         .fold(
-            u16::try_from(COLUMNS.len() - 1).unwrap_or_default(),
+            u16::try_from(headings.len().saturating_sub(1)).unwrap_or_default(),
             u16::saturating_add,
         );
     let height = u16::try_from(rows.len() + 1).unwrap_or(u16::MAX);
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
-    Widget::render(table(app, None), area, &mut buffer);
+    Widget::render(table(app, screen, false), area, &mut buffer);
     lines_of(&buffer)
 }
 

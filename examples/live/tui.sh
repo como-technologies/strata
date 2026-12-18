@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# The terminal UI test (#1163): the screen :records of `strata tui` holds the document of each
-# command that it shows. Each document equals the --json of its command, apart from the times of
-# the run.
+# The terminal UI test (#1163): the screens :records and :profiles of `strata tui` hold the
+# document of each command that they show. Each document equals the --json of its command, apart
+# from the times of the run.
 #
 #   examples/live/tui.sh
 #
 # It writes a record of each version of PROFILES into releases/. Then it runs
 # `strata tui --print :records --json` on the glob releases/*.json, which reads the screen and the
-# detail of each row. For each document, it runs strata with the arguments that the document
-# names. It compares the two documents with no field of the times of a run.
+# detail of each row. It runs `strata tui --print :profiles --json` too: the profile versions of the
+# project of the key, their newer versions, and their consumers (#1164). For each document, it runs
+# strata with the arguments that the document names. It compares the two documents with no field
+# of the times of a run.
 #
 # PROFILES holds the versions, by <name>@<version>, in the project of the key. The default is the
 # three versions that `just live-profiles` publishes. Each request is a GET: no profile, no
@@ -25,7 +27,7 @@ run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/tui}
 mkdir -p "$run/releases" && cd "$run" || exit 2
 
 summary() {
-  write_summary "terminal UI test" ": the screen $(md span ":records") on $(md span "$profiles")."
+  write_summary "terminal UI test" ": the screens $(md span ":records") and $(md span ":profiles") on $(md span "$profiles")."
 }
 trap summary EXIT
 
@@ -41,21 +43,21 @@ records() {
   done
 }
 
-# same_documents: run strata with the arguments of each document of tui-screen.out, and compare
-# the two documents with no time of a run. It prints one line for each command. It fails when one
-# differs, or when the screen holds no document.
+# same_documents SCREEN: run strata with the arguments of each document of SCREEN.out, the output
+# of a check. Compare the two documents with no time of a run. It prints one line for each
+# command. It fails when one differs, or when the screen holds no document.
 same_documents() {
-  local n i a differ=0 args
-  n=$(jq '.documents | length' tui-screen.out) || return 2
+  local screen=$1 n i a differ=0 args
+  n=$(jq '.documents | length' "$screen.out") || return 2
   for ((i = 0; i < n; i++)); do
     args=()
-    while IFS= read -r a; do args+=("$a"); done < <(jq -r --argjson i "$i" '.documents[$i].args[]' tui-screen.out)
-    "$strata" "${args[@]}" > "document-$i.json" 2> "document-$i.err"
-    if diff <(jq -S "$times" "document-$i.json") \
-      <(jq -S --argjson i "$i" ".documents[\$i].document | $times" tui-screen.out) > "document-$i.diff"; then
+    while IFS= read -r a; do args+=("$a"); done < <(jq -r --argjson i "$i" '.documents[$i].args[]' "$screen.out")
+    "$strata" "${args[@]}" > "$screen-$i.json" 2> "$screen-$i.err"
+    if diff <(jq -S "$times" "$screen-$i.json") \
+      <(jq -S --argjson i "$i" ".documents[\$i].document | $times" "$screen.out") > "$screen-$i.diff"; then
       echo "same: strata ${args[*]}"
     else
-      echo "differs: strata ${args[*]}, see document-$i.diff"
+      echo "differs: strata ${args[*]}, see $screen-$i.diff"
       differ=1
     fi
   done
@@ -70,7 +72,15 @@ check tui-screen-holds 0 '#1163: the documents are of verify, verify --who, behi
   jq -e '[.documents[].args | .[0] + (if index("--who") then " --who" else "" end)] | unique
     == ["behind", "same-release", "verify", "verify --who"]' tui-screen.out
 check tui-documents-same 0 '#1163: each document equals the --json of its command, apart from the times' -- \
-  same_documents
+  same_documents tui-screen
+
+echo "== the screen :profiles and its commands (#1164)" | tee -a steps.log
+check tui-profiles 0 '#1164: strata tui --print :profiles --json writes the documents of the screen and of its rows' -- \
+  "$strata" tui --print :profiles --records 'releases/*.json' --json
+check tui-profiles-holds 0 '#1164: the documents are of list, behind, and consumers' -- \
+  jq -e '[.documents[].args[0]] | unique == ["behind", "consumers", "list"]' tui-profiles.out
+check tui-profiles-same 0 '#1164: each document equals the --json of its command, apart from the times' -- \
+  same_documents tui-profiles
 
 echo "tui: $failures check(s) failed; results in $run"
 [ "$failures" = 0 ]

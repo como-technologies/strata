@@ -1,0 +1,7 @@
+$ strata tui --print :profiles --json | jq -r '.documents[].args | join(" ")'
+list profiles --detail --json
+behind releases/**/*.json --json
+consumers 64e0000000000000000000a1 --json
+consumers 64e0000000000000000000c3 --json
+consumers 64e0000000000000000000fe --json
+consumers 64e0000000000000000000b2 --json

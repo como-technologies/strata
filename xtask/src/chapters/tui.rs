@@ -1,8 +1,9 @@
 //! The chapter `tui`: the records that the page of `strata tui` shows on the screen `:records`, and
-//! the changes that give the rows their findings. `just playground tui` opens the UI on its tenant.
+//! the changes that give the rows their findings. The profile versions of the screen `:profiles`
+//! have a consumer of each kind. `just playground tui` opens the UI on its tenant.
 
 use super::edits::RETAIN;
-use super::ids::{A100, A110, A110_PROD, A111, DEV, PROD};
+use super::ids::{A100, A110, A110_PROD, A111, A130, AWS_STANDARD, DEV, PAYMENTS, PROD, STORE_1};
 use super::{DEV_ENV, DEV_PROJECT};
 use crate::book::Runner;
 use crate::tenant::Edit;
@@ -10,6 +11,9 @@ use crate::tenant::Edit;
 /// The command that writes each document of the screen `:records` and of its rows, with the
 /// arguments of the command of strata that prints it.
 const DOCUMENTS: &str = "strata tui --print :records --json";
+
+/// The command that writes each document of the screen `:profiles` and of its rows.
+const PROFILE_DOCUMENTS: &str = "strata tui --print :profiles --json";
 
 /// Build the tenant of the page, write its records, change the tenant, and print the screen.
 pub(super) fn run(r: &mut Runner) {
@@ -24,6 +28,12 @@ pub(super) fn run(r: &mut Runner) {
     r.profile(DEV, A110, "1.1.0", "aws-stack@1.1.0", &[]);
     r.profile(DEV, A111, "1.1.1", "aws-stack@1.1.1", &[]);
     r.profile(PROD, A110_PROD, "1.1.0", "aws-stack@1.1.0", &[]);
+    // a consumer of each kind: a cluster, an edge host, and a cluster template. A version that
+    // nobody published has none, and no record holds it
+    r.tenant(|t| t.cluster(DEV, PAYMENTS, "payments", &[A111], &[]));
+    r.tenant(|t| t.edge_host(DEV, STORE_1, "store-1", &[A110]));
+    r.tenant(|t| t.cluster_template(DEV, AWS_STANDARD, "aws-standard", &[A100]));
+    r.unpublished(DEV, A130, "1.3.0", "aws-stack@1.1.1", &[]);
     // the playground needs the records too, so they are no step of the book
     for version in ["1.0.0", "1.1.0", "1.1.1"] {
         r.prepare(&format!(
@@ -51,6 +61,13 @@ pub(super) fn run(r: &mut Runner) {
         false,
         &format!("{DOCUMENTS} | jq -r '.documents[:4][].args | join(\" \")'"),
     );
+    r.step("tui-profiles", 0, false, "strata tui --print :profiles");
+    r.step(
+        "tui-profile-documents",
+        0,
+        false,
+        &format!("{PROFILE_DOCUMENTS} | jq -r '.documents[].args | join(\" \")'"),
+    );
     r.open("strata tui");
 }
 
@@ -61,7 +78,7 @@ mod tests {
 
     use serde_json::Value;
 
-    use super::{DOCUMENTS, run};
+    use super::{DOCUMENTS, PROFILE_DOCUMENTS, run};
     use crate::book::{Mode, Runner, built_examples};
 
     /// The times that differ between two runs of one command. They are the time of the document,
@@ -106,8 +123,8 @@ mod tests {
     }
 
     /// `just playground tui` opens the UI on the tenant of the chapter. The UI reads each record
-    /// from the stand-in, and `q` ends the playground with exit 0. The terminal is a terminal of
-    /// `script` of util-linux, so the test runs on Linux.
+    /// from the stand-in, and `:profiles` reads the profile versions. `q` ends the playground with
+    /// exit 0. The terminal is a terminal of `script` of util-linux, so the test runs on Linux.
     #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
@@ -145,14 +162,25 @@ mod tests {
                     .push_str(&String::from_utf8_lossy(&chunk[..count]));
             }
         });
+        let wait_for = |part: &str| {
+            let start = Instant::now();
+            while !shown.lock().unwrap().contains(part) {
+                let text = shown.lock().unwrap().clone();
+                assert!(
+                    start.elapsed() < Duration::from_secs(120),
+                    "{part}:\n{text}"
+                );
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        };
         // the finding of the edit in place shows when the read of the screen answered
-        let start = Instant::now();
-        while !shown.lock().unwrap().contains("published-changed") {
-            let text = shown.lock().unwrap().clone();
-            assert!(start.elapsed() < Duration::from_secs(120), "no UI:\n{text}");
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        child.stdin.take().unwrap().write_all(b"q").unwrap();
+        wait_for("published-changed");
+        let mut keys = child.stdin.take().unwrap();
+        // the note of the version that nobody published shows when the read of list answered
+        keys.write_all(b":profiles\r").unwrap();
+        wait_for("draft");
+        keys.write_all(b"q").unwrap();
+        drop(keys);
         let status = child.wait().unwrap();
         reader.join().unwrap();
         let text = shown.lock().unwrap().clone();
@@ -165,27 +193,24 @@ mod tests {
             "(4)",
             "overwritten",
             "renamed",
+            "PROFILE",
+            "aws-stack-legacy@1.1.0",
         ] {
             assert!(text.contains(part), "{part}:\n{text}");
         }
     }
 
-    /// Each document of the screen `:records` and of its rows equals the `--json` of its command on
-    /// the stand-in, apart from the times. The documents cover `verify`, `verify --who`, `behind`,
-    /// and `same-release`.
-    ///
-    /// The test needs the examples and the binaries of strata, strata-tui, and xtask.
-    /// `just docs-check` builds them, and then runs it.
-    #[test]
-    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
-    fn each_document_of_the_screen_records_is_the_json_of_its_command_on_the_stand_in() {
-        let r = chapter();
-        let (code, out, err) = r.run(DOCUMENTS, false);
-        assert_eq!(code, 0, "{DOCUMENTS}: {err}");
+    /// The documents that `print` writes on the tenant of `r`. `print` is a command
+    /// `strata tui --print SCREEN --json`. The function makes sure that each document equals the
+    /// `--json` of its command, apart from the times. It also gives the name of each command, with
+    /// ` --who` for a `verify --who`.
+    fn same_documents(r: &Runner, print: &str) -> (Vec<Value>, BTreeSet<String>) {
+        let (code, out, err) = r.run(print, false);
+        assert_eq!(code, 0, "{print}: {err}");
         let screen: Value = serde_json::from_str(&out).unwrap();
-        let documents = screen["documents"].as_array().unwrap();
+        let documents = screen["documents"].as_array().unwrap().clone();
         let mut commands = BTreeSet::new();
-        for document in documents {
+        for document in &documents {
             let args: Vec<&str> = document["args"]
                 .as_array()
                 .unwrap()
@@ -211,10 +236,86 @@ mod tests {
             };
             commands.insert(format!("{}{who}", args[0]));
         }
+        (documents, commands)
+    }
+
+    /// Each document of the screen `:records` and of its rows equals the `--json` of its command on
+    /// the stand-in, apart from the times. The documents cover `verify`, `verify --who`, `behind`,
+    /// and `same-release`.
+    ///
+    /// The test needs the examples and the binaries of strata, strata-tui, and xtask.
+    /// `just docs-check` builds them, and then runs it.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn each_document_of_the_screen_records_is_the_json_of_its_command_on_the_stand_in() {
+        let (_, commands) = same_documents(&chapter(), DOCUMENTS);
         // the screen is a verify, and each row adds the other three
         assert_eq!(
             commands.into_iter().collect::<Vec<_>>(),
             ["behind", "same-release", "verify", "verify --who"]
+        );
+    }
+
+    /// Each document of the screen `:profiles` and of its rows equals the `--json` of its command on
+    /// the stand-in, apart from the times. The documents cover `list`, `behind`, and `consumers`.
+    /// The seeds of the chapter give the rows a consumer of each kind that a version of `list` can
+    /// have. They also give a version with no consumer, a version that is behind, and a version
+    /// that no record holds.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn each_document_of_the_screen_profiles_is_the_json_of_its_command_on_the_stand_in() {
+        let (documents, commands) = same_documents(&chapter(), PROFILE_DOCUMENTS);
+        // the screen is a list, and the rows add the other two
+        assert_eq!(
+            commands.into_iter().collect::<Vec<_>>(),
+            ["behind", "consumers", "list"]
+        );
+        let of = |command: &str| -> Vec<&Value> {
+            documents
+                .iter()
+                .filter(|d| d["args"][0] == command)
+                .map(|d| &d["document"])
+                .collect()
+        };
+        let kinds: BTreeSet<&str> = of("consumers")
+            .iter()
+            .flat_map(|d| d["consumers"].as_array().unwrap())
+            .map(|c| c["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            kinds.into_iter().collect::<Vec<_>>(),
+            ["cluster", "edgehost", "template"]
+        );
+        assert!(
+            of("consumers").iter().any(|d| d["count"] == 0),
+            "a version that nothing uses"
+        );
+        let behind = of("behind");
+        let held: BTreeSet<&str> = behind[0]["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["uid"].as_str().unwrap())
+            .collect();
+        let listed = &of("list")[0]["profiles"];
+        let rows: Vec<&Value> = listed.as_array().unwrap().iter().collect();
+        assert!(
+            rows.iter()
+                .any(|p| !held.contains(p["uid"].as_str().unwrap())),
+            "a version that no record holds"
+        );
+        let states: BTreeSet<bool> = behind[0]["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["behind"].as_bool().unwrap())
+            .collect();
+        assert_eq!(
+            states.into_iter().collect::<Vec<_>>(),
+            [false, true],
+            "a version that is behind and one that is current"
         );
     }
 }

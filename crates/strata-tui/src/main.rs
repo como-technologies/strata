@@ -45,7 +45,7 @@ struct Cli {
     /// The project of the reads, by name
     #[arg(long, value_name = "NAME")]
     project_name: Option<String>,
-    /// Write one screen to standard output with no UI, and exit: :records
+    /// Write one screen to standard output with no UI, and exit: :records or :profiles
     #[arg(long, value_name = "SCREEN")]
     print: Option<String>,
     /// With --print: write the document of each command that the screen and its rows hold
@@ -86,7 +86,7 @@ fn print_screen(
 ) -> Result<ExitCode, String> {
     let screen = Screen::named(screen)
         .ok_or_else(|| format!("no screen '{screen}': the screens are {}", Screen::listed()))?;
-    let mut app = App::new(header, &settings);
+    let mut app = App::new(header, &settings, screen);
     let mut reader = Reader::new(settings);
     read_all(&mut app, &mut reader);
     let text = if json {
@@ -121,7 +121,7 @@ fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
                 .to_string(),
         );
     }
-    let mut app = App::new(header, &settings);
+    let mut app = App::new(header, &settings, Screen::Records);
     let (ask, asked) = mpsc::channel::<Read>();
     let (tell, told) = mpsc::channel::<(Read, Answer)>();
     std::thread::spawn(move || {

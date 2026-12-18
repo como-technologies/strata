@@ -275,15 +275,15 @@ stand-in:
 
 # The check of the seed corpus reads the profiles and the cluster that `just examples` builds. The
 # check of the page "Questions for a record" runs each jq line of the page on the records of its
-# chapter. The checks of the chapter tui run strata tui on its records, and the UI of its
-# playground. So this recipe runs the four checks, and `just test` does not.
+# chapter. The checks of the chapter tui run strata tui on its records and its profile versions,
+# and the UI of its playground. So this recipe runs the five checks, and `just test` does not.
 
 # Fail when docs/src/output/ or the seed corpus of fuzz/ is stale. Also fail when a jq line of Questions for a record gives another output, or a screen of strata tui differs from its commands
 [group('docs')]
 docs-check: examples stand-in observer-build
     cargo run --quiet -p xtask -- docs-examples --check
     cargo test --quiet -p xtask -- --ignored --exact chapters::reference::tests::each_jq_line_of_the_questions_for_a_record_gives_the_output_that_the_page_includes
-    cargo test --quiet -p xtask -- --ignored --exact chapters::tui::tests::each_document_of_the_screen_records_is_the_json_of_its_command_on_the_stand_in chapters::tui::tests::the_playground_of_the_chapter_opens_the_ui_on_the_stand_in
+    cargo test --quiet -p xtask -- --ignored --exact chapters::tui::tests::each_document_of_the_screen_records_is_the_json_of_its_command_on_the_stand_in chapters::tui::tests::each_document_of_the_screen_profiles_is_the_json_of_its_command_on_the_stand_in chapters::tui::tests::the_playground_of_the_chapter_opens_the_ui_on_the_stand_in
     cargo test --quiet -p strata-fuzz -- --ignored --exact seed::corpus::the_corpus_holds_each_seed_that_the_writer_gives
 
 # The list is in xtask/facts/. A script reads the JSON with jq. See docs/src/development/facts.md.

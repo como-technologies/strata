@@ -49,6 +49,33 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 | The newer versions | `strata behind RECORD` |
 | The records that are one release with it | `strata same-release RECORD OTHER`, for each other record of the glob |
 
+## The screen `:profiles`
+
+`:profiles` shows each profile version in the scope of the session, as `strata list profiles --detail` lists it:
+
+```text
+{{#include ../output/tui-profiles.txt}}
+```
+
+| Column | What it shows |
+| --- | --- |
+| `PROFILE` | One row for each profile version in the scope. |
+| `SCOPE` and `TYPE` | The scope of the version, and its profile type. |
+| `CONSUMERS` | The count of the consumer list of Palette: its clusters and its cluster templates. The row that Enter opens can name more, such as an edge host. |
+| `NOTE` | `draft` for a version that nobody published. A version that strata could not read shows the error code of Palette. |
+
+| Part of a row that Enter opens | Command |
+| --- | --- |
+| The packs, with the registry of each pack | `strata list profiles --detail` |
+| The newer versions | `strata behind GLOB`, one read for all the rows. A version that no record of the glob holds has no answer, and the row gives the command that records it. |
+| The clusters, the edge hosts, and the cluster templates that use the version | `strata consumers UID`. `list` lists no app profile, so no row names an app deployment. |
+
+`--print :profiles --json` writes the document of `list`, then the document of `behind`, then one document of `consumers` for each row:
+
+```text
+{{#include ../output/tui-profile-documents.txt}}
+```
+
 ## The frame and the keys
 
 | Part of the frame | What it shows |
@@ -73,7 +100,7 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 
 | Case | What the UI does |
 | --- | --- |
-| A read of Palette runs | It runs off the thread of the UI. The row shows `reading`, and the keys work while the read runs. |
+| A read of Palette runs | It runs off the thread of the UI. The row or the title of the table shows `reading`, and the keys work while the read runs. |
 | A move back and forth | The UI keeps each answer, so it reads Palette one time. `r` reads it again. |
 | A read fails | The read gives no document, or a row of its document is an error. An example is a record that strata cannot check, because the run has no key. The row and the status line show the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
 | The UI ends, or panics | It gives the terminal back. |

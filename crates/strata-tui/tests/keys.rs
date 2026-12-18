@@ -15,15 +15,17 @@ use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
 use strata::api::codes::Denial;
 use strata::error::unread_reason;
-use strata::ops::{BEHIND_SCHEMA, VERIFY_SUMMARY_SCHEMA};
+use strata::ops::{BEHIND_SCHEMA, CONSUMERS_SCHEMA, LIST_SCHEMA, VERIFY_SUMMARY_SCHEMA};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
 use strata_tui::app::{App, Header, KEYS, READING_AGAIN, View};
+use strata_tui::detail::READING;
 use strata_tui::draw::{self, lines_of};
 use strata_tui::failure::Failure;
 use strata_tui::read::{Document, Read, Settings};
-use strata_tui::records::{COLUMNS, Finding, READING};
+use strata_tui::records::{COLUMNS, Finding};
 use strata_tui::screen::Screen;
+use strata_tui::{print, profiles};
 
 // The routes and the answers of Palette that the tests of strata use. These tests build a refusal
 // with them, so the others are dead code here.
@@ -59,12 +61,17 @@ fn records() -> (tempfile::TempDir, Settings) {
 
 /// The UI on the records of `settings`.
 fn app(settings: &Settings) -> App {
+    app_on(settings, Screen::Records)
+}
+
+/// The UI on `screen`, with the records of `settings`.
+fn app_on(settings: &Settings, screen: Screen) -> App {
     let header = Header {
         tenant: "acme.console.spectrocloud.com".to_string(),
         project: "dev".to_string(),
         records: settings.records.clone(),
     };
-    App::new(header, settings)
+    App::new(header, settings, screen)
 }
 
 /// The path of the record `name` in `dir`, as the glob gives it.
@@ -289,21 +296,32 @@ fn each_row_of_the_glob_waits_for_its_read_and_then_shows_the_answer_of_verify()
 fn colon_opens_a_screen_and_another_name_lists_the_screens() {
     let (_dir, mut app) = answered();
     press(&mut app, &[KeyCode::Char(':')]);
-    type_text(&mut app, "profiles");
-    assert!(drawn(&app).lines().last().unwrap().starts_with(":profiles"));
+    type_text(&mut app, "nodes");
+    assert!(drawn(&app).lines().last().unwrap().starts_with(":nodes"));
     press(&mut app, &[KeyCode::Enter]);
     assert_eq!(
         app.status_line(),
-        "no screen 'profiles': the screens are :records"
+        format!("no screen 'nodes': the screens are {}", Screen::listed())
     );
-    press(&mut app, &[KeyCode::Enter, KeyCode::Char(':')]);
+    press(&mut app, &[KeyCode::Char(':')]);
+    type_text(&mut app, Screen::Profiles.as_str());
+    press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(app.view(), &View::Table(Screen::Profiles));
+    assert_eq!(app.status_line(), "");
+    assert_eq!(
+        app.take_wanted(),
+        [Read::Profiles],
+        "a screen reads its table"
+    );
+    press(&mut app, &[KeyCode::Char(':')]);
     type_text(&mut app, Screen::Records.as_str());
     press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(app.view(), &View::Table(Screen::Records));
     assert_eq!(
-        app.view(),
-        &View::Table(strata_tui::screen::Screen::Records)
+        app.take_wanted(),
+        [],
+        "the table of :records keeps its answer"
     );
-    assert_eq!(app.status_line(), "");
 }
 
 #[test]
@@ -326,7 +344,7 @@ fn enter_opens_the_row_and_reads_its_detail_one_time_and_esc_goes_back() {
     let (dir, mut app) = answered();
     let dev = path(dir.path(), "dev.json");
     press(&mut app, &[KeyCode::Enter]);
-    assert_eq!(app.view(), &View::Row(dev.clone()));
+    assert_eq!(app.view(), &View::Row(Screen::Records, dev.clone()));
     assert_eq!(
         app.take_wanted(),
         [
@@ -456,7 +474,7 @@ fn a_read_that_fails_shows_the_error_code_on_the_row_and_on_the_status_line_and_
     let who = Read::Who(path(dir.path(), "dev.json"));
     app.answer(who, Err(Failure::of_reason(&denied_reason())));
     let text = drawn(&app);
-    assert!(matches!(app.view(), View::Row(_)), "the screen stays");
+    assert!(matches!(app.view(), View::Row(..)), "the screen stays");
     assert!(
         text.lines().last().unwrap().contains(&denied_code()),
         "{text}"
@@ -503,5 +521,247 @@ fn the_print_of_a_screen_is_its_table_with_no_frame_and_no_column_of_marks() {
     assert!(
         lines.iter().all(|l| l == &l.trim_end()),
         "no space at the end of a line"
+    );
+}
+
+/// The uid of the version `aws-stack@1.0.0` of the tests of `:profiles`.
+const OLD: &str = "64e0000000000000000000a1";
+
+/// The uid of the version `aws-stack@1.1.0` of the tests of `:profiles`.
+const NEW: &str = "64e0000000000000000000b2";
+
+/// A document of strata with `schema` and the fields of `fields`.
+fn strata_document(schema: &str, fields: Value) -> Vec<Document> {
+    let mut document = json!({
+        "schema": schema,
+        "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
+        "generatedAt": "2026-09-17T09:30:00Z",
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        document[key] = value.clone();
+    }
+    vec![Document {
+        args: Vec::new(),
+        document,
+    }]
+}
+
+/// A version of `list --detail`: `name@version` with the uid `uid`, one pack, and `error` when
+/// strata could not read it.
+fn listed(version: &str, uid: &str, error: Option<Value>) -> Value {
+    let mut profile = json!({
+        "ref": format!("aws-stack@{version}"), "name": "aws-stack", "version": version,
+        "uid": uid, "cloudType": "aws", "scope": "project", "type": "cluster", "consumers": 1,
+        "published": true,
+        "packs": [{"layer": "k8s", "name": "kubernetes", "tag": "1.36.2", "version": "1.36.2",
+                   "registryUid": "r1", "registry": "Public Repo"}],
+    });
+    if let Some(error) = error {
+        profile["error"] = error;
+    }
+    profile
+}
+
+/// The document of `list profiles --detail` with the versions `profiles`.
+fn listing(profiles: Vec<Value>) -> Vec<Document> {
+    strata_document(
+        LIST_SCHEMA,
+        json!({"projectUid": "p1", "projectName": "dev", "profiles": profiles}),
+    )
+}
+
+/// The document of `consumers` for the version `uid`: one cluster, and `failed`, the error of the
+/// cluster search, when it failed.
+fn consumers(uid: &str, failed: Option<Value>) -> Vec<Document> {
+    strata_document(
+        CONSUMERS_SCHEMA,
+        json!({
+            "profile": {"uid": uid, "name": "aws-stack", "version": "1.1.0"},
+            "count": 1,
+            "consumers": [{"kind": "cluster", "uid": "c1", "name": "payments", "projectUid": "p1",
+                           "projectName": "dev", "state": "Running"}],
+            "clustersRead": {"read": 0, "unread": 0, "error": failed},
+        }),
+    )
+}
+
+/// The UI on `:profiles` with the records of the folder of [`records`], and the answer of `list`:
+/// the versions 1.0.0 and 1.1.0.
+fn profiles_answered() -> (tempfile::TempDir, App) {
+    let (dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Profiles);
+    assert_eq!(
+        app.take_wanted(),
+        [Read::Profiles],
+        "no verify of the records"
+    );
+    let versions = vec![listed("1.0.0", OLD, None), listed("1.1.0", NEW, None)];
+    app.answer(Read::Profiles, Ok(listing(versions)));
+    (dir, app)
+}
+
+#[test]
+fn the_screen_profiles_has_a_row_for_each_version_of_list_and_waits_for_its_read() {
+    let (_dir, settings) = records();
+    let waiting = app_on(&settings, Screen::Profiles);
+    assert!(drawn(&waiting).contains(&format!("{} (0) {READING}", Screen::Profiles.command())));
+    let (_dir, app) = profiles_answered();
+    let text = drawn(&app);
+    assert!(text.contains(":profiles (2)"), "{text}");
+    for heading in profiles::COLUMNS {
+        assert!(text.contains(heading), "{heading}:\n{text}");
+    }
+    let row = text
+        .lines()
+        .find(|l| l.contains("aws-stack@1.1.0"))
+        .unwrap();
+    for cell in ["project", "cluster", "1"] {
+        assert!(row.contains(cell), "{cell}: {row}");
+    }
+    let printed = print::text(&app, Screen::Profiles);
+    let lines: Vec<&str> = printed.lines().collect();
+    assert_eq!(lines.len(), 3, "{printed}");
+    assert!(lines[0].starts_with(profiles::COLUMNS[0]), "{printed}");
+    assert!(lines[1].starts_with("aws-stack@1.0.0"), "{printed}");
+}
+
+#[test]
+fn enter_on_a_version_reads_behind_on_the_glob_one_time_and_the_consumers_of_the_version() {
+    let (dir, mut app) = profiles_answered();
+    press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(app.view(), &View::Row(Screen::Profiles, OLD.to_string()));
+    assert_eq!(
+        app.take_wanted(),
+        [Read::BehindAll, Read::Consumers(OLD.to_string())]
+    );
+    let glob = format!("{}/*.json", dir.path().display());
+    let text = drawn(&app);
+    for heading in [
+        "packs: strata list profiles --detail".to_string(),
+        format!("newer versions: strata behind '{glob}'"),
+        format!("consumers: strata consumers {OLD}"),
+    ] {
+        assert!(text.contains(&heading), "{heading}:\n{text}");
+    }
+    assert!(
+        text.contains("aws-stack@1.0.0  uid"),
+        "the title and the version:\n{text}"
+    );
+    assert!(
+        text.contains("k8s  kubernetes 1.36.2  registry Public Repo"),
+        "{text}"
+    );
+    app.answer(Read::Consumers(OLD.to_string()), Ok(consumers(OLD, None)));
+    assert!(drawn(&app).contains("cluster payments  project dev  Running"));
+    // the next version reads its consumers, and the answer of behind stays
+    press(
+        &mut app,
+        &[KeyCode::Esc, KeyCode::Char('j'), KeyCode::Enter],
+    );
+    assert_eq!(app.take_wanted(), [Read::Consumers(NEW.to_string())]);
+    press(&mut app, &[KeyCode::Esc]);
+    assert_eq!(app.view(), &View::Table(Screen::Profiles));
+}
+
+#[test]
+fn a_glob_with_no_record_asks_for_no_behind_and_the_row_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = Settings {
+        records: format!("{}/*.json", dir.path().display()),
+        project: None,
+        project_name: None,
+    };
+    let mut app = app_on(&settings, Screen::Profiles);
+    app.answer(
+        Read::Profiles,
+        Ok(listing(vec![listed("1.0.0", OLD, None)])),
+    );
+    app.ask_details();
+    assert_eq!(
+        app.take_wanted(),
+        [Read::Profiles, Read::Consumers(OLD.to_string())]
+    );
+    press(&mut app, &[KeyCode::Enter]);
+    assert!(
+        drawn(&app).contains("the glob holds no record: strata snapshot aws-stack@1.0.0"),
+        "{}",
+        drawn(&app)
+    );
+}
+
+#[test]
+fn print_json_of_profiles_gives_list_then_behind_then_the_consumers_of_each_row_in_order() {
+    let (_dir, mut app) = profiles_answered();
+    app.ask_details();
+    assert_eq!(
+        app.take_wanted(),
+        [
+            Read::BehindAll,
+            Read::Consumers(OLD.to_string()),
+            Read::Consumers(NEW.to_string())
+        ]
+    );
+    // the answers come in another order, and the documents keep the order of the asks
+    app.answer(Read::Consumers(NEW.to_string()), Ok(consumers(NEW, None)));
+    app.answer(Read::Consumers(OLD.to_string()), Ok(consumers(OLD, None)));
+    let behind = strata_document(
+        BEHIND_SCHEMA,
+        json!({"records": [], "pins": [], "profiles": [],
+               "summary": {"pins": 0, "behind": 0, "floating": 0, "errors": 0, "arrived": 0}}),
+    );
+    app.answer(Read::BehindAll, Ok(behind));
+    let schemas: Vec<&str> = print::printed(&app, Screen::Profiles)
+        .documents
+        .iter()
+        .map(|d| d.document["schema"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        schemas,
+        [
+            LIST_SCHEMA,
+            BEHIND_SCHEMA,
+            CONSUMERS_SCHEMA,
+            CONSUMERS_SCHEMA
+        ]
+    );
+    let uids: Vec<&str> = print::printed(&app, Screen::Profiles)
+        .documents
+        .iter()
+        .filter_map(|d| d.document.pointer("/profile/uid")?.as_str())
+        .collect();
+    assert_eq!(uids, [OLD, NEW]);
+    assert_eq!(app.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_version_or_a_search_that_strata_could_not_read_is_a_read_that_failed() {
+    let (_dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Profiles);
+    let versions = vec![
+        listed("1.0.0", OLD, Some(denied_document())),
+        listed("1.1.0", NEW, None),
+    ];
+    app.answer(Read::Profiles, Ok(listing(versions)));
+    let row = drawn(&app)
+        .lines()
+        .find(|l| l.contains("aws-stack@1.0.0"))
+        .unwrap()
+        .to_string();
+    assert!(row.contains(&denied_code()), "{row}");
+    assert!(
+        app.status_line()
+            .starts_with(&format!(":profiles: {}", denied_code())),
+        "{}",
+        app.status_line()
+    );
+    app.answer(
+        Read::Consumers(NEW.to_string()),
+        Ok(consumers(NEW, Some(denied_document()))),
+    );
+    let failures = app.failures();
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures[1].starts_with(&format!("consumers of {NEW}: {}", denied_code())),
+        "{failures:?}"
     );
 }

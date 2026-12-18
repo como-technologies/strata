@@ -10,7 +10,9 @@ use strata::closed_set::ClosedSet;
 use strata::diff::Verify;
 use strata::ops::{BehindReport, Chain, RecordStatus, VerifiedRecord, VerifySummary};
 
+use crate::detail::{Line, Part, READING, part_lines};
 use crate::failure::Failure;
+use crate::table::TableRow;
 
 /// The kind of a change that `verify` finds for a record, as the findings of the observer name it.
 ///
@@ -61,9 +63,6 @@ impl Finding {
 /// The headings of the columns of the table.
 pub const COLUMNS: [&str; 4] = ["RECORD", "SUBJECT", "STATUS", "FINDING"];
 
-/// The status of a row whose read runs.
-pub const READING: &str = "reading";
-
 /// One row of the screen: a record file, and the answer of `verify` for it.
 #[derive(Debug, Clone, Copy)]
 pub struct Row<'a> {
@@ -74,8 +73,17 @@ pub struct Row<'a> {
 }
 
 impl Row<'_> {
-    /// The text of each column. `waiting` is true while the read of the screen runs.
-    pub fn cells(&self, waiting: bool) -> [String; 4] {
+    /// The row of the table, with the path as its key. `waiting` is true while the read of the
+    /// screen runs.
+    pub fn table_row(&self, waiting: bool) -> TableRow {
+        TableRow {
+            key: self.path.to_string(),
+            cells: self.cells(waiting).to_vec(),
+        }
+    }
+
+    /// The text of each column.
+    fn cells(&self, waiting: bool) -> [String; 4] {
         let Some(record) = self.record else {
             let status = if waiting { READING } else { "" };
             return [
@@ -102,13 +110,6 @@ impl Row<'_> {
             finding,
         ]
     }
-
-    /// True when the row holds `filter`, in its path or in its subject, with no regard to case.
-    pub fn holds(&self, filter: &str) -> bool {
-        let filter = filter.to_lowercase();
-        let subject = self.record.map(|r| r.subject.as_str()).unwrap_or_default();
-        self.path.to_lowercase().contains(&filter) || subject.to_lowercase().contains(&filter)
-    }
 }
 
 /// The rows of `paths`, the files of the glob, with their rows of `summary` when a read gave it.
@@ -122,28 +123,6 @@ pub fn rows<'a>(paths: &'a [String], summary: Option<&'a VerifySummary>) -> Vec<
         .collect()
 }
 
-/// The state of one read of the detail of a row.
-#[derive(Debug)]
-pub enum Part<'a, T: ?Sized> {
-    /// No read asked for it yet.
-    NotRead,
-    /// The read runs.
-    Reading,
-    /// The read gave its document.
-    Got(&'a T),
-    /// The read failed.
-    Failed(&'a Failure),
-}
-
-// A part holds references only, so it is a copy for each `T`. A derive asks `T` to be a copy too.
-impl<T: ?Sized> Clone for Part<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T: ?Sized> Copy for Part<'_, T> {}
-
 /// The parts of the detail of one row: the documents of its reads.
 #[derive(Debug, Clone, Copy)]
 pub struct Detail<'a> {
@@ -155,17 +134,6 @@ pub struct Detail<'a> {
     pub behind: Part<'a, BehindReport>,
     /// `same-release RECORD OTHER` for each other record.
     pub same: Part<'a, [Chain]>,
-}
-
-/// One line of a detail: a heading, or a line under it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Line {
-    /// The heading of a part, with the command that gives it.
-    Heading(String),
-    /// A line of a part.
-    Text(String),
-    /// A line of a read that failed: the error code of Palette first.
-    Failed(String),
 }
 
 impl Detail<'_> {
@@ -230,16 +198,6 @@ impl Detail<'_> {
             lines.push(Line::Text(format!("last modified at {at}")));
         }
         lines
-    }
-}
-
-/// The lines of one part: its state, or the lines that `got` gives from its document.
-fn part_lines<T: ?Sized>(part: Part<'_, T>, got: fn(&T) -> Vec<Line>) -> Vec<Line> {
-    match part {
-        Part::NotRead => Vec::new(),
-        Part::Reading => vec![Line::Text(READING.to_string())],
-        Part::Got(document) => got(document),
-        Part::Failed(failure) => vec![Line::Failed(failure.words.clone())],
     }
 }
 

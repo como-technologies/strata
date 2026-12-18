@@ -9,9 +9,12 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::Value;
 use strata::api::{self, HttpApi, Palette, Retry};
+use strata::closed_set::ClosedSet;
 use strata::config::Config;
 use strata::error::Result;
-use strata::ops::{self, BehindOptions, SameReleaseOptions, SnapshotOptions, VerifyOptions};
+use strata::ops::{
+    self, BehindOptions, ListKind, ListOptions, SameReleaseOptions, SnapshotOptions, VerifyOptions,
+};
 use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
 use strata::term::progress::Progress;
@@ -31,6 +34,14 @@ pub enum Read {
     /// `same-release RECORD OTHER` for each other record of the glob: the records that are one
     /// release with it.
     SameRelease(String),
+    /// `list profiles --detail`: each profile version in the scope, with its packs and the registry
+    /// of each pack. The screen `:profiles`.
+    Profiles,
+    /// `behind GLOB`: the newer versions of each profile version that the records of the glob hold.
+    /// A row of `:profiles` shows the part of its version.
+    BehindAll,
+    /// `consumers UID`: what uses the profile version of the uid.
+    Consumers(String),
 }
 
 /// The document of one command of strata, and the arguments of `strata` that print it.
@@ -113,6 +124,9 @@ impl Reader {
             Read::Who(path) => self.verify(path, true),
             Read::Behind(path) => self.behind(path),
             Read::SameRelease(path) => self.same_release(path),
+            Read::Profiles => self.profiles(),
+            Read::BehindAll => self.behind(&self.settings.records.clone()),
+            Read::Consumers(uid) => self.consumers(uid),
         };
         answer.map_err(|e| Failure::of_error(&e))
     }
@@ -177,6 +191,39 @@ impl Reader {
         let text = JsonRenderer { compact: false }.render_behind(&report, false)?;
         Ok(vec![document(
             self.settings.args(&["behind", path]),
+            &text,
+        )?])
+    }
+
+    /// `list profiles --detail`. The flag sets two options: the packs of each profile version, and
+    /// the profiles of each cluster. So both options are on.
+    fn profiles(&mut self) -> Result<Vec<Document>> {
+        let options = ListOptions {
+            kinds: vec![ListKind::Profiles],
+            project: self.project()?,
+            packs: true,
+            applied: true,
+            ..ListOptions::default()
+        };
+        let listing = ops::list(&options, connect, &now_utc(), &Progress::silent())?;
+        let text = JsonRenderer { compact: false }.render_list(&listing)?;
+        let head = ["list", ListKind::Profiles.as_str(), "--detail"];
+        Ok(vec![document(self.settings.args(&head), &text)?])
+    }
+
+    /// `consumers UID`. A uid names one version, and a name with a version can name two: one of
+    /// the project, and one of the tenant.
+    fn consumers(&mut self, uid: &str) -> Result<Vec<Document>> {
+        let project = self.project()?;
+        let report = ops::consumers(
+            &Ref::parse(uid),
+            |scope| connect(scope.or(project.as_deref())),
+            &now_utc(),
+            &Progress::silent(),
+        )?;
+        let text = JsonRenderer { compact: false }.render_consumers(&report)?;
+        Ok(vec![document(
+            self.settings.args(&["consumers", uid]),
             &text,
         )?])
     }
