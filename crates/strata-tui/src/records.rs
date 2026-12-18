@@ -9,6 +9,7 @@ use serde_json::Value;
 use strata::closed_set::ClosedSet;
 use strata::diff::Verify;
 use strata::ops::{BehindReport, Chain, Pin, RecordStatus, VerifiedRecord, VerifySummary};
+use strata::render;
 
 use crate::detail::{Line, Part, READING, part_lines};
 use crate::failure::Failure;
@@ -135,9 +136,12 @@ pub struct Detail<'a> {
     pub behind: Part<'a, BehindReport>,
     /// `same-release RECORD OTHER` for each other record.
     pub same: Part<'a, [Chain]>,
+    /// `behind RECORD --pin LAYER/NAME`, after `a` on the pack line of the key `LAYER/NAME`: the
+    /// key, and the answer of Palette about the move. `None` before `a`.
+    pub moved: Option<(&'a str, Part<'a, BehindReport>)>,
 }
 
-impl Detail<'_> {
+impl<'a> Detail<'a> {
     /// The lines of the detail, part by part.
     pub fn lines(&self) -> Vec<Line> {
         let mut lines = self.findings();
@@ -147,10 +151,17 @@ impl Detail<'_> {
         )));
         lines.extend(part_lines(self.who, who_lines));
         lines.push(Line::Heading(format!(
-            "newer versions: strata behind {}",
+            "newer versions: strata behind {} --no-impact",
             self.row.path
         )));
         lines.extend(part_lines(self.behind, behind_lines));
+        if let Some((pin, answer)) = self.moved {
+            lines.push(Line::Heading(format!(
+                "the answer of Palette about the move: strata behind {} --pin {pin}",
+                self.row.path
+            )));
+            lines.extend(part_lines(answer, asked_lines));
+        }
         lines.push(Line::Heading(format!(
             "one release with it: strata same-release {} OTHER",
             self.row.path
@@ -162,12 +173,18 @@ impl Detail<'_> {
     /// The pack of each pack line of the detail, in the order of the lines: each pin of the record.
     /// Enter opens the pack that `j` and `k` select.
     pub fn packs(&self) -> Vec<PackName> {
-        let Part::Got(report) = self.behind else {
-            return Vec::new();
-        };
-        let pins = report.pins.iter();
+        let pins = self.pins().into_iter();
         pins.map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
             .collect()
+    }
+
+    /// The pin of each pack line of the detail, in the order of the lines. `a` asks Palette about
+    /// the move of the pin that `j` and `k` select.
+    pub fn pins(&self) -> Vec<&'a Pin> {
+        match self.behind {
+            Part::Got(report) => report.pins.iter().collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// The findings of `verify` for the row.
@@ -289,6 +306,32 @@ fn behind_line(head: String, newest: Option<&str>, error: Option<&Value>) -> Opt
         ))),
         (None, Some(newest)) => Some(Line::Text(format!("{head} -> {newest}"))),
         (None, None) => None,
+    }
+}
+
+/// The answer of `behind --pin` about the move of each pin of the pack. Each pin comes first, with
+/// its newest version or the reason that strata could not check it. Then the lines of its move, as `behind`
+/// writes them: the bump, what strata checks, and the answer of Palette. A pin that is current
+/// has no move, so strata asks Palette nothing about it.
+fn asked_lines(report: &BehindReport) -> Vec<Line> {
+    let lines: Vec<Line> = report
+        .pins
+        .iter()
+        .flat_map(|pin| {
+            let head = match &pin.error {
+                Some(_) => Line::Failed(pin_text(pin)),
+                None => Line::Text(pin_text(pin)),
+            };
+            let answer = render::move_lines(pin).into_iter();
+            std::iter::once(head).chain(answer.map(|line| Line::Text(format!("  {line}"))))
+        })
+        .collect();
+    if lines.is_empty() {
+        vec![Line::Text(
+            "the record pins no version of the pack".to_string(),
+        )]
+    } else {
+        lines
     }
 }
 

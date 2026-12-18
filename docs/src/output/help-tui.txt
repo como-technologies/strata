@@ -9,6 +9,7 @@ Options:
       --project-name <NAME>  The project of the reads, by name
       --print <SCREEN>       Write one screen to standard output with no UI, and exit. Name it as : does, such as :records, :profiles, :clusters, :registries, :packs, ':packs NAME', or ':compare A B'
       --json                 With --print: write the document of each command that the screen and its rows hold
+      --keys <KEYS>          With --print: press each key of KEYS before the print, as a person types them, such as $'s\n'. A line break is Enter
   -h, --help                 Print help
   -V, --version              Print version
 

@@ -20,22 +20,25 @@ use strata::diff::{Full, PaletteRepave, PaletteRepaveReason};
 use strata::error::unread_reason;
 use strata::ops::{
     BEHIND_SCHEMA, BehindReport, CONSUMERS_SCHEMA, ConsumersReport, LIST_SCHEMA, Listing,
-    RecordStatus, VERIFY_SUMMARY_SCHEMA,
+    RecordStatus, VERIFY_SUMMARY_SCHEMA, VerifySummary,
 };
-use strata::render::{JsonRenderer, Renderer};
+use strata::render::{JsonRenderer, MarkdownRenderer, Renderer};
 use strata::snapshot::{ClusterSource, Snapshot};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
-use strata_tui::app::{App, Header, KEYS, NO_ERROR_GIVEN, READING_AGAIN, Roles, View};
+use strata_tui::app::{
+    App, Header, Input, KEYS, NO_ERROR_GIVEN, NOTHING_WRITTEN, READING_AGAIN, Roles, View,
+};
 use strata_tui::clusters::{self, REPAVE_QUESTION, UPDATE_WAITS};
 use strata_tui::compare::REPAVE;
 use strata_tui::detail::READING;
-use strata_tui::draw::{self, lines_of};
+use strata_tui::draw::{self, REPLACE_PROMPT, WRITE_PROMPT, lines_of};
 use strata_tui::failure::Failure;
 use strata_tui::profiles::IMPACT_QUESTION;
-use strata_tui::read::{Document, Read, Settings};
+use strata_tui::read::{Document, JSON_FLAG, Read, Settings};
 use strata_tui::records::{COLUMNS, Finding};
 use strata_tui::screen::Screen;
+use strata_tui::write::{Content, Pending, Write};
 use strata_tui::{print, profiles};
 
 mod common;
@@ -157,7 +160,12 @@ fn drawn(app: &App) -> String {
 
 /// The text of the frame of `app`, on a terminal of `columns` columns and 20 lines.
 fn drawn_in(app: &App, columns: u16) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(columns, 20)).unwrap();
+    drawn_on(app, columns, 20)
+}
+
+/// The text of the frame of `app`, on a terminal of `columns` columns and `rows` lines.
+fn drawn_on(app: &App, columns: u16, rows: u16) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(columns, rows)).unwrap();
     terminal
         .draw(|frame| draw::frame(frame, app, true))
         .unwrap();
@@ -454,7 +462,8 @@ fn j_and_k_move_the_selection_and_space_marks_the_selected_row() {
 fn question_mark_shows_each_key_and_goes_back() {
     let (_dir, mut app) = answered();
     press(&mut app, &[KeyCode::Char('?')]);
-    let text = drawn(&app);
+    // the help has a line for each key, so it needs the 24 lines of a common terminal
+    let text = drawn_on(&app, 160, 24);
     for (key, does) in KEYS {
         assert!(text.contains(key) && text.contains(does), "{key}:\n{text}");
     }
@@ -1047,11 +1056,11 @@ fn releases(record: &str) -> (Vec<Document>, Vec<Document>) {
             .collect()
     };
     let compares = vec![Document {
-        args: args(&["--json"]),
+        args: args(&[JSON_FLAG]),
         document: serde_json::from_str(&compare).unwrap(),
     }];
     let answers = vec![Document {
-        args: args(&[REPAVE, "--json"]),
+        args: args(&[REPAVE, JSON_FLAG]),
         document: serde_json::from_str(&repave).unwrap(),
     }];
     (compares, answers)
@@ -1384,4 +1393,290 @@ fn the_roles_of_the_header_stay_in_a_terminal_of_80_columns_and_a_longer_line_en
         long.starts_with("roles: Project Admin (project)") && long.ends_with('…'),
         "{long}"
     );
+}
+
+/// The text of the status line of `app`: the last line of the frame.
+fn status_line(app: &App) -> String {
+    drawn(app).lines().last().unwrap().to_string()
+}
+
+/// Press Enter on the path line of `app`, and give the one write that it asks for.
+fn enter_write(app: &mut App) -> Write {
+    press(app, &[KeyCode::Enter]);
+    let mut writes = app.take_writes();
+    assert_eq!(writes.len(), 1, "{writes:?}");
+    writes.remove(0)
+}
+
+#[test]
+fn s_on_a_profile_version_shows_the_command_and_the_path_and_enter_asks_for_the_record() {
+    let (dir, mut app) = profiles_answered();
+    press(&mut app, &[KeyCode::Char('s')]);
+    let path = path(dir.path(), "aws-stack@1.0.0.json");
+    assert_eq!(
+        app.input(),
+        Some(&Input::Path {
+            pending: Pending::Record(OLD.to_string()),
+            path: path.clone(),
+        }),
+        "the record goes to the folder of the glob"
+    );
+    assert_eq!(
+        status_line(&app),
+        format!("{WRITE_PROMPT}strata snapshot {OLD} --project-name dev -o {path}")
+    );
+    let write = enter_write(&mut app);
+    assert_eq!(
+        write,
+        Write {
+            path: path.clone(),
+            content: Content::Record(OLD.to_string()),
+            replace: false,
+        }
+    );
+    assert_eq!(app.status_line(), format!("writing {path}"));
+    let note = format!("wrote {path} (root 1a2b3c4d5e6f)");
+    app.written(write, Ok(note.clone()));
+    assert_eq!(app.status_line(), note);
+    assert!(app.failures().is_empty());
+    // the detail of the row records the same version
+    press(
+        &mut app,
+        &[KeyCode::Char('j'), KeyCode::Enter, KeyCode::Char('s')],
+    );
+    assert!(
+        matches!(app.input(), Some(Input::Path { pending: Pending::Record(uid), .. }) if uid == NEW)
+    );
+}
+
+#[test]
+fn a_file_that_exists_needs_a_second_yes_and_esc_or_another_key_writes_nothing() {
+    let (dir, mut app) = profiles_answered();
+    let path = path(dir.path(), "aws-stack@1.0.0.json");
+    press(&mut app, &[KeyCode::Char('s'), KeyCode::Esc]);
+    assert_eq!(app.input(), None);
+    assert_eq!(app.status_line(), NOTHING_WRITTEN);
+    assert!(app.take_writes().is_empty());
+    std::fs::write(&path, "{}").unwrap();
+    press(&mut app, &[KeyCode::Char('s'), KeyCode::Enter]);
+    assert!(
+        app.take_writes().is_empty(),
+        "no write before the second yes"
+    );
+    assert_eq!(status_line(&app), format!("{path}{REPLACE_PROMPT}"));
+    press(&mut app, &[KeyCode::Char('n')]);
+    assert_eq!(app.status_line(), NOTHING_WRITTEN);
+    assert!(app.take_writes().is_empty());
+    press(
+        &mut app,
+        &[KeyCode::Char('s'), KeyCode::Enter, KeyCode::Char('y')],
+    );
+    let writes = app.take_writes();
+    assert_eq!(writes.len(), 1);
+    assert!(writes[0].replace, "y writes over the file");
+    // a failure of the write is on the status line, and --print counts it
+    let failure = Failure::of_reason(&denied_reason());
+    app.written(writes[0].clone(), Err(failure));
+    let line = format!("the write of {path}: {}", denied_code());
+    assert!(
+        app.status_line().starts_with(&line),
+        "{}",
+        app.status_line()
+    );
+    assert_eq!(app.failures().len(), 1);
+}
+
+#[test]
+fn s_on_a_cluster_asks_for_its_record_and_on_a_saved_tag_filter_says_what_s_records() {
+    let (dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Clusters);
+    app.take_wanted();
+    app.answer(Read::Clusters, Ok(cluster_screen()));
+    press(&mut app, &[KeyCode::Char('s')]);
+    assert_eq!(
+        app.input(),
+        Some(&Input::Path {
+            pending: Pending::Record("cluster:payments".to_string()),
+            path: path(dir.path(), "payments.json"),
+        }),
+        "a cluster record has the name of the cluster, as snapshot --dir names it"
+    );
+    press(
+        &mut app,
+        &[KeyCode::Esc, KeyCode::Char('j'), KeyCode::Char('s')],
+    );
+    assert_eq!(app.input(), None);
+    assert!(
+        app.status_line().starts_with("s writes the record of"),
+        "{}",
+        app.status_line()
+    );
+}
+
+#[test]
+fn c_on_a_record_or_a_profile_version_asks_for_its_candidate_file() {
+    let (dir, mut app) = answered();
+    press(&mut app, &[KeyCode::Char('c')]);
+    let dev = path(dir.path(), "dev.json");
+    assert_eq!(
+        app.input(),
+        Some(&Input::Path {
+            pending: Pending::Candidate(dev.clone()),
+            path: "aws-stack@1.1.1.yaml".to_string(),
+        }),
+        "the candidate of a record has the name of its subject"
+    );
+    assert!(status_line(&app).ends_with(&format!(
+        "strata candidate {dev} --project-name dev -o aws-stack@1.1.1.yaml"
+    )));
+    assert_eq!(
+        enter_write(&mut app).content,
+        Content::Candidate(dev.clone())
+    );
+    let (_dir, mut profiles) = profiles_answered();
+    press(&mut profiles, &[KeyCode::Char('c')]);
+    assert!(matches!(
+        profiles.input(),
+        Some(Input::Path { pending: Pending::Candidate(uid), path }) if uid == OLD && path == "aws-stack@1.0.0.yaml"
+    ));
+}
+
+#[test]
+fn o_writes_the_report_of_the_screen_in_the_format_of_the_path() {
+    let (_dir, mut app) = answered();
+    press(&mut app, &[KeyCode::Char('o')]);
+    assert!(matches!(
+        app.input(),
+        Some(Input::Path { pending: Pending::Report(_), path }) if path == "records.md"
+    ));
+    let held: VerifySummary = serde_json::from_value(app.documents()[0].document.clone()).unwrap();
+    let markdown = MarkdownRenderer.render_verify_summary(&held).unwrap();
+    assert_eq!(enter_write(&mut app).content, Content::Report(markdown));
+    // the extension json gives the document of --json
+    press(
+        &mut app,
+        &[
+            KeyCode::Char('o'),
+            KeyCode::Backspace,
+            KeyCode::Backspace,
+            KeyCode::Backspace,
+        ],
+    );
+    type_text(&mut app, ".json");
+    assert!(
+        status_line(&app).ends_with("--format json > records.json"),
+        "{}",
+        status_line(&app)
+    );
+    let json = JsonRenderer { compact: false }
+        .render_verify_summary(&held)
+        .unwrap();
+    assert_eq!(enter_write(&mut app).content, Content::Report(json));
+    // the detail of a row has more than one command, so o writes nothing there
+    press(&mut app, &[KeyCode::Enter, KeyCode::Char('o')]);
+    assert_eq!(app.input(), None);
+    assert!(
+        app.status_line()
+            .starts_with("o writes the report of a screen")
+    );
+}
+
+/// A pin of the record `path` of a document of `behind`: `name` at `version`, behind `newer` when
+/// it names one. `bump` is the bump of the move, with the answer of Palette.
+fn pin(path: &str, name: &str, version: &str, newer: Option<&str>, bump: Option<Value>) -> Value {
+    let mut pin = json!({
+        "name": name, "layer": "addon", "registry": "Public Repo", "registryUid": "r1",
+        "version": version, "tag": version,
+        "pinnedBy": [{"path": path, "subject": "aws-stack@1.1.1"}],
+        "newer": newer.map(|v| vec![json!({"version": v})]).unwrap_or_default(),
+        "behind": newer.is_some(),
+    });
+    if let Some(bump) = bump {
+        pin["bump"] = bump;
+    }
+    pin
+}
+
+/// The document of `behind` with `pins`.
+fn pins_document(path: &str, pins: Vec<Value>) -> Vec<Document> {
+    strata_document(
+        BEHIND_SCHEMA,
+        json!({
+            "records": [path],
+            "pins": pins,
+            "summary": {"pins": pins.len(), "behind": 1, "floating": 0, "errors": 0, "arrived": 0},
+        }),
+    )
+}
+
+#[test]
+fn a_asks_palette_about_the_move_of_the_selected_pin_and_the_detail_shows_the_answer() {
+    let (dir, mut app) = answered();
+    let dev = path(dir.path(), "dev.json");
+    press(&mut app, &[KeyCode::Char('a')]);
+    assert!(
+        app.status_line().starts_with("a asks about the move"),
+        "{}",
+        app.status_line()
+    );
+    press(&mut app, &[KeyCode::Enter]);
+    app.take_wanted();
+    let pins = vec![
+        pin(&dev, "cert-manager", "1.21.1", None, None),
+        pin(&dev, "external-dns", "0.14.0", Some("0.15.0"), None),
+    ];
+    app.answer(Read::Behind(dev.clone()), Ok(pins_document(&dev, pins)));
+    press(&mut app, &[KeyCode::Char('a')]);
+    assert_eq!(
+        app.take_wanted(),
+        [],
+        "a current pin has no move to ask about"
+    );
+    assert!(
+        app.status_line().contains("is current"),
+        "{}",
+        app.status_line()
+    );
+    press(&mut app, &[KeyCode::Char('j'), KeyCode::Char('a')]);
+    let asked = Read::Move {
+        path: dev.clone(),
+        pin: "addon/external-dns".to_string(),
+    };
+    assert_eq!(app.take_wanted(), std::slice::from_ref(&asked));
+    assert_eq!(
+        app.status_line(),
+        "asking Palette about the move of addon/external-dns"
+    );
+    let heading = format!(
+        "the answer of Palette about the move: strata behind {dev} --pin addon/external-dns"
+    );
+    let text = print::text(&app);
+    assert!(text.contains(&heading), "{text}");
+    let bump = json!({"to": "0.15.0", "impact": "in-place", "flags": ["AUTHORED"],
+        "paletteValidation": {"accepts": true}});
+    let moved = vec![pin(
+        &dev,
+        "external-dns",
+        "0.14.0",
+        Some("0.15.0"),
+        Some(bump),
+    )];
+    app.answer(asked.clone(), Ok(pins_document(&dev, moved)));
+    assert_eq!(
+        app.status_line(),
+        "",
+        "the answer clears the line of the question"
+    );
+    let text = print::text(&app);
+    let answer = text.split(&heading).nth(1).unwrap();
+    for line in [
+        "pack external-dns 0.14.0 -> 0.15.0",
+        "bump to 0.15.0: in-place AUTHORED",
+        "palette accepts",
+    ] {
+        assert!(answer.contains(line), "{line}:\n{text}");
+    }
+    // r asks the question again, with the other reads of the detail
+    press(&mut app, &[KeyCode::Char('r')]);
+    assert!(app.take_wanted().contains(&asked));
 }

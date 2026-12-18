@@ -18,19 +18,22 @@ use crate::profiles::{self, IMPACT_QUESTION};
 use crate::read::{Answer, Document, Read, RolesAnswer, Settings};
 use crate::screen::Screen;
 use crate::table::{Table, TableRow};
+use crate::write::{Pending, Write, Written};
 
+mod actions;
 mod header;
 mod held;
 mod screens;
 mod view;
 
+pub use actions::NOTHING_WRITTEN;
 pub use header::{Header, KeyState, Roles};
 use held::typed;
 pub use held::{Got, Held, NO_ERROR_GIVEN, Typed};
 pub use view::View;
 
 /// The keys of the UI, and what each one does: the help that `?` shows.
-pub const KEYS: [(&str, &str); 14] = [
+pub const KEYS: [(&str, &str); 17] = [
     (
         ":",
         "open a screen, such as :records, :packs NAME, or :compare A B",
@@ -43,6 +46,18 @@ pub const KEYS: [(&str, &str); 14] = [
         "mark a row of :records, :profiles, or :clusters, or a pack version, or clear its mark",
     ),
     ("d", "open the diff of the two marked rows, side by side"),
+    (
+        "s",
+        "write the record of the row, as strata snapshot -o writes it",
+    ),
+    (
+        "c",
+        "write the candidate file of the row, as strata candidate -o writes it",
+    ),
+    (
+        "o",
+        "write the report of the screen, as the --format of its command writes it",
+    ),
     (
         "a",
         "ask Palette about a move to the newest version, as strata behind asks it",
@@ -76,13 +91,22 @@ struct Back {
     filter: String,
 }
 
-/// A line that the status line edits after `:` or `/`.
+/// A line that the status line edits after `:`, `/`, `s`, `c`, or `o`, or a question that it asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     /// The name of a screen, after `:`.
     Command(String),
     /// The text of the filter, after `/`.
     Filter(String),
+    /// The path of the file that `s`, `c`, or `o` writes. Enter writes it.
+    Path {
+        /// What the key writes.
+        pending: Pending,
+        /// The path, which the person can edit.
+        path: String,
+    },
+    /// The second question, for a path that exists: `y` writes over the file.
+    Replace(Write),
 }
 
 /// The state of the UI.
@@ -104,6 +128,10 @@ pub struct App {
     key: KeyState,
     roles: Roles,
     quit: bool,
+    scope: Vec<String>,
+    writes: Vec<Write>,
+    written: Vec<(Write, Written)>,
+    moves: BTreeMap<String, String>,
 }
 
 impl App {
@@ -135,6 +163,10 @@ impl App {
             key: KeyState::NotRead,
             roles: Roles::Reading,
             quit: false,
+            scope: settings.scope_args(),
+            writes: Vec::new(),
+            written: Vec::new(),
+            moves: BTreeMap::new(),
         };
         app.load(settings);
         for read in app.reads_of(&app.view) {
@@ -197,7 +229,8 @@ impl App {
     }
 
     /// Keep `answer`, the answer of `read`. A read that failed sets the status line and the header:
-    /// it gave no document, or the command of a document exits 2 on it. The screen stays.
+    /// it gave no document, or the command of a document exits 2 on it. The screen stays. The
+    /// answer of `r`, or of `a` on a record, clears the line that says that the read runs.
     pub fn answer(&mut self, read: Read, answer: Answer) {
         let held = match answer.and_then(|documents| typed(&read, documents)) {
             Ok(got) => Held::Got(got),
@@ -206,7 +239,9 @@ impl App {
         let failures = held.failures();
         match failures.first() {
             Some(first) => self.status = self.failure_line(&read, first),
-            None if self.status == READING_AGAIN => self.status.clear(),
+            None if self.status == READING_AGAIN || self.asks(&read) => {
+                self.status.clear();
+            }
             None => {}
         }
         if failures.is_empty() {
@@ -259,7 +294,13 @@ impl App {
             KeyCode::Char('r') => self.read_again(),
             KeyCode::Char(' ') => self.mark(),
             KeyCode::Char('d') => self.diff(),
-            KeyCode::Char('a') => self.ask_impact(),
+            KeyCode::Char('s') => self.record(),
+            KeyCode::Char('c') => self.candidate(),
+            KeyCode::Char('o') => self.report(),
+            KeyCode::Char('a') => match &self.view {
+                View::Row(Screen::Profiles, _) => self.ask_impact(),
+                _ => self.ask_move(),
+            },
             KeyCode::Char('R') if matches!(self.view, View::Diff(_)) => self.repave_diff(),
             KeyCode::Char('R') => self.ask_repave(),
             KeyCode::Char('S') => self.same_release(),
@@ -271,13 +312,19 @@ impl App {
         }
     }
 
-    /// Edit the line of `:` or `/` with the key `code`.
+    /// Edit the line of `:`, `/`, or a path with the key `code`, or answer the question of a file
+    /// that exists.
     fn edit(&mut self, code: KeyCode) {
+        if let Some(Input::Replace(_)) = &self.input {
+            self.answer_replace(code);
+            return;
+        }
         let Some(input) = &mut self.input else {
             return;
         };
         let text = match input {
-            Input::Command(text) | Input::Filter(text) => text,
+            Input::Command(text) | Input::Filter(text) | Input::Path { path: text, .. } => text,
+            Input::Replace(_) => return,
         };
         match code {
             KeyCode::Char(c) => text.push(c),
@@ -290,8 +337,10 @@ impl App {
                 return;
             }
             KeyCode::Esc => {
-                if matches!(input, Input::Filter(_)) {
-                    self.filter.clear();
+                match input {
+                    Input::Filter(_) => self.filter.clear(),
+                    Input::Path { .. } => self.status = NOTHING_WRITTEN.to_string(),
+                    Input::Command(_) | Input::Replace(_) => {}
                 }
                 self.input = None;
                 return;
@@ -322,7 +371,8 @@ impl App {
                 }
             },
             Some(Input::Filter(text)) => self.filter = text,
-            None => {}
+            Some(Input::Path { pending, path }) => self.confirm(pending, &path),
+            Some(Input::Replace(_)) | None => {}
         }
     }
 
@@ -650,14 +700,19 @@ impl App {
             .collect()
     }
 
-    /// The line of each read that failed, in the order of [`App::documents`]. It names the read
-    /// and its first failure, as the status line does. `--print` writes these lines to standard
-    /// error.
+    /// The line of each read that failed, in the order of [`App::documents`], then the line of
+    /// each write that failed. A line names the read and its first failure, or the file, as the
+    /// status line does. `--print` writes these lines to standard error.
     pub fn failures(&self) -> Vec<String> {
-        self.held_in_order()
+        let reads = self
+            .held_in_order()
             .into_iter()
-            .filter_map(|(read, held)| Some(self.failure_line(read, held.failures().first()?)))
-            .collect()
+            .filter_map(|(read, held)| Some(self.failure_line(read, held.failures().first()?)));
+        let writes = self.written.iter().filter_map(|(write, written)| {
+            let failure = written.as_ref().err()?;
+            Some(actions::write_failure_line(write, failure))
+        });
+        reads.chain(writes).collect()
     }
 
     /// Each read and its answer, in the order of the first ask of each read.
@@ -695,6 +750,7 @@ impl App {
             Read::Registries => Screen::Registries.command(),
             Read::Packs { name, .. } => format!("packs of {name}"),
             Read::PackConsumers(reference) => format!("consumers of {reference}"),
+            Read::Move { path, pin } => format!("the move of {pin} in {path}"),
         }
     }
 

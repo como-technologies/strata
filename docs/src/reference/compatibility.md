@@ -1307,6 +1307,18 @@ field, a value, an input, or an option is in the sections above.
   - `R` in a diff with a cluster side asks Palette the question of
     `compare --repave`. `S` shows the answer of `same-release` for the marked
     records. `--print` takes `':compare A B'` and `':same-release A B'`.
+- **The terminal UI writes a local file on a key. `a` on a record asks about
+  one move.** See
+  [The keys that write a file](../commands/tui.md#the-keys-that-write-a-file).
+  - `s` writes a record, `c` a candidate file, and `o` the report of a screen,
+    as `snapshot -o`, `candidate -o`, and `--format` write them. A file that
+    exists needs a second yes.
+  - The detail of a record reads `behind RECORD --no-impact`, so its document
+    has no `bump`. `a` on a pack line of the detail asks about one move, with
+    `behind RECORD --pin LAYER/NAME`. See
+    [The reads and the questions](../commands/tui.md#the-reads-and-the-questions).
+  - `strata tui --print` takes `--keys`. It exits `2` when a write of a key
+    fails.
 - **`strata consumers pack:<name>@<version>` gives the profile versions that pin
   the pack version, and the consumers of each one.** See
   [Where a pack version runs](../commands/consumers.md#where-a-pack-version-runs).
@@ -1323,6 +1335,8 @@ field, a value, an input, or an option is in the sections above.
   that implements the trait must implement it. `ops::pack_consumers`,
   `ops::PackConsumersReport`, `ops::PinningProfile`, `ops::ConsumedPack`, and
   `ops::PACK_CONSUMERS_SCHEMA` are new.
+- **`render::move_lines` is new.** It gives the bump of a pin of `behind`, the
+  checks of strata, and the answer of Palette.
 
 ## Release 0.42.0: changes that need action
 

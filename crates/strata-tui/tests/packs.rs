@@ -19,12 +19,13 @@ use strata::ops::{
 use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
 use strata::snapshot::Snapshot;
-use strata_tui::app::{App, Header, KeyState, MARK_TWO, View};
+use strata_tui::app::{App, Header, Input, KeyState, MARK_TWO, View};
 use strata_tui::compare::Compared;
 use strata_tui::detail::Line;
 use strata_tui::packs::{PackName, Place};
 use strata_tui::read::{Document, Read, Settings};
 use strata_tui::screen::Screen;
+use strata_tui::write::Pending;
 
 mod common;
 use common::{press, strata_document};
@@ -417,4 +418,33 @@ fn colon_packs_takes_a_name_a_version_or_two_versions() {
     for (text, want) in cases {
         assert_eq!(View::named(text), want, "{text}");
     }
+}
+
+#[test]
+fn s_on_a_pack_version_asks_for_its_record_and_o_for_the_report_of_packs() {
+    let (dir, settings) = records();
+    let mut app = app(&settings, View::named(":packs kubernetes").unwrap());
+    let read = app.take_wanted().remove(0);
+    app.answer(read, Ok(versions(&["1.31.0", "1.30.0"])));
+    let record = |version: &str| Input::Path {
+        pending: Pending::Record(version_ref(version)),
+        path: dir
+            .path()
+            .join(format!("kubernetes@{version}.json"))
+            .display()
+            .to_string(),
+    };
+    press(&mut app, &[KeyCode::Char('j'), KeyCode::Char('s')]);
+    assert_eq!(app.input(), Some(&record("1.30.0")));
+    press(&mut app, &[KeyCode::Esc, KeyCode::Char('o')]);
+    assert!(matches!(
+        app.input(),
+        Some(Input::Path { pending: Pending::Report(_), path }) if path == "packs-kubernetes.md"
+    ));
+    // where the version runs records the same version
+    press(
+        &mut app,
+        &[KeyCode::Esc, KeyCode::Enter, KeyCode::Char('s')],
+    );
+    assert_eq!(app.input(), Some(&record("1.30.0")));
 }

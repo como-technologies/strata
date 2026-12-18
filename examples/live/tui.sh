@@ -19,6 +19,10 @@
 # the UI on a terminal of `script`, and finds each role in the header. When Palette refuses the
 # roles in each project, the header must show the code of the refusal.
 #
+# At the end, the key s of :profiles writes a record of the first version of PROFILES, through
+# --keys of `strata tui --print` (#1168). The record goes to tui-record/, the folder of the glob, and
+# `strata verify` must pass on it. The key writes a local file only.
+#
 # PROFILES holds the versions, by <name>@<version>, in the project of the key. The default is the
 # three versions that `just live-profiles` publishes. Each request of :records and :profiles is a
 # GET. :clusters reads each cluster of the project, and asks Palette no question: only the key R
@@ -193,6 +197,13 @@ check tui-expected-roles 0 '#1169: the role names of the key in the project and 
 check tui-header 0 '#1169: strata tui on a terminal, until its header shows the roles' -- ui_header
 check tui-header-roles 0 '#1169: the header shows each role of the key, or the code of the refusal of user.get' -- \
   shows_each_role
+
+echo "== the key s writes a record of the lab (#1168)" | tee -a steps.log
+# The key s records the first version of PROFILES. The filter / keeps its row of :profiles.
+check tui-key-record 0 '#1168: s on the first version of PROFILES in :profiles, through --keys, writes its record into the folder of the glob' -- \
+  "$strata" tui --print :profiles --records 'tui-record/*.json' --keys "/$first"$'\ns\n'
+check tui-key-verify 0 '#1168: strata verify passes on the record that s wrote' -- \
+  "$strata" verify "tui-record/$first.json"
 
 echo "tui: $failures check(s) failed; results in $run"
 [ "$failures" = 0 ]

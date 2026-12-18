@@ -20,6 +20,7 @@ use strata::reference::Ref;
 use strata::snapshot::Snapshot;
 use strata::term::color::Paint;
 use strata::term::progress::error_line;
+use strata_tui::app::NOTHING_WRITTEN;
 use strata_tui::compare::RefCommand;
 use strata_tui::screen::Screen;
 
@@ -147,4 +148,32 @@ fn print_of_the_compare_of_a_saved_tag_filter_exits_2_with_the_refusal_of_the_li
     .check(&Ref::parse(set), &Ref::parse("a.json"))
     .unwrap_err();
     assert!(err.contains(&refused.to_string()), "{err}");
+}
+
+#[test]
+fn print_with_keys_presses_each_key_before_the_print_and_writes_the_status_line_to_standard_error()
+{
+    let dir = record();
+    // a filter that no row holds, then o and Esc: the path of the report, and no write
+    let o = Command::new(bin())
+        .args(["--print", &Screen::Records.command(), "--records", "a.json"])
+        .args(["--keys", "/no such row\no\u{1b}"])
+        .current_dir(dir.path())
+        .env_clear()
+        .env("HOME", dir.path().join("home"))
+        .env("NO_COLOR", "1")
+        .output_locked()
+        .unwrap();
+    let (out, err) = (
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr),
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "the read of the screen failed: {out}{err}"
+    );
+    assert!(!out.contains("a.json"), "the filter keeps no row: {out}");
+    assert_eq!(err.lines().next(), Some(NOTHING_WRITTEN), "{err}");
+    assert!(!dir.path().join("records.md").exists());
 }

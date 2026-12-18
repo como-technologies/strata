@@ -2,10 +2,11 @@
 //! person moves between the screens with keys. `strata tui` and `strata` on a terminal run it.
 //!
 //! Each screen holds the document of a command of strata: the document that its `--json` prints.
-//! The screen draws that document, so the UI and the command always agree. The UI makes the reads
-//! of the commands. It asks Palette a question only on a key of its own, or when the view names
-//! the question, such as `:compare A B --repave`. `a` asks `behind` for the impact of a move, and
-//! `R` asks `compare --repave`.
+//! The screen draws that document, so the UI and the command always agree. The UI writes nothing
+//! to Palette, and makes the reads of the commands. It asks Palette a question only on a key of
+//! its own, or when the view names the question, such as `:compare A B --repave`. `a` asks
+//! `behind` for the impact of a move, or `behind --pin` for the move of one pin, and `R` asks
+//! `compare --repave`. `s`, `c`, and `o` write a local file, as a command writes it.
 //!
 //! The pieces:
 //!
@@ -30,6 +31,7 @@
 //! - [`print`](mod@print): `--print SCREEN`, one screen with no UI.
 //! - [`failure`]: a read that failed, with the error code of Palette.
 //! - [`screen`]: the names of the screens.
+//! - [`write`](mod@write): the files that the keys `s`, `c`, and `o` write.
 
 pub mod app;
 pub mod clusters;
@@ -47,6 +49,7 @@ pub mod records;
 pub mod registries;
 pub mod screen;
 pub mod table;
+pub mod write;
 
 /// The name of the tool, in the header and in each message.
 pub const TOOL_NAME: &str = strata::TUI_BINARY;

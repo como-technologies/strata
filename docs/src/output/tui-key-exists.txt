@@ -1,0 +1,2 @@
+$ strata tui --print :profiles --keys $'s\n' > /dev/null
+releases/aws-stack@1.0.1.json exists: y writes over it, another key keeps it

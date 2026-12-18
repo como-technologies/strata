@@ -1,0 +1,11 @@
+$ strata tui --print :registries --keys $'o\n' > /dev/null; cat registries.md
+wrote registries.md
+### list: project dev (uid 64f20000000000000000a0d1)
+
+**2 registries**
+
+| name | uid | kind |
+|---|---|---|
+| Palette Registry | `64ec000000000000000000a1` | oci |
+| Public Repo | `5eecc89d0b150045ae661cef` | pack |
+

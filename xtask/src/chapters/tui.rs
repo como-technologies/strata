@@ -2,7 +2,8 @@
 //! the changes that give the rows their findings. The profile versions of the screen `:profiles`
 //! have a consumer of each kind. The screen `:clusters` has the clusters and a saved tag filter.
 //! The keys `d`, `R`, and `S` compare the records, and ask Palette about the move of search.
-//! `just playground tui` opens the UI on its tenant.
+//! `keys.rs` holds the steps and the tests of the keys `s`, `c`, `o`, and `a`. `just playground tui`
+//! opens the UI on its tenant.
 
 use serde_json::json;
 
@@ -16,6 +17,8 @@ use crate::book::Runner;
 use crate::common_palette::{ProjectRoles, UserRoles};
 use crate::tenant::Edit;
 
+mod keys;
+
 /// The command that writes each document of the screen `:records` and of its rows, with the
 /// arguments of the command of strata that prints it.
 const DOCUMENTS: &str = "strata tui --print :records --json";
@@ -26,11 +29,14 @@ const PROFILE_DOCUMENTS: &str = "strata tui --print :profiles --json";
 /// The command that writes each document of the screen `:clusters` and of its rows.
 const CLUSTER_DOCUMENTS: &str = "strata tui --print :clusters --json";
 
+/// The screen `:registries`, as `--print` takes it.
+const REGISTRIES: &str = ":registries";
+
 /// The steps of the screens `:registries` and `:packs`: the name of the output, and the screen with
 /// its words, as `--print` takes it. A pack, where one of its versions runs, and the diff of two of
 /// its versions come last.
 const PACK_SCREENS: [(&str, &str); 5] = [
-    ("tui-registries", ":registries"),
+    ("tui-registries", REGISTRIES),
     ("tui-packs", ":packs"),
     ("tui-pack", "':packs cert-manager'"),
     ("tui-pack-runs", "':packs cert-manager 1.21.1'"),
@@ -92,6 +98,8 @@ pub(super) fn run(r: &mut Runner) {
     r.tenant(|t| t.edit(DEV, A100, &[Edit::Version("1.0.1")]));
     r.tenant(|t| t.edit(DEV, A110, &[Edit::Name("aws-stack-legacy")]));
     r.tenant(|t| t.edit(DEV, A111, RETAIN));
+    // Palette accepts the move of each pin of 1.0.0, which the key a asks about
+    r.tenant(|t| t.profile_packs_answer(DEV, Some(A100), None));
     r.step(
         "tui-records",
         0,
@@ -121,6 +129,7 @@ pub(super) fn run(r: &mut Runner) {
     for (name, screen) in PACK_SCREENS.iter().chain(&MARKED_VIEWS) {
         r.step(name, 0, false, &format!("strata tui --print {screen}"));
     }
+    keys::keys(r);
     r.open("strata tui");
 }
 
@@ -196,7 +205,7 @@ mod tests {
     const TIMES: [&str; 3] = ["generatedAt", "checkedAt", "fetchedAt"];
 
     /// `document` with no field of [`TIMES`], at each depth.
-    fn without_times(document: &mut Value) {
+    pub(super) fn without_times(document: &mut Value) {
         match document {
             Value::Object(fields) => {
                 for time in TIMES {
@@ -224,7 +233,7 @@ mod tests {
     }
 
     /// The runner of the book with the chapter `tui` run: its records, and its tenant at the end.
-    fn chapter() -> Runner {
+    pub(super) fn chapter() -> Runner {
         let (strata, xtask) = binaries();
         let mut r = Runner::start(&crate::repository(), &strata, &xtask, Mode::Check).unwrap();
         run(&mut r);
@@ -326,7 +335,7 @@ mod tests {
     /// `strata tui --print SCREEN --json`. The function makes sure that each document equals the
     /// `--json` of its command, apart from the times. It also gives the name of each command, with
     /// ` --who` for a `verify --who`.
-    fn same_documents(r: &Runner, print: &str) -> (Vec<Value>, BTreeSet<String>) {
+    pub(super) fn same_documents(r: &Runner, print: &str) -> (Vec<Value>, BTreeSet<String>) {
         let (code, out, err) = r.run(print, false);
         assert_eq!(code, 0, "{print}: {err}");
         let screen: Value = serde_json::from_str(&out).unwrap();

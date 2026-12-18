@@ -4,11 +4,12 @@
 //! A read gives the arguments of its command with its document. So a person, a test, and the live
 //! script run the same command and compare the two documents.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
 use strata::api::{self, HttpApi, KeyRoles, Palette, Retry};
+use strata::candidate::{self, Candidate};
 use strata::closed_set::ClosedSet;
 use strata::config::Config;
 use strata::diff::{Diff, Full, Side};
@@ -18,7 +19,7 @@ use strata::ops::{
     PaletteQuestions, SameReleaseOptions, SnapshotOptions, VerifyOptions,
 };
 use strata::reference::Ref;
-use strata::render::{JsonRenderer, Renderer};
+use strata::render::{JsonRenderer, Renderer, short};
 use strata::snapshot::Snapshot;
 use strata::term::progress::Progress;
 use strata::timestamp::now_utc;
@@ -26,6 +27,7 @@ use strata::timestamp::now_utc;
 use crate::clusters::{self, Cluster};
 use crate::compare::{REPAVE, RefCommand};
 use crate::failure::Failure;
+use crate::write::{Content, Write, Written};
 
 /// A read of Palette that a screen holds: one command of strata, or one for each other record.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,7 +37,7 @@ pub enum Read {
     /// `verify RECORD --who --summary`: who changed the version of one record.
     Who(String),
     /// `behind RECORD --no-impact`: the newer versions of the packs and of the profile of one
-    /// record. It compares no move and asks Palette nothing.
+    /// record. It compares no move and asks Palette nothing: `a` asks about the move of one pin.
     Behind(String),
     /// `same-release RECORD OTHER` for each other record of the glob: the records that are one
     /// release with it.
@@ -83,6 +85,14 @@ pub enum Read {
     },
     /// `consumers REF` for the pack ref `REF`: where the pack version runs.
     PackConsumers(String),
+    /// `behind RECORD --pin LAYER/NAME`: the question to Palette about the move of one pin of a
+    /// record to its newest version. Only the key `a` on a pack line of a record asks it.
+    Move {
+        /// The record file.
+        path: String,
+        /// The key of the pack, `<layer>/<name>`.
+        pin: String,
+    },
 }
 
 impl Read {
@@ -104,12 +114,18 @@ impl Read {
 
 /// What a read of `behind` compares, and what it asks Palette.
 #[derive(Debug, Clone, Copy)]
-enum Moves {
+enum Moves<'a> {
     /// `--no-impact`: the newer versions alone, as the cycles of the observer read them.
     Listed,
     /// The impact of each move, and the question to Palette about the move of each pin.
     Compared,
+    /// `--pin KEY`: the pins of the pack `KEY` alone, and the question to Palette about each move.
+    /// The click "Ask Palette" of the observer asks it so.
+    Pin(&'a str),
 }
+
+/// The flag of each command that writes its document. Each read names it last.
+pub const JSON_FLAG: &str = "--json";
 
 /// The document of one command of strata, and the arguments of `strata` that print it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -139,7 +155,7 @@ pub struct Settings {
 
 impl Settings {
     /// The flags of the scope, as each command of the session takes them.
-    fn scope_args(&self) -> Vec<String> {
+    pub(crate) fn scope_args(&self) -> Vec<String> {
         match (&self.project, &self.project_name) {
             (Some(uid), _) => vec!["--project".to_string(), uid.clone()],
             (None, Some(name)) => vec!["--project-name".to_string(), name.clone()],
@@ -151,7 +167,7 @@ impl Settings {
     fn args(&self, head: &[&str]) -> Vec<String> {
         let mut args: Vec<String> = head.iter().map(|a| (*a).to_string()).collect();
         args.extend(self.scope_args());
-        args.push("--json".to_string());
+        args.push(JSON_FLAG.to_string());
         args
     }
 
@@ -212,6 +228,7 @@ impl Reader {
             Read::Registries => self.list(&[ListKind::Registries], false, None),
             Read::Packs { name, registry } => self.packs(name, registry.as_deref()),
             Read::PackConsumers(reference) => self.pack_consumers(reference),
+            Read::Move { path, pin } => self.behind(path, Moves::Pin(pin)),
         };
         answer.map_err(|e| Failure::of_error(&e))
     }
@@ -281,13 +298,18 @@ impl Reader {
     }
 
     /// `behind PATH`, and the flag of `moves`: what it compares and asks Palette.
-    fn behind(&mut self, path: &str, moves: Moves) -> Result<Vec<Document>> {
+    fn behind(&mut self, path: &str, moves: Moves<'_>) -> Result<Vec<Document>> {
         let paths = ops::expand_records(&[path.to_string()])?;
         let project = self.project()?;
+        let pin = match moves {
+            Moves::Pin(key) => Some(key.to_string()),
+            Moves::Listed | Moves::Compared => None,
+        };
         let report = ops::behind(
             &paths,
             &BehindOptions {
                 impact: !matches!(moves, Moves::Listed),
+                pin,
                 ..BehindOptions::default()
             },
             |scope| connect(scope.or(project.as_deref())),
@@ -296,10 +318,70 @@ impl Reader {
         )?;
         let text = JsonRenderer { compact: false }.render_behind(&report, false)?;
         let mut head = vec!["behind", path];
-        if let Moves::Listed = moves {
-            head.push("--no-impact");
+        match moves {
+            Moves::Listed => head.push("--no-impact"),
+            Moves::Pin(key) => head.extend(["--pin", key]),
+            Moves::Compared => {}
         }
         Ok(vec![document(self.settings.args(&head), &text)?])
+    }
+
+    /// Write the file of `write`, as its command writes it. Give the note of the command, such as
+    /// `wrote r.json (root 1a2b3c4d5e6f)`. A write must not replace a file that exists, unless the
+    /// person said yes a second time.
+    ///
+    /// # Errors
+    ///
+    /// The failure of the write: a file that exists, or an error of the file. A record and a
+    /// candidate also give the error of a read of Palette, with its error code.
+    pub fn write(&mut self, write: &Write) -> Written {
+        if let Some(blocked) = write.blocked() {
+            return Err(blocked);
+        }
+        self.write_file(write).map_err(|e| Failure::of_error(&e))
+    }
+
+    /// The write of [`Reader::write`], after the check of the file. A record and a candidate read
+    /// Palette as `snapshot` and `candidate` do: in the scope of the session, or in the project of
+    /// the ref.
+    fn write_file(&mut self, write: &Write) -> Result<String> {
+        let path = Path::new(&write.path);
+        let now = now_utc();
+        match &write.content {
+            Content::Record(reference) => {
+                let project = self.project()?;
+                let reference = Ref::parse(reference);
+                let snap = ops::snapshot_for(
+                    &reference,
+                    &SnapshotOptions::default(),
+                    || connect_named(reference.project(), project.as_deref()),
+                    &now,
+                    &Progress::silent(),
+                )?;
+                ops::write_file(path, &snap.to_json(false)?)?;
+                Ok(format!("wrote {} (root {})", write.path, short(&snap.root)))
+            }
+            Content::Candidate(reference) => {
+                let project = self.project()?;
+                let snap = ops::snapshot_for_candidate(
+                    reference,
+                    || connect(project.as_deref()),
+                    &now,
+                    &Progress::silent(),
+                )?;
+                candidate::write(&Candidate::from_snapshot(&snap)?, path, None)?;
+                Ok(format!(
+                    "wrote {} from {} (root {})",
+                    write.path,
+                    snap.source.reference,
+                    short(&snap.root)
+                ))
+            }
+            Content::Report(text) => {
+                ops::write_file(path, text)?;
+                Ok(format!("wrote {}", write.path))
+            }
+        }
     }
 
     /// `consumers UID`. A uid names one version, and a name with a version can name two: one of
@@ -397,23 +479,12 @@ impl Reader {
         .check(&ra, &rb)?;
         let project = self.project()?;
         let now = now_utc();
-        // a ref that names its project reads in that project, as `compare` reads it
         let connect_side = |side: Side| {
             let named = match side {
                 Side::A => ra.project(),
                 Side::B => rb.project(),
             };
-            match named {
-                Some(text) => {
-                    let config = Config::from_env()?;
-                    connect(Some(&api::project_uid_of(
-                        &config,
-                        text,
-                        Progress::silent(),
-                    )?))
-                }
-                None => connect(project.as_deref()),
-            }
+            connect_named(named, project.as_deref())
         };
         let (sa, sb) = ops::snapshot_pair(&ra, &rb, connect_side, &now, &Progress::silent())?;
         let mut diff = ops::compare(&sa, &sb, &now);
@@ -540,6 +611,23 @@ fn connect(scope: Option<&str>) -> Result<Palette<Retry<HttpApi>>> {
     }
 }
 
+/// A client of Palette for a ref. `named` is the project that the ref names, by uid or by name:
+/// `compare` and `snapshot` read such a ref in that project. With no project in the ref, the
+/// client of `project`, as [`connect`] gives it.
+fn connect_named(named: Option<&str>, project: Option<&str>) -> Result<Palette<Retry<HttpApi>>> {
+    match named {
+        Some(text) => {
+            let config = Config::from_env()?;
+            connect(Some(&api::project_uid_of(
+                &config,
+                text,
+                Progress::silent(),
+            )?))
+        }
+        None => connect(project),
+    }
+}
+
 /// The document that `text` holds, as `--json` printed it, with the arguments `args`.
 fn document(args: Vec<String>, text: &str) -> Result<Document> {
     Ok(Document {
@@ -561,7 +649,7 @@ mod tests {
         };
         assert_eq!(
             tenant.args(&["behind", "r/a.json"]),
-            ["behind", "r/a.json", "--project", "", "--json"]
+            ["behind", "r/a.json", "--project", "", JSON_FLAG]
         );
         let named = Settings {
             project: None,
@@ -576,8 +664,33 @@ mod tests {
                 "--summary",
                 "--project-name",
                 "dev",
-                "--json"
+                JSON_FLAG
             ]
         );
+    }
+
+    #[test]
+    fn a_write_makes_its_folder_and_writes_over_a_file_only_after_a_second_yes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out/records.md").display().to_string();
+        let mut reader = Reader::new(Settings::default());
+        let write = |text: &str, replace: bool| Write {
+            path: path.clone(),
+            content: Content::Report(text.to_string()),
+            replace,
+        };
+        assert_eq!(
+            reader.write(&write("one", false)),
+            Ok(format!("wrote {path}"))
+        );
+        let refused = reader.write(&write("two", false)).unwrap_err();
+        assert!(
+            refused.words.starts_with(&format!("{path} exists")),
+            "{}",
+            refused.words
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one");
+        assert!(reader.write(&write("two", true)).is_ok());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "two");
     }
 }

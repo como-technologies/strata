@@ -1,6 +1,7 @@
 //! `--print SCREEN`: one screen on standard output, with no UI. The book, the tests, and the live
-//! script read a screen so.
+//! script read a screen so. `--keys` presses keys on the screen first, as a person does.
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde::Serialize;
 
 use crate::app::App;
@@ -23,18 +24,40 @@ pub struct Printed<'a> {
     pub documents: Vec<&'a Document>,
 }
 
-/// Run each read that `app` asks for with `reader`, until it asks for no more. [`App::failures`]
-/// then names each read that failed.
+/// Run each read and each write that `app` asks for with `reader`, until it asks for no more.
+/// [`App::failures`] then names each read and each write that failed.
 pub fn read_all(app: &mut App, reader: &mut Reader) {
     loop {
         let wanted = app.take_wanted();
-        if wanted.is_empty() {
+        let writes = app.take_writes();
+        if wanted.is_empty() && writes.is_empty() {
             return;
         }
         for read in wanted {
             let answer = reader.read(&read);
             app.answer(read, answer);
         }
+        for write in writes {
+            let written = reader.write(&write);
+            app.written(write, written);
+        }
+    }
+}
+
+/// Press each key of `keys` on `app`, as a person types them.
+///
+/// `reader` runs what each key asks for before the next key. A line break is Enter, the escape
+/// character is Esc, and the delete character is Backspace.
+pub fn press(app: &mut App, reader: &mut Reader, keys: &str) {
+    for key in keys.chars() {
+        let code = match key {
+            '\n' | '\r' => KeyCode::Enter,
+            '\u{1b}' => KeyCode::Esc,
+            '\u{7f}' => KeyCode::Backspace,
+            c => KeyCode::Char(c),
+        };
+        app.key(KeyEvent::new(code, KeyModifiers::NONE));
+        read_all(app, reader);
     }
 }
 
