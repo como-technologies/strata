@@ -95,6 +95,7 @@
 - [Preflight in a pipeline](./automation/preflight.md)
 - [The observer](./automation/observer.md)
   - [The observer of a set of clusters](./automation/observer-clusters.md)
+- [The jobs of the loop](./automation/jobs.md)
 
 # Reference
 
@@ -111,6 +112,19 @@
 - [What strata can report](./reference/report.md)
 - [The rule format](./reference/preflight-rules.md)
 - [The API of the observer](./reference/observer-api.md)
+- [More cases](./reference/cases/index.md)
+  - [Install](./reference/cases/install.md)
+  - [list](./reference/cases/list.md)
+  - [packs](./reference/cases/packs.md)
+  - [snapshot](./reference/cases/snapshot.md)
+  - [candidate](./reference/cases/candidate.md)
+  - [compare](./reference/cases/compare.md)
+  - [same-release](./reference/cases/same-release.md)
+  - [verify](./reference/cases/verify.md)
+  - [consumers](./reference/cases/consumers.md)
+  - [behind](./reference/cases/behind.md)
+  - [preflight](./reference/cases/preflight.md)
+  - [report](./reference/cases/report.md)
 
 # How it works
 

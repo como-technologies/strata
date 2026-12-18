@@ -2701,8 +2701,8 @@ fn install_strata_installs_nothing_when_a_file_does_not_match_the_checksums() {
 
 /// The installer gives the binaries short names, and `SHA256SUMS` names them by their release
 /// names. So `--ignore-missing` in the folder of an install checks no binary, and passes on a
-/// binary that changed. The check of "Check an install" in `install.md` gives the lines of the
-/// target the short names. It fails on a changed binary and on a missing binary.
+/// binary that changed. The check of "Check an install" on the page of the install cases gives the
+/// lines of the target the short names. It fails on a changed binary and on a missing binary.
 #[test]
 fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missing_skips() {
     let r = release();
@@ -2722,7 +2722,7 @@ fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missi
         ],
     );
     assert!(o.status.success(), "{}", text(&o.stderr));
-    let section = page_section(&book_file(INSTALL_PAGE), "## Check an install");
+    let section = page_section(&book_file(INSTALL_CASES_PAGE), "## Check an install");
     let check = block_with(&section, "bash", "sha256sum --check");
     let work = d.join("work");
     std::fs::create_dir(&work).unwrap();
@@ -7416,10 +7416,11 @@ fn observer_records_sh_refuses_first_seen_with_a_record_file() {
     assert!(job.strata_calls().is_empty(), "strata did not run");
 }
 
-/// "The everyday loop" tells the pipeline to write the records of the project of the cluster, one
-/// for each version. The layout is the one of "One change, start to end". It holds a record of `dev`
-/// and of `prod` for each version, and a record of a cluster. The command of the page runs on it.
-/// The globs that the page replaced fail on it.
+/// The everyday loop links "The records of each version" of the observer page. That section tells
+/// the pipeline to write the records of the project of the cluster, one for each version. The
+/// layout is the one of "One change, start to end". It holds a record of `dev` and of `prod` for each
+/// version, and a record of a cluster. The command of the page runs on it. The globs that the page
+/// replaced fail on it.
 #[test]
 fn observer_records_sh_accepts_the_records_that_the_loop_page_names_on_the_layout_of_the_walkthrough()
  {
@@ -7435,7 +7436,7 @@ fn observer_records_sh_accepts_the_records_that_the_loop_page_names_on_the_layou
     job.file("fleet/prod/payments.json", &cluster);
 
     let command = block_with(
-        &repo_file(&book_file(LOOP_PAGE)),
+        &page_section(&book_file(OBSERVER_PAGE), "### The records of each version"),
         "bash",
         "observer-records.sh",
     );

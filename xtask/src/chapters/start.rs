@@ -1,12 +1,13 @@
-//! The chapters of the first pages of the book: the help text, and the quick start.
+//! The chapters of the first pages of the book: the help text, the settings, and the quick start.
 
 use super::ids::{A100, A110, A111, DEV, PAYMENTS, PROD};
-use super::{DEV_ENV, payments_addons, payments_cluster};
+use super::{DEV_ENV, DEV_PROJECT, payments_addons, payments_cluster};
 use crate::book::Runner;
 
 /// Run the chapters of the first pages.
 pub(super) fn run(r: &mut Runner) {
     help(r);
+    configure(r);
     quickstart(r);
 }
 
@@ -35,11 +36,22 @@ fn help(r: &mut Runner) {
             &format!("strata {c} --help"),
         );
     }
-    // the page of compare states its exit codes from the help, so the two cannot differ (#624)
-    r.excerpt(
-        "help-compare-exit",
-        "help-compare",
-        r"^(Exit codes:|  [0-9]  |.* do not change the exit code)",
+}
+
+/// The chapter `configure`: the projects that a new key can see, and a uid and a name of two
+/// projects.
+fn configure(r: &mut Runner) {
+    r.chapter("configure", &[]);
+    r.tenant(|t| t.projects(&[(DEV_PROJECT, DEV), ("prod", PROD)]));
+    r.step("configure-projects", 0, false, "strata list projects");
+    // the uid of dev and the name of prod: the uid decides, and strata warns that the name names
+    // another project
+    let (name, _) = DEV_ENV[0];
+    r.step(
+        "configure-two-projects",
+        0,
+        true,
+        &format!("{name}_UID={DEV} {name}=prod strata list projects"),
     );
 }
 

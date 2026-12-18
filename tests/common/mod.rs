@@ -1082,6 +1082,9 @@ pub fn whole_word(text: &str, word: &str, joins: &[char]) -> bool {
 /// The page of the install of strata.
 pub const INSTALL_PAGE: &str = "install.md";
 
+/// The page of the other ways to install strata, the checks by hand, and the reusable workflows.
+pub const INSTALL_CASES_PAGE: &str = "reference/cases/install.md";
+
 /// The page of the everyday loop.
 pub const LOOP_PAGE: &str = "loop.md";
 

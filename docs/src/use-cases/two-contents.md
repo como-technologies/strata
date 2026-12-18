@@ -28,7 +28,7 @@ same release, and a job that checks each project.
 
 The listing of prod holds two versions `aws-stack@1.1.1`, with two uids. The
 mark `tenant` names the version of the tenant, and the other row is the copy of
-prod. See [A profile of the tenant](../commands/list.md#a-profile-of-the-tenant).
+prod. See [A profile of the tenant](../reference/cases/list.md#a-profile-of-the-tenant).
 
 ## 2. Do dev and prod have the same release?
 

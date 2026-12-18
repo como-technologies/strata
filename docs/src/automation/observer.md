@@ -356,7 +356,7 @@ cluster](../development/live-example.md#a-test-cluster).
      | kubectl apply --server-side -f -
    ```
 
-   [The everyday loop](../loop.md#the-pipeline-publishes) keeps a folder for each
+   [The records of each version](#the-records-of-each-version) keeps a folder for each
    version, with the records of `dev` and of `prod` in it. Its glob is
    `releases/*/dev.json`, so it differs from the glob above. [The
    records](../development/observer-deploy.md#the-records) shows what the script writes.
@@ -406,6 +406,35 @@ cluster](../development/live-example.md#a-test-cluster).
 
 [The image and the manifests of the observer](../development/observer-deploy.md)
 gives each file, the signature check of the image, and the live runs of these steps.
+
+### The records of each version
+
+When your team runs the observer, the publish step of
+[the everyday loop](../loop.md#the-pipeline-publishes) also writes the records into
+the cluster. Name the records of the project of the cluster, one for each version.
+In [One change, start to end](../walkthrough.md), the observer watches the cluster
+`payments` of `dev`, so these are the records `releases/*/dev.json`. The observer
+then compares Palette with the records that the step wrote:
+
+```bash
+scripts/ci/observer-records.sh --revision "$GIT_SHA" releases/*/dev.json \
+  | kubectl replace -f -
+```
+
+A replace removes each record that the step does not write, also a first-seen record
+of the seed.
+
+The glob also writes the records of the older versions. After you move the cluster,
+the page names no newer version for them. It lists each of them in a fold under the
+table of the profiles, as "Not on this cluster". See
+[A version that the cluster no longer runs](#a-version-that-the-cluster-no-longer-runs).
+
+The script stops when two records are for one version. So the glob must not match
+the records of `prod`, which hold the same versions. It stops for a record of a
+cluster too, such as `fleet/prod/payments.json`. This layout keeps the records of
+`dev` and of `prod` in each version folder. So the glob names `dev`. It differs from the
+glob `releases/*.json` of step 4 above, which fits a folder with the records of one
+project.
 
 ## Install with a profile in Palette
 
@@ -539,7 +568,7 @@ under the answer:
 
 | The column "Palette" | The card "Move to" | Meaning |
 | --- | --- | --- |
-| Skips a minor version | `The move skips a minor version: <pack>@<from> → <pack>@<to>` | The move of the Kubernetes pack skips a minor version. The card names the rule of Kubernetes: `Kubernetes moves one minor version at each upgrade`. It names the next step: the newest version of the next minor version in the registry, or `a version of <minor>`. The card gives no code of Palette. See [A move that skips a minor version](../commands/behind.md#a-move-that-skips-a-minor-version). |
+| Skips a minor version | `The move skips a minor version: <pack>@<from> → <pack>@<to>` | The move of the Kubernetes pack skips a minor version. The card names the rule of Kubernetes: `Kubernetes moves one minor version at each upgrade`. It names the next step: the newest version of the next minor version in the registry, or `a version of <minor>`. The card gives no code of Palette. See [A move that skips a minor version](../reference/cases/behind.md#a-move-that-skips-a-minor-version). |
 | Adds a required variable | `The move adds a required variable: <name>` | The move adds a required variable with no default value. The card says that Palette refuses an update that gives it no value, with `InvalidVariable`. With more variables, the words name the count and each variable. |
 
 - **A check comes from strata, and not from Palette.** The note says so. A check keeps its line
@@ -658,7 +687,7 @@ and it never shows "No change" for a pack that it did not check.
    comes before it: see [What the read
    catches](../development/observer.md#what-the-read-catches-and-what-it-does-not). A
    pin in the pack, or the copy step of your pipeline, removes this limit. See [What OK
-   does not cover](../commands/verify.md#what-ok-does-not-cover) and [A vendor rebuilds
+   does not cover](../reference/cases/verify.md#what-ok-does-not-cover) and [A vendor rebuilds
    an image under one tag](../use-cases/image-tag.md).
 2. **A change on the cluster with `kubectl edit`.** The service compares what
    Palette holds. Without `--read-pods`, it reads no object in the cluster. With the

@@ -5,6 +5,10 @@ or JSON. `strata schema candidate` prints its JSON Schema. Strata also reads the
 export of a profile version that Palette writes: see
 [A profile export of Palette](#a-profile-export-of-palette).
 
+A profile version is a stack of packs with their values, and the variables of
+the profile. A person reads and edits the file. A [record](../commands/snapshot.md) holds
+the same version as hashes, which a machine compares.
+
 ```yaml
 name: aws-stack
 version: 1.1.1
@@ -393,3 +397,42 @@ gives the live run.
 [`strata candidate`](../commands/candidate.md) writes the file of a published
 version, with each tag and registry uid pinned, and each value and manifest in
 full.
+
+## Write one from your own source
+
+`strata candidate` writes the first file for you. Write the next one by hand,
+from the version before it, or from what your repository already holds.
+
+A team that publishes with a pipeline already describes each profile somewhere:
+a YAML file of layers, a Terraform module, a chart of values. A candidate file is
+that same description, in the form strata reads. A job writes the candidate file
+beside the source. The file needs few fields:
+
+| The candidate asks for | Your source usually calls it |
+| --- | --- |
+| `name`, `version` | the profile and the version to publish; the name is the name in Palette, with whatever prefix your pipeline adds |
+| `type`, `cloudType` | the kind of profile and its cloud |
+| `layers[].name`, `layers[].version` | each pack and its version |
+| `layers[].registry` | the registry a layer comes from |
+| `layers[].valuesFile` | the values file of a pack |
+| `layers[].tag` | the tag, when it is not the version |
+| `variables[]` | the profile variables |
+
+[The fields of a layer](#the-fields-of-a-layer) gives each field, the ones that
+are required, and each default.
+
+Four rules decide whether the roots agree, so a job that writes candidates must
+follow them:
+
+| Rule | What it means for the job |
+| --- | --- |
+| The tag is the version by default, when the registry lists that tag. | A pipeline can pin a pack under another tag. The candidate must then give that tag in `tag`. |
+| Strata uses the names that Palette uses. | A variable field such as `display_name` is `displayName` in the candidate file. |
+| Strata applies no pack preset. | The documents that strata builds for a candidate carry an empty `presets` list. When the values select an option of the pack template, Palette can write the presets of that option into the values. Strata then warns: see [Template options](#template-options). |
+| A candidate pins a pack version, and not a tag. | A record of a profile pinned under a floating tag gives a candidate with that version and that tag. After the registry moves the tag to another version, `snapshot --from-candidate` stops with `pack-not-found`. Give the new version in the candidate. |
+
+Prove the mapping before a pipeline depends on it. Write a candidate file from a
+version that Palette already has. Then check that the two are one release. The
+steps of [`strata candidate`](../commands/candidate.md) do this, and
+[Build the snapshot of a candidate](../commands/candidate.md#build-the-snapshot-of-a-candidate)
+shows the answer. Run it again when the shape of your source changes.

@@ -107,7 +107,7 @@ the file holds.
   new build changes only its version. The version is in `pack.json`, or in
   `Chart.yaml` for a chart. Palette
   serves no archive of a pack of a private registry: see
-  [The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+  [An archive that strata does not compare](../reference/cases/same-release.md#an-archive-that-strata-does-not-compare).
 - When a line says `archive: not readable`, read the reason. An XML error is
   the answer of the host of the chart. Pin the chart from a registry whose host
   serves it, or make sure of the files in the pipeline.

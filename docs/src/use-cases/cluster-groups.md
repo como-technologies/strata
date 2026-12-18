@@ -100,7 +100,7 @@ root stays, and `verify` of the record names the change:
   consumer list of Palette names them. The cluster listing does not name them.
   So `list clusters` asks the search of Palette for them, and the row of each
   ends with its group: see
-  [The virtual clusters](../commands/list.md#the-virtual-clusters).
+  [The virtual clusters](../reference/cases/list.md#the-virtual-clusters).
 
 ## Palette behavior
 

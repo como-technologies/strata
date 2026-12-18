@@ -64,7 +64,7 @@ Each line is a pack and one image that its values declare, from
 ```
 
 Each line is a role binding of
-[`rbacs`](../commands/snapshot/cluster.md#the-policy-tier) in the policy tier:
+[`rbacs`](./documents.md#the-policy-tier) in the policy tier:
 its namespace, empty when it has none, its role, and its subjects.
 
 ## Which variables does the version declare, and which ones are sensitive?

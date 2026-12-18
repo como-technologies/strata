@@ -372,7 +372,7 @@ facts:
       - who.sh:noaudit-who-says
     pages:
       - internals/palette/clusters.md#the-role-that-a-key-needs
-      - commands/verify.md#when-strata-cannot-read-the-log
+      - reference/cases/verify.md#when-strata-cannot-read-the-log
     code:
       - src/ops/verify/who.rs
       - src/error/mod.rs
@@ -502,7 +502,7 @@ facts:
       - repave.sh:vmo-clear
     pages:
       - internals/palette/profiles.md#the-console-address-of-a-pack-of-virtual-machines
-      - commands/compare/repave.md#the-console-address-of-a-pack-of-virtual-machines
+      - reference/cases/compare.md#the-console-address-of-a-pack-of-virtual-machines
     code:
       - src/api/mask/console.rs
       - src/ops/repave.rs
@@ -630,7 +630,7 @@ facts:
       - export.sh:download-chart-reason
     pages:
       - internals/palette/profiles.md#the-download-of-a-version
-      - commands/same-release.md#the-archives-of-the-two-builds
+      - reference/cases/same-release.md#a-download-that-holds-no-archive
     code:
       - src/api/download.rs
       - src/ops/same_release/archives.rs
@@ -1247,7 +1247,7 @@ facts:
     pages:
       - internals/palette/validate-routes.md#what-the-update-checks
       - internals/palette/profiles.md#the-checks-of-an-update
-      - commands/behind.md#a-move-that-skips-a-minor-version
+      - reference/cases/behind.md#a-move-that-skips-a-minor-version
       - commands/compare/validate.md#what-the-route-does-not-check
       - reference/errors.md#refusals-of-the-update-that-strata-names-first
     code:

@@ -15,12 +15,13 @@ use common::{
     GITHUB_DROP_IN, GITLAB_DROP_IN, GITLAB_PAGE, INSTALL_PAGE, INSTALLING_WORKFLOWS,
     LIVE_EXAMPLE_PAGE, LIVE_RUN_PASSED, LIVE_RUNS_PAGE, LOOP_PAGE, MOST_WORDS, NO_RESULT_YET,
     OBSERVER_CHECKS_PAGE, OBSERVER_DEPLOY_PAGE, OBSERVER_PAGE, OBSERVER_PAGES, OUTPUT_FOLDER,
-    PALETTE_API_PAGE, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
+    PALETTE_API_PAGE, Part, RECORD_QUESTIONS_PAGE, REPORT_ENDPOINT_PAGE, REPORT_REFERENCE_PAGE,
     block_sentences, book_file, cells, code_of, code_spans, comment_blocks, comment_lines,
     first_cells, gitlab_drop_in, go_line, has_a_result, headings, live_script, marks_of, name_char,
-    observer_book_pages, observer_style_pages, one_line, output_file, recipe, repo_file, repo_yaml,
-    rows_with_a_result, schema, script, section, sentences, strings, table_rows, toml_entries,
-    toml_table, toml_value, version_of, walk, without_code, without_link_targets, word_faults,
+    observer_book_pages, observer_style_pages, one_line, output_file, parts, recipe, repo_file,
+    repo_yaml, rows_with_a_result, schema, script, section, sentences, strings, table_rows,
+    toml_entries, toml_table, toml_value, version_of, walk, without_code, without_link_targets,
+    word_faults,
 };
 use strata::TOOL_NAME;
 use strata::api::codes::{
@@ -181,7 +182,7 @@ fn no_tracked_file_names_the_host_of_a_private_pages_site() {
 fn the_readme_and_the_book_give_one_install_command_with_curl_and_no_token() {
     let readme = common::code_blocks(&common::page_section("README.md", "## Install"), "bash");
     let book = common::code_blocks(
-        &common::page_section(&book_file(INSTALL_PAGE), "### One command"),
+        &common::page_section(&book_file(INSTALL_PAGE), "## One command"),
         "bash",
     );
     assert_eq!(readme.first(), book.first(), "the README and install.md");
@@ -369,9 +370,9 @@ fn the_blocks_of_the_minor_step_name_the_update_the_put_of_a_draft_and_the_publi
     let mut blocks = Vec::new();
     for (page, anchor) in [
         (BOUNDARY_PAGE, "No validate route checks the minor step"),
-        (BEHIND_PAGE, "no validate route checks the minor step"),
+        (BEHIND_CASES_PAGE, "no validate route checks the minor step"),
         (
-            COMPARE_CLUSTERS_PAGE,
+            COMPARE_CASES_PAGE,
             "No validate route checks the minor step",
         ),
         (
@@ -1130,10 +1131,12 @@ fn the_rust_comments_that_the_style_review_of_wave_11_named_keep_to_25_words() {
 #[test]
 fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
     let install = book_file(INSTALL_PAGE);
+    let install_cases = book_file(common::INSTALL_CASES_PAGE);
     let build_test = book_file(BUILD_TEST_PAGE);
     let live_runs = book_file(LIVE_RUNS_PAGE);
     let phrases = [
         (install.as_str(), "and goes on"),
+        (install_cases.as_str(), "and goes on"),
         (build_test.as_str(), "leave it out"),
         (live_runs.as_str(), "turns the markdown report"),
         (live_runs.as_str(), "checks out the caller"),
@@ -1156,8 +1159,9 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
 // ---- the style sweep of Wave 12 ----------------------------------------------------------------
 
 /// The pages that Wave 8 touched. The style review of Wave 8 found sentences of more than 25
-/// words and blocks of more than six sentences in them.
-const WAVE_8_PAGES: [&str; 31] = [
+/// words and blocks of more than six sentences in them. A More cases page holds text that a
+/// command page of the list held before (#1157).
+const WAVE_8_PAGES: [&str; 38] = [
     DRIFT_ISSUES_PAGE,
     GATES_PAGE,
     GITLAB_PAGE,
@@ -1166,19 +1170,26 @@ const WAVE_8_PAGES: [&str; 31] = [
     PR_COMMENTS_PAGE,
     PREFLIGHT_PIPELINE_PAGE,
     BEHIND_PAGE,
+    BEHIND_CASES_PAGE,
     CONSUMERS_PAGE,
+    CONSUMERS_CASES_PAGE,
     PACKS_PAGE,
+    PACKS_CASES_PAGE,
     SAME_RELEASE_PAGE,
+    SAME_RELEASE_CASES_PAGE,
     SNAPSHOT_PAGE,
     SNAPSHOT_CLUSTER_PAGE,
     SNAPSHOT_PROFILE_VERSION_PAGE,
+    SNAPSHOT_CASES_PAGE,
     VERIFY_PAGE,
+    VERIFY_CASES_PAGE,
     BUILD_TEST_PAGE,
     CHANGES_PAGE,
     CODE_PAGE,
     DOCUMENTATION_PAGE,
     LIVE_RUNS_PAGE,
     INSTALL_PAGE,
+    common::INSTALL_CASES_PAGE,
     PALETTE_PACKS_PAGE,
     PALETTE_PROFILES_PAGE,
     CANDIDATE_FILE_PAGE,
@@ -1572,7 +1583,8 @@ fn names_a_command(text: &str, names: &[String]) -> bool {
 }
 
 /// A newcomer reads this page first. It opens with the reason for strata. Then it answers three
-/// questions, in order: when to use strata, how to start, and what a day holds.
+/// questions, in order: when to use strata, how to start, and what a day holds. A diagram of the
+/// loop stands between the first two (#1157).
 #[test]
 fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a_day() {
     let page = read(&docs().join(LOOP_PAGE));
@@ -1585,6 +1597,7 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
         headings(&page, 2),
         [
             "## When to use strata",
+            "## The loop",
             "## Start from nothing",
             "## A day of work",
             "## See all of it"
@@ -1690,10 +1703,11 @@ fn the_chart_of_the_everyday_loop_has_a_lane_for_you_the_pipeline_and_the_night_
 }
 
 /// The table of today became "The jobs and their commands", for the person who writes the
-/// pipeline. It keeps each command and each page that the table had.
+/// pipeline. It keeps each command and each page that the table had. Since #1157, the page of the
+/// jobs of the loop holds it, so each link starts from `automation/`.
 #[test]
 fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_today() {
-    let text = the_loop();
+    let text = read(&docs().join(JOBS_PAGE));
     let part = section(&text, "## The jobs and their commands");
     let header = part
         .lines()
@@ -1728,30 +1742,39 @@ fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_t
         );
     }
     for link in [
-        "(./use-cases/review.md)",
-        "(./automation/merge-gate.md)",
-        "(./commands/compare/repave.md)",
-        "(./commands/compare/validate.md)",
-        "(./use-cases/promote.md)",
-        "(./use-cases/stop-a-build.md)",
-        "(./automation/drift-issues.md)",
-        "(./use-cases/fleet.md)",
-        "(./automation/upstream-issues.md)",
-        "(./use-cases/find-a-pack.md)",
-        "(./use-cases/retire.md)",
-        "(./use-cases/unknown-value.md)",
+        "(../use-cases/review.md)",
+        "(./merge-gate.md)",
+        "(../commands/compare/validate.md)",
+        "(../use-cases/promote.md)",
+        "(./drift-issues.md)",
+        "(../use-cases/fleet.md)",
+        "(./upstream-issues.md)",
+        "(../use-cases/find-a-pack.md)",
+        "(../use-cases/retire.md)",
     ] {
         assert!(part.contains(link), "the table does not link {link}");
+    }
+    for page in [COMPARE_REPAVE_PAGE, STOP_A_BUILD_PAGE, UNKNOWN_VALUE_PAGE] {
+        let link = format!("(../{page})");
+        assert!(part.contains(&link), "the table does not link {link}");
     }
 }
 
 /// The heading "Who runs what, and when" became two sections. `just docs-check` fails a link to a
 /// heading that a page does not have. So this test needs only the headings and the two new links.
+/// Since #1157, the page of the jobs of the loop holds the second section.
 #[test]
 fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_commands_link_them() {
     let text = the_loop();
-    for heading in ["\n## A day of work\n", "\n## The jobs and their commands\n"] {
-        assert!(text.contains(heading), "loop.md has no heading {heading:?}");
+    let jobs = read(&docs().join(JOBS_PAGE));
+    for (page, heading) in [
+        (&text, "\n## A day of work\n"),
+        (&jobs, "\n## The jobs and their commands\n"),
+    ] {
+        assert!(
+            page.contains(heading),
+            "the loop has no heading {heading:?}"
+        );
     }
     assert!(
         !text.contains("## Who runs what, and when"),
@@ -1762,12 +1785,226 @@ fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_comman
         (QUICKSTART_PAGE, LOOP_PAGE.to_string()),
         (
             COMMANDS_PAGE,
-            format!("{WALKTHROUGH_PAGE}#the-jobs-and-their-commands"),
+            format!("{JOBS_PAGE}#the-jobs-and-their-commands"),
         ),
     ] {
         assert!(
             read(&docs().join(page)).contains(&link),
             "{page} does not link {link}"
+        );
+    }
+}
+
+// ---- the first three parts ---------------------------------------------------------------------
+
+/// The heading of `SUMMARY.md` that starts the part after the first three: the introduction,
+/// Getting started, and Commands. A new reader reads those three parts first.
+const FIRST_PARTS_END: &str = "# Use cases";
+
+/// The most sentences at the start of a page of the first three parts.
+const MOST_START_SENTENCES: usize = 3;
+
+/// The pages of the first three parts, in the order of `SUMMARY.md`.
+fn first_parts() -> Vec<String> {
+    let summary = read(&docs().join(SUMMARY_PAGE));
+    let (head, _) = summary
+        .split_once(&format!("\n{FIRST_PARTS_END}\n"))
+        .unwrap_or_else(|| panic!("{SUMMARY_PAGE} has no part {FIRST_PARTS_END:?}"));
+    let pages: Vec<String> = head
+        .split("](./")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(')'))
+        .map(|(page, _)| page.to_string())
+        .collect();
+    assert!(
+        pages.len() > 30,
+        "the parse of {SUMMARY_PAGE} broke: {pages:?}"
+    );
+    pages
+}
+
+/// What a reader meets on a page, in order, for the rules of the first three parts.
+#[derive(Debug, PartialEq)]
+enum Piece {
+    /// A heading, with its level and its line.
+    Heading(usize, String),
+    /// A table row, a diagram, or the line of an HTML tag, such as a callout: no prose.
+    Frame,
+    /// A paragraph on one line, and whether it is in the callout of a playground demo.
+    Prose { text: String, callout: bool },
+    /// A list item or a quote, on one line.
+    List(String),
+    /// A run of fenced blocks with only blank lines between them, such as a command and its
+    /// output.
+    Example,
+}
+
+/// The pieces of the markdown `page`, in order.
+fn pieces(page: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    // the text of the paragraph or of the list item that the next line can continue
+    let mut open: Option<(String, bool)> = None;
+    let mut callout = false;
+    let end = |open: &mut Option<(String, bool)>, out: &mut Vec<Piece>, callout: bool| {
+        out.extend(open.take().map(|(text, list)| match list {
+            true => Piece::List(text),
+            false => Piece::Prose { text, callout },
+        }));
+    };
+    for part in parts(page) {
+        let line = match part {
+            Part::Block(info) => {
+                end(&mut open, &mut out, callout);
+                if info == "mermaid" {
+                    out.push(Piece::Frame);
+                } else if out.last() != Some(&Piece::Example) {
+                    out.push(Piece::Example);
+                }
+                continue;
+            }
+            Part::Text(line) => line.trim(),
+        };
+        let marks = line.len() - line.trim_start_matches('#').len();
+        if line.is_empty() {
+            end(&mut open, &mut out, callout);
+        } else if marks > 0 && line[marks..].starts_with(' ') {
+            end(&mut open, &mut out, callout);
+            out.push(Piece::Heading(marks, line.to_string()));
+        } else if line.starts_with('|') || line.starts_with('<') {
+            end(&mut open, &mut out, callout);
+            callout = match line {
+                "</div>" => false,
+                _ => callout || line.starts_with("<div class=\"playground-demo\""),
+            };
+            out.push(Piece::Frame);
+        } else if list_marker(line) > 0 || line.starts_with('>') {
+            end(&mut open, &mut out, callout);
+            open = Some((line.to_string(), true));
+        } else if let Some((text, _)) = open.as_mut() {
+            text.push(' ');
+            text.push_str(line);
+        } else {
+            open = Some((line.to_string(), false));
+        }
+    }
+    end(&mut open, &mut out, callout);
+    out
+}
+
+/// The sentences of a piece of prose, or none.
+fn prose_sentences(piece: &Piece) -> usize {
+    match piece {
+        Piece::Prose { text, .. } | Piece::List(text) => sentences(text).len(),
+        _ => 0,
+    }
+}
+
+/// The faults of the page `page`, which `name` names, against the rules of the first three parts.
+/// The start is the prose after the title, up to the first heading or example, without a callout.
+fn first_part_faults(name: &str, page: &str) -> Vec<String> {
+    let pieces = pieces(page);
+    let mut bad = Vec::new();
+    let start: usize = pieces
+        .iter()
+        .skip_while(|p| !matches!(p, Piece::Heading(1, _)))
+        .skip(1)
+        .take_while(|p| !matches!(p, Piece::Heading(..) | Piece::Example))
+        .filter(|p| !matches!(p, Piece::Prose { callout: true, .. }))
+        .map(prose_sentences)
+        .sum();
+    if start > MOST_START_SENTENCES {
+        bad.push(format!(
+            "{name}: the start has {start} sentences, and {MOST_START_SENTENCES} at most"
+        ));
+    }
+    let mut heading = "the start";
+    let mut count = 0;
+    let mut last: Option<usize> = None;
+    for (at, piece) in pieces.iter().enumerate() {
+        match piece {
+            Piece::Heading(_, line) => {
+                heading = line;
+                count = 0;
+            }
+            Piece::Example => {
+                count += 1;
+                let place = format!("{name}, {heading}, example {count}");
+                let lead = at.checked_sub(1).map(|i| &pieces[i]);
+                if !matches!(lead, Some(p @ Piece::Prose { .. }) if prose_sentences(p) == 1) {
+                    bad.push(format!("{place}: no one sentence before it: {lead:?}"));
+                }
+                let between = last.map_or(0, |from| {
+                    pieces[from + 1..at]
+                        .iter()
+                        .filter(|p| matches!(p, Piece::Prose { .. } | Piece::List(_)))
+                        .count()
+                });
+                if between > 1 {
+                    bad.push(format!(
+                        "{place}: {} paragraphs stand between it and the output before it",
+                        between - 1
+                    ));
+                }
+                last = Some(at);
+            }
+            _ => {}
+        }
+    }
+    bad
+}
+
+#[test]
+fn the_rules_of_the_first_three_parts_find_a_long_start_a_long_lead_and_a_paragraph_between_two_outputs()
+ {
+    let good = "# T\n\nIt does one thing.\n\n<div class=\"playground-demo\">\n\nServe it.\nIt costs \
+                nothing.\n\n</div>\n\n## A\n\nLook at the line:\n\n```bash\nstrata x\n```\n\n\
+                ```text\nout\n```\n\n| a | b |\n| --- | --- |\n\n```mermaid\nflowchart LR\n```\n\n\
+                The next one, with `a. b` in it:\n\n```text\nout\n```\n";
+    assert_eq!(first_part_faults("good", good), Vec::<String>::new());
+
+    let bad = "# T\n\nOne. Two.\nThree. Four.\n\n```text\nout\n```\n\nIt shows this. Then \
+               this.\n\n```text\nout\n```\n\n## B\n\nA paragraph.\n\n- a list\n\nThe last \
+               one:\n\n```text\nout\n```\n";
+    let faults = first_part_faults("bad", bad);
+    assert_eq!(faults.len(), 4, "{faults:#?}");
+    assert!(
+        faults[0].starts_with("bad: the start has 4 sentences"),
+        "{faults:#?}"
+    );
+    assert!(
+        faults[1].starts_with("bad, # T, example 1: no one sentence"),
+        "{faults:#?}"
+    );
+    assert!(
+        faults[2].starts_with("bad, # T, example 2: no one sentence"),
+        "{faults:#?}"
+    );
+    assert!(
+        faults[3].starts_with("bad, ## B, example 1: 2 paragraphs stand between"),
+        "{faults:#?}"
+    );
+}
+
+/// A new reader reads the first three parts first (#1157). Each page of them starts with what it
+/// gives in three sentences or fewer. One sentence comes before each example, and no other
+/// paragraph stands between two outputs. "A page of the first three parts" of `documentation.md`
+/// gives the rules.
+#[test]
+fn each_page_of_the_first_three_parts_starts_short_and_gives_one_sentence_before_each_example() {
+    let faults: Vec<String> = first_parts()
+        .iter()
+        .flat_map(|page| first_part_faults(page, &read(&docs().join(page))))
+        .collect();
+    assert_no_faults(&faults);
+}
+
+/// A page that explains a flow, a set of steps, or parts that connect shows a diagram (#1157).
+#[test]
+fn the_loop_the_walkthrough_the_boundary_and_the_impact_levels_each_have_a_diagram() {
+    for page in [LOOP_PAGE, WALKTHROUGH_PAGE, BOUNDARY_PAGE, IMPACT_PAGE] {
+        assert!(
+            !common::code_blocks(&read(&docs().join(page)), "mermaid").is_empty(),
+            "{page} has no diagram"
         );
     }
 }
@@ -1780,7 +2017,7 @@ fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_comman
 fn the_blocks_that_the_review_at_the_end_of_wave_12_named_keep_to_the_limits() {
     let blocks = [
         (
-            PREFLIGHT_PROBES_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "A file with a program that cannot run",
             MOST_WORDS,
         ),
@@ -1789,18 +2026,26 @@ fn the_blocks_that_the_review_at_the_end_of_wave_12_named_keep_to_the_limits() {
             "`--watch cluster:UID` reads",
             MOST_WORDS,
         ),
-        (PREFLIGHT_WATCH_PAGE, "`--verbose` prints", MOST_WORDS),
+        (
+            PREFLIGHT_CASES_PAGE,
+            "At each reading, `--verbose` prints",
+            MOST_WORDS,
+        ),
         (
             PREFLIGHT_WATCH_PAGE,
             "To see a watch on a real build",
             MOST_WORDS,
         ),
         (
-            PREFLIGHT_TIERS_PAGE,
+            PREFLIGHT_INTERNALS_PAGE,
             "A run sends each request one time",
             MOST_WORDS,
         ),
-        (PREFLIGHT_TIERS_PAGE, "So `palette-validate`", MOST_WORDS),
+        (
+            PREFLIGHT_INTERNALS_PAGE,
+            "So `palette-validate`",
+            MOST_WORDS,
+        ),
         (HASHES_PAGE, "The JSON is also YAML", MOST_WORDS),
         (HASHES_PAGE, "These are DEL", MOST_WORDS),
         (
@@ -1964,6 +2209,9 @@ const CODE_PAGE: &str = "development/code.md";
 /// The page of the command `same-release`.
 const SAME_RELEASE_PAGE: &str = "commands/same-release.md";
 
+/// The page of the more cases of `strata same-release`.
+const SAME_RELEASE_CASES_PAGE: &str = "reference/cases/same-release.md";
+
 /// The page of the version rules of strata and of the changes of each release.
 const COMPATIBILITY_PAGE: &str = "reference/compatibility.md";
 
@@ -1982,8 +2230,14 @@ const PALETTE_PROFILES_PAGE: &str = "internals/palette/profiles.md";
 /// The command page of `strata list`.
 const LIST_PAGE: &str = "commands/list.md";
 
+/// The edge cases of `strata list`.
+const LIST_CASES_PAGE: &str = "reference/cases/list.md";
+
 /// The command page of `strata behind`.
 const BEHIND_PAGE: &str = "commands/behind.md";
+
+/// The edge cases of `strata behind`.
+const BEHIND_CASES_PAGE: &str = "reference/cases/behind.md";
 
 /// The use case of `strata behind`.
 const BEHIND_USE_CASE_PAGE: &str = "use-cases/behind.md";
@@ -1997,6 +2251,9 @@ const OBSERVER_CLUSTERS_PAGE: &str = "automation/observer-clusters.md";
 /// The command page of `strata report`.
 const REPORT_PAGE: &str = "commands/report.md";
 
+/// The page of the other cases of `strata report`, such as a line of the log that is not valid.
+const REPORT_CASES_PAGE: &str = "reference/cases/report.md";
+
 /// The page of the rule format of `strata-preflight`.
 const PREFLIGHT_RULES_PAGE: &str = "reference/preflight-rules.md";
 
@@ -2005,6 +2262,9 @@ const MERGE_GATE_PAGE: &str = "automation/merge-gate.md";
 
 /// The command page of `strata verify`.
 const VERIFY_PAGE: &str = "commands/verify.md";
+
+/// The page of the more cases of `strata verify`.
+const VERIFY_CASES_PAGE: &str = "reference/cases/verify.md";
 
 /// The use case of a publish that fans out to what pins it.
 const PUBLISH_FAN_OUT_PAGE: &str = "use-cases/publish-fan-out.md";
@@ -2021,6 +2281,9 @@ const PREFLIGHT_WATCH_PAGE: &str = "commands/preflight/watch.md";
 /// The command page of `strata packs`.
 const PACKS_PAGE: &str = "commands/packs.md";
 
+/// The edge cases of `strata packs`.
+const PACKS_CASES_PAGE: &str = "reference/cases/packs.md";
+
 /// The page of the forms of a ref.
 const REFS_PAGE: &str = "reference/refs.md";
 
@@ -2033,11 +2296,11 @@ const PREFLIGHT_INTERNALS_PAGE: &str = "internals/preflight.md";
 /// The page of what Palette does with a question to a validate route.
 const VALIDATE_ROUTES_PAGE: &str = "internals/palette/validate-routes.md";
 
-/// The page of a snapshot of an edge host, a cluster group, and an app profile.
-const SNAPSHOT_OTHER_OBJECTS_PAGE: &str = "commands/snapshot/other-objects.md";
-
 /// The page of the static tier and the live tier of `strata preflight`.
 const PREFLIGHT_TIERS_PAGE: &str = "commands/preflight/tiers.md";
+
+/// The page of the other cases of `strata preflight`, such as the other ends of a watch.
+const PREFLIGHT_CASES_PAGE: &str = "reference/cases/preflight.md";
 
 /// The use case of a cluster that Palette cannot build.
 const STOP_A_BUILD_PAGE: &str = "use-cases/stop-a-build.md";
@@ -2078,9 +2341,6 @@ const HASHES_PAGE: &str = "internals/hashes.md";
 /// The page of a snapshot of a profile version or of a pack version.
 const SNAPSHOT_PROFILE_VERSION_PAGE: &str = "commands/snapshot/profile-version.md";
 
-/// The page of the rules that `strata preflight` runs, and of the custom probes.
-const PREFLIGHT_PROBES_PAGE: &str = "commands/preflight/rules.md";
-
 /// The list of the commands.
 const COMMANDS_PAGE: &str = "commands/index.md";
 
@@ -2089,6 +2349,10 @@ const LIBRARY_PAGE: &str = "automation/library.md";
 
 /// The page of one change, from start to end.
 const WALKTHROUGH_PAGE: &str = "walkthrough.md";
+
+/// The page of the jobs of the loop. It holds the table of the jobs that the walkthrough held
+/// before #1157.
+const JOBS_PAGE: &str = "automation/jobs.md";
 
 /// The use case of a team that pins each environment.
 const FAN_OUT_PAGE: &str = "use-cases/fan-out.md";
@@ -2114,11 +2378,17 @@ const SNAPSHOT_CLUSTER_PAGE: &str = "commands/snapshot/cluster.md";
 /// The command page of `strata snapshot`.
 const SNAPSHOT_PAGE: &str = "commands/snapshot.md";
 
+/// The page of the more cases of `strata snapshot`.
+const SNAPSHOT_CASES_PAGE: &str = "reference/cases/snapshot.md";
+
 /// The command page of `strata schema`.
 const SCHEMA_PAGE: &str = "commands/schema.md";
 
 /// The command page of `strata consumers`.
 const CONSUMERS_PAGE: &str = "commands/consumers.md";
+
+/// The page of the more cases of `strata consumers`.
+const CONSUMERS_CASES_PAGE: &str = "reference/cases/consumers.md";
 
 /// The page of a compare of two versions.
 const COMPARE_VERSIONS_PAGE: &str = "commands/compare/versions.md";
@@ -2126,11 +2396,11 @@ const COMPARE_VERSIONS_PAGE: &str = "commands/compare/versions.md";
 /// The page of the question to Palette whether a change repaves.
 const COMPARE_REPAVE_PAGE: &str = "commands/compare/repave.md";
 
-/// The page of a compare of two clusters.
-const COMPARE_CLUSTERS_PAGE: &str = "commands/compare/clusters.md";
+/// The page of the other cases of `strata compare` and of its pages.
+const COMPARE_CASES_PAGE: &str = "reference/cases/compare.md";
 
-/// The command page of `strata candidate`.
-const CANDIDATE_PAGE: &str = "commands/candidate.md";
+/// The page of the other cases of `strata candidate`.
+const CANDIDATE_CASES_PAGE: &str = "reference/cases/candidate.md";
 
 /// The page of the issues of the upstream versions.
 const UPSTREAM_ISSUES_PAGE: &str = "automation/upstream-issues.md";
@@ -2407,7 +2677,7 @@ fn a_block_is_one_item_of_a_numbered_list_a_star_list_or_a_quote_and_one_paragra
 /// reusable workflows has its own block, and it holds the sentence of the step alone.
 #[test]
 fn the_block_of_a_numbered_step_does_not_hold_the_next_step() {
-    let page = read(&docs().join(INSTALL_PAGE));
+    let page = read(&docs().join(common::INSTALL_CASES_PAGE));
     let step = block(&page, "into `.strata`");
     assert!(
         step.starts_with("It checks out this repository at the tag"),
@@ -2583,17 +2853,17 @@ fn the_row_of_packs_palette_latest_states_the_result_of_the_live_window_of_wave_
 }
 
 /// The pages of `behind` that depend on the order of versions of Palette link the section that
-/// shows it live. They are the page of the command at "A pre-release", and step 4 of the use case.
+/// shows it live. They are the More cases page of the command at "A pre-release", and step 5 of
+/// the use case.
 #[test]
 fn the_behind_pages_link_the_version_that_palette_calls_the_latest_from_the_pre_release() {
-    let link = "(../internals/palette/packs.md#the-version-that-palette-calls-the-latest)";
-    for (page, anchor) in [
-        (BEHIND_PAGE, "A pipeline can publish a pre-release"),
-        (BEHIND_USE_CASE_PAGE, "A pipeline can publish a pre-release"),
-    ] {
+    let target = format!("{PALETTE_PACKS_PAGE}#the-version-that-palette-calls-the-latest)");
+    for (page, up) in [(BEHIND_CASES_PAGE, "../../"), (BEHIND_USE_CASE_PAGE, "../")] {
+        let anchor = "A pipeline can publish a pre-release";
+        let link = format!("({up}{target}");
         let found = block(&read(&docs().join(page)), anchor);
         assert!(
-            found.contains(link),
+            found.contains(&link),
             "{page}: the block of {anchor:?} does not link {link}: {found}"
         );
     }
@@ -2801,9 +3071,10 @@ fn rule_7_says_to_read_the_code_of_palette_first_and_still_bars_a_citation() {
 
 /// The pages that describe `strata report`. They include the page of the endpoint that takes the
 /// report. The page of the facts holds the contract report.
-const REPORT_PAGES: [&str; 5] = [
+const REPORT_PAGES: [&str; 6] = [
     REPORT_REFERENCE_PAGE,
     REPORT_PAGE,
+    REPORT_CASES_PAGE,
     UNKNOWN_VALUE_PAGE,
     REPORT_ENDPOINT_PAGE,
     FACTS_PAGE,
@@ -3425,7 +3696,7 @@ fn the_pages_state_the_results_of_the_first_live_window_of_wave_18() {
         LIVE_RUN_PASSED,
     );
     // each page, the words of a result or of a part with no result, and the words that are gone
-    let pages: [(&str, &[&str], &[&str]); 6] = [
+    let pages: [(&str, &[&str], &[&str]); 7] = [
         (
             LIVE_RUNS_PAGE,
             &[
@@ -3471,8 +3742,13 @@ fn the_pages_state_the_results_of_the_first_live_window_of_wave_18() {
             &["A run shows only the searches of a key that reads each project."],
         ),
         (
-            LIST_PAGE,
+            LIST_CASES_PAGE,
             &["A live run shows these refusals to a key with Project Viewer alone."],
+            &["The code of Palette shows these refusals; no live run shows them yet."],
+        ),
+        (
+            LIST_PAGE,
+            &[],
             &["The code of Palette shows these refusals; no live run shows them yet."],
         ),
         (
@@ -5078,10 +5354,10 @@ fn the_sentences_that_the_review_at_the_end_of_wave_13_named_keep_to_the_limits(
 fn the_paragraphs_that_the_review_at_the_end_of_wave_13_named_have_six_sentences_or_fewer() {
     let blocks = [
         (
-            PREFLIGHT_TIERS_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "Some rules need a fact that Palette lists",
         ),
-        (PREFLIGHT_TIERS_PAGE, "The request has the query"),
+        (PREFLIGHT_CASES_PAGE, "The request has the query"),
         (FACTS_PAGE, "The stand-in puts the query in the name"),
         (FACTS_PAGE, "The run takes the value from a listing"),
         (FACTS_PAGE, "A request names a project with the header"),
@@ -5257,7 +5533,8 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
             && row[1].contains("Strata sends nothing unless you choose the send.")),
         "the day of work has no row for the note"
     );
-    let jobs = section(&text, "## The jobs and their commands");
+    let jobs_page = read(&docs().join(JOBS_PAGE));
+    let jobs = section(&jobs_page, "## The jobs and their commands");
     let row = table_rows(jobs, "|")
         .into_iter()
         .find(|row| row[0] == "A note of an unknown value")
@@ -5266,7 +5543,10 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
         row[3].contains("`report --link`") && row[3].contains("`STRATA_REPORT=1`"),
         "{row:?}"
     );
-    assert!(row[4].contains("(./use-cases/unknown-value.md)"), "{row:?}");
+    assert!(
+        row[4].contains(&format!("(../{UNKNOWN_VALUE_PAGE})")),
+        "{row:?}"
+    );
 
     let unknown = section(&text, "## A value that strata does not know");
     assert!(
@@ -5410,14 +5690,20 @@ fn the_book_states_the_cases_where_latest_is_not_the_version_that_the_ref_record
         "If `aws` has `2.0.0` and `gcp` has `1.0.0`, `--cloud gcp` marks `1.0.0`, and the ref records `2.0.0`.",
         "The listing and the ref pick from one list: the versions that the registry serves.",
         "If `1.30.0` has no tag and `1.29.0` has one, the mark and the ref give `1.29.0`.",
-        "So the highest version is the version that Palette marks. Strata marks the same version, unless that version is a pre-release:",
     ] {
         assert!(packs.contains(needle), "packs.md lacks {needle:?}");
     }
+    let cases = one_line(&read(&docs().join(PACKS_CASES_PAGE)));
     assert!(
-        !packs.contains("So the version that strata marks is the version that Palette marks"),
-        "packs.md says that the two marks are one version"
+        cases.contains("So the highest version is the version that Palette marks. Strata marks the same version, unless that version is a pre-release:"),
+        "the cases of packs lack the mark of Palette"
     );
+    for page in [&packs, &cases] {
+        assert!(
+            !page.contains("So the version that strata marks is the version that Palette marks"),
+            "a page of packs says that the two marks are one version"
+        );
+    }
     let palette = one_line(&read(&docs().join(PALETTE_PACKS_PAGE)));
     assert!(
         palette
@@ -5497,14 +5783,17 @@ fn the_book_states_which_groups_get_a_new_values_hash_and_what_a_password_that_s
             "the section of release 0.28.0 lacks {needle:?}"
         );
     }
-    let page = one_line(&read(&docs().join(SNAPSHOT_OTHER_OBJECTS_PAGE)));
+    let page = one_line(&read(&docs().join(SNAPSHOT_CASES_PAGE)));
     for needle in [
         "Such values with no password keep the hash that strata 0.27.0 gave.",
         "If strata cannot mask a password in such values, a snapshot, `verify`, and `compare` give the error `serialize` and exit `2`.",
         "A record taken again gives the same error. Quote the template, or change the block scalar in the values of the group.",
         "A record of strata 0.27.0 or before of a group with a password has the hash of the text with each password in clear",
     ] {
-        assert!(page.contains(needle), "other-objects.md lacks {needle:?}");
+        assert!(
+            page.contains(needle),
+            "{SNAPSHOT_CASES_PAGE} lacks {needle:?}"
+        );
     }
 }
 
@@ -5830,25 +6119,27 @@ fn the_book_states_that_a_version_that_does_not_parse_reads_as_its_first_three_n
         !refs.contains("For a text that does not parse, digit runs compare as numbers"),
         "refs.md gives the natural order to each text that does not parse"
     );
-    let packs = one_line(&read(&docs().join(PACKS_PAGE)));
+    let packs = one_line(&read(&docs().join(PACKS_CASES_PAGE)));
     assert!(
         packs.contains("Or Palette reads two versions as one, such as `1.30.0.1` and `1.30.0`, and marks one of them: see"),
-        "packs.md lacks the case of two versions that Palette reads as one"
+        "the cases of packs lack the case of two versions that Palette reads as one"
     );
-    assert!(
-        !packs.contains(
-            "a version does not parse as a semantic version, such as a version with four numbers"
-        ),
-        "packs.md still states the old order"
-    );
-    let snapshot = read(&docs().join(SNAPSHOT_PROFILE_VERSION_PAGE));
+    for page in [PACKS_PAGE, PACKS_CASES_PAGE] {
+        assert!(
+            !one_line(&read(&docs().join(page))).contains(
+                "a version does not parse as a semantic version, such as a version with four numbers"
+            ),
+            "{page} still states the old order"
+        );
+    }
+    let snapshot = read(&docs().join(SNAPSHOT_CASES_PAGE));
     for include in [
         "{{#include ../../output/latest-develop-list.txt}}",
         "{{#include ../../output/latest-develop.txt}}",
     ] {
         assert!(
             snapshot.contains(include),
-            "profile-version.md lacks {include}"
+            "{SNAPSHOT_CASES_PAGE} lacks {include}"
         );
     }
     let picked = repo_file(&output_file("latest-develop-version"));
@@ -5943,7 +6234,7 @@ fn the_book_states_the_order_of_the_crate_versions_where_palette_gives_none() {
             "strata follows the order of the Rust crate `versions` 8.0.1: see",
         ),
         (
-            BEHIND_PAGE,
+            BEHIND_CASES_PAGE,
             "So `--pre-release` names it as newer than `1.65.0`.",
         ),
         (
@@ -6930,10 +7221,11 @@ fn compatibility_names_the_four_rules_that_cut_a_version_at_the_dots_and_what_ch
     }
 }
 
-/// S4: the page of the custom probes names the fault of an owner that is not one of the six.
+/// S4: the page of the custom probes names the fault of an owner that is not one of the six. The
+/// text is on the page of the other cases of `strata preflight` (#1157).
 #[test]
 fn the_page_of_the_custom_probes_names_the_fault_of_an_owner_that_is_not_one_of_six() {
-    let page = one_line(&read(&docs().join(PREFLIGHT_PROBES_PAGE)));
+    let page = one_line(&read(&docs().join(PREFLIGHT_CASES_PAGE)));
     for needle in [
         "A file with a `fix.owner` that is not one of six values fails in the same way.",
         "Use `operator`, and name the team in the text of the fix.",
@@ -6951,7 +7243,7 @@ fn the_page_of_the_custom_probes_names_the_fault_of_an_owner_that_is_not_one_of_
 fn the_pages_of_the_log_list_each_fault_of_a_line_and_count_none() {
     let pages = [
         (
-            REPORT_PAGE,
+            REPORT_CASES_PAGE,
             "These faults make a line not valid:",
             "A field that is missing, or that has the wrong type.",
         ),
@@ -7082,13 +7374,13 @@ fn the_pages_of_the_report_say_that_the_send_skips_a_line_that_is_not_valid() {
     ] {
         assert!(reference.contains(needle), "report.md lacks {needle:?}");
     }
-    let command = one_line(&read(&docs().join(REPORT_PAGE)));
+    let cases = one_line(&read(&docs().join(REPORT_CASES_PAGE)));
     assert!(
-        command.contains(
+        cases.contains(
             "The send of a run skips such a line: see \
-             [What a run sends](../reference/report.md#what-a-run-sends)."
+             [What a run sends](../report.md#what-a-run-sends)."
         ),
-        "the command page lacks the skip of the send"
+        "the page of the other cases lacks the skip of the send"
     );
     let compatibility = release_0_28_0_part("### For a user of the command line or of a document");
     for old in [
@@ -7281,12 +7573,9 @@ fn the_comments_of_the_swept_files_use_no_refused_word_no_phrasal_verb_and_no_id
 #[test]
 fn the_text_of_the_book_that_the_review_of_wave_14_named_keeps_to_the_limits() {
     let blocks = [
+        (SNAPSHOT_CASES_PAGE, "A record of strata 0.27.0 or before"),
         (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
-            "A record of strata 0.27.0 or before",
-        ),
-        (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
+            SNAPSHOT_CASES_PAGE,
             "The hash covers the mask, so a new password",
         ),
         (LIVE_EXAMPLE_PAGE, "| `github.sh` |"),
@@ -7659,25 +7948,25 @@ fn no_output_of_the_book_names_the_folder_of_the_runner() {
 fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book() {
     let rows = [
         // a pre-release above a release: the two marks are on two versions
-        (PACKS_PAGE, "packs-pre-release", "latest in Palette"),
+        (PACKS_CASES_PAGE, "packs-pre-release", "latest in Palette"),
         (
-            PACKS_PAGE,
+            PACKS_CASES_PAGE,
             "packs-pre-release-json",
             "\"version\":\"1.22.0-rc.1\",\"latest\":false,\"paletteLatest\":true",
         ),
         (
-            PACKS_PAGE,
+            PACKS_CASES_PAGE,
             "packs-pre-release-json",
             "\"version\":\"1.21.1\",\"latest\":true,\"paletteLatest\":null",
         ),
         // the values of a group with no canonical form
         (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
+            SNAPSHOT_CASES_PAGE,
             "group-template-values",
             "{\"values\":null,\"valuesHash\":\"",
         ),
         (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
+            SNAPSHOT_CASES_PAGE,
             "group-template-verify",
             "is unchanged since",
         ),
@@ -7689,7 +7978,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the error of a line of the log that a person edited
         (
-            REPORT_PAGE,
+            REPORT_CASES_PAGE,
             "unknown-value-report-invalid",
             "line 1 is not a line of strata-unknown/1",
         ),
@@ -7701,12 +7990,12 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the three ends of a watch
         (
-            PREFLIGHT_WATCH_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "preflight-watch-error",
             "NOT COUNTED: no check counted on aws",
         ),
         (
-            PREFLIGHT_WATCH_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "preflight-watch-is-deleted",
             "NOT COUNTED: the cluster is gone; no check counted on aws",
         ),
@@ -7750,17 +8039,17 @@ fn the_hash_that_the_book_shows_for_values_with_no_canonical_form_covers_the_mas
     assert!(!text.contains("s3cr3t"));
 }
 
-/// S9: the mark of Palette follows the highest version of a pack in the stand-in, as the page of
-/// the packs says. The version `1.22.0-rc.1` is above `1.21.1`, so the output marks `1.22.0-rc.1`
+/// S9: the mark of Palette follows the highest version of a pack in the stand-in, as the cases of
+/// the packs say. The version `1.22.0-rc.1` is above `1.21.1`, so the output marks `1.22.0-rc.1`
 /// as the latest of Palette, and `1.21.1` as the latest of strata.
 #[test]
 fn the_page_of_the_packs_gives_the_pre_release_above_the_release_as_the_case() {
-    let page = one_line(&read(&docs().join(PACKS_PAGE)));
+    let page = one_line(&read(&docs().join(PACKS_CASES_PAGE)));
     for needle in [
         "The highest version is a pre-release, such as `1.22.0-rc.1` above `1.21.1`: `@latest` skips it, and Palette marks the highest version.",
         "The JSON gives `latest` on the version that strata picks, and `paletteLatest` on the version that Palette marks.",
     ] {
-        assert!(page.contains(needle), "packs.md lacks {needle:?}");
+        assert!(page.contains(needle), "the cases of packs lack {needle:?}");
     }
     let example = repo_file(&output_file("packs-pre-release"));
     let lines: Vec<&str> = example.lines().collect();
@@ -8177,11 +8466,14 @@ fn the_page_names_the_renumber_as_open_while_same_release_does_not_take_it() {
     }
 }
 
+/// The heading of the text of a renumber on the page of `same-release` and on its more cases.
+const RENUMBER_HEADING: &str = "## A release under new version numbers";
+
 /// The text of a renumber: the use case, and its section in each page that says what a renumber
 /// is. Each one is a page and the heading of its text.
 const RENUMBER_TEXT: [(&str, &str); 4] = [
     (RENUMBER_PAGE, "# A release gets new version numbers"),
-    (SAME_RELEASE_PAGE, "## A release under new version numbers"),
+    (SAME_RELEASE_PAGE, RENUMBER_HEADING),
     (
         COMPARE_VERSIONS_PAGE,
         "## A version that only changes its numbers",
@@ -8189,11 +8481,19 @@ const RENUMBER_TEXT: [(&str, &str); 4] = [
     (IMPACT_PAGE, "## A renumber"),
 ];
 
-/// The text of a renumber keeps to the limits and the words of "The style rules".
+/// The text of a renumber that moved from the page of `same-release` to its more cases (#1157).
+/// Each one is a page and the heading of its text.
+const RENUMBER_MORE_TEXT: [(&str, &str); 2] = [
+    (SAME_RELEASE_CASES_PAGE, RENUMBER_HEADING),
+    (SAME_RELEASE_CASES_PAGE, "## The archives of the two builds"),
+];
+
+/// The text of a renumber, also the text that moved to the more cases, keeps to the limits and
+/// the words of "The style rules".
 #[test]
 fn the_text_of_a_renumber_keeps_to_the_style_rules() {
     let mut faults = Vec::new();
-    for (page, heading) in RENUMBER_TEXT {
+    for (page, heading) in RENUMBER_TEXT.into_iter().chain(RENUMBER_MORE_TEXT) {
         let text = read(&docs().join(page));
         for block in blocks_of(section(&text, heading)) {
             faults.extend(block_faults(page, &block));
@@ -8858,14 +9158,15 @@ fn the_answer_of_each_check_is_the_last_line_that_strata_prints_in_an_output_of_
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The page of `candidate` includes an excerpt of `snapshot --validate` with the record on standard
-/// output. The excerpt shows the end of the record, and then the answer of Palette.
+/// The page of the other cases of `candidate` includes an excerpt of `snapshot --validate` with the
+/// record on standard output. The excerpt shows the end of the record, and then the answer of
+/// Palette.
 #[test]
 fn the_excerpt_of_a_record_on_standard_output_shows_the_answer_after_the_record() {
-    let page = read(&docs().join(CANDIDATE_PAGE));
+    let page = read(&docs().join(CANDIDATE_CASES_PAGE));
     assert!(
-        page.contains("{{#include ../output/snapshot-validate-stdout-lines.txt}}"),
-        "candidate.md lacks the excerpt"
+        page.contains("{{#include ../../output/snapshot-validate-stdout-lines.txt}}"),
+        "{CANDIDATE_CASES_PAGE} lacks the excerpt"
     );
     let excerpt = repo_file(&output_file("snapshot-validate-stdout-lines"));
     let lines: Vec<&str> = excerpt.lines().collect();
@@ -9109,13 +9410,14 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
         !use_case.contains("A script can find each label"),
         "{use_case}"
     );
-    let the_loop = read(&docs().join(LOOP_PAGE));
-    let night = section(&the_loop, "### 4. Check each night");
+    let loop_page = read(&docs().join(LOOP_PAGE));
+    let night = section(&loop_page, "### 4. Check each night");
     assert!(night.contains("strata same-release --labels"), "{night}");
     assert!(night.contains("`version-labels: true`"), "{night}");
+    // the walkthrough shows the output of the labels in the night, since #1157
     assert!(
-        the_loop.contains("{{#include output/loop-labels.txt}}"),
-        "{the_loop}"
+        the_loop().contains("{{#include output/loop-labels.txt}}"),
+        "the loop and the walkthrough do not show the labels"
     );
 }
 

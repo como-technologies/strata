@@ -116,7 +116,7 @@ value that its project gives `region`:
 The pair stays `IDENTICAL`, and the exit stays `0`: the release is one text.
 The line under the pair names the macro whose value differs. A gate that reads
 the JSON finds it in `pairs[].macrosChanged`. See
-[A macro has another value in each project](../commands/same-release.md#a-macro-has-another-value-in-each-project).
+[A macro has another value in each project](../reference/cases/same-release.md#a-macro-has-another-value-in-each-project).
 
 Make sure that the value in each project is the value that you want. When it
 is not, correct the macro in that project, not the version. Strata shows

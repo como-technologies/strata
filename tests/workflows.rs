@@ -9,11 +9,12 @@ use std::process::Command;
 use strata::reference::LATEST;
 
 use crate::common::{
-    BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, GITHUB_DROP_IN, INSTALL_PAGE, INSTALLING_WORKFLOWS,
-    KNURL_PAGE, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, book_file, calls_in, code_spans,
-    context_expression, executable, init_repo, input_expression, isolate_git, just_dry_run,
-    on_path, one_line, page_section, recipe, repo_file, repo_yaml, runs_of, script, steps, strings,
-    table_rows, text, toml_value, version_of, walk, workflow, workflow_files, workflow_text,
+    BUILD_TEST_PAGE, CHANGES_PAGE, CommandExt, GITHUB_DROP_IN, INSTALL_CASES_PAGE,
+    INSTALLING_WORKFLOWS, KNURL_PAGE, LOGGING_TOOL, MACHINE_GIT_USER, VERIFY_WORKFLOW, book_file,
+    calls_in, code_spans, context_expression, executable, init_repo, input_expression, isolate_git,
+    just_dry_run, on_path, one_line, page_section, recipe, repo_file, repo_yaml, runs_of, script,
+    steps, strings, table_rows, text, toml_value, version_of, walk, workflow, workflow_files,
+    workflow_text,
 };
 
 #[test]
@@ -1116,11 +1117,11 @@ fn a_reusable_workflow_with_strata_version_latest_stops_before_the_checkout_and_
 /// the inputs. The step runs with a value in each input, and with each secret that it checks empty,
 /// and then only spaces and a new line. It stops the job with exit 2 before kubectl or a checkout
 /// runs. Its one line names the secret, and gives as its example the secret that the GitHub drop-in
-/// gives. The install page names the secret.
+/// gives. The page of the install cases names the secret.
 #[test]
 fn a_reusable_workflow_with_an_empty_kubeconfig_secret_stops_before_the_checkout_and_names_it() {
     let drop_in = repo_file(GITHUB_DROP_IN);
-    let section = page_section(&book_file(INSTALL_PAGE), "### The reusable workflows");
+    let section = page_section(&book_file(INSTALL_CASES_PAGE), "## The reusable workflows");
     let mut stops = 0;
     for file in workflows_with_strata_version() {
         let file = file.as_str();
@@ -1178,12 +1179,12 @@ fn a_reusable_workflow_with_an_empty_kubeconfig_secret_stops_before_the_checkout
     assert!(stops > 0, "no reusable workflow checks a secret");
 }
 
-/// The section "The reusable workflows" of the install page has a table of the inputs that the
+/// The section "The reusable workflows" of the install cases has a table of the inputs that the
 /// first step of each workflow checks. The test reads the table and the inputs that the first step
 /// of each workflow that takes [`STRATA_VERSION`] reads.
 #[test]
 fn the_install_page_names_each_input_that_the_first_step_of_a_reusable_workflow_checks() {
-    let section = page_section(&book_file(INSTALL_PAGE), "### The reusable workflows");
+    let section = page_section(&book_file(INSTALL_CASES_PAGE), "## The reusable workflows");
     let rows: Vec<(String, Vec<String>)> = table_rows(&section, "| Workflow |")
         .into_iter()
         .map(|row| {

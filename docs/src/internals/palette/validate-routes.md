@@ -335,6 +335,22 @@ Palette then takes a pack with a new tag from the old version. See
 [The body of a swap](./profiles.md#the-body-of-a-swap) for the answers to each
 body.
 
+### The codes of a reason
+
+Palette checks the OS layer and the Kubernetes layer. Each reason has one of
+four codes:
+
+| Code | The pack of the layer |
+| --- | --- |
+| `PackUpgraded` | has another version |
+| `PackValuesUpdated` | has another value at a key on the list |
+| `PackAdded` | is in the change, and not on the cluster |
+| `PackRemoved` | is on the cluster, and not in the change |
+
+`compare --repave` prints the code that Palette gives, and makes no code of its
+own. The live runs show `PackValuesUpdated`. The other three codes come from
+the code of Palette, and no live run shows them.
+
 ### The variables of the two sides
 
 Palette resolves each macro and each profile variable of the cluster and of the
@@ -353,7 +369,7 @@ the cluster is not the default. A body that names the old uid, with the
 sides. For a move that keeps the name and the version of each OS and Kubernetes
 pack, that body gives the answer for the text of the move. `compare --repave`
 sends it for such a move: see
-[The body of a move](../../commands/compare/repave.md#the-body-of-a-move).
+[The body of a move](../../reference/cases/compare.md#the-body-of-a-move).
 
 Stage 10 of `repave.sh` asks about a move to a version with the OS and
 Kubernetes text of the cluster, and about a version with one more kubeadm
@@ -532,7 +548,7 @@ Public Repo. So strata cannot derive the limit, and asks the route.
 `behind` sends this route for a record of a profile version. It also sends it for
 a record of a cluster, with the uid of the profile version that the cluster
 runs. See
-[Palette accepts the move, or refuses it](../../commands/behind.md#palette-accepts-the-move-or-refuses-it)
+[What behind asks Palette](../../reference/cases/behind.md#what-behind-asks-palette)
 for the body. A pin of `kubernetes` 1.35.3, with 1.37.0 in the registry, is a
 move of two minor versions. Palette refuses it on each cluster that runs 1.35.
 The pin and the registry decide whether a live example has such a pair.

@@ -146,7 +146,7 @@ format `password`. The values of a pack can also hold a password under a key
 that no schema marks. So strata writes `********` over each value whose key
 names a password, with the rule of a cluster group. A key names a password when
 it ends with `password`, in capitals or not, such as `adminPassword`. See
-[The config that a cluster group gives](../../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+[The config that a cluster group gives](../../reference/cases/snapshot.md#the-config-that-a-cluster-group-gives).
 
 Strata writes this mask over the values of each pack of a published version, of
 a draft, and of a cluster. Each record and each answer that `--raw-dir` saves
@@ -178,7 +178,7 @@ such values stay as they are, with `valuesParseError`.
 
 A mask is no value of the cluster. So a question to Palette sends the values of
 the cluster in place of the mask, when it can: see
-[A password of a pack](../../commands/compare/repave.md#a-password-of-a-pack).
+[A password of a pack](../../reference/cases/compare.md#a-password-of-a-pack).
 
 ### A Secret in the content of a manifest
 
@@ -220,7 +220,7 @@ published version, a draft, a cluster, an edge host, and a cluster group.
 
 The saved notifications and the saved repave of a cluster name a manifest with
 no content. So strata writes `********` over each digest of a manifest in them:
-see [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+see [The saved answers of Palette](../../reference/cases/snapshot.md#the-saved-answers-of-palette).
 
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root
@@ -272,7 +272,7 @@ A record that an older release wrote holds the address, and it has another
 root: see
 [Release 0.34.0](../../reference/compatibility.md#release-0340-changes-that-need-action).
 `compare --repave` sends the address of the cluster in place of the mask: see
-[Ask Palette if the change repaves](../../commands/compare/repave.md#the-console-address-of-a-pack-of-virtual-machines).
+[Ask Palette if the change repaves](../../reference/cases/compare.md#the-console-address-of-a-pack-of-virtual-machines).
 
 ### An alias of a masked value
 
@@ -433,7 +433,7 @@ public registry Bitnami. The file is an XML error of 263 bytes, with the code
 
 Strata reads each other pack of such a download. It gives the pack no archive
 and a reason: see
-[The archives of the two builds](../../commands/same-release.md#the-archives-of-the-two-builds).
+[A download that holds no archive](../../reference/cases/same-release.md#a-download-that-holds-no-archive).
 
 The file holds no archive for these packs:
 
@@ -663,7 +663,7 @@ What strata does with this:
   draft, strata reads each manifest by its uid, and takes its published
   content. When the version was never published, the record reads the draft.
 - `list --detail` reads the draft of a version that nobody published, and marks
-  its row `draft`. See [strata list](../../commands/list.md#a-version-that-nobody-published).
+  its row `draft`. See [strata list](../../reference/cases/list.md#a-version-that-nobody-published).
 - `<ref>@draft` records the draft: the values of the draft, and the draft
   content of each manifest that the draft changed. A version with no draft is
   the error `no-draft`. See [Refs](../../reference/refs.md).
@@ -710,7 +710,7 @@ project profile:
   `tenant`, in the project and at tenant scope.
 
 The command page is
-[A profile of the tenant](../../commands/list.md#a-profile-of-the-tenant).
+[A profile of the tenant](../../reference/cases/list.md#a-profile-of-the-tenant).
 
 ## The versions of a profile
 
@@ -781,7 +781,7 @@ template that uses a linked version. A cluster that runs a linked version is a
 cluster the template applies. A record of a linked version keeps no template,
 and has the root from before the link. Palette shows the templates, and
 `strata consumers` counts them. See
-[The cluster templates of a version](../../commands/snapshot/profile-version.md#the-cluster-templates-of-a-version).
+[The cluster templates of a version](../../reference/cases/snapshot.md#the-cluster-templates-of-a-version).
 
 The template also takes the repave question of its clusters. A live run shows
 the first three facts of this list: see
@@ -956,7 +956,7 @@ because the routes answer it: see
 
 When a route of Palette checks a rule before the update, strata removes its
 check and reads the answer of the route. See
-[A move that skips a minor version](../../commands/behind.md#a-move-that-skips-a-minor-version)
+[A move that skips a minor version](../../reference/cases/behind.md#a-move-that-skips-a-minor-version)
 and [What the route does not check](../../commands/compare/validate.md#what-the-route-does-not-check).
 
 ### An event when a published version changes
@@ -1004,7 +1004,7 @@ The profile document names no edge host.
 
 So [`strata consumers`](../../commands/consumers.md) counts the clusters and the
 templates of the profile document, and searches the edge hosts.
-[`strata list --detail`](../../commands/list.md#the-consumers-of-a-version)
+[`strata list --detail`](../../reference/cases/list.md#the-consumers-of-a-version)
 counts the same clusters and templates. A live run shows it: a version that a
 template links, and that no cluster runs, counts one template and no cluster.
 See [template.sh](../../development/live-runs.md#templatesh).
@@ -1067,7 +1067,7 @@ the tag of the OS pack with each body:
 The three versions hold one pack version of the OS pack, with one pack uid and
 the same values. The route gives a reason for a pack of the OS or Kubernetes
 layer with another version or other values. It also gives one for a pack that
-one side does not hold: see [the codes](../../commands/compare/repave.md). So
+one side does not hold: see [the codes](./validate-routes.md#the-codes-of-a-reason). So
 the code of Palette shows no repave for the body of a swap too, and a live run
 shows it.
 
@@ -1114,7 +1114,7 @@ says no repave. See
 No run applies such a version to a cluster, so no run shows which answer the
 nodes follow. `compare --repave` marks the key of such an answer
 `from a variable`: see
-[A key from a variable](../../commands/compare/repave.md#a-key-from-a-variable).
+[A key from a variable](../../reference/cases/compare.md#a-key-from-a-variable).
 Stage 8 of [repave.sh](../../development/live-runs.md#repavesh)
 asks with each body: `examples/live/repave.sh 8`.
 

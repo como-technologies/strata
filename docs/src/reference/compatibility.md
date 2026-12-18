@@ -495,7 +495,7 @@ After 0.33.0, a pin of `strata-behind/1` can have the new field `nextPatch`: the
 the minor version of the pin. Only a pin that is behind a newer minor version can have it. A pin
 with no newer patch of its own minor version does not have it. The id stays, and `--since` reads
 a report of 0.33.0 and before. See
-[The pins that are behind](../commands/behind.md#the-pins-that-are-behind).
+[The next patch](./cases/behind.md#the-next-patch).
 
 After 0.33.0, a bump of `strata-behind/1` can have the new field `updateChecks`, and so can a
 comparison of `strata-diff/1` with `compare --validate`. The field holds two checks of a move
@@ -575,7 +575,7 @@ text. The keys of `ClusterSource::errors` are `Open<ClusterRead>`, so a key of a
 later release loads too.
 
 After 0.24.0, the schema states the shape of each field that it left open. See
-[The shape of each open field](../commands/schema.md#the-shape-of-each-open-field).
+[The shape of each open field](documents.md#the-shape-of-each-open-field).
 A record that strata takes from Palette stays the same. So the ids stay, no root
 changes, and a variable has its keys in the same order.
 
@@ -676,7 +676,7 @@ id still compares.
 
 One root changed in 0.18.0 with no new id. A record of an app profile now
 holds the install order of each tier, and lists the tiers in that order. See
-[Edge hosts, cluster groups, and app profiles](../commands/snapshot/other-objects.md).
+[The params of an app tier](./cases/snapshot.md#the-params-of-an-app-tier).
 So when the tiers of an app profile have an install order, its root differs
 from the root that 0.17.0 gives. `verify` of such an older record shows a
 change. An app profile whose tiers have no install order keeps its root.
@@ -775,8 +775,8 @@ in the list of eight fields above.
 
 `compare` and `verify` read an older record on the fields that it holds, and a
 record without a tier still verifies. See
-[The policy tier](../commands/snapshot/cluster.md#the-policy-tier) and
-[The shape on each cloud](../commands/snapshot/cluster.md#the-shape-on-each-cloud).
+[The policy tier of an older record](./cases/snapshot.md#the-policy-tier-of-an-older-record) and
+[The shape on each cloud](./cases/snapshot.md#the-shape-on-each-cloud).
 
 ### A value that strata does not know
 
@@ -1330,7 +1330,7 @@ field, a value, an input, or an option is in the sections above.
   runs, with the uid of the version in `replaceWithProfile`. `packValues` holds each pack of the
   version, with the values as the record holds them. Each variable and macro stays as text.
   Palette then gives the values of the cluster to the variables of the two sides. See [The body
-  of a move](../commands/compare/repave.md#the-body-of-a-move).
+  of a move](./cases/compare.md#the-body-of-a-move).
   - Before, the body named the version by its uid alone. Palette gave each variable of the
     version its default. So the same OS and Kubernetes text could get a repave, at each key that
     reads a variable with another value on the cluster.
@@ -1341,7 +1341,7 @@ field, a value, an input, or an option is in the sections above.
     key. The route of a cluster template takes the profiles by uid, as before.
 - **A key from a profile variable has a mark.** The `palette` line gives `from a variable` after
   the key. `paletteRepave.reasons[].variableKeys` lists the key. See [A key from a
-  variable](../commands/compare/repave.md#a-key-from-a-variable).
+  variable](./cases/compare.md#a-key-from-a-variable).
 - **A repave of Palette below the level `may-repave` has its own note.** The note names the two
   answers. The impact table finds no OS or Kubernetes change that repaves. The note replaces the
   note "the table does not describe its upgrade engine" for that case. That note stays for the
@@ -1470,7 +1470,7 @@ field, a value, an input, or an option is in the sections above.
 - **The mask of a cluster group now covers keys that differ only in a tag.** An
   example is `!custom "password"` beside `password`. Strata keeps the two keys
   apart, and writes `********` over the value of each. See
-  [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+  [The saved answers of Palette](./cases/snapshot.md#the-saved-answers-of-palette).
   - Releases 0.20.0 to 0.39.0 read such keys as one key. So a saved directory
     of such a group could keep the value of one key in clear.
   - Only a program that calls `RawCluster::save_dir` saves the directory of a
@@ -1532,7 +1532,7 @@ field, a value, an input, or an option is in the sections above.
     `verify` of an older such record shows a change.
   - `compare --repave` sends the value of the cluster in place of each such
     mask. See
-    [A password of a pack](../commands/compare/repave.md#a-password-of-a-pack).
+    [A password of a pack](./cases/compare.md#a-password-of-a-pack).
 - **The params of a pack get the same mask.** An example is the property
   `dbPassword` of a tier of an app profile.
   - Each release before 0.40.0 kept such a param in clear in a record.
@@ -1544,7 +1544,7 @@ field, a value, an input, or an option is in the sections above.
   value. See
   [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
   A record of a cluster group shows the name of the macro, with no digest: see
-  [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+  [The config that a cluster group gives](./cases/snapshot.md#the-config-that-a-cluster-group-gives).
   - Releases 0.20.0 to 0.39.0 wrote `********` over such a value of a cluster
     group. So a record of such a group did not show which macro the value
     names.
@@ -1671,7 +1671,7 @@ field, a value, an input, or an option is in the sections above.
   [Numbers](../internals/hashes.md#numbers). Before, it read a number that no
   64-bit integer holds as its float. So two files that differ only after the
   17th digit of such a number had one digest. See
-  [The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+  [The archives of the two builds](./cases/same-release.md#the-archives-of-the-two-builds).
   - A renumber whose two `pack.json` differ only in such a number now gives
     `archive: other files`, and `archivesChanged[]` names `pack.json`. The pair
     is `different`, and `same-release` exits `1`. Before, it gave
@@ -2188,7 +2188,7 @@ field, a value, an input, or an option is in the sections above.
 - **A query of `list` with `--project` searches that project.** Before, it searched each
   project, and `projectUid` was empty. A script that gives
   `--project` with a query and wants each project must drop `--project`. The line of the query
-  says `in this project`. See [Find the clusters of a label](../commands/list.md#find-the-clusters-of-a-label).
+  says `in this project`. See [The search of one project](./cases/list.md#the-search-of-one-project).
 - **The observer gives a profile of the tenant the scope `tenant`.** A record of 0.36.0
   names its scope, and the observer reads it. Before, the observer gave `project` to each
   record with a `projectUid`, also to a profile of the tenant that a project recorded. A check that
@@ -2404,7 +2404,7 @@ field, a value, an input, or an option is in the sections above.
   the layer. A tag that the profile pins follows the ref as `(tag <tag>)`. Before,
   the row gave the name and the version in columns, and no registry. A script that reads the
   text of a row must read the new form, or read `--json`. See
-  [The registry of each pack](../commands/list.md#the-registry-of-each-pack).
+  [The registry of each pack](./cases/list.md#the-registry-of-each-pack).
   - When the key cannot see the registry, or when its name holds a `/`, the ref gives its uid.
     A pack with no registry reads `pack <name> <version> (no registry)`.
   - With `--format markdown`, the pack ends with `in` and the registry.
@@ -2611,11 +2611,11 @@ field, a value, an input, or an option is in the sections above.
   `@latest` skips a pre-release above that version, the note names the highest one:
   `; it skips 1.0.1-mr2.770685, a pre-release by SemVer`. A script that reads the whole
   standard error must accept the note, or pass `-q`. See
-  [Record the newest version](../commands/snapshot/profile-version.md#record-the-newest-version).
+  [A pre-release above the newest version](./cases/snapshot.md#a-pre-release-above-the-newest-version).
 - **The note of `pack:<name>@latest` names the skipped pre-release.** Its note
   `recording pack` ends with `; it skips 1.22.0-rc.1, a pre-release by SemVer`. A script that
   matches the whole note must match the new text. Standard output and the exit code of both
-  changes stay. See [Which version is the newest](../commands/packs.md#which-version-is-the-newest).
+  changes stay. See [A pre-release that Palette marks](./cases/packs.md#a-pre-release-that-palette-marks).
 - **`behind` and `compare --validate` name two rules of a move that no validate route
   checks.** A line can come before the answer of Palette. A script that reads these lines must skip
   it, or read `updateChecks` of the JSON. The exit does not change. See
@@ -2670,7 +2670,7 @@ field, a value, an input, or an option is in the sections above.
   It says that both sides are records. It names `strata compare cluster:<name> <record> --repave`,
   or the same with `--validate`, and says that plain `compare` prints the impact. Two records of
   clusters keep the error of before. The kind stays `usage`, and a script that matches the whole
-  message must match the new text. See [Usage errors](../commands/compare/repave.md#usage-errors).
+  message must match the new text. See [Two records with no cluster](./cases/compare.md#two-records-with-no-cluster).
 - **The message of the error `api` gives the code and the message of Palette.** It read the
   JSON of the body. Now it reads `failed with HTTP 404: ResourceNotFound: <message>`, and a
   body with no code keeps its text. A script that matches the JSON in the message must read the
@@ -2679,7 +2679,7 @@ field, a value, an input, or an option is in the sections above.
 - **A text of a read that failed gives the words of Palette.** It reads
   `HTTP 403: AccessDenied: <message>`, as the error `api` does. Before, it gave the JSON of the
   body. A script that reads the text must read the new words, or read `--json`. See
-  [When strata cannot read the log](../commands/verify.md#when-strata-cannot-read-the-log).
+  [When strata cannot read the log](./cases/verify.md#when-strata-cannot-read-the-log).
   - The line `who: not read` of `verify --who`, and the note `the audit log is unavailable`.
   - The note `the sync status of registry <uid> is unavailable` of `verify` and `behind`.
   - The notes of `compare` and `verify` for a part of a cluster or the reasons of a repave that
@@ -2695,7 +2695,7 @@ field, a value, an input, or an option is in the sections above.
   user of the key. So before, the keys of two users gave two hashes of the tier for one cluster. Now `rbacs` of `fields` does not
   hold the binding, and the new field `systemRbacs` of the tier names it. `compare` and `verify`
   do not compare it. See
-  [A role binding of the system](../commands/snapshot/cluster.md#a-role-binding-of-the-system).
+  [A role binding of the system](./cases/snapshot.md#a-role-binding-of-the-system).
   - For a cluster with such a binding, `verify` of a record of 0.33.0 and before reports the
     policy tier at the binding. The exit does not change. Record the cluster again.
   - A script that reads the bindings of the system from `rbacs` must read `systemRbacs`.
@@ -2703,9 +2703,9 @@ field, a value, an input, or an option is in the sections above.
   some notes two times, one for each side. These notes are `cluster <c> runs <pack> <version>,
   and its profile declares <version>` and `cluster <c> is behind`. A script that counts the
   `note` lines of the text reads one line for each such note now. The JSON does not change:
-  `runningBehind` keeps one row for each side. See [Notes in the report](../commands/compare.md#notes-in-the-report).
+  `runningBehind` keeps one row for each side. See [Notes in the report](./cases/compare.md#notes-in-the-report).
 - **`consumers` says what it searched, and where its answer stops.** See
-  [What strata searched](../commands/consumers.md#what-strata-searched).
+  [What strata searched](./cases/consumers.md#what-strata-searched).
   - The lines `second reading: ...` and `edge hosts: ... read` are gone. The
     block `searched:` gives one row for each reading: `consumer list`,
     `cluster search` or `cluster listing`, `cluster groups`, and `edge hosts`.
@@ -2778,7 +2778,7 @@ field, a value, an input, or an option is in the sections above.
   Now strata reads the other packs of the download. A renumber of the pack of that file gets
   the fact `archive: not readable`, with the reason `the download does not hold <path>` in
   `archivesNotReadable`. Its pair fails, and the command exits `1`. See
-  [The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+  [A download that holds no archive](./cases/same-release.md#a-download-that-holds-no-archive).
 - **The root of two kinds of record moves.** The variables hash reads `********` as an empty
   default value now. This is for a sensitive variable that is not a dropdown. So
   `variablesHash`, `root`, and `contentDigest` move for the records below. Each other record
@@ -2803,7 +2803,7 @@ field, a value, an input, or an option is in the sections above.
   command line refused the value with `invalid value 'packs'`. The exit code stays `2`, and
   strata still sends no request. The message names `strata list --detail` and
   `strata packs <name>`, and `--json` writes the error document. A script that matches the old
-  text must match the new one. See [The packs of a registry](../commands/list.md#the-packs-of-a-registry).
+  text must match the new one. See [The packs of a registry](./cases/list.md#the-packs-of-a-registry).
 
 ### For a user of the CI drop-ins
 
@@ -3217,7 +3217,7 @@ field, a value, an input, or an option is in the sections above.
   report of `compare` has the line `project <a> -> <b>` after `root`. The markdown table has the
   row `project`. Under a pair of `same-release`, the line `project <a> -> <b>` comes first. Each
   project is a uid, or `tenant scope`. See
-  [Two sides in two projects](../commands/compare.md#two-sides-in-two-projects).
+  [Two sides in two projects](./cases/compare.md#two-sides-in-two-projects).
   - A script that reads the line after `root`, or the line after a pair, must skip the new
     line. Read `a.projectUid`, `b.projectUid`, and `records[].projectUid` of the JSON in its
     place: the JSON does not change.
@@ -3472,7 +3472,7 @@ field, a value, an input, or an option is in the sections above.
   the name from `error.cluster` must read `error.name`. The message stays.
 - **The policy `valuesHash` of a group with a password in values of no canonical form changes.**
   - A key of such values is a map or a list. An example is a template with no quotes. See
-    [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+    [Values with no canonical form](./cases/snapshot.md#values-with-no-canonical-form).
   - The hash covered the text with each password in clear. It covers the text with `********`
     now. A new password changes no hash, and the record of a saved directory has the hash of
     the record of the fetch.

@@ -87,7 +87,7 @@ record of the version names the registry too, beside its uid:
 
 So the ref of the pack of `aws-stack@1.1.18` is
 `pack:Palette Registry/csi-aws-ebs@1.65.0`. See
-[The registry of each pack](../commands/list.md#the-registry-of-each-pack).
+[The registry of each pack](../reference/cases/list.md#the-registry-of-each-pack).
 
 Comparing the two copies says whether they are the same build:
 
@@ -155,7 +155,7 @@ a copy of the registry, and `verify` reads that copy. When the verdict ends
 with `the last sync of the registry failed: <message>`, the copy can be old:
 fix the registry or its credentials in Palette, and verify again after the next
 sync. See
-[The sync of the registry of a pack record](../commands/verify.md#the-sync-of-the-registry-of-a-pack-record).
+[The sync of the registry of a pack record](../reference/cases/verify.md#the-sync-of-the-registry-of-a-pack-record).
 
 ## 5. Compare a pack version with its layer in a profile
 

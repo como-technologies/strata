@@ -136,7 +136,7 @@ digest in the values of a chart, such as `image.digest`, works the same way:
   `AUTHORED` and the changed value show it.
 - A chart that a person pushes again under one version is the same class. Palette
   keeps the first digest, and `verify` says `OK`. See
-  [What OK means for a Helm pack](../commands/verify.md#what-ok-means-for-a-helm-pack).
+  [What OK means for a Helm pack](../reference/cases/verify.md#what-ok-means-for-a-helm-pack).
 - A digest in `pack.content.images` alone does not pin the image. A live run named
   the digest there only, and the Deployment kept the tag. A digest in the manifest
   that the workload reads pinned the image. See

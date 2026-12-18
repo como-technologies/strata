@@ -20,6 +20,9 @@ difference, and `2` for no answer. The pipeline decides what to do next.
 | A bump | `strata behind <records>` | Which pins have a newer version in the registry? | [strata behind](../commands/behind.md) |
 | A delete | `strata consumers <name>@<version>` | Does a cluster, an edge host, or a template still use the version? | [Retire a version](../use-cases/retire.md) |
 | Drift | `strata verify <records>`, or the observer | Does Palette still hold the content of each record? | [Drift issues](../automation/drift-issues.md), [The observer](../automation/observer.md) |
+| The check of a publish | `strata snapshot`, then `strata same-release <candidate> <record>` | Does Palette hold what the reviewer approved? | [Review a change before you publish it](../use-cases/review.md) |
+| The reconcile of a cluster | `strata compare <record> cluster:<name>` | Does the cluster run the approved content? | [A cluster does not run its release](../use-cases/cluster-release.md) |
+| A schedule | `verify-report.sh`, `upstream-report.sh` | Did Palette change under a record? Does the registry have newer versions? | [Drift issues](../automation/drift-issues.md), [Upstream issues](../automation/upstream-issues.md) |
 
 A renumber moves a release to new version numbers and keeps its content. An
 example is the move from a pre-release to its final version.
@@ -28,6 +31,26 @@ versions and the digests of their archives. Strata reads no suffix, so the rule
 holds for each scheme of names. Strata compares the files of the archives that
 Palette serves, so a new build with another file fails: see
 [A release under new version numbers](../commands/same-release.md#a-release-under-new-version-numbers).
+
+A pipeline that publishes has the other half of the work. It builds the packs,
+publishes the profile versions, sends a new version to each repository that pins
+it, and applies the clusters. Strata is the check at each step of that pipeline.
+It works in the same way when a team publishes with Terraform, the API, or the
+Palette console. It has no opinion about where the records live, or which registry
+holds the packs. It has none about the cloud of the profile, or the CI system that
+runs the commands.
+
+The reconcile step shows why the two halves differ. A pipeline that compares
+the version string that a cluster holds with the version it pins finds a cluster
+that is behind. It cannot find a cluster that holds the right version string and
+runs other content. That is the case of
+[A published version is edited in place](../use-cases/edited-in-place.md).
+`compare` compares the content.
+
+A version bump is the other place where the two halves meet. The provider can
+keep each version under its own uid in two ways, and
+[A version bump overwrites a version](../use-cases/overwritten.md#what-to-do)
+shows both.
 
 ## Add the ideas of strata to your pipeline
 
@@ -183,7 +206,7 @@ pre-release `1.66.0-g4f1c2a9b7d30`:
 {{#include ../output/pipeline-behind-final.txt}}
 ```
 
-See [A pre-release](../commands/behind.md#a-pre-release).
+See [A pre-release](../reference/cases/behind.md#a-pre-release).
 
 #### A pre-release and its final version
 
@@ -232,7 +255,7 @@ final version now. These are the pins that the final commit must move:
 {{#include ../output/pipeline-behind-pre-release-lines.txt}}
 ```
 
-Exit `1`. See [A pre-release](../commands/behind.md#a-pre-release).
+Exit `1`. See [A pre-release](../reference/cases/behind.md#a-pre-release).
 
 #### The sweep
 

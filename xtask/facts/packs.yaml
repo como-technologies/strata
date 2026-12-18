@@ -25,6 +25,7 @@ facts:
       - reference/palette-api.md#other-reads
       - internals/palette/packs.md#a-pack-that-palette-makes-at-the-create
       - commands/list.md#list-the-registries
+      - reference/cases/list.md#the-registries
     code:
       - src/api/palette/listings.rs
       - src/api/registry.rs
@@ -1373,7 +1374,7 @@ facts:
     unchecked: No script makes a registry of one project, so no run sees two listings. The code of Palette shows it.
     pages:
       - internals/palette/packs.md#the-names-of-a-registry-and-a-pack
-      - commands/snapshot/set.md
+      - reference/cases/snapshot.md#the-registry-listing-of-a-set
     code:
       - src/ops/fleet.rs
       - src/api/registry.rs
