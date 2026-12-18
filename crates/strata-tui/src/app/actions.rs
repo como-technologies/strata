@@ -30,9 +30,9 @@ const NO_CANDIDATE: &str = "c writes the candidate file of a profile version or 
 const NO_REPORT: &str =
     "o writes the report of a screen with one command, such as :records or :packs NAME";
 
-/// The status line after `a` on a line that is no pack line of the detail of a record.
+/// The status line after `a` on a view or a line where `a` asks no question.
 const NO_MOVE: &str =
-    "a asks about the move of a pack line of the detail of a record: select one with j and k";
+    "a asks about the move of a pack line of the detail of a record, or of a profile version";
 
 /// What `s` or `c` writes the file of: the ref that its command takes, and the name of the file.
 struct Source {
