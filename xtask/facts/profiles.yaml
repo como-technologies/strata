@@ -502,7 +502,7 @@ facts:
       - repave.sh:vmo-clear
     pages:
       - internals/palette/profiles.md#the-console-address-of-a-pack-of-virtual-machines
-      - commands/compare/repave.md#the-console-address-of-a-pack-of-virtual-machines
+      - reference/cases/compare.md#the-console-address-of-a-pack-of-virtual-machines
     code:
       - src/api/mask/console.rs
       - src/ops/repave.rs

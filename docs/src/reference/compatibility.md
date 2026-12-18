@@ -1314,7 +1314,7 @@ field, a value, an input, or an option is in the sections above.
   runs, with the uid of the version in `replaceWithProfile`. `packValues` holds each pack of the
   version, with the values as the record holds them. Each variable and macro stays as text.
   Palette then gives the values of the cluster to the variables of the two sides. See [The body
-  of a move](../commands/compare/repave.md#the-body-of-a-move).
+  of a move](./cases/compare.md#the-body-of-a-move).
   - Before, the body named the version by its uid alone. Palette gave each variable of the
     version its default. So the same OS and Kubernetes text could get a repave, at each key that
     reads a variable with another value on the cluster.
@@ -1325,7 +1325,7 @@ field, a value, an input, or an option is in the sections above.
     key. The route of a cluster template takes the profiles by uid, as before.
 - **A key from a profile variable has a mark.** The `palette` line gives `from a variable` after
   the key. `paletteRepave.reasons[].variableKeys` lists the key. See [A key from a
-  variable](../commands/compare/repave.md#a-key-from-a-variable).
+  variable](./cases/compare.md#a-key-from-a-variable).
 - **A repave of Palette below the level `may-repave` has its own note.** The note names the two
   answers. The impact table finds no OS or Kubernetes change that repaves. The note replaces the
   note "the table does not describe its upgrade engine" for that case. That note stays for the
@@ -1516,7 +1516,7 @@ field, a value, an input, or an option is in the sections above.
     `verify` of an older such record shows a change.
   - `compare --repave` sends the value of the cluster in place of each such
     mask. See
-    [A password of a pack](../commands/compare/repave.md#a-password-of-a-pack).
+    [A password of a pack](./cases/compare.md#a-password-of-a-pack).
 - **The params of a pack get the same mask.** An example is the property
   `dbPassword` of a tier of an app profile.
   - Each release before 0.40.0 kept such a param in clear in a record.
@@ -2654,7 +2654,7 @@ field, a value, an input, or an option is in the sections above.
   It says that both sides are records. It names `strata compare cluster:<name> <record> --repave`,
   or the same with `--validate`, and says that plain `compare` prints the impact. Two records of
   clusters keep the error of before. The kind stays `usage`, and a script that matches the whole
-  message must match the new text. See [Usage errors](../commands/compare/repave.md#usage-errors).
+  message must match the new text. See [Two records with no cluster](./cases/compare.md#two-records-with-no-cluster).
 - **The message of the error `api` gives the code and the message of Palette.** It read the
   JSON of the body. Now it reads `failed with HTTP 404: ResourceNotFound: <message>`, and a
   body with no code keeps its text. A script that matches the JSON in the message must read the
@@ -2687,7 +2687,7 @@ field, a value, an input, or an option is in the sections above.
   some notes two times, one for each side. These notes are `cluster <c> runs <pack> <version>,
   and its profile declares <version>` and `cluster <c> is behind`. A script that counts the
   `note` lines of the text reads one line for each such note now. The JSON does not change:
-  `runningBehind` keeps one row for each side. See [Notes in the report](../commands/compare.md#notes-in-the-report).
+  `runningBehind` keeps one row for each side. See [Notes in the report](./cases/compare.md#notes-in-the-report).
 - **`consumers` says what it searched, and where its answer stops.** See
   [What strata searched](../commands/consumers.md#what-strata-searched).
   - The lines `second reading: ...` and `edge hosts: ... read` are gone. The
@@ -3201,7 +3201,7 @@ field, a value, an input, or an option is in the sections above.
   report of `compare` has the line `project <a> -> <b>` after `root`. The markdown table has the
   row `project`. Under a pair of `same-release`, the line `project <a> -> <b>` comes first. Each
   project is a uid, or `tenant scope`. See
-  [Two sides in two projects](../commands/compare.md#two-sides-in-two-projects).
+  [Two sides in two projects](./cases/compare.md#two-sides-in-two-projects).
   - A script that reads the line after `root`, or the line after a pair, must skip the new
     line. Read `a.projectUid`, `b.projectUid`, and `records[].projectUid` of the JSON in its
     place: the JSON does not change.

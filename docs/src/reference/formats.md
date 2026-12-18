@@ -16,10 +16,10 @@ model.
 | --- | --- |
 | first | The two sides and their uids. A cluster side reads `<name>@<version> on cluster <cluster>`, with the cluster uid. The update that waits for a cluster reads `<name>@<version> pending for cluster <cluster>`. An edge host side reads `<name>@<version> on edge host <host>`, and a cluster group side reads `<name>@<version> pinned by cluster group <group>`. A pack side is its pack ref, such as `'pack:Public Repo/kubernetes@1.35.3'`, with the pack uid. |
 | `root` | The two roots, and `IDENTICAL`, `SAME CONTENT`, or `CHANGED`. |
-| `note` | A cause of the result. [strata compare](../commands/compare.md#notes-in-the-report) lists the notes. |
+| `note` | A cause of the result. [Notes in the report](./cases/compare.md#notes-in-the-report) lists the notes. |
 | `palette` | Only with `--repave` or `--validate`: the answer of Palette for the cluster side, such as `no repave` or `accepts`. It is the answer of a check, at the place that [The look of each line](#the-look-of-each-line) gives. See [strata compare](../commands/compare/repave.md). |
 | `images` | The number of images and charts that changed, and the number of packs that carry them. Below a changed pack, one line for each changed image or chart. |
-| `consumers` | The number of clusters that used each side. When one side is a cluster, a candidate, or a pack, the line is a sentence about the profile side alone: see [strata compare](../commands/compare/versions.md#compare-two-versions). Between two clusters, or two packs, there is no line. |
+| `consumers` | The number of clusters that used each side when strata read it. Only a profile version has consumers. When one side is a cluster, a candidate, or a pack, the line is a sentence about the profile side alone. Against a cluster, it tells you if that cluster is one of the consumers. Between two clusters, or two packs, there is no line. |
 | `variables` | `unchanged`, or `CHANGED` with one line for each added or removed variable, and one line for each changed field. Between two packs there is no line. |
 | `cluster values` | Only between two clusters with different variable values: one line for each value, as `<profile>.<variable>: "old" -> "new"`. A sensitive variable shows `(sensitive)`. |
 | `cluster tiers` | Only between two cluster records: the state of each tier (`applied`, `policy`, `running`, `shape`, `labels`), and one line for each changed field. See [Two clusters on one release differ](../use-cases/cluster-tiers.md). |
@@ -38,7 +38,8 @@ does change it.
   document always keeps the full value.
 - A changed value that reads a profile variable on side B, and not on side A,
   ends with `(from a variable)`. An example is
-  `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
+  `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`. The
+  cluster gives the value of the variable, so the report cannot give it.
 - Strata cuts a root to its first twelve characters. It cuts the hash of an
   upstream digest the same way, and keeps the name of the algorithm:
   `sha256:ff3df77ebc9c`. The markdown comment cuts them the same way, and the
@@ -242,7 +243,7 @@ The comment has:
 - a result line with the result, the maximum impact, the pack counts, and the
   state of the variables
 - a `Note:` line for each note of the terminal report, and the order note as a
-  quotation after the pack blocks. [strata compare](../commands/compare.md#notes-in-the-report)
+  quotation after the pack blocks. [Notes in the report](./cases/compare.md#notes-in-the-report)
   lists the notes
 - one table row for each pack, with the layer, name, version, flags, and impact
 - one collapsible `diff` block for the variables, and one for the cluster values

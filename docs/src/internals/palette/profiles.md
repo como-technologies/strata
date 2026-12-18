@@ -178,7 +178,7 @@ such values stay as they are, with `valuesParseError`.
 
 A mask is no value of the cluster. So a question to Palette sends the values of
 the cluster in place of the mask, when it can: see
-[A password of a pack](../../commands/compare/repave.md#a-password-of-a-pack).
+[A password of a pack](../../reference/cases/compare.md#a-password-of-a-pack).
 
 ### A Secret in the content of a manifest
 
@@ -272,7 +272,7 @@ A record that an older release wrote holds the address, and it has another
 root: see
 [Release 0.34.0](../../reference/compatibility.md#release-0340-changes-that-need-action).
 `compare --repave` sends the address of the cluster in place of the mask: see
-[Ask Palette if the change repaves](../../commands/compare/repave.md#the-console-address-of-a-pack-of-virtual-machines).
+[Ask Palette if the change repaves](../../reference/cases/compare.md#the-console-address-of-a-pack-of-virtual-machines).
 
 ### An alias of a masked value
 
@@ -1067,7 +1067,7 @@ the tag of the OS pack with each body:
 The three versions hold one pack version of the OS pack, with one pack uid and
 the same values. The route gives a reason for a pack of the OS or Kubernetes
 layer with another version or other values. It also gives one for a pack that
-one side does not hold: see [the codes](../../commands/compare/repave.md). So
+one side does not hold: see [the codes](./validate-routes.md#the-codes-of-a-reason). So
 the code of Palette shows no repave for the body of a swap too, and a live run
 shows it.
 
@@ -1114,7 +1114,7 @@ says no repave. See
 No run applies such a version to a cluster, so no run shows which answer the
 nodes follow. `compare --repave` marks the key of such an answer
 `from a variable`: see
-[A key from a variable](../../commands/compare/repave.md#a-key-from-a-variable).
+[A key from a variable](../../reference/cases/compare.md#a-key-from-a-variable).
 Stage 8 of [repave.sh](../../development/live-runs.md#repavesh)
 asks with each body: `examples/live/repave.sh 8`.
 

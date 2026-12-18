@@ -306,7 +306,7 @@ A comparison of two sides, `a` and `b`.
     `--project-a` or `--project-b`, else of `--project`, else of the
     configuration. A side from a record file keeps the project of the record.
     Empty is tenant scope. See
-    [Two sides in two projects](../commands/compare.md#two-sides-in-two-projects).
+    [Two sides in two projects](./cases/compare.md#two-sides-in-two-projects).
 - `same`: the roots are equal. `rootA` and `rootB` are the roots.
 - `sameContent`: the roots are equal, or differ only by the pack uids of
   manifest packs and the tag names of the same builds. The variables and the
