@@ -17,8 +17,8 @@ use syn::parse::ParseStream;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
-    Block, Expr, ImplItemConst, ImplItemFn, Item, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemMacro,
-    ItemStruct, Lit, Pat, ReturnType, Signature, Type, Visibility,
+    Attribute, Block, Expr, ExprLit, ImplItemConst, ImplItemFn, Item, ItemConst, ItemEnum, ItemFn,
+    ItemImpl, ItemMacro, ItemStruct, Lit, Meta, Pat, ReturnType, Signature, Type, Visibility,
 };
 
 use super::keyword::Keyword;
@@ -87,6 +87,10 @@ pub struct RustFile {
     /// The name of each module that the file declares in a file of its own, as `mod cli;` does. A
     /// module with a `#[path]` is out, because its file is at another place.
     pub modules: Vec<String>,
+    /// The path of the file of each module with a `#[path]` attribute, from the directory of the
+    /// file, such as `../tests/common/closed_set.rs`. The package of the file calls the functions
+    /// of that file too.
+    pub included: Vec<String>,
 }
 
 /// The tokens of the Rust source `text`, in a tree of brackets. An attribute, also a doc
@@ -192,6 +196,7 @@ pub fn read(text: &str) -> Result<RustFile, String> {
         file: RustFile {
             tests: TestLines::of(&file),
             modules: module_files(&file),
+            included: included_files(&file),
             ..RustFile::default()
         },
         types: types.0,
@@ -221,6 +226,34 @@ fn module_files(file: &syn::File) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// The path of the file of each module that `file` declares with a `#[path]` attribute, as the
+/// attribute writes it. An example is `../tests/common/closed_set.rs` of `mod closed_set;`.
+fn included_files(file: &syn::File) -> Vec<String> {
+    file.items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Mod(module) if module.content.is_none() => {
+                module.attrs.iter().find_map(path_value)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The path of the attribute `#[path = "..."]`, or `None` for another attribute.
+fn path_value(attr: &Attribute) -> Option<String> {
+    match &attr.meta {
+        Meta::NameValue(pair) if pair.path.is_ident("path") => match &pair.value {
+            Expr::Lit(ExprLit {
+                lit: Lit::Str(path),
+                ..
+            }) => Some(path.value()),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The name of the closed set of the name of a text, such as `Tier` of `Tier::Running`.
