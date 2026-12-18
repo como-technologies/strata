@@ -1,14 +1,19 @@
 # strata tui
 
-`strata tui` opens a terminal UI on your records, as `k9s` does for
-Kubernetes. Each screen shows the answers of the commands of strata, and you
-move between the screens with keys. The UI reads Palette as the commands do,
-and it writes nothing to Palette.
+`strata tui` opens a terminal UI on your records, as `k9s` does for Kubernetes.
+Each screen shows the answers of the commands of strata, and keys move between
+the screens. The UI reads Palette as the commands do, and it writes nothing to
+Palette.
 
-`strata` with no arguments opens the same UI when standard input and standard
-output are terminals. With no terminal, `strata` prints the usage and exits
-`2`, as before, so a script sees no change. `strata tui` runs the `strata-tui`
-binary beside `strata`, as `strata preflight` runs `strata-preflight`.
+<div class="playground-demo">
+
+`just playground tui` opens the UI on the tenant of this page on this machine, with no key and no cost.
+
+</div>
+
+## Open the UI
+
+`strata` alone opens the UI on a terminal, and `strata tui` takes the options:
 
 ```bash
 strata                                 # the UI, on a terminal
@@ -16,33 +21,28 @@ strata tui --records 'runs/*.json'     # the UI on the records of another glob
 strata tui --print :records            # one screen, with no UI
 ```
 
-The examples use the project `dev`, with four records of `aws-stack`. After the
-records, a bump took the uid of 1.0.0, 1.1.0 got another name, and a person
-edited 1.1.1 in place. The record of 1.1.0 in `prod` did not change.
-
-<div class="playground-demo">
-
-`just playground tui` opens the UI on this tenant on this machine, with no key and no cost.
-
-</div>
+| Case | What `strata` does |
+| --- | --- |
+| `strata`, on a terminal | It runs the `strata-tui` beside it, with no argument. Standard input and standard output must both be terminals. |
+| `strata`, with no terminal | It prints the usage and exits `2`, as before the UI. So a script or a pipeline sees no change. |
+| `strata` on a terminal, and no `strata-tui` | It prints the usage and one line that says how to install the UI, and exits `2`. See [Install](../install.md). |
+| `strata tui ...` | It runs `strata-tui` with the same arguments, as `strata preflight` runs `strata-preflight`. |
 
 ## The screen `:records`
 
-`:records` shows one row for each record of the glob, with the answer of
-`verify`:
+After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got another name, and a person edited 1.1.1 in place:
 
 ```text
 {{#include ../output/tui-records.txt}}
 ```
 
-`FINDING` names the kind of each drift, as the observer names it:
-`published-changed`, `overwritten`, `renamed`, or `gone`. [The
-findings](../development/observer.md#the-findings) gives the rule of each kind.
-A row that strata could not check shows the error code of Palette in its place.
+| Column | What it shows |
+| --- | --- |
+| `RECORD` | One row for each record file of the glob. |
+| `STATUS` | The answer of `verify`, or `reading` while the read runs. |
+| `FINDING` | The kind of a drift, as the observer names it: `published-changed`, `overwritten`, `renamed`, or `gone`. [The findings](../development/observer.md#the-findings) gives the rule. A row that strata could not check shows the error code of Palette. |
 
-Enter opens the detail of a row. It shows four parts:
-
-| Part | Command |
+| Part of a row that Enter opens | Command |
 | --- | --- |
 | The findings | `strata verify RECORD` |
 | Who changed the version | `strata verify RECORD --who` |
@@ -51,10 +51,10 @@ Enter opens the detail of a row. It shows four parts:
 
 ## The frame and the keys
 
-The header names the tenant, the project, and the glob of the records. It also
-says what the reads show about the key: `each read works`, or the permission
-that Palette refused, with its error code. The status line shows the last
-message, or the keys.
+| Part of the frame | What it shows |
+| --- | --- |
+| The header | The tenant, the project, the glob of the records, and what the reads show about the key. That is `each read works`, or the permission that Palette refused, with its error code. |
+| The status line | The last message, or the keys. |
 
 | Key | What it does |
 | --- | --- |
@@ -67,56 +67,42 @@ message, or the keys.
 | `r` | Reads the screen again from Palette. |
 | `j, Down` | Goes to the next row. |
 | `k, Up` | Goes to the row before. |
-| `q, Ctrl-C` | Quits. |
+| `q, Ctrl-C` | Ends the UI. |
 
 ## The reads
 
-A read of Palette runs off the thread of the UI. The row shows `reading` until
-the answer comes, and the keys work while the read runs. The UI keeps each
-answer, so a move back and forth reads Palette one time. `r` reads it again.
-
-A read that fails shows the error code of Palette on the row and on the status
-line, such as `HTTP 403: AccessDenied`. The screen stays. The UI gives the
-terminal back when it ends, also after a panic.
+| Case | What the UI does |
+| --- | --- |
+| A read of Palette runs | It runs off the thread of the UI. The row shows `reading`, and the keys work while the read runs. |
+| A move back and forth | The UI keeps each answer, so it reads Palette one time. `r` reads it again. |
+| A read fails | The row and the status line show the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
+| The UI ends, or panics | It gives the terminal back. |
 
 ## Each screen holds the documents of its commands
 
-A screen holds the document that `--json` of each of its commands prints, and
-draws that document. So the UI and the commands always agree.
-
-`--print :records --json` writes each document of the screen and of its rows,
-with the arguments of its command:
+`--print :records --json` writes each document of the screen and its rows, with the arguments that print the same document, apart from the times:
 
 ```text
 {{#include ../output/tui-documents.txt}}
 ```
-
-`strata` with the same arguments prints the same document, apart from the times
-of the run.
-
-## What to expect
 
 | Exit | Meaning |
 | --- | --- |
 | `0` | The UI ended with `q`. With `--print`, each read worked. |
 | `2` | A read of `--print` failed, and standard error names it. Or the UI has no terminal, and the command has no `--print`. |
 
-`strata` with no arguments on a terminal, and no `strata-tui` beside it, prints
-the usage and one line that says how to install it. Then it exits `2`. See
-[Install](../install.md).
-
 ## Options
+
+The help of the command:
 
 ```text
 {{#include ../output/help-tui.txt}}
 ```
 
-`--records` takes the glob of the record files, in quotes. `--project` and
-`--project-name` give the project of each read, as they do for `strata verify`.
-An empty `--project` is tenant scope.
-
-`--print` writes one screen to standard output with no UI, and exits.
-`--json` with `--print` writes the document of each command of the screen and of
-its rows. The book, the tests, and the live example read a screen so.
-
-`-h` (`--help`) prints the help, and `-V` (`--version`) prints the version.
+| Option | What it does |
+| --- | --- |
+| `--records` | The glob of the record files, in quotes. |
+| `--project`, `--project-name` | The project of each read, as for `strata verify`. An empty `--project` is tenant scope. |
+| `--print` | It writes one screen to standard output with no UI, and exits. The book, the tests, and the live example read a screen so. |
+| `--json` | With `--print`, it writes the document of each command of the screen and of its rows, with the arguments of the command. |
+| `-h` (`--help`), `-V` (`--version`) | The help, and the version. |
