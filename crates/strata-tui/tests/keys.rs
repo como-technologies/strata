@@ -13,8 +13,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
-use strata::api::RawProfile;
 use strata::api::codes::Denial;
+use strata::api::{KeyRoles, RawProfile};
 use strata::diff::{Full, PaletteRepave, PaletteRepaveReason};
 use strata::error::unread_reason;
 use strata::ops::{BEHIND_SCHEMA, CONSUMERS_SCHEMA, LIST_SCHEMA, VERIFY_SUMMARY_SCHEMA};
@@ -22,7 +22,7 @@ use strata::render::{JsonRenderer, Renderer};
 use strata::snapshot::{ClusterSource, Snapshot};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
-use strata_tui::app::{App, Header, KEYS, READING_AGAIN, View};
+use strata_tui::app::{App, Header, KEYS, READING_AGAIN, Roles, View};
 use strata_tui::clusters::{self, UPDATE_WAITS};
 use strata_tui::detail::READING;
 use strata_tui::draw::{self, lines_of};
@@ -37,7 +37,7 @@ use strata_tui::{print, profiles};
 #[path = "../../../tests/common/palette.rs"]
 #[allow(dead_code)]
 mod routes;
-use routes::audits_denied;
+use routes::{KEY_UNKNOWN_CODE, audits_denied, key_unknown, user_projects_denied};
 
 /// The reason that strata keeps for the answer of [`audits_denied`].
 fn denied_reason() -> String {
@@ -127,9 +127,31 @@ fn denied_document() -> Value {
 
 /// The text of the frame of `app`, on a terminal of 160 columns and 20 lines.
 fn drawn(app: &App) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(160, 20)).unwrap();
+    drawn_in(app, 160)
+}
+
+/// The text of the frame of `app`, on a terminal of `columns` columns and 20 lines.
+fn drawn_in(app: &App, columns: u16) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(columns, 20)).unwrap();
     terminal.draw(|frame| draw::frame(frame, app)).unwrap();
     lines_of(terminal.backend().buffer())
+}
+
+/// The second line of the header of `app`, on a terminal of `columns` columns: the roles of the
+/// key.
+fn roles_line(app: &App, columns: u16) -> String {
+    drawn_in(app, columns).lines().nth(1).unwrap().to_string()
+}
+
+/// The roles of the user `u-fred`: `project` in the project of the read, and `tenant` in the
+/// tenant.
+fn roles(project: Option<&[&str]>, tenant: &[&str]) -> KeyRoles {
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    KeyRoles {
+        user: "u-fred".to_string(),
+        tenant: names(tenant),
+        project: project.map(names),
+    }
 }
 
 /// Press the keys of `keys` in order.
@@ -1017,4 +1039,90 @@ fn a_cluster_that_list_could_not_read_is_a_read_that_failed_and_its_row_gives_th
         "{text}"
     );
     assert_eq!(app.failures().len(), 1, "{:?}", app.failures());
+}
+
+#[test]
+fn the_second_line_of_the_header_names_the_roles_of_the_key_in_the_project_and_in_the_tenant() {
+    let (_dir, mut app) = answered();
+    assert_eq!(roles_line(&app, 160), format!("roles: {READING}"));
+    app.answer_roles(Ok(roles(
+        Some(&["Project Viewer", "Cluster Admin"]),
+        &["Tenant Viewer"],
+    )));
+    assert_eq!(
+        roles_line(&app, 160),
+        "roles: Project Viewer (project), Cluster Admin (project), Tenant Viewer (tenant)"
+    );
+    // the first line keeps the tenant, the project, the glob, and what the reads show
+    let head = drawn(&app).lines().next().unwrap().to_string();
+    assert!(
+        head.contains("project: dev") && head.contains("key: each read works"),
+        "{head}"
+    );
+}
+
+#[test]
+fn a_key_with_tenant_roles_only_shows_its_roles_in_the_tenant_and_no_role_shows_none() {
+    let (_dir, mut app) = answered();
+    app.answer_roles(Ok(roles(Some(&[]), &["Tenant Admin"])));
+    assert_eq!(roles_line(&app, 160), "roles: Tenant Admin (tenant)");
+    app.answer_roles(Ok(roles(None, &[])));
+    assert_eq!(roles_line(&app, 160), "roles: none");
+}
+
+#[test]
+fn a_refusal_of_the_roles_shows_its_error_code_in_the_header_and_each_screen_still_works() {
+    // a key with project roles only: Palette refuses the roles in each project, as no role of the
+    // key gives user.get in the tenant
+    let (dir, mut app) = answered();
+    let projects = Failure::of_reason(&unread_reason(403, &user_projects_denied()));
+    app.answer_roles(Err(projects));
+    assert!(matches!(app.roles(), Roles::Failed(_)));
+    assert_eq!(
+        roles_line(&app, 160),
+        format!(
+            "roles: Palette refused 'user.get' (HTTP 403 {})",
+            Denial::Route.as_str()
+        )
+    );
+    // a key that Palette does not know
+    app.answer_roles(Err(Failure::of_reason(&unread_reason(401, &key_unknown()))));
+    assert_eq!(
+        roles_line(&app, 160),
+        format!("roles: Palette refused the key (HTTP 401 {KEY_UNKNOWN_CODE})")
+    );
+    // the screen keeps its rows, its keys, and its status line, and --print names no failure
+    let text = drawn(&app);
+    assert!(text.contains(":records (2)"), "{text}");
+    assert!(app.failures().is_empty(), "{:?}", app.failures());
+    assert_eq!(app.status_line(), "");
+    press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(
+        app.view(),
+        &View::Row(Screen::Records, path(dir.path(), "dev.json"))
+    );
+}
+
+#[test]
+fn the_roles_of_the_header_stay_in_a_terminal_of_80_columns_and_a_longer_line_ends_with_a_mark() {
+    let (_dir, mut app) = answered();
+    app.answer_roles(Err(Failure::of_reason(&unread_reason(
+        403,
+        &user_projects_denied(),
+    ))));
+    let refused = roles_line(&app, 80);
+    assert!(
+        refused.chars().count() <= 80 && !refused.ends_with('…'),
+        "{refused}"
+    );
+    app.answer_roles(Ok(roles(
+        Some(&["Project Admin", "Project Viewer", "Cluster Admin"]),
+        &["Tenant Viewer", "Tenant Cluster Profile Editor"],
+    )));
+    let long = roles_line(&app, 80);
+    assert_eq!(long.chars().count(), 80, "{long}");
+    assert!(
+        long.starts_with("roles: Project Admin (project)") && long.ends_with('…'),
+        "{long}"
+    );
 }

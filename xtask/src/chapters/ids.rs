@@ -172,6 +172,8 @@ pub(super) const FIELDS_DISABLED_PACK: &str = "64fd000000000000000000f1";
 pub(super) const FIELDS_PASSWORD_PACK: &str = "64fd000000000000000000f2";
 pub(super) const FIELDS_AUDIT_OF_A_SERVICE: &str = "64fd00000000000000000101";
 pub(super) const FIELDS_AUDIT_WITH_A_NOTE: &str = "64fd00000000000000000102";
+// the user of the key of the chapter `tui`, whose roles the header of the UI shows
+pub(super) const TUI_USER: &str = "64fe000000000000000000a1";
 
 #[cfg(test)]
 mod tests {

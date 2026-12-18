@@ -12,6 +12,10 @@
 # the arguments that the document names. It compares the two documents with no field of the times
 # of a run.
 #
+# Then it reads the user of the key and its roles with api.sh, with no project (#1169). It opens
+# the UI on a terminal of `script`, and finds each role in the header. When Palette refuses the
+# roles in each project, the header must show the code of the refusal.
+#
 # PROFILES holds the versions, by <name>@<version>, in the project of the key. The default is the
 # three versions that `just live-profiles` publishes. Each request of :records and :profiles is a
 # GET. :clusters reads each cluster of the project. It asks Palette about a move of a cluster to a
@@ -93,6 +97,77 @@ check tui-clusters-holds 0 '#1165: the first document is the list of the cluster
     and ([.documents[].args[0]] - ["list", "compare"] == [])' tui-clusters.out
 check tui-clusters-same 0 '#1165: each document equals the --json of its command, apart from the times' -- \
   same_documents tui-clusters
+
+# The project of the key, as api.sh reads it. The UI reads the roles of the key in this project.
+project=${PALETTE_PROJECT_UID:-$(from_env_file PALETTE_PROJECT_UID)}
+
+# The names of the roles in an answer of the roles of a user, or in one project of it.
+role_names='(.roles // [])[].name, (.inheritedRoles // [])[].name'
+
+# expected_roles: the words that the header must show, one on each line, with no blank. They are the
+# role names of the user of the key in the project and in the tenant, or in the tenant alone with no
+# project. When Palette refuses the roles in each project, the header shows the refusal alone, so
+# its code is the one word. `none` stands for no role at all.
+expected_roles() {
+  {
+    if [ -z "$project" ]; then
+      body_of tui-tenant-roles.out | jq -r "$role_names"
+    elif answered 200 tui-project-roles.out; then
+      body_of tui-project-roles.out | jq -r --arg p "$project" ".projects[]? | select(.uid == \$p) | $role_names"
+      body_of tui-tenant-roles.out | jq -r "$role_names"
+    else
+      body_of tui-project-roles.out | jq -r '.code'
+    fi
+  } | tr -d ' ' | sed '/^$/d' | sort -u > expected-roles.txt || return 2
+  [ -s expected-roles.txt ] || echo none > expected-roles.txt
+}
+
+# shown: what the UI showed on the terminal, from ui.raw, with no escape code and no blank. The UI
+# moves the cursor over a blank, so a role name shows with no blank.
+shown() { sed -E 's/\x1b\[[0-9;?]*[ -\/]*[@-~]//g; s/\x1b[()][A-Za-z0-9]//g' ui.raw | tr -d ' \r'; }
+
+# shows_each_role: each word of expected-roles.txt is in what the UI showed
+shows_each_role() {
+  local word
+  while IFS= read -r word; do
+    shown | grep -qF -- "$word" || { echo "the header does not show $word"; return 1; }
+  done < expected-roles.txt
+}
+
+# ui_header: open the UI on a terminal of script, and end it with q when the header shows each word
+# of expected-roles.txt, or after UI_WAIT seconds. ui.raw holds what the terminal showed.
+ui_header() {
+  local i
+  : > ui.raw
+  {
+    # the UI can end before the q, and the write then fails with no harm
+    trap '' PIPE
+    for ((i = 0; i < ${UI_WAIT:-60}; i++)); do
+      shows_each_role > /dev/null && break
+      sleep 1
+    done
+    printf q 2> /dev/null || true
+  } | script -q -e -c "stty cols 200 rows 40; $(printf '%q ' "$strata" tui --records 'releases/*.json')" /dev/null > ui.raw
+}
+
+echo "== the roles of the key in the header (#1169)" | tee -a steps.log
+check tui-key-user 0 '#1169: GET /v1/users/info with no project answers HTTP 200 with the userUid of the key' -- \
+  "$live/api.sh" tenant-get-status /v1/users/info
+user=$(body_of tui-key-user.out 2> /dev/null | jq -r '.userUid // empty' 2> /dev/null)
+check tui-key-user-says 0 '#1169: the answer holds a userUid' -- test -n "$user"
+check tui-tenant-roles 0 '#1169: GET /v1/users/{uid}/roles of the user of the key, with no project' -- \
+  "$live/api.sh" tenant-get-status "/v1/users/$user/roles"
+check tui-tenant-roles-says 0 '#1169: Palette answers HTTP 200 with no permission: the user reads its own roles' -- \
+  answer_is 200 tui-tenant-roles.out '.roles | type == "array"'
+check tui-project-roles 0 '#1169: GET /v1/users/{uid}/projects of the user of the key, with no project' -- \
+  "$live/api.sh" tenant-get-status "/v1/users/$user/projects"
+check tui-project-roles-says ? '#1169: HTTP 200 for a key with user.get in the tenant, else HTTP 403 with AccessDenied' -- \
+  head -n 1 tui-project-roles.out
+check tui-expected-roles 0 '#1169: the role names of the key in the project and in the tenant, or the code of the refusal' -- \
+  expected_roles
+check tui-header 0 '#1169: strata tui on a terminal, until its header shows the roles' -- ui_header
+check tui-header-roles 0 '#1169: the header shows each role of the key, or the code of the refusal of user.get' -- \
+  shows_each_role
 
 echo "tui: $failures check(s) failed; results in $run"
 [ "$failures" = 0 ]

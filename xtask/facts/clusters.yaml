@@ -1312,6 +1312,70 @@ facts:
       - src/error/hint.rs
       - observer/internal/check/set_content.go
 
+  # ---- clusters.md: The roles of the key
+
+  - id: key-user
+    kind: request
+    request: GET /v1/users/info
+    reads:
+      fields:
+        - userUid
+      codes: [UnAuthorizedAccess]
+    stand_in:
+      - v1/users/info
+    live:
+      - tui.sh:tui-key-user
+      - tui.sh:tui-header-roles
+    pages:
+      - reference/palette-api.md#other-reads
+      - internals/palette/clusters.md#the-roles-of-the-key
+    code:
+      - src/api/palette/users.rs
+      - crates/strata-tui/src/read.rs
+    rules: []
+
+  - id: key-tenant-roles
+    kind: request
+    request: GET /v1/users/{uid}/roles
+    reads:
+      fields:
+        - roles[].name
+        - inheritedRoles[].name
+    stand_in:
+      - v1/users/{uid}/roles
+    live:
+      - tui.sh:tui-tenant-roles
+      - tui.sh:tui-header-roles
+    pages:
+      - reference/palette-api.md#other-reads
+      - internals/palette/clusters.md#the-roles-of-the-key
+    code:
+      - src/api/palette/users.rs
+      - crates/strata-tui/src/app.rs
+    rules: []
+
+  - id: key-project-roles
+    kind: request
+    request: GET /v1/users/{uid}/projects
+    reads:
+      fields:
+        - projects[].uid
+        - projects[].roles[].name
+        - projects[].inheritedRoles[].name
+      codes: [AccessDenied]
+    stand_in:
+      - v1/users/{uid}/projects
+    live:
+      - tui.sh:tui-project-roles
+      - tui.sh:tui-header-roles
+    pages:
+      - reference/palette-api.md#other-reads
+      - internals/palette/clusters.md#the-roles-of-the-key
+    code:
+      - src/api/palette/users.rs
+      - crates/strata-tui/src/app.rs
+    rules: []
+
   # ---- clusters.md: The order of the profiles of a cluster
 
   - id: cluster-profile-order

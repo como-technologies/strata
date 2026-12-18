@@ -18,7 +18,7 @@ use strata_tui::TOOL_NAME;
 use strata_tui::app::{App, Header};
 use strata_tui::console::{Crossterm, with_console};
 use strata_tui::print::{self, read_all};
-use strata_tui::read::{Answer, Read, Reader, Settings};
+use strata_tui::read::{Answer, Read, Reader, RolesAnswer, Settings};
 use strata_tui::screen::Screen;
 
 /// The glob of the records when `--records` names none: the folder of the records of the book.
@@ -124,8 +124,12 @@ fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
     let mut app = App::new(header, &settings, Screen::Records);
     let (ask, asked) = mpsc::channel::<Read>();
     let (tell, told) = mpsc::channel::<(Read, Answer)>();
+    let (tell_roles, roles) = mpsc::channel::<RolesAnswer>();
     std::thread::spawn(move || {
         let mut reader = Reader::new(settings);
+        // the header waits for the roles one time, before the first read of a screen. The UI can
+        // end before the answer, and then no one waits for it.
+        let _ = tell_roles.send(reader.roles());
         for read in asked {
             let answer = reader.read(&read);
             if tell.send((read, answer)).is_err() {
@@ -133,14 +137,20 @@ fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
             }
         }
     });
-    with_console(Crossterm, || run(&mut app, &ask, &told))
+    with_console(Crossterm, || run(&mut app, &ask, &told, &roles))
         .and_then(|ran| ran)
         .map_err(|e| format!("the terminal: {e}"))?;
     Ok(ExitCode::SUCCESS)
 }
 
-/// Draw `app`, give it each key and each answer, and send each read that it asks for to `ask`.
-fn run(app: &mut App, ask: &Sender<Read>, told: &Receiver<(Read, Answer)>) -> io::Result<()> {
+/// Draw `app`, give it each key, each answer, and the roles of the key, and send each read that it
+/// asks for to `ask`.
+fn run(
+    app: &mut App,
+    ask: &Sender<Read>,
+    told: &Receiver<(Read, Answer)>,
+    roles: &Receiver<RolesAnswer>,
+) -> io::Result<()> {
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     while !app.quit() {
         for read in app.take_wanted() {
@@ -153,6 +163,9 @@ fn run(app: &mut App, ask: &Sender<Read>, told: &Receiver<(Read, Answer)>) -> io
             && key.kind == KeyEventKind::Press
         {
             app.key(key);
+        }
+        if let Ok(answer) = roles.try_recv() {
+            app.answer_roles(answer);
         }
         while let Ok((read, answer)) = told.try_recv() {
             app.answer(read, answer);

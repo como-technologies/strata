@@ -8,11 +8,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use strata::api::KeyRoles;
 use strata::config::Config;
 
-use crate::detail::Part;
+use crate::detail::{Part, READING};
 use crate::failure::Failure;
-use crate::read::{Answer, Document, Read, Settings};
+use crate::read::{Answer, Document, Read, RolesAnswer, Settings};
 use crate::screen::Screen;
 use crate::table::TableRow;
 use crate::{clusters, profiles, records};
@@ -87,6 +88,49 @@ impl KeyState {
         }
     }
 }
+
+/// What the header says about the roles of the key, from the read of its user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Roles {
+    /// The read of the roles runs.
+    Reading,
+    /// The names of the roles of the user of the key.
+    Got(KeyRoles),
+    /// The read failed, with the error code of Palette when Palette answered.
+    Failed(Failure),
+}
+
+impl Roles {
+    /// The words of the header. The roles in the project come first, then the roles in the
+    /// tenant, each with its scope. A refusal names the permission that Palette refused, with its
+    /// error code.
+    pub fn words(&self) -> String {
+        match self {
+            Roles::Reading => READING.to_string(),
+            Roles::Got(roles) => {
+                let scoped = |names: &[String], scope: &str| -> Vec<String> {
+                    names.iter().map(|n| format!("{n} ({scope})")).collect()
+                };
+                // a read with no project gives no role in a project
+                let project = roles.project.as_deref().unwrap_or_default();
+                let mut words = scoped(project, "project");
+                words.extend(scoped(&roles.tenant, "tenant"));
+                if words.is_empty() {
+                    NO_ROLE.to_string()
+                } else {
+                    words.join(", ")
+                }
+            }
+            Roles::Failed(failure) => match &failure.refusal {
+                Some(refusal) => refusal.words(),
+                None => failure.words.clone(),
+            },
+        }
+    }
+}
+
+/// The words of the roles of a user that has no role in the tenant and none in the project.
+const NO_ROLE: &str = "none";
 
 /// The header of the frame: where the reads go, and what they read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,13 +211,15 @@ pub struct App {
     marks: BTreeSet<String>,
     status: String,
     key: KeyState,
+    roles: Roles,
     quit: bool,
 }
 
 impl App {
     /// The UI on `screen`, with the records of `settings`. It asks for the read of the screen at
     /// once. A glob that strata cannot read leaves the table of `:records` empty, and the status
-    /// line says why.
+    /// line says why. The header shows that the roles of the key are reading until
+    /// [`App::answer_roles`]: the binary reads them first.
     pub fn new(header: Header, settings: &Settings, screen: Screen) -> App {
         let mut app = App {
             header,
@@ -189,6 +235,7 @@ impl App {
             marks: BTreeSet::new(),
             status: String::new(),
             key: KeyState::NotRead,
+            roles: Roles::Reading,
             quit: false,
         };
         app.load(settings);
@@ -266,6 +313,15 @@ impl App {
         }
         self.note_asked(&read);
         self.answers.insert(read, held);
+    }
+
+    /// Keep `answer`, the answer of the read of the roles of the key. A failure shows in the header
+    /// only: the screens and the status line stay.
+    pub fn answer_roles(&mut self, answer: RolesAnswer) {
+        self.roles = match answer {
+            Ok(roles) => Roles::Got(roles),
+            Err(failure) => Roles::Failed(failure),
+        };
     }
 
     /// Show `state` in the header, when its rank is above the rank of the state that it shows.
@@ -445,6 +501,11 @@ impl App {
     /// What the reads of the session show about the key.
     pub fn key_state(&self) -> &KeyState {
         &self.key
+    }
+
+    /// The roles of the key, as the header shows them.
+    pub fn roles(&self) -> &Roles {
+        &self.roles
     }
 
     /// The view under the header.

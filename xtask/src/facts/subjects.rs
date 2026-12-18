@@ -165,6 +165,15 @@ pub(crate) const SOURCES: &[Source] = &[
             read: Read::Pointer("/items/0/metadata/uid"),
         },
     },
+    // the roles of a user: the user of the key of the run
+    Source {
+        route: "/v1/users/{uid}",
+        param: "uid",
+        origin: Origin::Fact {
+            fact: "key-user",
+            read: Read::Pointer("/userUid"),
+        },
+    },
     // the AWS list routes ask for the account, the region, and the VPC. They take the first
     // account, and the first region of that account that lets the rest of the request find its
     // values. The routes of GCP and Azure have no source yet.

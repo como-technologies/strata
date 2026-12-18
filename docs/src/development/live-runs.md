@@ -635,6 +635,9 @@ about a move to a newer version: see
 source for
 [Each screen holds the documents of its
 commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
+Then it reads the user of the key and its roles with no project, and opens the
+UI on a terminal of `script`. This is the source for
+[The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
 
 | Check | Expected exit | What it shows |
 |---|---|---|
@@ -648,6 +651,11 @@ commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 | `tui-clusters` | 0 | #1165: `strata tui --print :clusters --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
 | `tui-clusters-holds` | 0 | #1165: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No result yet: the host runs the script in its next live window. |
 | `tui-clusters-same` | 0 | #1165: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
+| `tui-key-user`, `tui-key-user-says` | 0 | #1169: `GET /v1/users/info` with no project answers HTTP 200, and the answer holds `userUid`. No result yet: the host runs the script in its next live window. |
+| `tui-tenant-roles`, `tui-tenant-roles-says` | 0 | #1169: `GET /v1/users/{uid}/roles` of the user of the key answers HTTP 200 with no permission. No result yet: the host runs the script in its next live window. |
+| `tui-project-roles`, `tui-project-roles-says` | 0, ? | #1169: what Palette answers to `GET /v1/users/{uid}/projects` of the user of the key. That is HTTP 200 for a key with `user.get` in the tenant, else HTTP 403 with `AccessDenied`. No result yet: the host runs the script in its next live window. |
+| `tui-expected-roles` | 0 | #1169: the role names of the key in its project and in the tenant, from the two answers. When Palette refuses the projects, the code of the refusal is the one word. |
+| `tui-header`, `tui-header-roles` | 0 | #1169: `strata tui` on a terminal of `script` shows each role name, or the code of the refusal, in its header. No result yet: the host runs the script in its next live window. |
 
 ## public.sh
 

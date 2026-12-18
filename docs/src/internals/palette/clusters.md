@@ -455,6 +455,21 @@ Strata sends no denial again, and its message names what Palette denied: see
 `strata list` keeps each kind that it read: see
 [A kind that the key cannot read](../../commands/list.md#a-kind-that-the-key-cannot-read).
 
+## The roles of the key
+
+The header of [`strata tui`](../../commands/tui.md#the-frame-and-the-keys) shows the
+names of the roles of the key. Three routes give them, and strata sends each one
+with no project. The code of Palette shows each answer; no live run shows it yet.
+
+| Request | What Palette gives | Permission | The answer without it |
+| --- | --- | --- | --- |
+| `GET /v1/users/info` | The user of the key: `userUid`, `tenantUid`, and `orgName`. It gives no role. The answer is the same with each `ProjectUid`. | None | A key that Palette does not know gets HTTP 401 with `UnAuthorizedAccess`. |
+| `GET /v1/users/{uid}/roles` | The roles of the user in the tenant, in `roles[]`. The roles of its teams are in `inheritedRoles[]`. Each role has a `name` and a `uid`. | None, for the user of the key | |
+| `GET /v1/users/{uid}/projects` | Each project of the user in `projects[]`, with its `uid`, its `roles[]`, and its `inheritedRoles[]`. | `user.get` in the tenant, also for the user of the key | HTTP 403, `AccessDenied` |
+
+So a key with roles in a project and no role in the tenant reads no project role.
+The header then shows the refusal of `user.get`, with its code.
+
 ## The order of the profiles of a cluster
 
 `spec.clusterProfileTemplates` of a cluster lists its profiles in the order the

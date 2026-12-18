@@ -27,6 +27,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::common_palette::{
+    ProjectRoles, USER_INFO, UserRoles, user_info_answer, user_projects_answer,
+    user_projects_route, user_roles_answer, user_roles_route,
+};
 use crate::files::files_under;
 use crate::palette::route_of;
 
@@ -172,6 +176,19 @@ impl Tenant {
         let file = self.root.join(KEY_USERS);
         std::fs::write(&file, Value::Object(users).to_string())
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    }
+
+    /// The user `uid` of each key, with the roles `tenant` in the tenant, and its roles in each
+    /// project of `projects`. strata reads the three routes of the user with no project, so the
+    /// tenant scope serves them.
+    pub fn user(&self, uid: &str, tenant: UserRoles<'_>, projects: &[ProjectRoles<'_>]) {
+        for (route, answer) in [
+            (USER_INFO.to_string(), user_info_answer(uid, "acme-tenant")),
+            (user_roles_route(uid), user_roles_answer(tenant)),
+            (user_projects_route(uid), user_projects_answer(projects)),
+        ] {
+            self.write(TENANT, &routes::file_route(&route), &answer);
+        }
     }
 }
 
