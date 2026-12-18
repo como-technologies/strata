@@ -198,10 +198,8 @@ check tui-header 0 '#1169: strata tui on a terminal, until its header shows the 
 check tui-header-roles 0 '#1169: the header shows each role of the key, or the code of the refusal of user.get' -- \
   shows_each_role
 
-# The first version of PROFILES, which the key s records. The filter / keeps its row of :profiles.
-first=${profiles%% *}
-
 echo "== the key s writes a record of the lab (#1168)" | tee -a steps.log
+# The key s records the first version of PROFILES. The filter / keeps its row of :profiles.
 check tui-key-record 0 '#1168: s on the first version of PROFILES in :profiles, through --keys, writes its record into the folder of the glob' -- \
   "$strata" tui --print :profiles --records 'tui-record/*.json' --keys "/$first"$'\ns\n'
 check tui-key-verify 0 '#1168: strata verify passes on the record that s wrote' -- \
