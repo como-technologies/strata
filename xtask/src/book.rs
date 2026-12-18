@@ -36,6 +36,10 @@ static RUNNERS: AtomicU32 = AtomicU32::new(0);
 /// takes any key.
 pub(crate) const EXAMPLE_KEY: &str = "docs-example-key";
 
+/// The file of the work directory where the stand-in adds a line `METHOD TARGET` for each request.
+/// A test reads it with `Runner::requests`.
+const REQUESTS_LOG: &str = "requests.log";
+
 /// What the run is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -146,6 +150,7 @@ impl Runner {
             .args(["serve"])
             .arg(&tenant_dir)
             .arg(&port_file)
+            .arg(work.join(REQUESTS_LOG))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
@@ -473,6 +478,14 @@ impl Runner {
         if self.serving() && self.building() {
             self.open = Some(command.to_string());
         }
+    }
+
+    /// Each request that the stand-in answered since the start of the run, as `METHOD TARGET`, in
+    /// the order that they came. A test reads what a command sent.
+    #[cfg(test)]
+    pub(crate) fn requests(&self) -> Vec<String> {
+        let log = std::fs::read_to_string(self.work.join(REQUESTS_LOG)).unwrap_or_default();
+        log.lines().map(str::to_string).collect()
     }
 
     /// Run one command with bash, and return its exit code, what the book keeps, and what to

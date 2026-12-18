@@ -19,8 +19,7 @@ use crate::screen::Screen;
 use crate::table::{self, TableRow};
 
 /// The hint of the status line when no message waits.
-const HINT: &str =
-    "? keys  : screen  / filter  Enter open  Esc back  Space mark  d diff  r read again  q quit";
+const HINT: &str = "? keys  : screen  / filter  Enter open  Esc back  Space mark  d diff  a, R ask Palette  r read again  q quit";
 
 /// The lines of the header: where the reads go, then the roles of the key.
 const HEADER_LINES: u16 = 2;

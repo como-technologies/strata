@@ -49,8 +49,11 @@
 //! When the file does not exist, the answer is HTTP 404 with the body that Palette gives. The
 //! server reads each file at each request. So the runner can change the tenant between two
 //! commands. A page can show what Palette does after an edit in place.
+//!
+//! The runner gives the server a log file. The server adds a line `METHOD TARGET` to it for each
+//! request. So a test can show what a command sent, such as no request that changes Palette.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
@@ -74,8 +77,10 @@ use reader::{accepts_json, file_reader};
 pub use report::REPORT_ENDPOINT;
 use report::{REPORT_TAKEN, REPORT_TAKEN_STATUS};
 
-/// Serve `root` on a free port of 127.0.0.1, write the port to `port_file`, and never return.
-pub fn serve(root: &Path, port_file: &Path) -> std::io::Result<()> {
+/// Serve `root` on a free port of 127.0.0.1, write the port to `port_file`, and never return. With
+/// `log`, add a line `METHOD TARGET` to that file for each request: a test reads what a command
+/// sent.
+pub fn serve(root: &Path, port_file: &Path, log: Option<&Path>) -> std::io::Result<()> {
     // The runner holds the write end of this server's standard input. Whatever ends the runner --
     // a clean exit, a failed step, a panic, a kill -- closes it, and this server stops with it.
     // A server that outlives its runner keeps the tenant directory and the port, and holds open
@@ -87,29 +92,46 @@ pub fn serve(root: &Path, port_file: &Path) -> std::io::Result<()> {
     });
     let listener = TcpListener::bind("127.0.0.1:0")?;
     fs::write(port_file, listener.local_addr()?.port().to_string())?;
-    serve_on(root, &listener)
+    serve_logged(root, &listener, log)
 }
 
 /// Answer each request that arrives on `listener` from the files under `root`, and never return.
 /// A test serves a tenant in its own process with this function.
+#[cfg(test)]
 pub fn serve_on(root: &Path, listener: &TcpListener) -> std::io::Result<()> {
+    serve_logged(root, listener, None)
+}
+
+/// Answer each request that arrives on `listener` from the files under `root`, and never return.
+/// With `log`, add the line of each request to that file.
+fn serve_logged(root: &Path, listener: &TcpListener, log: Option<&Path>) -> std::io::Result<()> {
     let root = root.canonicalize()?;
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         let root = root.clone();
+        let log = log.map(Path::to_path_buf);
         // One thread for each request, as the runner can ask for several at once. A panic in one
         // request must not stop the server, and a joinless thread ends with its request.
         thread::spawn(move || {
-            let _ = answer(&root, stream);
+            let _ = answer(&root, stream, log.as_deref());
         });
     }
     Ok(())
 }
 
-fn answer(root: &Path, stream: TcpStream) -> std::io::Result<()> {
+fn answer(root: &Path, stream: TcpStream, log: Option<&Path>) -> std::io::Result<()> {
     let Some(request) = read_request(&stream)? else {
         return Ok(());
     };
+    if let Some(log) = log {
+        // one write for each line, so the lines of two requests at once do not mix
+        let line = format!("{} {}\n", request.method, request.target);
+        fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)?
+            .write_all(line.as_bytes())?;
+    }
     let (status, body) = match profile_cloud_refusal(root, &request) {
         Some(body) => (500, body),
         None => served(root, &request)?,

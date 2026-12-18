@@ -2,8 +2,9 @@
 //! person moves between the screens with keys. `strata tui` and `strata` on a terminal run it.
 //!
 //! Each screen holds the document of a command of strata: the document that its `--json` prints.
-//! The screen draws that document, so the UI and the command always agree. The UI writes nothing
-//! to Palette, and its reads are the reads of the commands.
+//! The screen draws that document, so the UI and the command always agree. The UI makes the reads
+//! of the commands. It asks Palette a question only on a key of its own. `a` asks `behind` for
+//! the impact of a move, and `R` asks `compare --repave`.
 //!
 //! The pieces:
 //!

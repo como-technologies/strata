@@ -77,8 +77,8 @@ fn main() -> ExitCode {
 }
 
 /// `--print SCREEN`: run the reads of the screen, and write it. With `json`, run the reads of each
-/// row too, and write each document. Exit 2 when a read failed, or when a row of a document is an
-/// error, after the screen.
+/// row too, and write each document. Exit 2 after the screen when a read failed: it gave no
+/// document, or the command of a document exits 2 on it. `--print` asks Palette no question.
 fn print_screen(
     screen: &str,
     json: bool,

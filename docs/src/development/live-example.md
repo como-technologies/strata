@@ -212,8 +212,8 @@ they found it. `packs.sh` and `knurl.sh` read the profiles and change nothing.
 creates at once. `validate-packs.sh` asks validate routes, which change nothing.
 Its stage 4 makes one profile, and deletes it.
 `export.sh` reads the export of each version, and changes nothing.
-`tui.sh` reads the records of the profiles and the clusters of the project. It
-asks a validate route about a move of a cluster, and changes nothing.
+`tui.sh` reads the records of the profiles and the clusters of the project, and
+changes nothing.
 `merge-gate.sh` makes one edit in place, and puts it back.
 `who.sh` makes one edit in place at a time, and puts each back.
 `draft.sh` makes one draft, publishes it, and puts the edit back.
@@ -245,7 +245,7 @@ gone, and stages 1 to 3 of `order.sh` leave two versions edited: run
 | `route-bodies.sh` | nothing that stays: one add-on profile for each case, deleted after `validate-route.sh` ran on the bodies, and on a failure | the baseline |
 | `api-server-reach.sh` | nothing that stays: one cluster of the engine, deleted after its watch | the baseline |
 | `export.sh` | nothing; it only reads | the baseline |
-| `tui.sh` | nothing; it reads, and asks a validate route | the baseline |
+| `tui.sh` | nothing; it only reads | the baseline |
 | `release.sh` | nothing; it only reads | the baseline |
 | `public.sh` | nothing; it only reads GitHub | the baseline |
 | `merge-gate.sh` | the add-on version, which stage 4 edits in place and stage 5 puts back | the profiles, the clusters, the baseline |

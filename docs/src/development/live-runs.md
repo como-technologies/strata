@@ -629,10 +629,10 @@ It needs the key and the profiles of `just live-profiles`: no cluster, and no
 cost. It records each version of `PROFILES`. Then it runs
 `strata tui --print SCREEN --json` on the records, for `:records`, `:profiles`,
 `:clusters`, and `:packs`. It runs strata with the arguments of each document
-of each screen. When the project has a cluster, `:clusters` asks
-`compare --repave` about a move to a newer version: see
-[Ask Palette if the change repaves](../commands/compare/repave.md). This is the
-source for
+of each screen. No screen asks Palette a question, because only the key `R`
+asks `compare --repave`: see
+[The reads and the questions](../commands/tui.md#the-reads-and-the-questions).
+This is the source for
 [Each screen holds the documents of its
 commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 
@@ -650,7 +650,7 @@ UI on a terminal of `script`. This is the source for
 | `tui-profiles-holds` | 0 | #1164: the documents are of `list`, `behind`, and `consumers`. No result yet: the host runs the script in its next live window. |
 | `tui-profiles-same` | 0 | #1164: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
 | `tui-clusters` | 0 | #1165: `strata tui --print :clusters --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
-| `tui-clusters-holds` | 0 | #1165: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No result yet: the host runs the script in its next live window. |
+| `tui-clusters-holds` | 0 | #1165, #1183: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No document asks `--repave`. No result yet: the host runs the script in its next live window. |
 | `tui-clusters-same` | 0 | #1165: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
 | `tui-packs` | 0 | #1166: `strata tui --print :packs --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
 | `tui-packs-holds` | 0 | #1166: the documents are of `list`, `behind`, and `packs`. No result yet: the host runs the script in its next live window. |

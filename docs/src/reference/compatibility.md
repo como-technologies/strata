@@ -1279,6 +1279,22 @@ field, a value, an input, or an option is in the sections above.
   - The UI has the screens `:registries` and `:packs` too.
     `strata tui --print` takes a screen as `:` takes it, such as
     `':packs NAME'`.
+- **The terminal UI judges each read as its command does. Only the key `R` asks
+  the repave question.** See
+  [The reads and the questions](../commands/tui.md#the-reads-and-the-questions).
+  - `strata tui --print` exits `2` when a command of the screen exits `2` on its
+    document. So a `consumers` document with no consumer and a cluster that
+    strata could not read fails now. A row with an error no longer fails when
+    its command exits `0` or `1`, such as a cluster that `list` could not read.
+  - A glob that matches no file makes no read fail. Before, `--print :clusters`
+    exited `2`, with `matched no files` for each cluster.
+  - `--print :clusters --json` no longer writes the documents of
+    `compare RECORD cluster:NAME --repave`. Enter on a cluster no longer asks
+    Palette that question: the key `R` asks it.
+  - Each screen reads `behind` with `--no-impact`, so `--print SCREEN --json`
+    writes `behind ... --no-impact`. On the detail of a profile version, the
+    key `a` asks `behind GLOB` for the impact of each move.
+  - The header names the read that failed, as the status line does.
 - **`strata consumers pack:<name>@<version>` gives the profile versions that pin
   the pack version, and the consumers of each one.** See
   [Where a pack version runs](../commands/consumers.md#where-a-pack-version-runs).

@@ -162,8 +162,11 @@ mod tests {
     use strata::diff::DIFF_SCHEMA;
     use strata::ops::LIST_SCHEMA;
 
-    use super::{CLUSTER_DOCUMENTS, DOCUMENTS, PACK_SCREENS, PROFILE_DOCUMENTS, run};
+    use super::{CLUSTER_DOCUMENTS, DEV, DOCUMENTS, PACK_SCREENS, PROFILE_DOCUMENTS, SEARCH, run};
     use crate::book::{Mode, Runner, built_examples};
+    use crate::common_palette::{EDGE_HOST_SEARCH, cluster_route};
+    use crate::palette::route_path;
+    use crate::tenant::{CLUSTER_SEARCH_PATH, PROFILE_SEARCH_PATH, file_route};
 
     /// The times that differ between two runs of one command. They are the time of the document,
     /// of the check of a record, and of the read of the live side of a diff. The record side of a
@@ -308,33 +311,41 @@ mod tests {
         let documents = screen["documents"].as_array().unwrap().clone();
         let mut commands = BTreeSet::new();
         for document in &documents {
-            let args: Vec<&str> = document["args"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|a| a.as_str().unwrap())
-                .collect();
-            let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
-            let command = format!("strata {}", quoted.join(" "));
-            let (code, out, err) = r.run(&command, false);
+            let (code, command) = same_document(r, document);
             // exit 1 is a drift, a newer version, another release, a consumer, or a change, and the
-            // command writes its document. The screen exits 0, so no row is an error, and no
-            // command exits 2.
-            assert!(code < 2, "{command}: exit {code}: {err}");
-            let mut want: Value = serde_json::from_str(&out)
-                .unwrap_or_else(|e| panic!("{command}: exit {code}, no document ({e}): {err}"));
-            let mut got = document["document"].clone();
-            without_times(&mut want);
-            without_times(&mut got);
-            assert_eq!(got, want, "{command}");
-            let who = if args.contains(&"--who") {
-                " --who"
-            } else {
-                ""
-            };
-            commands.insert(format!("{}{who}", args[0]));
+            // command writes its document. The screen exits 0, so no command exits 2.
+            assert!(code < 2, "{command}: exit {code}");
+            commands.insert(command);
         }
         (documents, commands)
+    }
+
+    /// The exit code and the name of the command of `document` on the tenant of `r`. `document` is
+    /// a document of `strata tui --print SCREEN --json`. The function makes sure that the `--json`
+    /// of the command equals the document, apart from the times. The name has ` --who` for a
+    /// `verify --who`.
+    fn same_document(r: &Runner, document: &Value) -> (i32, String) {
+        let args: Vec<&str> = document["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
+        let command = format!("strata {}", quoted.join(" "));
+        let (code, out, err) = r.run(&command, false);
+        let mut want: Value = serde_json::from_str(&out)
+            .unwrap_or_else(|e| panic!("{command}: exit {code}, no document ({e}): {err}"));
+        let mut got = document["document"].clone();
+        without_times(&mut want);
+        without_times(&mut got);
+        assert_eq!(got, want, "{command}");
+        let who = if args.contains(&"--who") {
+            " --who"
+        } else {
+            ""
+        };
+        (code, format!("{}{who}", args[0]))
     }
 
     /// Each document of the screen `:records` and of its rows equals the `--json` of its command on
@@ -419,14 +430,22 @@ mod tests {
 
     /// Each document of the screen `:clusters` and of its rows equals the `--json` of its command
     /// on the stand-in, apart from the times. The screen is a `list`. A cluster adds the update that
-    /// waits, a compare of each record that names it, and `--repave` for a move to a newer version.
-    /// A saved tag filter adds the clusters that it selects.
+    /// waits, and a compare of each record that names it. A saved tag filter adds the clusters that
+    /// it selects. No document asks Palette a question: only the key `R` asks `--repave`.
     ///
     /// The test needs the examples and the binaries, as the test of `:records` does.
     #[test]
     #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
     fn each_document_of_the_screen_clusters_is_the_json_of_its_command_on_the_stand_in() {
         let (documents, _) = same_documents(&chapter(), CLUSTER_DOCUMENTS);
+        assert!(
+            documents.iter().all(|d| d["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a != "--repave")),
+            "the move of search to 1.1.1 asks Palette nothing before R"
+        );
         let documents: Vec<&Value> = documents.iter().map(|d| &d["document"]).collect();
         let schemas: BTreeSet<&str> = documents
             .iter()
@@ -434,15 +453,108 @@ mod tests {
             .collect();
         assert_eq!(schemas, BTreeSet::from([DIFF_SCHEMA, LIST_SCHEMA]));
         assert!(
-            documents
-                .iter()
-                .any(|d| d["paletteRepave"]["required"] == true),
-            "the move of search to 1.1.1 asks Palette, and Palette says repave"
+            documents.iter().all(|d| d["paletteRepave"].is_null()),
+            "no document holds an answer of Palette to --repave"
         );
         assert!(
             documents.iter().any(|d| d["queryFilter"].is_object()),
             "the saved tag filter reads the clusters that it selects"
         );
+    }
+
+    /// The searches that strata sends as a `POST`. Each one reads a list, and changes nothing.
+    const SEARCHES: [&str; 3] = [
+        CLUSTER_SEARCH_PATH,
+        PROFILE_SEARCH_PATH,
+        route_path(EDGE_HOST_SEARCH),
+    ];
+
+    /// True when `request`, a line `METHOD TARGET` of the log of the stand-in, only reads: a `GET`,
+    /// or the `POST` of a search.
+    fn reads_only(request: &str) -> bool {
+        match request.split_once(' ') {
+            Some(("GET", _)) => true,
+            Some(("POST", target)) => SEARCHES.contains(&route_path(target)),
+            _ => false,
+        }
+    }
+
+    /// Enter on each row of each screen asks Palette no question: each request of the UI is a
+    /// `GET`, or the `POST` of a search. `--print SCREEN --json` makes the reads of each row, as
+    /// Enter on each row makes them. The stand-in logs each request.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn enter_on_each_screen_sends_no_post_but_a_search_on_the_stand_in() {
+        let r = chapter();
+        let tables = [DOCUMENTS, PROFILE_DOCUMENTS, CLUSTER_DOCUMENTS].map(str::to_string);
+        let packs = PACK_SCREENS.map(|(_, screen)| format!("strata tui --print {screen} --json"));
+        for print in tables.iter().chain(&packs) {
+            let before = r.requests().len();
+            let (code, _, err) = r.run(print, false);
+            assert_eq!(code, 0, "{print}: {err}");
+            let sent = r.requests()[before..].to_vec();
+            assert!(!sent.is_empty(), "{print} sent no request");
+            let asked: Vec<&String> = sent.iter().filter(|line| !reads_only(line)).collect();
+            assert!(asked.is_empty(), "{print}: {asked:#?}");
+        }
+    }
+
+    /// A glob that matches no file makes no read of the screen `:clusters` fail. The screen reads
+    /// the update that waits for each cluster, and no compare of a record. Each document equals the
+    /// `--json` of its command on the stand-in, apart from the times.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn a_glob_with_no_record_is_no_failed_read_of_the_screen_clusters_on_the_stand_in() {
+        let print = format!("{CLUSTER_DOCUMENTS} --records 'none/*.json'");
+        let (documents, _) = same_documents(&chapter(), &print);
+        let schemas: BTreeSet<&str> = documents
+            .iter()
+            .map(|d| d["document"]["schema"].as_str().unwrap())
+            .collect();
+        assert_eq!(schemas, BTreeSet::from([DIFF_SCHEMA, LIST_SCHEMA]));
+        // each compare is the one of the update that waits for a cluster
+        for document in documents
+            .iter()
+            .filter(|d| d["document"]["schema"] == DIFF_SCHEMA)
+        {
+            let args = document["args"].as_array().unwrap();
+            assert!(args[2].as_str().unwrap().ends_with("@pending"), "{args:?}");
+        }
+    }
+
+    /// A document of `consumers` that counts a cluster that strata could not read, and no consumer,
+    /// fails the screen `:profiles` as `strata consumers` fails. Palette refuses the document of
+    /// `search`, so strata cannot read it for the version that nobody published. `--print` exits 2
+    /// and names the read, and `strata consumers` exits 2 with the same document.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn a_cluster_that_consumers_could_not_read_fails_the_screen_profiles_as_consumers_exits_2() {
+        let mut r = chapter();
+        r.tenant(|t| t.forbid(DEV, &file_route(&cluster_route(SEARCH))));
+        let (code, out, err) = r.run(PROFILE_DOCUMENTS, false);
+        assert_eq!(code, 2, "{err}");
+        let screen: Value = serde_json::from_str(&out).unwrap();
+        let unknown: Vec<&Value> = screen["documents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["document"]["count"] == 0 && d["document"]["clustersRead"]["unread"] == 1)
+            .collect();
+        assert_eq!(unknown.len(), 1, "{out}");
+        let uid = unknown[0]["document"]["profile"]["uid"].as_str().unwrap();
+        let line = format!("consumers of {uid}: strata could not read 1 cluster");
+        let lines: Vec<&str> = err.lines().filter(|l| l.contains("consumers of")).collect();
+        assert!(
+            matches!(lines.as_slice(), [only] if only.ends_with(&line)),
+            "{err}"
+        );
+        assert_eq!(same_document(&r, unknown[0]), (2, "consumers".to_string()));
     }
 
     /// Each document of the screens `:registries` and `:packs`, and of their rows, equals the

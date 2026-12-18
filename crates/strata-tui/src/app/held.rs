@@ -24,8 +24,8 @@ pub enum Held {
 
 impl Held {
     /// Each failure of the read, in order. A read that gave no document has one failure. A read
-    /// that gave its documents has the failure of each row of them that is an error. Empty while
-    /// the read runs, and for a read that works.
+    /// that gave its documents fails as its command exits: see [`Typed::failures`]. Empty while the
+    /// read runs, and for a read that works.
     pub(super) fn failures(&self) -> Vec<Failure> {
         match self {
             Held::Waiting => Vec::new(),
@@ -65,25 +65,60 @@ pub enum Typed {
     PackConsumers(Box<PackConsumersReport>),
 }
 
+/// The exit status of a command of strata that could not make a read, so that its answer can miss
+/// a part.
+const INCOMPLETE: u8 = 2;
+
+/// The words of a document whose command exits 2, when no part of it gives an error.
+pub const NO_ERROR_GIVEN: &str = "the document says that a read failed, and gives no error";
+
 impl Typed {
-    /// The failure of each row that strata could not check, in the order of the rows. Such a row
-    /// is a record of `verify`, or the audit log of `--who`. It is also a pin or a profile version
-    /// of `behind`, or a project of `same-release`. It is also a kind, a cluster, or a profile
-    /// version of `list`, or a consumer or a search of `consumers`. For a pack version, it is a
-    /// profile version that strata could not read. It is also a consumer or a search of the
-    /// `consumers` of each profile version. A document of `compare` or of `packs` has no such row.
+    /// The failures of the documents, when the command of one of them exits 2 on it: each part
+    /// that makes it exit 2, in order. Empty when each command exits 0 or 1.
+    ///
+    /// The rule is the exit of the command, so the UI judges a read as the command does. A
+    /// document that says with a count that a read failed, and gives no error, fails with
+    /// [`NO_ERROR_GIVEN`].
     pub(super) fn failures(&self) -> Vec<Failure> {
+        if !self.incomplete() {
+            return Vec::new();
+        }
+        let failures = self.errors();
+        if failures.is_empty() {
+            return vec![Failure {
+                words: NO_ERROR_GIVEN.to_string(),
+                refusal: None,
+            }];
+        }
+        failures
+    }
+
+    /// True when the command of a document exits 2 on it. `packs` and `compare` exit 2 only when
+    /// they give no document.
+    fn incomplete(&self) -> bool {
+        match self {
+            Typed::Verify(summary) => summary.exit_code() == INCOMPLETE,
+            Typed::Behind(report) => report.exit_code() == INCOMPLETE,
+            Typed::Chains(chains) => chains.iter().any(|c| c.exit_code() == INCOMPLETE),
+            Typed::List(listing) => listing.exit_code() == INCOMPLETE,
+            Typed::Consumers(report) => report.exit_code() == INCOMPLETE,
+            Typed::PackConsumers(report) => report.exit_code() == INCOMPLETE,
+            Typed::Packs(_) | Typed::Diffs(_) => false,
+        }
+    }
+
+    /// The failure of each part that can make the command exit 2, in the order of the documents.
+    /// Such a part is a record of `verify`, or a pin or a profile version of `behind`. It is also
+    /// a project or a version of a label of `same-release`, or a kind of `list`. For `consumers`,
+    /// it is a reading: see [`consumers::failures`]. For a pack version, it is a profile version
+    /// whose `consumers` exits 2, or that strata could not read.
+    fn errors(&self) -> Vec<Failure> {
         match self {
             Typed::Verify(summary) => summary
                 .records
                 .iter()
-                .filter_map(|record| {
-                    if let Some(error) = &record.error {
-                        return Some(Failure::of_document(error));
-                    }
-                    let verify = record.diff.as_ref().and_then(|d| d.verify.as_ref())?;
-                    verify.who_error.as_deref().map(Failure::of_reason)
-                })
+                .filter_map(|r| r.error.as_ref())
+                .map(Failure::of_document)
                 .collect(),
             Typed::Behind(report) => report
                 .pins
@@ -94,32 +129,19 @@ impl Typed {
                 .collect(),
             Typed::Chains(chains) => chains
                 .iter()
-                .flat_map(|c| &c.unread)
-                .map(|u| Failure::of_document(&u.error))
-                .collect(),
-            Typed::List(listing) => listing
-                .errors
-                .values()
-                .chain(
-                    listing
-                        .clusters
-                        .iter()
-                        .flatten()
-                        .filter_map(|c| c.error.as_ref()),
-                )
-                .chain(
-                    listing
-                        .profiles
-                        .iter()
-                        .flatten()
-                        .filter_map(|p| p.error.as_ref()),
-                )
+                .flat_map(|c| {
+                    let labels = c.labels.iter().flatten().flat_map(|l| &l.versions);
+                    let unread = c.unread.iter().map(|u| &u.error);
+                    unread.chain(labels.filter_map(|v| v.error.as_ref()))
+                })
                 .map(Failure::of_document)
                 .collect(),
+            Typed::List(listing) => listing.errors.values().map(Failure::of_document).collect(),
             Typed::Consumers(report) => consumers::failures(report),
             Typed::PackConsumers(report) => report
                 .profiles
                 .iter()
+                .filter(|p| p.exit_code() == INCOMPLETE)
                 .flat_map(|p| {
                     let error = p.error.iter().map(Failure::of_document);
                     error.chain(p.consumers.iter().flat_map(consumers::failures))
@@ -135,7 +157,9 @@ impl Typed {
 pub(super) fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failure> {
     let typed = match read {
         Read::Records | Read::Who(_) => Typed::Verify(Box::new(one(&documents)?)),
-        Read::Behind(_) | Read::BehindAll => Typed::Behind(Box::new(one(&documents)?)),
+        Read::Behind(_) | Read::BehindAll | Read::Impact => {
+            Typed::Behind(Box::new(one(&documents)?))
+        }
         Read::Profiles | Read::Clusters | Read::Selects(_) | Read::Registries => {
             Typed::List(Box::new(one(&documents)?))
         }
@@ -143,7 +167,7 @@ pub(super) fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failur
         Read::Packs { .. } => Typed::Packs(Box::new(one(&documents)?)),
         Read::PackConsumers(_) => Typed::PackConsumers(Box::new(one(&documents)?)),
         Read::SameRelease(_) => Typed::Chains(each(&documents)?),
-        Read::Compare(..) | Read::Releases(_) => Typed::Diffs(each(&documents)?),
+        Read::Compare(..) | Read::Releases(_) | Read::Repave(_) => Typed::Diffs(each(&documents)?),
     };
     Ok(Got { documents, typed })
 }
@@ -176,6 +200,14 @@ fn of_document<T: DeserializeOwned>(document: &serde_json::Value) -> Result<T, F
 pub(super) fn listing_of(got: &Got) -> Option<&Listing> {
     match &got.typed {
         Typed::List(l) => Some(l),
+        _ => None,
+    }
+}
+
+/// The document of `behind` in `got`.
+pub(super) fn behind_of(got: &Got) -> Option<&BehindReport> {
+    match &got.typed {
+        Typed::Behind(b) => Some(b),
         _ => None,
     }
 }

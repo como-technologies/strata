@@ -19,6 +19,7 @@ use strata::ops::{
 };
 use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
+use strata::snapshot::Snapshot;
 use strata::term::progress::Progress;
 use strata::timestamp::now_utc;
 
@@ -32,7 +33,8 @@ pub enum Read {
     Records,
     /// `verify RECORD --who --summary`: who changed the version of one record.
     Who(String),
-    /// `behind RECORD`: the newer versions of the packs and of the profile of one record.
+    /// `behind RECORD --no-impact`: the newer versions of the packs and of the profile of one
+    /// record. It compares no move and asks Palette nothing.
     Behind(String),
     /// `same-release RECORD OTHER` for each other record of the glob: the records that are one
     /// release with it.
@@ -40,10 +42,13 @@ pub enum Read {
     /// `list profiles --detail`: each profile version in the scope, with its packs and the registry
     /// of each pack. The screen `:profiles`, and the packs that `:packs` lists.
     Profiles,
-    /// `behind GLOB`: each pin and each profile version that the records of the glob hold, against
-    /// its newer versions. A row of `:profiles` shows the part of its version, and `:packs` lists
-    /// the packs of the pins.
+    /// `behind GLOB --no-impact`: each pin and each profile version that the records of the glob
+    /// hold, against its newer versions. A row of `:profiles` shows the part of its version, and
+    /// `:packs` lists the packs of the pins. It compares no move and asks Palette nothing.
     BehindAll,
+    /// `behind GLOB`: the same, with the impact of each move. It asks Palette about the move of
+    /// each pin that is behind. Only the key `a` on a profile version asks it.
+    Impact,
     /// `consumers UID`: what uses the profile version of the uid.
     Consumers(String),
     /// `list clusters filters --detail`: each cluster of the scope with the profiles that it runs,
@@ -52,9 +57,12 @@ pub enum Read {
     /// `compare A B`: what changed between two refs, such as a cluster and the update that waits
     /// for it, or two versions of a pack.
     Compare(String, String),
-    /// `compare RECORD cluster:NAME` for each record of the glob that names the cluster. For a move
-    /// to a newer version, `compare RECORD cluster:NAME --repave` follows it.
+    /// `compare RECORD cluster:NAME` for each record of the glob that names the cluster.
     Releases(Cluster),
+    /// `compare RECORD cluster:NAME --repave` for each record of the glob that moves the cluster to
+    /// a newer version. It asks the validate route of the cluster a question, and only the key `R`
+    /// asks it.
+    Repave(Cluster),
     /// `list clusters --filter NAME`: the clusters that a saved tag filter selects.
     Selects(String),
     /// `list registries`: each registry in the scope. The screen `:registries`.
@@ -69,6 +77,32 @@ pub enum Read {
     },
     /// `consumers REF` for the pack ref `REF`: where the pack version runs.
     PackConsumers(String),
+}
+
+impl Read {
+    /// True when the read reads the records of the glob: `verify GLOB`, `behind GLOB`,
+    /// `same-release`, and the compares of the records that name a cluster. A session with no
+    /// record makes no such read, because it can only fail.
+    pub fn of_glob(&self) -> bool {
+        matches!(
+            self,
+            Read::Records
+                | Read::BehindAll
+                | Read::Impact
+                | Read::SameRelease(_)
+                | Read::Releases(_)
+                | Read::Repave(_)
+        )
+    }
+}
+
+/// What a read of `behind` compares, and what it asks Palette.
+#[derive(Debug, Clone, Copy)]
+enum Moves {
+    /// `--no-impact`: the newer versions alone, as the cycles of the observer read them.
+    Listed,
+    /// The impact of each move, and the question to Palette about the move of each pin.
+    Compared,
 }
 
 /// The document of one command of strata, and the arguments of `strata` that print it.
@@ -152,16 +186,18 @@ impl Reader {
         let answer = match read {
             Read::Records => self.verify(&self.settings.records.clone(), false),
             Read::Who(path) => self.verify(path, true),
-            Read::Behind(path) => self.behind(path),
+            Read::Behind(path) => self.behind(path, Moves::Listed),
             Read::SameRelease(path) => self.same_release(path),
             Read::Profiles => self.list(&[ListKind::Profiles], true, None),
-            Read::BehindAll => self.behind(&self.settings.records.clone()),
+            Read::BehindAll => self.behind(&self.settings.records.clone(), Moves::Listed),
+            Read::Impact => self.behind(&self.settings.records.clone(), Moves::Compared),
             Read::Consumers(uid) => self.consumers(uid),
             Read::Clusters => self.list(&clusters::KINDS, true, None),
             Read::Compare(a, b) => self
                 .compare(a, b, false)
                 .map(|(document, _)| vec![document]),
             Read::Releases(cluster) => self.releases(cluster),
+            Read::Repave(cluster) => self.repave(cluster),
             Read::Selects(filter) => self.list(&[ListKind::Clusters], false, Some(filter)),
             Read::Registries => self.list(&[ListKind::Registries], false, None),
             Read::Packs { name, registry } => self.packs(name, registry.as_deref()),
@@ -234,14 +270,14 @@ impl Reader {
         Ok(vec![document(self.settings.args(head), &text)?])
     }
 
-    /// `behind PATH`, with the impact of each move.
-    fn behind(&mut self, path: &str) -> Result<Vec<Document>> {
+    /// `behind PATH`, and the flag of `moves`: what it compares and asks Palette.
+    fn behind(&mut self, path: &str, moves: Moves) -> Result<Vec<Document>> {
         let paths = ops::expand_records(&[path.to_string()])?;
         let project = self.project()?;
         let report = ops::behind(
             &paths,
             &BehindOptions {
-                impact: true,
+                impact: !matches!(moves, Moves::Listed),
                 ..BehindOptions::default()
             },
             |scope| connect(scope.or(project.as_deref())),
@@ -249,10 +285,11 @@ impl Reader {
             &Progress::silent(),
         )?;
         let text = JsonRenderer { compact: false }.render_behind(&report, false)?;
-        Ok(vec![document(
-            self.settings.args(&["behind", path]),
-            &text,
-        )?])
+        let mut head = vec!["behind", path];
+        if let Moves::Listed = moves {
+            head.push("--no-impact");
+        }
+        Ok(vec![document(self.settings.args(&head), &text)?])
     }
 
     /// `consumers UID`. A uid names one version, and a name with a version can name two: one of
@@ -387,25 +424,44 @@ impl Reader {
     }
 
     /// `compare RECORD cluster:NAME` for each record of the glob that names `cluster`, in the
-    /// order of the glob. A move to a newer version adds `compare RECORD cluster:NAME --repave`
-    /// after it.
+    /// order of the glob.
     fn releases(&mut self, cluster: &Cluster) -> Result<Vec<Document>> {
-        let now = now_utc();
         let reference = cluster.reference();
         let mut documents = Vec::new();
-        for path in self.settings.paths()? {
-            let path = path.display().to_string();
-            let record = record(&path, &now)?;
-            if !cluster.named_by(&record) {
-                continue;
-            }
-            let (document, diff) = self.compare(&path, &reference, false)?;
-            documents.push(document);
+        for (path, _) in self.naming(cluster)? {
+            documents.push(self.compare(&path, &reference, false)?.0);
+        }
+        Ok(documents)
+    }
+
+    /// `compare RECORD cluster:NAME --repave` for each record of the glob that moves `cluster` to a
+    /// newer version, in the order of the glob. The compare of each record gives the
+    /// move first, as [`Reader::releases`] reads it.
+    fn repave(&mut self, cluster: &Cluster) -> Result<Vec<Document>> {
+        let reference = cluster.reference();
+        let mut documents = Vec::new();
+        for (path, record) in self.naming(cluster)? {
+            let (_, diff) = self.compare(&path, &reference, false)?;
             if clusters::asks_repave(&record, &diff) {
                 documents.push(self.compare(&path, &reference, true)?.0);
             }
         }
         Ok(documents)
+    }
+
+    /// The path and the record of each record of the glob that names `cluster`, in the order of
+    /// the glob.
+    fn naming(&self, cluster: &Cluster) -> Result<Vec<(String, Snapshot)>> {
+        let now = now_utc();
+        let mut named = Vec::new();
+        for path in self.settings.paths()? {
+            let path = path.display().to_string();
+            let record = record(&path, &now)?;
+            if cluster.named_by(&record) {
+                named.push((path, record));
+            }
+        }
+        Ok(named)
     }
 
     /// `packs NAME`, with `--registry REGISTRY` when `registry` names one.
@@ -449,7 +505,7 @@ impl Reader {
 }
 
 /// The record of the file `path`, as `same-release` reads a ref of a file. A file sends no request.
-fn record(path: &str, now: &str) -> Result<strata::snapshot::Snapshot> {
+fn record(path: &str, now: &str) -> Result<Snapshot> {
     ops::snapshot_for(
         &Ref::parse(path),
         &SnapshotOptions::default(),

@@ -53,3 +53,19 @@ pub(crate) fn part_lines<T: ?Sized>(
         Part::Failed(failure) => vec![Line::Failed(failure.words.clone())],
     }
 }
+
+/// The words of a session whose glob holds no record file.
+pub const NO_RECORD: &str = "the glob holds no record";
+
+/// The line of a part that reads the records of the glob, in a session with no record. It gives the
+/// command that writes a record of `reference`.
+pub(crate) fn no_record(reference: &str) -> Line {
+    Line::Text(format!(
+        "{NO_RECORD}: strata snapshot {reference} -o FILE writes one"
+    ))
+}
+
+/// The line of a part that a key asks Palette for, before the key `key` asks it.
+pub(crate) fn not_asked(key: char) -> Line {
+    Line::Text(format!("not asked: {key} asks Palette"))
+}

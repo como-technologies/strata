@@ -15,18 +15,23 @@ use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
 use strata::api::codes::Denial;
 use strata::api::{KeyRoles, RawProfile};
+use strata::closed_set::ClosedSet;
 use strata::diff::{Full, PaletteRepave, PaletteRepaveReason};
 use strata::error::unread_reason;
-use strata::ops::{BEHIND_SCHEMA, CONSUMERS_SCHEMA, LIST_SCHEMA, VERIFY_SUMMARY_SCHEMA};
+use strata::ops::{
+    BEHIND_SCHEMA, BehindReport, CONSUMERS_SCHEMA, ConsumersReport, LIST_SCHEMA, Listing,
+    RecordStatus, VERIFY_SUMMARY_SCHEMA,
+};
 use strata::render::{JsonRenderer, Renderer};
 use strata::snapshot::{ClusterSource, Snapshot};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
-use strata_tui::app::{App, Header, KEYS, READING_AGAIN, Roles, View};
-use strata_tui::clusters::{self, UPDATE_WAITS};
+use strata_tui::app::{App, Header, KEYS, NO_ERROR_GIVEN, READING_AGAIN, Roles, View};
+use strata_tui::clusters::{self, REPAVE_QUESTION, UPDATE_WAITS};
 use strata_tui::detail::READING;
 use strata_tui::draw::{self, lines_of};
 use strata_tui::failure::Failure;
+use strata_tui::profiles::IMPACT_QUESTION;
 use strata_tui::read::{Document, Read, Settings};
 use strata_tui::records::{COLUMNS, Finding};
 use strata_tui::screen::Screen;
@@ -107,14 +112,30 @@ fn row(path: &str, status: &str, error: Option<Value>) -> Value {
     row
 }
 
-/// The document of `verify` with `rows`.
+/// The document of `verify` with `rows`. The counts and the status come from the rows, as
+/// `verify` gives them.
 fn summary(rows: Vec<Value>) -> Vec<Document> {
+    let count = |status: RecordStatus| {
+        rows.iter()
+            .filter(|r| r["status"] == status.as_str())
+            .count()
+    };
+    let status = [RecordStatus::Error, RecordStatus::Drifted]
+        .into_iter()
+        .find(|s| count(*s) > 0)
+        .unwrap_or(RecordStatus::Unchanged);
     let document = json!({
         "schema": VERIFY_SUMMARY_SCHEMA,
         "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
         "generatedAt": "2026-09-17T09:30:00Z",
         "legend": {"status": {}},
-        "summary": {"records": rows.len(), "unchanged": 0, "drifted": 0, "errors": 0, "status": "unchanged"},
+        "summary": {
+            "records": rows.len(),
+            "unchanged": count(RecordStatus::Unchanged),
+            "drifted": count(RecordStatus::Drifted),
+            "errors": count(RecordStatus::Error),
+            "status": status.as_str(),
+        },
         "records": rows,
     });
     vec![Document {
@@ -216,17 +237,20 @@ fn a_document_whose_rows_are_errors_is_a_read_that_failed_in_the_header_and_on_t
     app.answer(Read::Records, Ok(summary(rows)));
     let text = drawn(&app);
     let head = text.lines().next().unwrap();
-    assert!(head.contains("key: a read failed: no key"), "{head}");
-    assert!(!text.contains("each read works"), "{text}");
     let line = format!("{}: no key", Screen::Records.command());
+    assert!(
+        head.contains(&format!("key: a read failed: {line}")),
+        "{head}"
+    );
+    assert!(!text.contains("each read works"), "{text}");
     assert_eq!(app.status_line(), line);
-    assert_eq!(app.failures(), [line]);
+    assert_eq!(app.failures(), std::slice::from_ref(&line));
 
     // a read that works later keeps the failure in the header, and a refusal of the key replaces it
     let dev = path(dir.path(), "dev.json");
     let unchanged = row(&dev, "unchanged", None);
     app.answer(Read::Who(dev.clone()), Ok(summary(vec![unchanged])));
-    assert!(drawn(&app).contains("key: a read failed: no key"));
+    assert!(drawn(&app).contains(&format!("key: a read failed: {line}")));
     let prod = path(dir.path(), "prod.json");
     let refused = row(&prod, "error", Some(denied_document()));
     app.answer(Read::Who(prod.clone()), Ok(summary(vec![refused])));
@@ -588,6 +612,26 @@ fn consumers(uid: &str, failed: Option<Value>) -> Vec<Document> {
     )
 }
 
+/// The document of `consumers` for the version `uid` with no consumer, and `read`, what the read
+/// of the clusters found.
+fn no_consumer(uid: &str, read: Value) -> Vec<Document> {
+    strata_document(
+        CONSUMERS_SCHEMA,
+        json!({
+            "profile": {"uid": uid, "name": "aws-stack", "version": "1.0.0"},
+            "count": 0,
+            "consumers": [],
+            "clustersRead": read,
+        }),
+    )
+}
+
+/// The exit code of `strata consumers` for the one document of `documents`.
+fn consumers_exit(documents: &[Document]) -> u8 {
+    let report: ConsumersReport = serde_json::from_value(documents[0].document.clone()).unwrap();
+    report.exit_code()
+}
+
 /// The UI on `:profiles` with the records of the folder of [`records`], and the answer of `list`:
 /// the versions 1.0.0 and 1.1.0.
 fn profiles_answered() -> (tempfile::TempDir, App) {
@@ -690,6 +734,65 @@ fn a_glob_with_no_record_asks_for_no_behind_and_the_row_says_so() {
         "{}",
         drawn(&app)
     );
+    press(&mut app, &[KeyCode::Char('a')]);
+    assert_eq!(app.take_wanted(), Vec::<Read>::new());
+    assert_eq!(
+        app.status_line(),
+        "the glob holds no record: a asks Palette no question"
+    );
+}
+
+#[test]
+fn a_on_a_version_asks_palette_the_impact_of_each_move_and_enter_asks_no_question() {
+    let (dir, mut app) = profiles_answered();
+    press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(
+        app.take_wanted(),
+        [Read::BehindAll, Read::Consumers(OLD.to_string())],
+        "Enter reads behind with no impact"
+    );
+    let glob = format!("{}/*.json", dir.path().display());
+    let command = profiles::impact_command(&glob);
+    let text = drawn(&app);
+    assert!(
+        text.contains(&format!(
+            "newer versions: strata behind '{glob}' --no-impact"
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("{IMPACT_QUESTION} a asks Palette: {command}")),
+        "{text}"
+    );
+    assert!(text.contains("not asked: a asks Palette"), "{text}");
+
+    // a asks the question, and the status line names it
+    press(&mut app, &[KeyCode::Char('a')]);
+    assert_eq!(app.take_wanted(), [Read::Impact]);
+    assert_eq!(
+        app.status_line(),
+        format!("a asks Palette: {IMPACT_QUESTION} {command}")
+    );
+    let impact = strata_document(
+        BEHIND_SCHEMA,
+        json!({
+            "records": [], "pins": [],
+            "profiles": [{"name": "aws-stack", "version": "1.0.0", "uid": OLD, "pinnedBy": [],
+                "newer": [{"version": "1.1.0", "uid": NEW}], "behind": true,
+                "bump": {"to": "1.1.0", "impact": "repave", "flags": []}}],
+            "summary": {"pins": 0, "behind": 0, "floating": 0, "errors": 0, "arrived": 0},
+        }),
+    );
+    app.answer(Read::Impact, Ok(impact));
+    assert!(
+        drawn(&app).contains("  bump to 1.1.0: impact repave"),
+        "{}",
+        drawn(&app)
+    );
+
+    // a on the table asks nothing
+    press(&mut app, &[KeyCode::Esc, KeyCode::Char('a')]);
+    assert_eq!(app.take_wanted(), Vec::<Read>::new());
 }
 
 #[test]
@@ -737,13 +840,15 @@ fn print_json_of_profiles_gives_list_then_behind_then_the_consumers_of_each_row_
 }
 
 #[test]
-fn a_version_or_a_search_that_strata_could_not_read_is_a_read_that_failed() {
+fn a_version_or_a_search_that_strata_could_not_read_gives_its_code_and_fails_as_its_command_exits()
+{
     let (_dir, settings) = records();
     let mut app = app_on(&settings, Screen::Profiles);
     let versions = vec![
         listed("1.0.0", OLD, Some(denied_document())),
         listed("1.1.0", NEW, None),
     ];
+    // `strata list` exits 0 when it reads each kind, also when it could not read one version
     app.answer(Read::Profiles, Ok(listing(versions)));
     let row = drawn(&app)
         .lines()
@@ -751,22 +856,98 @@ fn a_version_or_a_search_that_strata_could_not_read_is_a_read_that_failed() {
         .unwrap()
         .to_string();
     assert!(row.contains(&denied_code()), "{row}");
+    assert_eq!(app.failures(), Vec::<String>::new());
+
+    // `strata consumers` exits 1 when a cluster uses the version, whatever else failed
+    let used = consumers(NEW, Some(denied_document()));
+    assert_eq!(consumers_exit(&used), 1);
+    app.answer(Read::Consumers(NEW.to_string()), Ok(used));
+    assert_eq!(app.failures(), Vec::<String>::new());
     assert!(
-        app.status_line()
-            .starts_with(&format!(":profiles: {}", denied_code())),
+        drawn(&app).contains("key: each read works"),
         "{}",
-        app.status_line()
+        drawn(&app)
     );
-    app.answer(
-        Read::Consumers(NEW.to_string()),
-        Ok(consumers(NEW, Some(denied_document()))),
+
+    // it exits 2 when it found no consumer and a search failed: a consumer can be missing
+    let unknown = no_consumer(
+        OLD,
+        json!({"read": 0, "unread": 0, "error": denied_document()}),
     );
+    assert_eq!(consumers_exit(&unknown), 2);
+    app.answer(Read::Consumers(OLD.to_string()), Ok(unknown));
     let failures = app.failures();
-    assert_eq!(failures.len(), 2, "{failures:?}");
     assert!(
-        failures[1].starts_with(&format!("consumers of {NEW}: {}", denied_code())),
+        matches!(failures.as_slice(), [line] if line.starts_with(&format!("consumers of {OLD}: {}", denied_code()))),
         "{failures:?}"
     );
+    assert!(
+        drawn(&app).contains("key: Palette refused 'audit.list' (HTTP 403 AccessDenied)"),
+        "{}",
+        drawn(&app)
+    );
+}
+
+#[test]
+fn a_consumers_document_that_counts_a_cluster_that_strata_could_not_read_fails_as_consumers_exits_2()
+ {
+    let (_dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Profiles);
+    app.answer(
+        Read::Profiles,
+        Ok(listing(vec![listed("1.0.0", OLD, None)])),
+    );
+    press(&mut app, &[KeyCode::Enter]);
+    // the search names two clusters, and strata could not read one: the document gives no error
+    let unread = no_consumer(OLD, json!({"read": 1, "unread": 1}));
+    assert_eq!(consumers_exit(&unread), 2);
+    app.answer(Read::Consumers(OLD.to_string()), Ok(unread));
+    let line = format!("consumers of {OLD}: strata could not read 1 cluster");
+    // the header names the read, in a terminal wide enough for the glob of the test
+    let wide = drawn_in(&app, 240);
+    let head = wide.lines().next().unwrap();
+    assert!(
+        head.contains(&format!("key: a read failed: {line}")),
+        "{head}"
+    );
+    let text = drawn(&app);
+    assert_eq!(app.status_line(), line);
+    // --print exits 2 when a read failed
+    assert_eq!(app.failures(), [line]);
+    for part in [
+        "no consumer found, and a reading failed",
+        "  strata could not read 1 cluster",
+    ] {
+        assert!(text.contains(part), "{part}:\n{text}");
+    }
+
+    // with a consumer, `consumers` exits 1, and the read works
+    let mut used = consumers(OLD, None);
+    used[0].document["clustersRead"] = json!({"read": 1, "unread": 1});
+    assert_eq!(consumers_exit(&used), 1);
+    let mut app = app_on(&settings, Screen::Profiles);
+    app.answer(Read::Consumers(OLD.to_string()), Ok(used));
+    assert_eq!(app.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_document_whose_command_exits_2_is_a_read_that_failed_also_with_no_error_in_it() {
+    let (dir, mut app) = answered();
+    let dev = path(dir.path(), "dev.json");
+    // `behind` counts a pin that it could not check, and the pin gives no error
+    let document = strata_document(
+        BEHIND_SCHEMA,
+        json!({
+            "records": [dev], "pins": [],
+            "summary": {"pins": 1, "behind": 0, "floating": 0, "errors": 1, "arrived": 0},
+        }),
+    );
+    let report: BehindReport = serde_json::from_value(document[0].document.clone()).unwrap();
+    assert_eq!(report.exit_code(), 2);
+    app.answer(Read::Behind(dev.clone()), Ok(document));
+    let line = format!("behind of {dev}: {NO_ERROR_GIVEN}");
+    assert_eq!(app.failures(), std::slice::from_ref(&line));
+    assert_eq!(app.status_line(), line);
 }
 
 // ---- the screen :clusters ----------------------------------------------------------------------
@@ -831,9 +1012,9 @@ fn aws_stack(version: &str, cluster: bool) -> Snapshot {
     snap
 }
 
-/// The documents of the records of payments. They are the compare of the record of aws-stack@1.1.2
-/// and the cluster, which runs 1.1.1, and the answer of Palette to `--repave`.
-fn releases(record: &str) -> Vec<Document> {
+/// The documents of the record of aws-stack@1.1.2 and of payments, which runs 1.1.1. They are
+/// the compare of the two, and the answer of Palette to `--repave` after `R`.
+fn releases(record: &str) -> (Vec<Document>, Vec<Document>) {
     let (a, b) = (aws_stack("1.1.2", false), aws_stack("1.1.1", true));
     let mut diff = strata::ops::compare(&a, &b, "2026-09-17T09:30:00Z");
     let compare = JsonRenderer { compact: false }
@@ -862,16 +1043,15 @@ fn releases(record: &str) -> Vec<Document> {
             .map(|a| a.to_string())
             .collect()
     };
-    vec![
-        Document {
-            args: args(&["--json"]),
-            document: serde_json::from_str(&compare).unwrap(),
-        },
-        Document {
-            args: args(&["--repave", "--json"]),
-            document: serde_json::from_str(&repave).unwrap(),
-        },
-    ]
+    let compares = vec![Document {
+        args: args(&["--json"]),
+        document: serde_json::from_str(&compare).unwrap(),
+    }];
+    let answers = vec![Document {
+        args: args(&["--repave", "--json"]),
+        document: serde_json::from_str(&repave).unwrap(),
+    }];
+    (compares, answers)
 }
 
 /// The line of `text` that holds `part`.
@@ -907,7 +1087,8 @@ fn the_screen_clusters_shows_each_cluster_with_its_profiles_and_each_saved_tag_f
 }
 
 #[test]
-fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it() {
+fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it_and_asks_no_question()
+ {
     let (dir, settings) = records();
     let mut app = app_on(&settings, Screen::Clusters);
     app.answer(Read::Clusters, Ok(cluster_screen()));
@@ -921,6 +1102,11 @@ fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it()
     let pending = Read::Compare(
         "cluster:payments".to_string(),
         "cluster:payments@pending".to_string(),
+    );
+    assert_eq!(
+        wanted.len(),
+        2,
+        "Enter asks Palette no question: {wanted:?}"
     );
     assert_eq!(wanted[0], pending);
     assert!(
@@ -937,9 +1123,10 @@ fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it()
     );
     assert!(text.contains(READING), "{text}");
 
-    // the records: the compare of a newer version, and the answer of Palette to --repave
+    // the records: the compare of a newer version, and no answer of Palette before R
     let record = path(dir.path(), "dev.json");
-    app.answer(wanted[1].clone(), Ok(releases(&record)));
+    let (compares, answers) = releases(&record);
+    app.answer(wanted[1].clone(), Ok(compares));
     let text = drawn(&app);
     // the two records hold no pack, so the content is the same, and the versions differ
     let compare = line_with(&text, "aws-stack@1.1.2 -> aws-stack@1.1.1");
@@ -947,10 +1134,32 @@ fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it()
         compare.contains(&record) && compare.contains("identical"),
         "{compare}"
     );
+    let command = clusters::repave_command("cluster:payments");
+    assert!(
+        text.contains(&format!("{REPAVE_QUESTION} R asks Palette: {command}")),
+        "{text}"
+    );
+    assert!(line_with(&text, "not asked").contains("R asks Palette"));
+    assert!(!text.contains("palette:"), "{text}");
+
+    // R asks the question, and the status line names it
+    press(&mut app, &[KeyCode::Char('R')]);
+    let asked = app.take_wanted();
+    assert!(
+        matches!(asked.as_slice(), [Read::Repave(c)] if c.name == "payments"),
+        "{asked:?}"
+    );
+    assert_eq!(
+        app.status_line(),
+        format!("R asks Palette: {REPAVE_QUESTION} {command}")
+    );
+    app.answer(asked[0].clone(), Ok(answers));
+    let text = drawn(&app);
     assert!(
         line_with(&text, "palette:").contains("repave: PackValuesUpdated kubernetes"),
         "{text}"
     );
+    assert!(line_with(&text, "palette:").contains(&record), "{text}");
 
     // the read of the update fails: the part and the status line give the error code
     app.answer(pending, Err(Failure::of_reason(&denied_reason())));
@@ -967,13 +1176,69 @@ fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it()
         text.lines().filter(|l| l.contains(&denied_code())).count() >= 2,
         "{text}"
     );
-    let order: Vec<&str> = app
-        .documents()
-        .iter()
-        .map(|d| d.document["schema"].as_str().unwrap())
-        .collect();
-    assert_eq!(order.len(), 3, "the screen, then the two of the records");
-    assert_eq!(order[0], LIST_SCHEMA);
+    let args: Vec<&[String]> = app.documents().iter().map(|d| d.args.as_slice()).collect();
+    assert_eq!(
+        args.len(),
+        3,
+        "the screen, the compare, and the answer of Palette"
+    );
+    assert_eq!(app.documents()[0].document["schema"], LIST_SCHEMA);
+    assert!(args[2].contains(&"--repave".to_string()), "{args:?}");
+}
+
+#[test]
+fn a_session_with_no_record_asks_for_no_read_of_the_glob_on_each_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = Settings {
+        records: format!("{}/*.json", dir.path().display()),
+        project: None,
+        project_name: None,
+    };
+    let mut records = app_on(&settings, Screen::Records);
+    assert_eq!(records.take_wanted(), Vec::<Read>::new());
+    assert!(records.status_line().contains("matched no files"));
+    assert!(drawn(&records).contains("key: no read yet"));
+    let mut packs = App::at(
+        Header::of(&settings, None),
+        &settings,
+        View::named(&Screen::Packs.command()).unwrap(),
+    );
+    assert_eq!(
+        packs.take_wanted(),
+        [Read::Profiles],
+        "no behind of the glob"
+    );
+
+    // :clusters reads the update that waits, and no record
+    let mut app = app_on(&settings, Screen::Clusters);
+    app.answer(Read::Clusters, Ok(cluster_screen()));
+    app.ask_details();
+    let pending = Read::Compare(
+        "cluster:payments".to_string(),
+        "cluster:payments@pending".to_string(),
+    );
+    let selects = Read::Selects("production".to_string());
+    assert_eq!(
+        app.take_wanted(),
+        [Read::Clusters, pending.clone(), selects.clone()]
+    );
+    app.answer(selects, Ok(cluster_listing(json!({"clusters": []}))));
+    press(&mut app, &[KeyCode::Enter]);
+    let text = drawn(&app);
+    assert!(
+        text.contains(
+            "the glob holds no record: strata snapshot cluster:payments -o FILE writes one"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains(REPAVE_QUESTION), "{text}");
+    press(&mut app, &[KeyCode::Char('R')]);
+    assert_eq!(app.take_wanted(), Vec::<Read>::new());
+    assert_eq!(
+        app.status_line(),
+        "the glob holds no record: R asks Palette no question"
+    );
+    assert_eq!(app.failures(), Vec::<String>::new());
 }
 
 #[test]
@@ -998,27 +1263,38 @@ fn enter_on_a_saved_tag_filter_reads_the_clusters_that_it_selects() {
 }
 
 #[test]
-fn a_cluster_that_list_could_not_read_is_a_read_that_failed_and_its_row_gives_the_code() {
+fn a_cluster_that_list_could_not_read_gives_its_code_and_a_kind_that_it_could_not_read_fails() {
     let (_dir, settings) = records();
     let mut app = app_on(&settings, Screen::Clusters);
     let mut payments = listed_cluster("payments", "64f1000000000000000000e1", DEV_UID);
     payments["error"] = denied_document();
-    app.answer(
-        Read::Clusters,
-        Ok(cluster_listing(
-            json!({"clusters": [payments], "filters": []}),
-        )),
-    );
+    // `strata list` exits 0 when it reads each kind, also when it could not read one cluster
+    let listing = cluster_listing(json!({"clusters": [payments], "filters": []}));
+    app.answer(Read::Clusters, Ok(listing.clone()));
     let text = drawn(&app);
     assert!(
         line_with(&text, "cluster:payments").contains(&denied_code()),
         "{text}"
     );
+    assert!(text.contains("key: each read works"), "{text}");
+    assert_eq!(app.failures(), Vec::<String>::new());
+
+    // it exits 2 when it could not read a kind
+    let mut unread = listing;
+    unread[0].document["errors"] = json!({"filters": denied_document()});
+    let read: Listing = serde_json::from_value(unread[0].document.clone()).unwrap();
+    assert_eq!(read.exit_code(), 2);
+    app.answer(Read::Clusters, Ok(unread));
     assert!(
-        text.contains("key: Palette refused 'audit.list' (HTTP 403 AccessDenied)"),
-        "{text}"
+        drawn(&app).contains("key: Palette refused 'audit.list' (HTTP 403 AccessDenied)"),
+        "{}",
+        drawn(&app)
     );
-    assert_eq!(app.failures().len(), 1, "{:?}", app.failures());
+    let failures = app.failures();
+    assert!(
+        matches!(failures.as_slice(), [line] if line.starts_with(&format!(":clusters: {}", denied_code()))),
+        "{failures:?}"
+    );
 }
 
 #[test]
