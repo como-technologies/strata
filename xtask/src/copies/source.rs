@@ -195,6 +195,22 @@ pub fn dir_of(path: &str) -> &str {
     path.rfind('/').map_or("", |at| &path[..=at])
 }
 
+/// The path from the root of the repository of `relative`, a path from the directory `dir`. A
+/// `..` goes up one directory. A path that goes above the root gives `None`.
+fn joined(dir: &str, relative: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
+    for part in relative.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
 /// Each file and each folder of the tree of a commit, from the root of the repository.
 #[derive(Debug)]
 pub struct Tracked(BTreeSet<String>);
@@ -378,16 +394,33 @@ fn build(
 
 /// The roles of the parameters of each package tree, by the language and the root of the tree:
 /// see [`roles_of`].
+///
+/// A Rust file that includes a file of another tree with `#[path]` calls its functions. So their
+/// roles join the tree of the file. An example is `set` of `tests/common/closed_set.rs`, which the
+/// tests of the closed sets of `strata-preflight` call.
 fn tree_roles(parsed: &[(String, String, Parsed)]) -> BTreeMap<(Lang, &str), Roles> {
+    let rust_files: BTreeMap<&str, &RustFile> = parsed
+        .iter()
+        .filter_map(|(path, _, file)| match file {
+            Parsed::Rust(file, _) => Some((path.as_str(), file)),
+            Parsed::Go(_) => None,
+        })
+        .collect();
     let mut funcs: BTreeMap<(Lang, &str), Vec<&Func>> = BTreeMap::new();
     let mut aliases: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
-    for (_, root, file) in parsed {
+    for (path, root, file) in parsed {
         match file {
             Parsed::Rust(file, _) => {
-                funcs
-                    .entry((Lang::Rust, root))
-                    .or_default()
-                    .extend(&file.funcs);
+                let included = file
+                    .included
+                    .iter()
+                    .filter_map(|relative| joined(dir_of(path), relative))
+                    .filter_map(|target| rust_files.get(target.as_str()));
+                let tree = funcs.entry((Lang::Rust, root)).or_default();
+                tree.extend(&file.funcs);
+                for other in included {
+                    tree.extend(&other.funcs);
+                }
             }
             Parsed::Go(file) => {
                 funcs

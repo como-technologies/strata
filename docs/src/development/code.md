@@ -351,8 +351,10 @@ apart, and they are no findings:
   `manifests["profiles"]`, because it reads a key of a document. A key of an
   object of a `json!` call is a key of a document in each code, also in code
   that is no test. An example is the key `message` of a reason that the
-  stand-in writes in its answer to `validate/repave`. A value of such an object
-  keeps the class of its place.
+  stand-in writes in its answer to `validate/repave`. The call can be an
+  argument, such as `&json!(...)`, or the last expression of a function, and
+  it can span lines. Each object in the call has such keys, also an object in
+  an array, and each value keeps the class of its place.
 - `rules`: a YAML file of rules of a test.
 - `script`: a shell script of a test, such as a stand-in for a command.
 - `case`: the name of a case, an argument of `t.Run`, or a field `name` of a
@@ -368,6 +370,19 @@ apart, and they are no findings:
   the second argument of `exec.CommandContext`, after the context.
 - `language`: the language of a fenced code block. It is the argument for a
   parameter `lang`, as of `code_blocks` and `block_with` of the tests.
+- `release`: a text of a closed set that a release wrote, in the list of a
+  test of the closed sets. It is an argument for a parameter `released`, such
+  as `forward` of `set::<VersionMove>(&["forward", "back"])` of
+  `tests/closed_set.rs`. The list is a copy of each text on purpose: the test
+  fails when a release renames or removes a value. The same text in another
+  row is a copy.
+
+The class of an argument for a parameter, such as `where`, `noun`, `lang`, or
+`released`, comes from the functions of its package tree. A file that includes
+a file of another tree with `#[path]` calls the functions of that file too. So
+the texts of the calls of `set` of `tests/common/closed_set.rs` in the tests of
+`strata-preflight` have the class `release`. The generic arguments of a call,
+such as `::<VersionMove>`, do not change the name of the call.
 
 Each line of a finding names the file, the line, the class, the literal, and
 each declaration that holds the value. Replace the copy with that declaration.

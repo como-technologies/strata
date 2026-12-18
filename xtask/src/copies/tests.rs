@@ -47,6 +47,7 @@ fn class_of_mark(lang: Lang, code: &str, test: bool) -> Class {
         ("check".to_string(), BTreeMap::from([(1, Class::Label)])),
         ("count".to_string(), BTreeMap::from([(1, Class::Word)])),
         ("blocks".to_string(), BTreeMap::from([(1, Class::Language)])),
+        ("set".to_string(), BTreeMap::from([(0, Class::Release)])),
     ]);
     let found = classes_of(lang, code, test, &roles);
     let marked: Vec<&Literal> = found.iter().filter(|l| l.value.contains("mark")).collect();
@@ -103,6 +104,11 @@ fn sample(class: &Class) -> (Lang, bool, &'static str) {
             true,
             "fn t() {\n    let b = blocks(text, \"mark\");\n}\n",
         ),
+        Class::Release => (
+            Lang::Rust,
+            true,
+            "fn sets() -> [Set; 1] {\n    [set::<Kind>(&[\"mark\"])]\n}\n",
+        ),
         Class::Compare => (
             Lang::Go,
             false,
@@ -151,6 +157,7 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
         Class::Word,
         Class::Program,
         Class::Language,
+        Class::Release,
         Class::Compare,
         Class::Switch,
         Class::Value,
@@ -166,11 +173,12 @@ fn the_scan_gives_each_class_to_the_place_of_its_sample() {
     }
 }
 
-/// The criteria of #929, #974, #1104, and #1105. A JSON input of a test, a rule file, a case name,
-/// and a label are no findings. A script of a test and the tag of a field are none. A word of a
-/// sentence, the program of a call, and the language of a fenced block are none too.
+/// The criteria of #929, #974, #1104, #1105, and #1173. A JSON input of a test, a rule file, a case
+/// name, and a label are no findings. A script of a test and the tag of a field are none. A word of
+/// a sentence, the program of a call, and the language of a fenced block are none too. So is a
+/// released text of a closed set.
 #[test]
-fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_a_program_and_a_language_are_no_findings() {
+fn only_the_ten_classes_of_a_place_that_is_no_copy_are_no_findings() {
     let not_findings = [
         Class::Json,
         Class::Rules,
@@ -181,6 +189,7 @@ fn only_the_input_of_a_test_a_case_a_label_a_tag_a_word_a_program_and_a_language
         Class::Word,
         Class::Program,
         Class::Language,
+        Class::Release,
     ];
     let findings = [
         Class::Compare,
@@ -363,6 +372,62 @@ fn a_key_of_a_json_object_is_json_in_each_code_and_a_value_of_the_object_keeps_i
         ),
     ] {
         assert_eq!(class_of_mark(lang, code, false), class, "{code}");
+    }
+}
+
+/// The criterion of #1173, from the lead's call on PR #1172. A key of a `json!` object is a key of
+/// a document in each form of the call. The forms are an argument `&json!(...)` of the last call of
+/// a function, and a `json!` that spans lines. An object in an array of an object is one too, and
+/// so is the last expression of a function.
+#[test]
+fn a_key_of_a_json_object_is_json_in_each_form_of_the_call() {
+    for code in [
+        "fn f(r: &mut Runner) {\n    r.answer(DEV, &route(X), &json!({\"mark\": \"grafana\"}));\n}\n",
+        "fn f(r: &mut Runner) {\n    r.answer(DEV, &json!({\"mark\": 1}))\n}\n",
+        "fn f() -> Value {\n    json!({\n        \"pack\": 1,\n        \"mark\": format!(\"{X}\"),\n    })\n}\n",
+        "fn f() -> Value {\n    json!({\"packValues\": [{\"values\": v,\n        \"schema\": [{\"mark\": \"x\"}]}]})\n}\n",
+        "fn f() -> Value {\n    json!([{\"pack\": {\"spec\": {\"mark\": 1}}}])\n}\n",
+        "fn f() -> Value {\n    serde_json::json!({\"mark\": 1})\n}\n",
+    ] {
+        for test in [false, true] {
+            assert_eq!(class_of_mark(Lang::Rust, code, test), Class::Json, "{code}");
+        }
+    }
+}
+
+/// The criterion of #1173, from the lead's call on PR #1172. The list of a closed set in the tests
+/// of the closed sets is a copy of each text on purpose, such as
+/// `set::<VersionMove>(&["forward", "back"])`. An argument for a parameter `released` is a
+/// released text, also after the generic arguments of the call. The same text in another row stays
+/// a row.
+#[test]
+fn an_argument_for_a_parameter_released_is_a_released_text_also_after_generic_arguments() {
+    for code in [
+        "fn sets() -> [Set; 1] {\n    [set::<Kind>(&[\"read\", \"mark\"])]\n}\n",
+        "fn sets() -> [Set; 1] {\n    [set::<Vec<Kind>>(&[\n        \"read\",\n        \"mark\",\n    ])]\n}\n",
+        "fn sets() -> [Set; 1] {\n    [set(&[\"mark\"])]\n}\n",
+    ] {
+        assert_eq!(
+            class_of_mark(Lang::Rust, code, true),
+            Class::Release,
+            "{code}"
+        );
+    }
+    for (code, class) in [
+        (
+            "fn t() {\n    let texts = [\"mark\"];\n}\n",
+            Class::Row(None),
+        ),
+        (
+            "fn t() {\n    let s = pick::<Kind>(&[\"mark\"]);\n}\n",
+            Class::Row(None),
+        ),
+        (
+            "fn t() {\n    let s = pick::<Kind>(\"mark\");\n}\n",
+            Class::Call("pick".to_string()),
+        ),
+    ] {
+        assert_eq!(class_of_mark(Lang::Rust, code, true), class, "{code}");
     }
 }
 
@@ -992,6 +1057,93 @@ fn a_key_of_a_json_object_of_code_is_no_copy_and_a_const_array_of_keys_lists_suc
         [
             "src/repave.rs:4 [json] \"name\": name is the value of Kind::Name (src/lib.rs:6)",
             "src/repave.rs:5 [json] \"message\": message is the value of LABEL_NAMES (src/lib.rs:9)",
+        ]
+    );
+}
+
+/// A closed set `name` of a package of the tests of the check, with the variants `variants`. serde
+/// writes the name of each variant in kebab case.
+fn closed_set(name: &str, variants: &str) -> String {
+    format!(
+        "/// A closed set.\n#[derive(Serialize)]\n#[serde(rename_all = \"kebab-case\")]\n\
+         pub enum {name} {{\n{variants}}}\n"
+    )
+}
+
+/// The criterion of #1173, from the lead's call on PR #1172. The texts of a row of the tests of the
+/// closed sets are released texts, and no copy. So are the rows of a package that calls `set` of
+/// `tests/common/closed_set.rs` through `#[path]`, as `strata-preflight` does. The same texts in
+/// another row are a copy. So is an argument of another function `set` of a package that does not
+/// include the file.
+#[test]
+fn a_row_of_the_tests_of_the_closed_sets_is_no_copy_and_the_same_text_in_another_row_is_one() {
+    let repo = Repo::new();
+    for (dir, name) in [("", "p"), ("crates/q/", "q"), ("crates/r/", "r")] {
+        repo.write(
+            &format!("{dir}{}", Lang::Rust.root_file()),
+            &format!("[package]\nname = \"{name}\"\n"),
+        );
+    }
+    let shared = format!("{SHARED_TESTS}/closed_set.rs");
+    repo.write(
+        "src/lib.rs",
+        &closed_set("VersionDefaults", "    Read,\n    NoConnection,\n"),
+    );
+    repo.write(
+        &shared,
+        "pub struct Set;\n\npub fn set<T>(released: &'static [&'static str]) -> Set {\n    Set\n}\n",
+    );
+    repo.write(
+        "crates/q/src/lib.rs",
+        &closed_set("Verdict", "    NotRun,\n"),
+    );
+    repo.write(
+        "crates/r/src/lib.rs",
+        &format!(
+            "{}\npub fn set(items: &[&str]) -> usize {{\n    items.len()\n}}\n",
+            closed_set("Verdict", "    NotRun,\n")
+        ),
+    );
+    repo.commit("base");
+    repo.branch("change");
+    repo.write(
+        "tests/closed_set.rs",
+        "mod common;\n\nuse common::closed_set::{Set, set};\n\n\
+         fn sets() -> [Set; 1] {\n    [set::<VersionDefaults>(&[\"read\", \"no-connection\"])]\n}\n",
+    );
+    repo.write(
+        "tests/version.rs",
+        "#[test]\nfn t() {\n    for text in [\"read\", \"no-connection\"] {}\n}\n",
+    );
+    repo.write(
+        "crates/q/tests/closed_set.rs",
+        &format!(
+            "#[path = \"../../../{shared}\"]\nmod closed_set;\n\n\
+             use closed_set::{{Set, set}};\n\n\
+             fn sets() -> [Set; 1] {{\n    [set::<Verdict>(&[\"not-run\"])]\n}}\n"
+        ),
+    );
+    repo.write(
+        "crates/r/tests/t.rs",
+        "#[test]\nfn t() {\n    assert_eq!(set(&[\"not-run\"]), 1);\n}\n",
+    );
+    repo.commit("change");
+
+    let (findings, skipped) = copies(&repo);
+    assert_eq!(
+        findings,
+        [
+            "crates/r/tests/t.rs:3 [row] \"not-run\": not-run is the value of Verdict::NotRun (crates/r/src/lib.rs:5)",
+            "tests/version.rs:3 [row:text] \"no-connection\": no-connection is the value of VersionDefaults::NoConnection (src/lib.rs:6)",
+            "tests/version.rs:3 [row:text] \"read\": read is the value of VersionDefaults::Read (src/lib.rs:5)",
+        ]
+    );
+    assert_eq!(
+        skipped,
+        [
+            "crates/q/tests/closed_set.rs:7 [release] \"not-run\": not-run is the value of Verdict::NotRun (crates/q/src/lib.rs:5)",
+            "tests/closed_set.rs:6 [release] \"no-connection\": no-connection is the value of VersionDefaults::NoConnection (src/lib.rs:6)",
+            "tests/closed_set.rs:6 [release] \"read\": read is the value of VersionDefaults::Read (src/lib.rs:5)",
         ]
     );
 }

@@ -24,13 +24,18 @@ const WORD_NAMES: [&str; 3] = ["noun", "nouns", "phrase"];
 /// `lang` of `code_blocks`.
 const LANGUAGE_NAMES: [&str; 1] = ["lang"];
 
+/// The names of a parameter or of a field that holds the texts of a closed set that the releases
+/// wrote.
+/// An example is `released` of `set` of the tests of the closed sets.
+const RELEASED_NAMES: [&str; 1] = ["released"];
+
 /// For each function of a tree by name, the class of its argument at each position that
 /// [`role_of`] gives a class.
 pub type Roles = BTreeMap<String, BTreeMap<usize, Class>>;
 
 /// The class of an argument for the parameter `param`. A name of [`LABEL_NAMES`] gives a label, a
-/// name of [`WORD_NAMES`] gives a word, and a name of [`LANGUAGE_NAMES`] gives a language. Another
-/// name gives `None`.
+/// name of [`WORD_NAMES`] gives a word, and a name of [`LANGUAGE_NAMES`] gives a language. A name
+/// of [`RELEASED_NAMES`] gives a released text. Another name gives `None`.
 pub fn role_of(param: &str) -> Option<Class> {
     if LABEL_NAMES.contains(&param) {
         Some(Class::Label)
@@ -38,6 +43,8 @@ pub fn role_of(param: &str) -> Option<Class> {
         Some(Class::Word)
     } else if LANGUAGE_NAMES.contains(&param) {
         Some(Class::Language)
+    } else if RELEASED_NAMES.contains(&param) {
+        Some(Class::Release)
     } else {
         None
     }
@@ -148,8 +155,9 @@ fn after_keyword(word: &str) -> Option<Class> {
 
 /// The class of the place of a string literal.
 ///
-/// [`Class::is_finding`] is false for an input of a test, a case, a label, a tag, a word, a program,
-/// and the language of a block. A value of a closed set there is no copy.
+/// [`Class::is_finding`] is false for an input of a test, a case, a label, a tag, a word, and a
+/// program. It is false for the language of a block and a released text too. A value of a closed
+/// set there is no copy.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     /// A JSON or a JS input of a test, or a key of a map literal of a test. A key of an object of a
@@ -176,6 +184,11 @@ pub enum Class {
     /// argument for a parameter of [`LANGUAGE_NAMES`]. Markdown names the language, and strata
     /// does not own it.
     Language,
+    /// A text of a closed set that a release wrote, such as `forward` of
+    /// `set::<VersionMove>(&["forward", "back"])` of `tests/closed_set.rs`: an argument for a
+    /// parameter of [`RELEASED_NAMES`]. The list of the test is a copy of each text on purpose, so
+    /// that the test fails when a release renames a value.
+    Release,
     /// An operand of `==` or of `!=`, or of `assert_eq!`.
     Compare,
     /// A case of a `switch`, or a pattern of a `match`.
@@ -209,6 +222,7 @@ impl Class {
                 | Class::Word
                 | Class::Program
                 | Class::Language
+                | Class::Release
         )
     }
 }
@@ -225,6 +239,7 @@ impl fmt::Display for Class {
             Class::Word => f.write_str("word"),
             Class::Program => f.write_str("program"),
             Class::Language => f.write_str("language"),
+            Class::Release => f.write_str("release"),
             Class::Compare => f.write_str("compare"),
             Class::Switch => f.write_str("switch"),
             Class::Value => f.write_str("value"),
@@ -423,14 +438,44 @@ fn is_tag(frames: &[Frame]) -> bool {
     }
 }
 
-/// The name of the function or of the macro that a group of arguments follows: `name(` or
-/// `name!(`. A keyword before the group names none.
+/// The name of the function or of the macro that a group of arguments follows: `name(`,
+/// `name!(`, or `name::<T>(`. A keyword before the group names none.
 fn callee(before: &[Token]) -> Option<String> {
-    match before {
+    match without_generics(before) {
         [.., name, bang] if bang.is_mark("!") => Some(format!("{}!", name.word()?)),
         [.., name] => name.word().filter(|w| !is_keyword(w)).map(str::to_string),
         _ => None,
     }
+}
+
+/// `before` without the generic arguments of a call at its end, such as `::<Kind>` of
+/// `set::<Kind>`. A comparison such as `a < b > (c)` has no `::`, so it stays.
+fn without_generics(before: &[Token]) -> &[Token] {
+    // the depth of the angle brackets, from the end: `>>` closes two, as in `::<Vec<T>>`
+    let angle = |token: &Token| match token {
+        Token::Mark { text, .. } => match text.as_str() {
+            "<" => 1,
+            "<<" => 2,
+            ">" => -1,
+            ">>" => -2,
+            _ => 0,
+        },
+        _ => 0,
+    };
+    if !before.last().is_some_and(|token| angle(token) < 0) {
+        return before;
+    }
+    let mut depth = 0;
+    for (at, token) in before.iter().enumerate().rev() {
+        depth += angle(token);
+        if depth == 0 {
+            return match &before[..at] {
+                [rest @ .., colons] if colons.is_mark("::") => rest,
+                _ => before,
+            };
+        }
+    }
+    before
 }
 
 /// The function or the macro that the group `frames[k]` gives its arguments to. A group of
