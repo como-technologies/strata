@@ -391,7 +391,7 @@ facts:
       - repave.sh:move-key-says
     pages:
       - internals/palette/validate-routes.md#the-variables-of-the-two-sides
-      - commands/compare/repave.md#the-body-of-a-move
+      - reference/cases/compare.md#the-body-of-a-move
     code:
       - src/ops/repave.rs
       - src/model/repave.rs
@@ -439,6 +439,7 @@ facts:
     pages:
       - reference/palette-api.md#a-cluster
       - commands/compare/repave.md#a-cluster-in-a-cluster-template
+      - internals/palette/validate-routes.md#the-codes-of-a-reason
       - internals/palette/profiles.md#the-lock-of-a-cluster-template
     code:
       - src/api/palette/clusters.rs

@@ -372,7 +372,7 @@ fn the_blocks_of_the_minor_step_name_the_update_the_put_of_a_draft_and_the_publi
         (BOUNDARY_PAGE, "No validate route checks the minor step"),
         (BEHIND_PAGE, "no validate route checks the minor step"),
         (
-            COMPARE_CLUSTERS_PAGE,
+            COMPARE_CASES_PAGE,
             "No validate route checks the minor step",
         ),
         (
@@ -2354,11 +2354,11 @@ const COMPARE_VERSIONS_PAGE: &str = "commands/compare/versions.md";
 /// The page of the question to Palette whether a change repaves.
 const COMPARE_REPAVE_PAGE: &str = "commands/compare/repave.md";
 
-/// The page of a compare of two clusters.
-const COMPARE_CLUSTERS_PAGE: &str = "commands/compare/clusters.md";
+/// The page of the other cases of `strata compare` and of its pages.
+const COMPARE_CASES_PAGE: &str = "reference/cases/compare.md";
 
-/// The command page of `strata candidate`.
-const CANDIDATE_PAGE: &str = "commands/candidate.md";
+/// The page of the other cases of `strata candidate`.
+const CANDIDATE_CASES_PAGE: &str = "reference/cases/candidate.md";
 
 /// The page of the issues of the upstream versions.
 const UPSTREAM_ISSUES_PAGE: &str = "automation/upstream-issues.md";
@@ -9097,14 +9097,15 @@ fn the_answer_of_each_check_is_the_last_line_that_strata_prints_in_an_output_of_
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The page of `candidate` includes an excerpt of `snapshot --validate` with the record on standard
-/// output. The excerpt shows the end of the record, and then the answer of Palette.
+/// The page of the other cases of `candidate` includes an excerpt of `snapshot --validate` with the
+/// record on standard output. The excerpt shows the end of the record, and then the answer of
+/// Palette.
 #[test]
 fn the_excerpt_of_a_record_on_standard_output_shows_the_answer_after_the_record() {
-    let page = read(&docs().join(CANDIDATE_PAGE));
+    let page = read(&docs().join(CANDIDATE_CASES_PAGE));
     assert!(
-        page.contains("{{#include ../output/snapshot-validate-stdout-lines.txt}}"),
-        "candidate.md lacks the excerpt"
+        page.contains("{{#include ../../output/snapshot-validate-stdout-lines.txt}}"),
+        "{CANDIDATE_CASES_PAGE} lacks the excerpt"
     );
     let excerpt = repo_file(&output_file("snapshot-validate-stdout-lines"));
     let lines: Vec<&str> = excerpt.lines().collect();
