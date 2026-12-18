@@ -35,7 +35,7 @@ use strata_tui::detail::READING;
 use strata_tui::draw::{self, REPLACE_PROMPT, WRITE_PROMPT, lines_of};
 use strata_tui::failure::Failure;
 use strata_tui::profiles::IMPACT_QUESTION;
-use strata_tui::read::{Document, Read, Settings};
+use strata_tui::read::{Document, JSON_FLAG, Read, Settings};
 use strata_tui::records::{COLUMNS, Finding};
 use strata_tui::screen::Screen;
 use strata_tui::write::{Content, Pending, Write};
@@ -1056,11 +1056,11 @@ fn releases(record: &str) -> (Vec<Document>, Vec<Document>) {
             .collect()
     };
     let compares = vec![Document {
-        args: args(&["--json"]),
+        args: args(&[JSON_FLAG]),
         document: serde_json::from_str(&compare).unwrap(),
     }];
     let answers = vec![Document {
-        args: args(&[REPAVE, "--json"]),
+        args: args(&[REPAVE, JSON_FLAG]),
         document: serde_json::from_str(&repave).unwrap(),
     }];
     (compares, answers)
