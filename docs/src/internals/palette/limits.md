@@ -230,7 +230,7 @@ the run shows a fact beside the rule, and not the rule itself.
   `GET /v1/clustergroups/<uid>/packs/resolvedValues` resolves the macros of the
   packs of the pinned profiles, and does not read the values of the group. So a
   record of a group holds no digest of a macro of its values: see
-  [The config that a cluster group gives](../../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+  [The config that a cluster group gives](../../reference/cases/snapshot.md#the-config-that-a-cluster-group-gives).
 - **The variables in the pack values of a cluster.** Palette writes the value
   of a variable into the pack values of a cluster on one condition. The request
   sets `resolvePackValues` on `GET /v1/spectroclusters/{uid}`, or
@@ -249,7 +249,7 @@ the run shows a fact beside the rule, and not the rule itself.
   content in `manifestDigest`. Palette serves the event with no mask, and masks
   the values only in its own log. So `--raw-dir` masks the values and the
   digests before it saves the notifications: see
-  [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+  [The saved answers of Palette](../../reference/cases/snapshot.md#the-saved-answers-of-palette).
 - **The zones that do not offer an instance type.** A type that the list does
   not mark can still fail in the cloud. See
   [The list routes](validate-routes.md#the-list-routes).

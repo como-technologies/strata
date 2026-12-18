@@ -46,7 +46,7 @@ A ref names the thing that a command reads.
     highest one. It says `a pre-release by SemVer` for a version that parses,
     such as `1.0.1-rc.1`. It says `a pre-release` for each other form, such as
     `1.2.develop`, because the order below, and not SemVer, makes it one. See
-    [Record the newest version](../commands/snapshot/profile-version.md#record-the-newest-version).
+    [A pre-release above the newest version](./cases/snapshot.md#a-pre-release-above-the-newest-version).
   - A text that does not parse reads as its first three numbers, as Palette
     reads it: see [The order of versions](../internals/palette/profiles.md#the-order-of-versions).
     The numbers decide first.

@@ -76,7 +76,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     consumers of an app profile are app deployments, and not clusters.
   - A record of strata 0.18 or 0.19 can hold `clusterTemplates[]`. Strata
     ignores it. See
-    [The cluster templates of a version](../commands/snapshot/profile-version.md#the-cluster-templates-of-a-version).
+    [The cluster templates of a version](cases/snapshot.md#the-cluster-templates-of-a-version).
   - `variablesUnavailable`, only when true: Palette did not serve the variables
     endpoint, so the root is the root of a version with no variables. See
     [When Palette does not serve the variables](../internals/hashes.md#when-palette-does-not-serve-the-variables).
@@ -131,7 +131,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
       `snapshot --shape`, `shape`. See
       [More of the cluster than its release](../commands/snapshot/cluster.md#more-of-the-cluster-than-its-release).
       The `fields` of `shape` are `cloudType`, `cloud`, and `pools[]`, by
-      [The shape on each cloud](../commands/snapshot/cluster.md#the-shape-on-each-cloud).
+      [The shape tier](#the-shape-tier).
       A record that an older version of strata wrote has no `cloudType`.
       A number of `fields` that its float does not hold is its text: see
       [Numbers](../internals/hashes.md#numbers).
@@ -148,11 +148,11 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
         does not hold it, the hash does not cover it, and `compare` and `verify`
         do not compare it. A record of strata 0.33.0 and before holds such a
         binding in `rbacs` of `fields`. See
-        [A role binding of the system](../commands/snapshot/cluster.md#a-role-binding-of-the-system).
+        [A role binding of the system](cases/snapshot.md#a-role-binding-of-the-system).
       - The schema lists the keys of `fields` for each of these four tiers. It
         also takes the name of a tier of a later release, with any `fields`.
     - The `fields` of `policy` are in
-      [The policy tier](../commands/snapshot/cluster.md#the-policy-tier). A
+      [The policy tier](#the-policy-tier). A
       record that an older version of strata wrote holds `resources` and `rbac`
       there, in place of `rbacs` and `namespaces`. A record that strata 0.18
       wrote holds `agentUpgrades` there, in place of
@@ -164,7 +164,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
       value whose key ends with `password`, and `valuesHash` is the hash of
       the masked values. Values with no canonical form give `values` as `null`,
       and `valuesHash` is the hash of the masked text. See
-      [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+      [The policy tier of a cluster group](#the-policy-tier-of-a-cluster-group).
     - `pending`, only when true: the record is of `cluster:<cluster>@pending`,
       and holds no `updatesPending` and no `repavePending`.
     - `kind`, only for an object that is not a cluster: `edgeHost` or
@@ -241,7 +241,7 @@ profile, or pack version. [Questions for a record](record-questions.md) gives a
     `installOrder`, the install order of the tier, as an integer, and
     `containerRegistryUid`, each only when Palette gives it. A param whose name
     ends with `password` holds `********`. See
-    [Edge hosts, cluster groups, and app profiles](../commands/snapshot/other-objects.md).
+    [The params of an app tier](cases/snapshot.md#the-params-of-an-app-tier).
   - `values`: the raw values YAML. Strata writes `********` over each value
     whose schema format is `password`, and over each value whose key names a
     password: see
@@ -288,6 +288,92 @@ is empty. A report names such a record by the count of its profiles: see
 [A side with many profiles](../commands/compare/clusters.md#a-side-with-many-profiles).
 `source.cluster.profiles` names each profile with its version. A record of one
 profile keeps the name, version, and uid of that profile.
+
+### The policy tier
+
+The `policy` tier of a cluster record holds the settings of the cluster.
+[More cases of `strata snapshot`](cases/snapshot.md#the-policy-tier) gives what
+strata does when Palette refuses a route of the tier.
+
+| Field | What it holds | From |
+| --- | --- | --- |
+| `osPatch` | the OS patch policy | `spec.clusterConfig.machineManagementConfig.osPatchConfig` |
+| `lifecycle` | whether a person paused the cluster | `spec.clusterConfig.lifecycleConfig` |
+| `machineHealth` | the machine health checks | `spec.clusterConfig.machineHealthConfig` |
+| `timezone` | the timezone of the scheduled tasks of the cluster | `spec.clusterConfig.timezone` |
+| `fips` | the FIPS mode | `status.fips.mode` |
+| `rbacs` | each role binding that is not of the system, with its `namespace`, `role`, `subjects`, and `type`. See [A role binding of the system](cases/snapshot.md#a-role-binding-of-the-system) | `GET /v1/spectroclusters/{uid}/config/rbacs` |
+| `namespaces` | each namespace, with its `name`, `isRegex`, and `resourceAllocation` | `GET /v1/spectroclusters/{uid}/config/namespaces` |
+| `updateWorkerPoolsInParallel` | `true` when Palette updates all the worker pools at one time, and `false` when it updates them one after the other | `spec.clusterConfig` |
+| `controlPlaneHealthCheckTimeout` | how long Palette waits for a new control plane node to become ready, before it replaces the node | `spec.clusterConfig` |
+| `clusterMetaAttribute` | the text that a person adds to the cluster as more data | `spec.clusterConfig` |
+| `applySetting` | `DownloadAndInstall` when the cluster applies each update at once, and `DownloadAndInstallLater` when each update waits until a person applies it | `status.spcApply.actionType` |
+| `spectroComponentsUpgradeForbidden` | the value of the annotation as Palette gives it. Palette sets the annotation when a person pauses the upgrades of its agent on the cluster | the annotation `spectroComponentsUpgradeForbidden` of the cluster |
+
+A field that Palette does not give is `null`, empty, or `false`. When the
+cluster has no annotation `spectroComponentsUpgradeForbidden`, the tier has no
+field for it. The bindings and the namespaces have no uid and no time. A
+binding is a set of subjects, so strata sorts the subjects of each binding, and
+the bindings. When Palette answers HTTP 404 or 405 for the bindings or the
+namespaces, the field is `null`, and not an empty list.
+
+### The policy tier of a cluster group
+
+The `policy` tier of a cluster group record holds the config that the group
+gives each virtual cluster, from `spec.clustersConfig` of the group. See
+[The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+
+| Field | What it holds |
+| --- | --- |
+| `endpointType` | how a person reaches each virtual cluster: `LoadBalancer` or `Ingress` |
+| `kubernetesDistroType` | the Kubernetes distribution of each virtual cluster |
+| `limitConfig` | the upper limits of each virtual cluster, as Palette gives them: `cpuMilliCore`, `memoryMiB`, `storageGiB`, and `overSubscription`, and `cpu` and `memory` in the older units |
+| `values` | the values that the group applies to each virtual cluster, in canonical form, as a pack keeps its values. Each password holds `********` |
+| `valuesHash` | the hash of `values`, with the mask. A comment or a change of the key order does not change it |
+| `hostClusters[]` | the `uid` and the `endpointConfig` of each host cluster of the group, sorted by uid |
+
+### The shape tier
+
+Palette gives each cloud type its own cloud config. The `shape` tier reads the
+fields of the cloud type of the cluster, and `cloudType` names that type. Each
+machine pool holds its `name`, `isControlPlane`, `useControlPlaneAsWorker`,
+`instanceType`, `size`, `minSize`, `maxSize`, `azs`, `labels`, `taints`,
+`additionalLabels`, `additionalAnnotations`, `additionalTags`,
+`nodeRepaveInterval`, `updateStrategy`, `skipK8sUpgrade`,
+`overrideKubeadmConfiguration`, `overrideClusterAPIConfig`, and
+`overrideHealthCheckConfiguration`. A pool that sets an override holds its key.
+A pool that sets none holds no key for it.
+
+`machinePoolProperties.archType` gives the architecture of the nodes, `amd64`
+or `arm64`. The cloud part holds `overrideClusterAPIConfig`, the override of the
+cluster. Where Palette holds each override is in
+[Cluster tiers](../internals/palette/clusters.md#cluster-tiers).
+
+Each cloud type adds these fields. A field that a cloud does not give is not
+in the tier.
+
+| Cloud type | Machine pool | Cloud part |
+| --- | --- | --- |
+| `aws` | `rootDeviceSize`, `capacityType`, `spotMarketOptions` | `region`, `sshKeyName`, `controlPlaneLoadBalancer`, `bastionDisabled` |
+| `eks` | the fields of `aws`, `amiType`, `awsLaunchTemplate` | the fields of `aws`, `endpointAccess`, `addons`, `encryptionConfig` |
+| `gcp`, `gke` | `rootDeviceSize`, `subnet` | `region`, `project`, `network`, `managedClusterConfig` |
+| `azure`, `aks` | `osDisk`, `osType`, `osSku`, `isSystemNodePool`, `spotVMOptions` | `location`, `resourceGroup`, `subscriptionId`, `sshKey`, `vnetName`, `vnetResourceGroup`, `vnetCidrBlock`, `controlPlaneSubnet`, `workerSubnet`, `aadProfile`, `apiServerAccessProfile`, `infraLBConfig`, `enablePrivateCluster` |
+| `vsphere` | `placements`: the compute cluster, the datastore, the folder, the resource pool, and the network of the pool | `placement`, `ntpServers`, `staticIp`, `sshKeys`, `controlPlaneEndpoint` |
+| `edge-native` | `hosts`: the edge hosts of the pool; `osType` | `controlPlaneEndpoint`, `isTwoNodeCluster`, `ntpServers`, `overlayNetworkConfiguration`, `staticIp`, `sshKeys` |
+| `maas` | `network`, `resourcePool`, `tags`, `useLxdVm` | `domain`, `enableLxdVm`, `ntpServers`, `staticIp`, `sshKeys` |
+| `openstack` | `flavorConfig`, `image`, `diskGiB`, `subnet` | `region`, `project`, `domain`, `sshKeyName`, `bastionDisabled`, `network`, `subnet`, `nodeCidr`, `dnsNameservers` |
+| `apache-cloudstack` | `offering`, `template`, `networks` | `project`, `zones`, `sshKeyName`, `controlPlaneEndpoint`, `syncWithCKS` |
+| another type | `rootDeviceSize`, `capacityType`, `spotMarketOptions`, `amiType`, `awsLaunchTemplate` | `region`, `project`, `sshKeyName`, `controlPlaneLoadBalancer`, `bastionDisabled`, `endpointAccess`, `addons`, `managedClusterConfig` |
+
+On another type, the tier holds the fields that an older version of strata
+recorded on each cloud. So the tier of that type holds no fewer fields than
+before.
+
+The tier does not hold the ids that Palette gives each cluster: `subnetIds`,
+`additionalSecurityGroups`, `vpcId`, and the `uid` of a vSphere placement. It
+does not hold `instanceConfig`, which Palette calculates from the instance
+type, or on CloudStack from the offering. [The shape on each cloud](cases/snapshot.md#the-shape-on-each-cloud)
+shows the tier of a cluster on vSphere.
 
 ## strata-diff/1
 
@@ -1001,7 +1087,7 @@ The report of `snapshot tag:<key>=<value> --dir DIR` or
   - `secretLikeVariables`, only when the record has one: each variable that the
     record holds in clear and whose name reads as a secret. An item gives the
     `profile` and the `name`, and no value. See
-    [What a cluster record holds](../commands/snapshot/cluster.md#what-a-cluster-record-holds).
+    [A name that reads as a secret](cases/snapshot.md#a-name-that-reads-as-a-secret).
 - `removed[]`: with `--prune`, each record file that strata removed.
 
 ## strata-report/1

@@ -871,7 +871,7 @@ facts:
       - tiers.sh:narrow-repave-says
     pages:
       - internals/palette/clusters.md#cluster-tiers
-      - commands/snapshot/cluster.md#the-policy-tier
+      - reference/cases/snapshot.md#the-policy-tier
       - development/live-runs.md#tierssh
     code:
       - src/api/palette/mod.rs
@@ -989,7 +989,7 @@ facts:
       - internals/palette/clusters.md#cluster-tiers
       - reference/palette-api.md#a-cluster
       - development/live-runs.md#tierssh
-      - commands/snapshot/cluster.md#a-role-binding-of-the-system
+      - reference/cases/snapshot.md#a-role-binding-of-the-system
     code:
       - src/snapshot/policy.rs
 

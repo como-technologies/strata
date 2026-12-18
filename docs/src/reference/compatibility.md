@@ -676,7 +676,7 @@ id still compares.
 
 One root changed in 0.18.0 with no new id. A record of an app profile now
 holds the install order of each tier, and lists the tiers in that order. See
-[Edge hosts, cluster groups, and app profiles](../commands/snapshot/other-objects.md).
+[The params of an app tier](./cases/snapshot.md#the-params-of-an-app-tier).
 So when the tiers of an app profile have an install order, its root differs
 from the root that 0.17.0 gives. `verify` of such an older record shows a
 change. An app profile whose tiers have no install order keeps its root.
@@ -775,8 +775,8 @@ in the list of eight fields above.
 
 `compare` and `verify` read an older record on the fields that it holds, and a
 record without a tier still verifies. See
-[The policy tier](../commands/snapshot/cluster.md#the-policy-tier) and
-[The shape on each cloud](../commands/snapshot/cluster.md#the-shape-on-each-cloud).
+[The policy tier of an older record](./cases/snapshot.md#the-policy-tier-of-an-older-record) and
+[The shape on each cloud](./cases/snapshot.md#the-shape-on-each-cloud).
 
 ### A value that strata does not know
 
@@ -1454,7 +1454,7 @@ field, a value, an input, or an option is in the sections above.
 - **The mask of a cluster group now covers keys that differ only in a tag.** An
   example is `!custom "password"` beside `password`. Strata keeps the two keys
   apart, and writes `********` over the value of each. See
-  [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+  [The saved answers of Palette](./cases/snapshot.md#the-saved-answers-of-palette).
   - Releases 0.20.0 to 0.39.0 read such keys as one key. So a saved directory
     of such a group could keep the value of one key in clear.
   - Only a program that calls `RawCluster::save_dir` saves the directory of a
@@ -1528,7 +1528,7 @@ field, a value, an input, or an option is in the sections above.
   value. See
   [A key that names a password](../internals/palette/profiles.md#a-key-that-names-a-password).
   A record of a cluster group shows the name of the macro, with no digest: see
-  [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+  [The config that a cluster group gives](./cases/snapshot.md#the-config-that-a-cluster-group-gives).
   - Releases 0.20.0 to 0.39.0 wrote `********` over such a value of a cluster
     group. So a record of such a group did not show which macro the value
     names.
@@ -2595,7 +2595,7 @@ field, a value, an input, or an option is in the sections above.
   `@latest` skips a pre-release above that version, the note names the highest one:
   `; it skips 1.0.1-mr2.770685, a pre-release by SemVer`. A script that reads the whole
   standard error must accept the note, or pass `-q`. See
-  [Record the newest version](../commands/snapshot/profile-version.md#record-the-newest-version).
+  [A pre-release above the newest version](./cases/snapshot.md#a-pre-release-above-the-newest-version).
 - **The note of `pack:<name>@latest` names the skipped pre-release.** Its note
   `recording pack` ends with `; it skips 1.22.0-rc.1, a pre-release by SemVer`. A script that
   matches the whole note must match the new text. Standard output and the exit code of both
@@ -2679,7 +2679,7 @@ field, a value, an input, or an option is in the sections above.
   user of the key. So before, the keys of two users gave two hashes of the tier for one cluster. Now `rbacs` of `fields` does not
   hold the binding, and the new field `systemRbacs` of the tier names it. `compare` and `verify`
   do not compare it. See
-  [A role binding of the system](../commands/snapshot/cluster.md#a-role-binding-of-the-system).
+  [A role binding of the system](./cases/snapshot.md#a-role-binding-of-the-system).
   - For a cluster with such a binding, `verify` of a record of 0.33.0 and before reports the
     policy tier at the binding. The exit does not change. Record the cluster again.
   - A script that reads the bindings of the system from `rbacs` must read `systemRbacs`.
@@ -3456,7 +3456,7 @@ field, a value, an input, or an option is in the sections above.
   the name from `error.cluster` must read `error.name`. The message stays.
 - **The policy `valuesHash` of a group with a password in values of no canonical form changes.**
   - A key of such values is a map or a list. An example is a template with no quotes. See
-    [The config that a cluster group gives](../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+    [Values with no canonical form](./cases/snapshot.md#values-with-no-canonical-form).
   - The hash covered the text with each password in clear. It covers the text with `********`
     now. A new password changes no hash, and the record of a saved directory has the hash of
     the record of the fetch.
