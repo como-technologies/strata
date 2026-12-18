@@ -353,6 +353,12 @@ strata does when Palette refuses a route of the tier.
 | `applySetting` | `DownloadAndInstall` when the cluster applies each update at once, and `DownloadAndInstallLater` when each update waits until a person applies it | `status.spcApply.actionType` |
 | `spectroComponentsUpgradeForbidden` | the value of the annotation as Palette gives it. Palette sets the annotation when a person pauses the upgrades of its agent on the cluster | the annotation `spectroComponentsUpgradeForbidden` of the cluster |
 
+The `policy` tier of the record of the cluster `payments`:
+
+```text
+{{#include ../output/tiers-policy.txt}}
+```
+
 A field that Palette does not give is `null`, empty, or `false`. When the
 cluster has no annotation `spectroComponentsUpgradeForbidden`, the tier has no
 field for it. The bindings and the namespaces have no uid and no time. A
