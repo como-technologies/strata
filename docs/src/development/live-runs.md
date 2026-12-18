@@ -625,11 +625,14 @@ This is the source for
 
 ## tui.sh
 
-Read-only. It needs the key and the profiles of `just live-profiles`: no
-cluster, and no cost. It records each version of `PROFILES`, and runs
-`strata tui --print :records --json` on the records. It also runs
-`strata tui --print :profiles --json` in the project of the key. Then it runs
-strata with the arguments of each document of each screen. This is the source for
+It needs the key and the profiles of `just live-profiles`: no cluster, and no
+cost. It records each version of `PROFILES`. Then it runs
+`strata tui --print SCREEN --json` on the records, for `:records`, `:profiles`,
+and `:clusters`. It runs strata with the arguments of each document of each
+screen. When the project has a cluster, `:clusters` asks `compare --repave`
+about a move to a newer version: see
+[Ask Palette if the change repaves](../commands/compare/repave.md). This is the
+source for
 [Each screen holds the documents of its
 commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 
@@ -642,6 +645,9 @@ commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 | `tui-profiles` | 0 | #1164: `strata tui --print :profiles --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
 | `tui-profiles-holds` | 0 | #1164: the documents are of `list`, `behind`, and `consumers`. No result yet: the host runs the script in its next live window. |
 | `tui-profiles-same` | 0 | #1164: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
+| `tui-clusters` | 0 | #1165: `strata tui --print :clusters --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
+| `tui-clusters-holds` | 0 | #1165: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No result yet: the host runs the script in its next live window. |
+| `tui-clusters-same` | 0 | #1165: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
 
 ## public.sh
 

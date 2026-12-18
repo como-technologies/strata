@@ -76,6 +76,42 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 {{#include ../output/tui-profile-documents.txt}}
 ```
 
+## The screen `:clusters`
+
+Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1 is a newer version for `search`:
+
+```text
+{{#include ../output/tui-clusters.txt}}
+```
+
+| Column | What it shows |
+| --- | --- |
+| `REF` | One row for each cluster of the scope, as `strata list clusters` gives it. Then one row for each saved tag filter of the tenant, as `filter:NAME`. |
+| `PROJECT` | The project of the cluster. |
+| `UPDATE` | `an update waits` when Palette says so in `strata list clusters --detail`, or `reading` while the read runs. |
+| `PROFILES OR LABELS` | The profile versions that the cluster runs, or the labels that the filter selects. A cluster that strata could not read shows the error code of Palette. |
+
+| Part of a row that Enter opens | Command |
+| --- | --- |
+| The profile versions that the cluster runs | `strata list clusters --detail` |
+| The update that waits | `strata compare cluster:NAME cluster:NAME@pending` |
+| Each record of the glob that names the cluster | `strata compare RECORD cluster:NAME` |
+| The answer of Palette about a move to a newer version | `strata compare RECORD cluster:NAME --repave` |
+| The clusters that a saved tag filter selects | `strata list clusters --filter NAME` |
+
+| Rule | What it says |
+| --- | --- |
+| A record that names a cluster | A record of the cluster, or a record of a version of a profile that the cluster runs. The version is in the project of the cluster, or each project can use it. |
+| A move to a newer version | The compare of the record and the cluster gives `versionMove` `back`: the version of the record is above the version on the cluster. |
+| What `--repave` sends | One question to the validate route of the cluster, and the cluster keeps its nodes: see [Ask Palette if the change repaves](compare/repave.md). |
+| A cluster of another project | At tenant scope, the ref of the cluster names its project: `project:UID/cluster:NAME`. |
+
+`--print :clusters --json` writes the documents of the screen, of each cluster, and of the saved tag filter:
+
+```text
+{{#include ../output/tui-cluster-documents.txt}}
+```
+
 ## The frame and the keys
 
 | Part of the frame | What it shows |

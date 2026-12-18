@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
-# The terminal UI test (#1163): the screens :records and :profiles of `strata tui` hold the
-# document of each command that they show. Each document equals the --json of its command, apart
-# from the times of the run.
+# The terminal UI test (#1163, #1164, #1165): the screens :records, :profiles, and :clusters of
+# `strata tui` hold the document of each command that they show. Each document equals the --json
+# of its command, apart from the times of the run.
 #
 #   examples/live/tui.sh
 #
 # It writes a record of each version of PROFILES into releases/. Then it runs
-# `strata tui --print :records --json` on the glob releases/*.json, which reads the screen and the
-# detail of each row. It runs `strata tui --print :profiles --json` too: the profile versions of the
-# project of the key, their newer versions, and their consumers (#1164). For each document, it runs
-# strata with the arguments that the document names. It compares the two documents with no field
-# of the times of a run.
+# `strata tui --print SCREEN --json` on the glob releases/*.json for each screen. It reads the
+# screen and the detail of each row. :profiles reads the profile versions of the project of the
+# key, their newer versions, and their consumers (#1164). For each document, it runs strata with
+# the arguments that the document names. It compares the two documents with no field of the times
+# of a run.
 #
 # PROFILES holds the versions, by <name>@<version>, in the project of the key. The default is the
-# three versions that `just live-profiles` publishes. Each request is a GET: no profile, no
-# cluster, no cost. Results go under runs/<UTC time>/tui/, or OUT. Exit 0 only when no check fails.
+# three versions that `just live-profiles` publishes. Each request of :records and :profiles is a
+# GET. :clusters reads each cluster of the project. It asks Palette about a move of a cluster to a
+# newer version with `compare --repave`. That is a POST to a validate route, which keeps the nodes
+# of the cluster. No profile, no cluster, no cost. Results go under runs/<UTC time>/tui/, or OUT.
+# Exit 0 only when no check fails.
 set -uo pipefail
 script=tui
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
@@ -27,7 +30,7 @@ run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/tui}
 mkdir -p "$run/releases" && cd "$run" || exit 2
 
 summary() {
-  write_summary "terminal UI test" ": the screens $(md span ":records") and $(md span ":profiles") on $(md span "$profiles")."
+  write_summary "terminal UI test" ": the screens $(md span ":records"), $(md span ":profiles"), and $(md span ":clusters") on $(md span "$profiles")."
 }
 trap summary EXIT
 
@@ -81,6 +84,15 @@ check tui-profiles-holds 0 '#1164: the documents are of list, behind, and consum
   jq -e '[.documents[].args[0]] | unique == ["behind", "consumers", "list"]' tui-profiles.out
 check tui-profiles-same 0 '#1164: each document equals the --json of its command, apart from the times' -- \
   same_documents tui-profiles
+
+echo "== the screen :clusters and its commands (#1165)" | tee -a steps.log
+check tui-clusters 0 '#1165: strata tui --print :clusters --json writes the documents of the screen and of its rows' -- \
+  "$strata" tui --print :clusters --records 'releases/*.json' --json
+check tui-clusters-holds 0 '#1165: the first document is the list of the clusters and the filters, and each other is of list or compare' -- \
+  jq -e '(.documents[0].args[:4] == ["list", "clusters", "filters", "--detail"])
+    and ([.documents[].args[0]] - ["list", "compare"] == [])' tui-clusters.out
+check tui-clusters-same 0 '#1165: each document equals the --json of its command, apart from the times' -- \
+  same_documents tui-clusters
 
 echo "tui: $failures check(s) failed; results in $run"
 [ "$failures" = 0 ]

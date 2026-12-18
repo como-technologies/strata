@@ -45,7 +45,7 @@ struct Cli {
     /// The project of the reads, by name
     #[arg(long, value_name = "NAME")]
     project_name: Option<String>,
-    /// Write one screen to standard output with no UI, and exit: :records or :profiles
+    /// Write one screen to standard output with no UI, and exit: :records, :profiles, or :clusters
     #[arg(long, value_name = "SCREEN")]
     print: Option<String>,
     /// With --print: write the document of each command that the screen and its rows hold

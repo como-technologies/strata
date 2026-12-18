@@ -1,0 +1,5 @@
+$ strata tui --print :clusters
+REF               PROJECT UPDATE          PROFILES OR LABELS
+cluster:payments  dev     an update waits aws-stack@1.1.1
+cluster:search    dev                     aws-stack@1.1.0
+filter:production                         env=prod

@@ -13,6 +13,7 @@
 //!   each read off the thread of the UI, and gives the answer back.
 //! - [`records`]: the screen `:records`, its rows, and the detail of a row.
 //! - [`profiles`]: the screen `:profiles`, its rows, and the detail of a row.
+//! - [`clusters`]: the screen `:clusters`, its rows, and the detail of a row.
 //! - [`table`] and [`detail`]: the row of a table and the lines of a detail, as each screen gives
 //!   them.
 //! - [`draw`]: the frame and the views, with ratatui.
@@ -22,6 +23,7 @@
 //! - [`screen`]: the names of the screens.
 
 pub mod app;
+pub mod clusters;
 pub mod console;
 pub mod detail;
 pub mod draw;

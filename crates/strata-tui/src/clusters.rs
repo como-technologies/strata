@@ -1,0 +1,626 @@
+//! The screen `:clusters`: a row for each cluster and each saved tag filter, and the detail of a
+//! row.
+//!
+//! The rows and the detail come from the documents of the commands, as `--json` prints them. This
+//! module reads those documents. Its two rules choose the reads of a row. [`Cluster::named_by`]
+//! gives the records of the glob that name a cluster. [`asks_repave`] gives the moves that
+//! `--repave` asks Palette about.
+
+use strata::closed_set::ClosedSet;
+use strata::diff::{Diff, Status, VersionMove};
+use strata::model::scope::ProfileScope;
+use strata::ops::{ListKind, ListedCluster, Listing, PairStatus, SavedFilter};
+use strata::reference::Ref;
+use strata::snapshot::Snapshot;
+
+use crate::app::{Got, Typed};
+use crate::detail::{Line, Part, READING, part_lines};
+use crate::failure::Failure;
+use crate::read::{Document, Read};
+use crate::table::TableRow;
+
+/// The headings of the columns of the table.
+pub const COLUMNS: [&str; 4] = ["REF", "PROJECT", "UPDATE", "PROFILES OR LABELS"];
+
+/// The words of a cluster for which Palette says that an update waits, as `list --detail` gives it
+/// in `updatesPending`.
+pub const UPDATE_WAITS: &str = "an update waits";
+
+/// The kinds that the read of the screen lists: `list clusters filters --detail`.
+pub const KINDS: [ListKind; 2] = [ListKind::Clusters, ListKind::Filters];
+
+/// A cluster of the screen, as the reads of its row name it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cluster {
+    /// The name of the cluster. The refs of the commands name the cluster by it.
+    pub name: String,
+    /// The uid of the cluster.
+    pub uid: String,
+    /// The project of the cluster. Empty for a cluster of the tenant.
+    pub project_uid: String,
+    /// The project that the refs name, for a cluster of another project than the listing, as a
+    /// listing at tenant scope gives it. `None` for a cluster in the scope of the listing.
+    pub ref_project: Option<String>,
+    /// The name of each profile that the cluster runs, as `list --detail` gives them.
+    pub profiles: Vec<String>,
+}
+
+impl Cluster {
+    /// The cluster of `listed`, a cluster of `listing`.
+    pub fn of(listed: &ListedCluster, listing: &Listing) -> Cluster {
+        let in_scope = listed.project_uid.is_empty() || listed.project_uid == listing.project_uid;
+        Cluster {
+            name: listed.name.clone(),
+            uid: listed.uid.clone(),
+            project_uid: listed.project_uid.clone(),
+            ref_project: (!in_scope).then(|| listed.project_uid.clone()),
+            profiles: listed
+                .profiles
+                .iter()
+                .flatten()
+                .map(|p| p.name.clone())
+                .collect(),
+        }
+    }
+
+    /// The ref of the cluster, `cluster:NAME`, or of the update that waits for it when `pending`
+    /// is true, `cluster:NAME@pending`. A cluster of another project gets `project:UID/` first.
+    fn ref_of(&self, pending: bool) -> String {
+        let cluster = Ref::Cluster {
+            uid: self.name.clone(),
+            profile: None,
+            pending,
+        };
+        match &self.ref_project {
+            Some(project) => Ref::InProject {
+                project: project.clone(),
+                reference: Box::new(cluster),
+            }
+            .to_string(),
+            None => cluster.to_string(),
+        }
+    }
+
+    /// The ref of the cluster, such as `cluster:payments`. It is the key of the row too.
+    pub fn reference(&self) -> String {
+        self.ref_of(false)
+    }
+
+    /// The ref of the update that waits for the cluster, such as `cluster:payments@pending`.
+    pub fn pending(&self) -> String {
+        self.ref_of(true)
+    }
+
+    /// True when `record` names the cluster. It is a record of the cluster, or a record of a
+    /// profile version whose profile the cluster runs, by its name. The profile is in the project
+    /// of the cluster, or each project can use it: a profile of the tenant or of the system.
+    pub fn named_by(&self, record: &Snapshot) -> bool {
+        let source = &record.source;
+        if let Some(cluster) = &source.cluster {
+            return cluster.uid == self.uid;
+        }
+        if source.pack.is_some() {
+            return false;
+        }
+        let reaches = source.project_uid.is_empty()
+            || source.project_uid == self.project_uid
+            || matches!(
+                source.scope,
+                Some(ProfileScope::Tenant | ProfileScope::System)
+            );
+        reaches && self.profiles.contains(&source.name)
+    }
+}
+
+/// True when `diff`, the compare of `record` and a cluster, is a move of the cluster to a newer
+/// version.
+///
+/// The record is a profile version, and `versionMove` from the record to the cluster is `back`.
+/// So the version of the record is above the version on the cluster. Then
+/// `compare RECORD cluster:NAME --repave` asks Palette whether the move replaces the nodes.
+pub fn asks_repave(record: &Snapshot, diff: &Diff) -> bool {
+    record.source.cluster.is_none() && diff.version_move == Some(VersionMove::Back)
+}
+
+/// One row of the screen: a cluster, or a saved tag filter, which selects a set of clusters.
+#[derive(Debug, Clone)]
+pub enum Row<'a> {
+    /// A cluster of the listing.
+    Cluster {
+        /// The row of the cluster in the document of `list`.
+        listed: &'a ListedCluster,
+        /// The cluster, as the reads of the row name it.
+        cluster: Cluster,
+    },
+    /// A saved tag filter of the tenant.
+    Set(&'a SavedFilter),
+}
+
+impl Row<'_> {
+    /// The key of the row: the ref of the cluster, or `filter:NAME`.
+    pub fn key(&self) -> String {
+        match self {
+            Row::Cluster { cluster, .. } => cluster.reference(),
+            Row::Set(filter) => set_ref(filter),
+        }
+    }
+
+    /// The text of each column. `waiting` is true while the read of the screen runs.
+    pub fn cells(&self, waiting: bool) -> [String; 4] {
+        match self {
+            Row::Cluster { listed, .. } => {
+                let project = if listed.project_name.is_empty() {
+                    listed.project_uid.clone()
+                } else {
+                    listed.project_name.clone()
+                };
+                let update = match (waiting, listed.updates_pending) {
+                    (true, _) => READING,
+                    (false, Some(true)) => UPDATE_WAITS,
+                    (false, _) => "",
+                };
+                [
+                    self.key(),
+                    project,
+                    update.to_string(),
+                    profiles_text(listed),
+                ]
+            }
+            Row::Set(filter) => [
+                self.key(),
+                String::new(),
+                String::new(),
+                filter.expression(),
+            ],
+        }
+    }
+
+    /// The row of the table. `waiting` is true while the read of the screen runs.
+    pub fn table_row(&self, waiting: bool) -> TableRow {
+        TableRow {
+            key: self.key(),
+            cells: self.cells(waiting).to_vec(),
+        }
+    }
+
+    /// The reads of the detail of the row. A cluster reads the update that waits, and the records
+    /// of the glob that name it. A saved tag filter reads the clusters that it selects.
+    pub fn reads(&self) -> Vec<Read> {
+        match self {
+            Row::Cluster { cluster, .. } => vec![
+                Read::Compare(cluster.reference(), cluster.pending()),
+                Read::Releases(cluster.clone()),
+            ],
+            Row::Set(filter) => vec![Read::Selects(filter.name.clone())],
+        }
+    }
+}
+
+/// `filter:NAME`, the ref of the clusters that `filter` selects.
+fn set_ref(filter: &SavedFilter) -> String {
+    Ref::ClusterSet {
+        tags: Vec::new(),
+        filter: Some(filter.name.clone()),
+    }
+    .to_string()
+}
+
+/// Each profile that the cluster runs, as `name@version`, or the error of the read of the cluster.
+fn profiles_text(listed: &ListedCluster) -> String {
+    if let Some(error) = &listed.error {
+        return Failure::of_document(error).words;
+    }
+    let profiles: Vec<String> = listed
+        .profiles
+        .iter()
+        .flatten()
+        .map(|p| format!("{}@{}", p.name, p.version))
+        .collect();
+    profiles.join(", ")
+}
+
+/// The rows of `listing`, the document of the screen: each cluster, then each saved tag filter.
+pub fn rows(listing: Option<&Listing>) -> Vec<Row<'_>> {
+    let Some(listing) = listing else {
+        return Vec::new();
+    };
+    let clusters = listing
+        .clusters
+        .iter()
+        .flatten()
+        .map(|listed| Row::Cluster {
+            listed,
+            cluster: Cluster::of(listed, listing),
+        });
+    let sets = listing.filters.iter().flatten().map(Row::Set);
+    clusters.chain(sets).collect()
+}
+
+/// The parts of the detail of one row: the documents of its reads.
+#[derive(Debug)]
+pub enum Detail<'a> {
+    /// The detail of a cluster.
+    Cluster {
+        /// The row of the cluster in the document of `list`.
+        listed: &'a ListedCluster,
+        /// The cluster, as its reads name it.
+        cluster: Cluster,
+        /// `compare cluster:NAME cluster:NAME@pending`.
+        pending: Part<'a, Got>,
+        /// `compare RECORD cluster:NAME` for each record that names the cluster, and its
+        /// `--repave` for a move to a newer version.
+        releases: Part<'a, Got>,
+    },
+    /// The detail of a saved tag filter.
+    Set {
+        /// The filter.
+        filter: &'a SavedFilter,
+        /// `list clusters --filter NAME`.
+        selects: Part<'a, Listing>,
+    },
+}
+
+impl Detail<'_> {
+    /// The lines of the detail, part by part.
+    pub fn lines(&self) -> Vec<Line> {
+        match self {
+            Detail::Cluster {
+                listed,
+                cluster,
+                pending,
+                releases,
+            } => {
+                let reference = cluster.reference();
+                let mut lines = vec![Line::Heading(
+                    "the profiles that it runs: strata list clusters --detail".to_string(),
+                )];
+                lines.extend(profile_lines(listed));
+                lines.push(Line::Heading(format!(
+                    "the update that waits: strata compare {reference} {}",
+                    cluster.pending()
+                )));
+                lines.extend(part_lines(*pending, |got| {
+                    compared(got)
+                        .iter()
+                        .flat_map(|(_, d)| pending_lines(d))
+                        .collect()
+                }));
+                lines.push(Line::Heading(format!(
+                    "the records that name it: strata compare FILE {reference}"
+                )));
+                lines.extend(part_lines(*releases, release_lines));
+                lines
+            }
+            Detail::Set { filter, selects } => {
+                let mut lines = vec![Line::Heading(format!(
+                    "the clusters that it selects: strata list clusters --filter {}",
+                    filter.name
+                ))];
+                lines.extend(part_lines(*selects, selected_lines));
+                lines
+            }
+        }
+    }
+}
+
+/// Each profile that the cluster runs, with its type and its uid, or the error of the read.
+fn profile_lines(listed: &ListedCluster) -> Vec<Line> {
+    if let Some(error) = &listed.error {
+        return vec![Line::Failed(Failure::of_document(error).words)];
+    }
+    let lines: Vec<Line> = listed
+        .profiles
+        .iter()
+        .flatten()
+        .map(|p| Line::Text(format!("{}@{}  {}  {}", p.name, p.version, p.kind, p.uid)))
+        .collect();
+    if lines.is_empty() {
+        vec![Line::Text("the cluster runs no profile".to_string())]
+    } else {
+        lines
+    }
+}
+
+/// Each document of `got` with its diff, in the order of the read.
+fn compared(got: &Got) -> Vec<(&Document, &Diff)> {
+    match &got.typed {
+        Typed::Diffs(diffs) => got.documents.iter().zip(diffs).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The word of `diff`: `identical`, `same-content`, or `changed`.
+fn diff_word(diff: &Diff) -> &'static str {
+    if diff.same {
+        PairStatus::Identical.as_str()
+    } else if diff.same_content {
+        PairStatus::SameContent.as_str()
+    } else {
+        Status::Changed.as_str()
+    }
+}
+
+/// What the update that waits changes: each pack that it changes, adds, or removes, with its
+/// impact.
+fn pending_lines(diff: &Diff) -> Vec<Line> {
+    if diff.same {
+        return vec![Line::Text(
+            "no update waits: the update has the root of the cluster".to_string(),
+        )];
+    }
+    let mut lines = vec![Line::Text(format!(
+        "{}  impact {}",
+        diff_word(diff),
+        diff.summary.max_impact.as_str()
+    ))];
+    lines.extend(
+        diff.packs
+            .iter()
+            .filter(|p| p.status != Status::Unchanged)
+            .map(|p| {
+                Line::Text(format!(
+                    "{}  {}  impact {}",
+                    p.key,
+                    p.status.as_str(),
+                    p.impact.level.as_str()
+                ))
+            }),
+    );
+    lines
+}
+
+/// The line of each compare of a record and the cluster, and of the answer of Palette to each
+/// `--repave`.
+fn release_lines(got: &Got) -> Vec<Line> {
+    let lines: Vec<Line> = compared(got)
+        .into_iter()
+        .map(|(document, diff)| {
+            // the arguments are `compare RECORD CLUSTER`, so the record is the second
+            let record = document.args.get(1).map_or("", String::as_str);
+            Line::Text(match &diff.palette_repave {
+                Some(repave) => format!("{record}  palette: {}", repave_words(repave)),
+                None => format!(
+                    "{record}  {}  {} -> {}",
+                    diff_word(diff),
+                    diff.a.title(),
+                    diff.b.title()
+                ),
+            })
+        })
+        .collect();
+    if lines.is_empty() {
+        vec![Line::Text(
+            "no record of the glob names the cluster".to_string(),
+        )]
+    } else {
+        lines
+    }
+}
+
+/// The answer of Palette to `--repave`: `no repave`, or `repave` with the code and the pack of
+/// each reason.
+fn repave_words(repave: &strata::diff::PaletteRepave) -> String {
+    if !repave.required {
+        return "no repave".to_string();
+    }
+    let reasons: Vec<String> = repave
+        .reasons
+        .iter()
+        .map(|r| format!("{} {}", r.code, r.pack))
+        .collect();
+    if reasons.is_empty() {
+        "repave".to_string()
+    } else {
+        format!("repave: {}", reasons.join(", "))
+    }
+}
+
+/// Each cluster that the saved tag filter selects, with its project and its labels.
+fn selected_lines(listing: &Listing) -> Vec<Line> {
+    let lines: Vec<Line> = listing
+        .clusters
+        .iter()
+        .flatten()
+        .map(|c| {
+            let labels: Vec<String> = c.labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            let project = if c.project_name.is_empty() {
+                &c.project_uid
+            } else {
+                &c.project_name
+            };
+            Line::Text(format!(
+                "{}  project {project}  {}",
+                c.name,
+                labels.join(", ")
+            ))
+        })
+        .collect();
+    if lines.is_empty() {
+        vec![Line::Text("the filter selects no cluster".to_string())]
+    } else {
+        lines
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use strata::api::RawProfile;
+    use strata::snapshot::{ClusterSource, PackSource};
+
+    use super::*;
+
+    /// The uid of the project of the listing, and of the cluster `payments`.
+    const DEV: &str = "p-dev";
+    /// The uid of another project.
+    const PROD: &str = "p-prod";
+    /// The uid of the cluster `payments`.
+    const PAYMENTS: &str = "c-payments";
+
+    /// A record of `aws-stack@VERSION` in the project `project`.
+    fn record(version: &str, project: &str) -> Snapshot {
+        let raw = RawProfile {
+            profile: json!({
+                "metadata": {"uid": "64e0000000000000000000c3", "name": "aws-stack"},
+                "spec": {"version": version, "published": {"packs": []}},
+            }),
+            manifests: json!({"items": []}),
+            variables: json!({"variables": []}),
+            variables_unavailable: false,
+            project_uid: None,
+            fetched_at: None,
+            manifest_entities: None,
+            resolved_values: None,
+        };
+        let reference = format!("aws-stack@{version}");
+        let mut snap = Snapshot::from_raw(&raw, &reference, "2026-09-17T09:30:00Z").unwrap();
+        snap.source.project_uid = project.to_string();
+        snap
+    }
+
+    /// A record of the cluster `uid`, which runs `aws-stack@VERSION`.
+    fn cluster_record(version: &str, uid: &str) -> Snapshot {
+        let mut snap = record(version, DEV);
+        snap.source.cluster = Some(ClusterSource {
+            uid: uid.to_string(),
+            name: "payments".to_string(),
+            ..ClusterSource::default()
+        });
+        snap
+    }
+
+    /// The document of `list clusters filters --detail` in dev. It holds payments in dev, which
+    /// runs aws-stack@1.1.0 and waits for an update, checkout in prod, and the filter production.
+    fn listing() -> Listing {
+        let cluster = |name: &str, uid: &str, project: &str, pending: bool| {
+            json!({
+                "ref": format!("cluster:{uid}"), "name": name, "uid": uid, "state": "Running",
+                "cloudType": "aws", "projectUid": project, "projectName": "",
+                "profiles": [{"uid": "64e0000000000000000000b2", "name": "aws-stack",
+                    "version": "1.1.0", "type": "cluster"}],
+                "updatesPending": pending,
+            })
+        };
+        serde_json::from_value(json!({
+            "schema": "strata-list/1",
+            "tool": {"name": "strata", "version": "0.41.0"},
+            "generatedAt": "2026-09-17T09:30:00Z",
+            "projectUid": DEV, "projectName": "dev",
+            "clusters": [
+                cluster("payments", PAYMENTS, DEV, true),
+                cluster("checkout", "c-checkout", PROD, false),
+            ],
+            "filters": [{"name": "production", "uid": "64f7000000000000000000a2",
+                "conjunction": "and", "conditions": [{"key": "env", "values": ["prod"]}]}],
+        }))
+        .unwrap()
+    }
+
+    /// The cluster `payments` of [`listing`].
+    fn payments() -> Cluster {
+        let listing = listing();
+        let listed = &listing.clusters.as_ref().unwrap()[0];
+        Cluster::of(listed, &listing)
+    }
+
+    #[test]
+    fn a_record_of_the_profile_of_the_cluster_in_its_project_or_the_tenant_names_it() {
+        let cluster = payments();
+        let mut tenant_profile = record("1.1.1", PROD);
+        tenant_profile.source.scope = Some(ProfileScope::Tenant);
+        let mut other_profile = record("1.1.1", DEV);
+        other_profile.source.name = "platform-addons".to_string();
+        let mut pack = record("1.1.1", DEV);
+        pack.source.pack = Some(PackSource::default());
+        let cases = [
+            (
+                "a version of its profile in its project",
+                record("1.0.0", DEV),
+                true,
+            ),
+            (
+                "a version of its profile in the tenant",
+                record("1.1.1", ""),
+                true,
+            ),
+            (
+                "a profile of the tenant, recorded in prod",
+                tenant_profile,
+                true,
+            ),
+            (
+                "a version of its profile in another project",
+                record("1.1.1", PROD),
+                false,
+            ),
+            ("another profile", other_profile, false),
+            ("a pack", pack, false),
+            (
+                "a record of the cluster",
+                cluster_record("1.1.0", PAYMENTS),
+                true,
+            ),
+            (
+                "a record of another cluster",
+                cluster_record("1.1.0", "c-search"),
+                false,
+            ),
+        ];
+        for (case, record, want) in cases {
+            assert_eq!(cluster.named_by(&record), want, "{case}");
+        }
+    }
+
+    #[test]
+    fn repave_asks_about_a_move_of_the_cluster_to_a_newer_version_and_no_other_compare() {
+        let on_cluster = cluster_record("1.1.0", PAYMENTS);
+        let cases = [
+            ("a newer version", record("1.1.1", DEV), true),
+            ("an older version", record("1.0.0", DEV), false),
+            ("the same version", record("1.1.0", DEV), false),
+            (
+                "a record of the cluster",
+                cluster_record("1.1.1", PAYMENTS),
+                false,
+            ),
+        ];
+        for (case, record, want) in cases {
+            let diff = strata::ops::compare(&record, &on_cluster, "2026-09-17T09:30:00Z");
+            assert_eq!(asks_repave(&record, &diff), want, "{case}");
+        }
+    }
+
+    #[test]
+    fn the_rows_are_each_cluster_by_its_ref_in_the_scope_and_then_each_saved_tag_filter() {
+        let listing = listing();
+        let rows: Vec<TableRow> = rows(Some(&listing))
+            .iter()
+            .map(|row| row.table_row(false))
+            .collect();
+        let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "cluster:payments",
+                &format!("project:{PROD}/cluster:checkout"),
+                "filter:production"
+            ]
+        );
+        assert_eq!(
+            rows[0].cells,
+            ["cluster:payments", DEV, UPDATE_WAITS, "aws-stack@1.1.0"]
+        );
+        assert_eq!(rows[2].cells[3], "env=prod");
+        assert_eq!(payments().pending(), "cluster:payments@pending");
+        let waiting = rows_of_waiting(&listing);
+        assert_eq!(waiting[0].cells[2], READING, "the read of the screen runs");
+    }
+
+    /// The rows of `listing` while the read of the screen runs.
+    fn rows_of_waiting(listing: &Listing) -> Vec<TableRow> {
+        rows(Some(listing))
+            .iter()
+            .map(|row| row.table_row(true))
+            .collect()
+    }
+}

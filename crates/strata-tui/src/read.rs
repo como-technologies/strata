@@ -11,15 +11,18 @@ use serde_json::Value;
 use strata::api::{self, HttpApi, Palette, Retry};
 use strata::closed_set::ClosedSet;
 use strata::config::Config;
+use strata::diff::{Diff, Full, Side};
 use strata::error::Result;
 use strata::ops::{
-    self, BehindOptions, ListKind, ListOptions, SameReleaseOptions, SnapshotOptions, VerifyOptions,
+    self, BehindOptions, ClusterQuery, ListKind, ListOptions, PaletteQuestions, SameReleaseOptions,
+    SnapshotOptions, VerifyOptions,
 };
 use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
 use strata::term::progress::Progress;
 use strata::timestamp::now_utc;
 
+use crate::clusters::{self, Cluster};
 use crate::failure::Failure;
 
 /// A read of Palette that a screen holds: one command of strata, or one for each other record.
@@ -42,6 +45,17 @@ pub enum Read {
     BehindAll,
     /// `consumers UID`: what uses the profile version of the uid.
     Consumers(String),
+    /// `list clusters filters --detail`: each cluster of the scope with the profiles that it runs,
+    /// and each saved tag filter of the tenant. The screen `:clusters`.
+    Clusters,
+    /// `compare A B`: what changed between two refs, such as a cluster and the update that waits
+    /// for it.
+    Compare(String, String),
+    /// `compare RECORD cluster:NAME` for each record of the glob that names the cluster. For a move
+    /// to a newer version, `compare RECORD cluster:NAME --repave` follows it.
+    Releases(Cluster),
+    /// `list clusters --filter NAME`: the clusters that a saved tag filter selects.
+    Selects(String),
 }
 
 /// The document of one command of strata, and the arguments of `strata` that print it.
@@ -124,9 +138,15 @@ impl Reader {
             Read::Who(path) => self.verify(path, true),
             Read::Behind(path) => self.behind(path),
             Read::SameRelease(path) => self.same_release(path),
-            Read::Profiles => self.profiles(),
+            Read::Profiles => self.list(&[ListKind::Profiles], true, None),
             Read::BehindAll => self.behind(&self.settings.records.clone()),
             Read::Consumers(uid) => self.consumers(uid),
+            Read::Clusters => self.list(&clusters::KINDS, true, None),
+            Read::Compare(a, b) => self
+                .compare(a, b, false)
+                .map(|(document, _)| vec![document]),
+            Read::Releases(cluster) => self.releases(cluster),
+            Read::Selects(filter) => self.list(&[ListKind::Clusters], false, Some(filter)),
         };
         answer.map_err(|e| Failure::of_error(&e))
     }
@@ -195,22 +215,6 @@ impl Reader {
         )?])
     }
 
-    /// `list profiles --detail`. The flag sets two options: the packs of each profile version, and
-    /// the profiles of each cluster. So both options are on.
-    fn profiles(&mut self) -> Result<Vec<Document>> {
-        let options = ListOptions {
-            kinds: vec![ListKind::Profiles],
-            project: self.project()?,
-            packs: true,
-            applied: true,
-            ..ListOptions::default()
-        };
-        let listing = ops::list(&options, connect, &now_utc(), &Progress::silent())?;
-        let text = JsonRenderer { compact: false }.render_list(&listing)?;
-        let head = ["list", ListKind::Profiles.as_str(), "--detail"];
-        Ok(vec![document(self.settings.args(&head), &text)?])
-    }
-
     /// `consumers UID`. A uid names one version, and a name with a version can name two: one of
     /// the project, and one of the tenant.
     fn consumers(&mut self, uid: &str) -> Result<Vec<Document>> {
@@ -255,6 +259,111 @@ impl Reader {
                 self.settings.args(&["same-release", path, &other]),
                 &text,
             )?);
+        }
+        Ok(documents)
+    }
+
+    /// `list KIND...` of `kinds`, with `--detail` when `detail` is true, and `--filter FILTER` for
+    /// the clusters that the saved tag filter `filter` selects. `--detail` sets two options: the
+    /// packs of each profile version, and the profiles of each cluster. So both options are on.
+    fn list(
+        &mut self,
+        kinds: &[ListKind],
+        detail: bool,
+        filter: Option<&str>,
+    ) -> Result<Vec<Document>> {
+        let options = ListOptions {
+            kinds: kinds.to_vec(),
+            project: self.project()?,
+            packs: detail,
+            applied: detail,
+            query: ClusterQuery {
+                tags: Vec::new(),
+                filter: filter.map(str::to_string),
+            },
+            ..ListOptions::default()
+        };
+        let listing = ops::list(&options, connect, &now_utc(), &Progress::silent())?;
+        let mut head = vec!["list"];
+        head.extend(kinds.iter().map(|k| k.as_str()));
+        if detail {
+            head.push("--detail");
+        }
+        if let Some(filter) = filter {
+            head.extend(["--filter", filter]);
+        }
+        let text = JsonRenderer { compact: false }.render_list(&listing)?;
+        Ok(vec![document(self.settings.args(&head), &text)?])
+    }
+
+    /// `compare A B`, and `--repave` when `repave` is true. It gives the document, and the diff
+    /// that the document holds.
+    fn compare(&mut self, a: &str, b: &str, repave: bool) -> Result<(Document, Diff)> {
+        let (ra, rb) = (Ref::parse(a), Ref::parse(b));
+        PaletteQuestions {
+            repave,
+            validate: false,
+        }
+        .check(&ra, &rb)?;
+        let project = self.project()?;
+        let now = now_utc();
+        // a ref that names its project reads in that project, as `compare` reads it
+        let connect_side = |side: Side| {
+            let named = match side {
+                Side::A => ra.project(),
+                Side::B => rb.project(),
+            };
+            match named {
+                Some(text) => {
+                    let config = Config::from_env()?;
+                    connect(Some(&api::project_uid_of(
+                        &config,
+                        text,
+                        Progress::silent(),
+                    )?))
+                }
+                None => connect(project.as_deref()),
+            }
+        };
+        let (sa, sb) = ops::snapshot_pair(&ra, &rb, connect_side, &now, &Progress::silent())?;
+        let mut diff = ops::compare(&sa, &sb, &now);
+        ops::read_version_defaults(&mut diff, &ra, &rb, connect_side, &Progress::silent())?;
+        if repave {
+            // the question goes to the project of the cluster side, as `compare` sends it
+            let scope = [&sa, &sb]
+                .into_iter()
+                .find(|s| s.source.cluster.is_some())
+                .and_then(|s| ops::scope_of(&s.source.project_uid));
+            let palette = connect(scope.or(project.as_deref()))?;
+            let level = diff.summary.max_impact;
+            diff.palette_repave = Some(ops::palette_repave(&palette, &sa, &sb, level)?);
+        }
+        let text = JsonRenderer { compact: false }.render(&diff, &sa, &sb, Full::Off)?;
+        let mut head = vec!["compare", a, b];
+        if repave {
+            head.push("--repave");
+        }
+        Ok((document(self.settings.args(&head), &text)?, diff))
+    }
+
+    /// `compare RECORD cluster:NAME` for each record of the glob that names `cluster`, in the
+    /// order of the glob. A move to a newer version adds `compare RECORD cluster:NAME --repave`
+    /// after it.
+    fn releases(&mut self, cluster: &Cluster) -> Result<Vec<Document>> {
+        let now = now_utc();
+        let reference = cluster.reference();
+        let mut documents = Vec::new();
+        for path in self.settings.paths()? {
+            let path = path.display().to_string();
+            let record = record(&path, &now)?;
+            if !cluster.named_by(&record) {
+                continue;
+            }
+            let (document, diff) = self.compare(&path, &reference, false)?;
+            documents.push(document);
+            if clusters::asks_repave(&record, &diff) {
+                documents.push(self.compare(&path, &reference, true)?.0);
+            }
         }
         Ok(documents)
     }
