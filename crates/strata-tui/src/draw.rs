@@ -259,20 +259,25 @@ fn help() -> Paragraph<'static> {
 }
 
 /// The status line: the line that `:`, `/`, or a key that writes edits, the question of a file that
-/// exists, the last message, or the hint of the keys. The line of a path shows the command that
-/// writes the same file, with the path last.
+/// exists, the last message, or the hint of the keys.
 fn status(app: &App) -> Paragraph<'static> {
-    let text = match app.input() {
+    Paragraph::new(status_text(app).unwrap_or_else(|| HINT.to_string()))
+}
+
+/// The text of the status line of `app`, as the frame draws it. The line of a path shows the
+/// command that writes the same file, with the path last. `None` when the status line shows the
+/// hint of the keys. `--print` with `--keys` writes it to standard error.
+pub fn status_text(app: &App) -> Option<String> {
+    Some(match app.input() {
         Some(Input::Command(text)) => format!(":{text}"),
         Some(Input::Filter(text)) => format!("/{text}"),
         Some(Input::Path { pending, path }) => {
             format!("{WRITE_PROMPT}{}", app.command_of(pending, path))
         }
         Some(Input::Replace(write)) => format!("{}{REPLACE_PROMPT}", write.path),
-        None if app.status_line().is_empty() => HINT.to_string(),
+        None if app.status_line().is_empty() => return None,
         None => app.status_line().to_string(),
-    };
-    Paragraph::new(text)
+    })
 }
 
 /// The text of the view of `app`, as the UI draws it with no frame: the table, or the lines of a

@@ -151,7 +151,7 @@ impl<'a> Detail<'a> {
         )));
         lines.extend(part_lines(self.who, who_lines));
         lines.push(Line::Heading(format!(
-            "newer versions: strata behind {}",
+            "newer versions: strata behind {} --no-impact",
             self.row.path
         )));
         lines.extend(part_lines(self.behind, behind_lines));

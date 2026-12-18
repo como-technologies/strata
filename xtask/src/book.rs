@@ -36,8 +36,8 @@ static RUNNERS: AtomicU32 = AtomicU32::new(0);
 /// takes any key.
 pub(crate) const EXAMPLE_KEY: &str = "docs-example-key";
 
-/// The file of the work directory where the stand-in adds a line `METHOD TARGET` for each request.
-/// A test reads it with `Runner::requests`.
+/// The file of the work directory where the stand-in adds a line `METHOD TARGET` for each request:
+/// see [`Runner::requests`].
 const REQUESTS_LOG: &str = "requests.log";
 
 /// What the run is for.

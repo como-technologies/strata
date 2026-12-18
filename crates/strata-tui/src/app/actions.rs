@@ -102,9 +102,14 @@ impl App {
             self.status = format!("{key} {} is current: no move to ask about", pin.version);
             return;
         }
-        self.status = format!("asking Palette about the move of {key}");
+        self.status = asking_line(&key);
         self.moves.insert(path.clone(), key.clone());
         self.ask(Read::Move { path, pin: key });
+    }
+
+    /// True when the status line says that `read`, the question of `a`, runs.
+    pub(super) fn asks(&self, read: &Read) -> bool {
+        matches!(read, Read::Move { pin, .. } if self.status == asking_line(pin))
     }
 
     /// Open the line of the path of `pending`, with `path`, the path that the key proposes.
@@ -287,4 +292,9 @@ fn pack_source(reference: &str) -> Option<(String, String)> {
 /// The line of a write that failed: the file, and the words of the failure.
 pub(super) fn write_failure_line(write: &Write, failure: &Failure) -> String {
     format!("the write of {}: {}", write.path, failure.words)
+}
+
+/// The status line while Palette answers the question of `a` about the move of the pack `pin`.
+fn asking_line(pin: &str) -> String {
+    format!("asking Palette about the move of {pin}")
 }

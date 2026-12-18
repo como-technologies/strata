@@ -119,13 +119,13 @@ enum Moves<'a> {
     Listed,
     /// The impact of each move, and the question to Palette about the move of each pin.
     Compared,
-    /// `--pin KEY`: the pins of the pack `KEY` alone, and the question to Palette about each move.
-    /// The click "Ask Palette" of the observer asks it so.
+    /// `--pin KEY`: the pins of the pack `KEY` alone, and the question to Palette about the move of
+    /// each one, as the click "Ask Palette" of the observer asks it.
     Pin(&'a str),
 }
 
 /// The flag of each command that writes its document. Each read names it last.
-pub const JSON_FLAG: &str = "--json";
+pub(crate) const JSON_FLAG: &str = "--json";
 
 /// The document of one command of strata, and the arguments of `strata` that print it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -332,8 +332,8 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// The failure of the write: a file that exists, or an error of the file. A record and a
-    /// candidate also give the error of a read of Palette, with its error code.
+    /// The failure of the write: a file that exists, an error of a read of Palette, with its error
+    /// code, or an error of the file.
     pub fn write(&mut self, write: &Write) -> Written {
         if let Some(blocked) = write.blocked() {
             return Err(blocked);
@@ -342,14 +342,14 @@ impl Reader {
     }
 
     /// The write of [`Reader::write`], after the check of the file. A record and a candidate read
-    /// Palette as `snapshot` and `candidate` do: in the scope of the session, or in the project of
-    /// the ref.
+    /// Palette in the scope of the session, or in the project that the ref names, as `snapshot`
+    /// and `candidate` read it.
     fn write_file(&mut self, write: &Write) -> Result<String> {
         let path = Path::new(&write.path);
+        let project = self.project()?;
         let now = now_utc();
         match &write.content {
             Content::Record(reference) => {
-                let project = self.project()?;
                 let reference = Ref::parse(reference);
                 let snap = ops::snapshot_for(
                     &reference,
@@ -362,7 +362,6 @@ impl Reader {
                 Ok(format!("wrote {} (root {})", write.path, short(&snap.root)))
             }
             Content::Candidate(reference) => {
-                let project = self.project()?;
                 let snap = ops::snapshot_for_candidate(
                     reference,
                     || connect(project.as_deref()),
@@ -611,9 +610,9 @@ fn connect(scope: Option<&str>) -> Result<Palette<Retry<HttpApi>>> {
     }
 }
 
-/// A client of Palette for a ref. `named` is the project that the ref names, by uid or by name:
-/// `compare` and `snapshot` read such a ref in that project. With no project in the ref, the
-/// client of `project`, as [`connect`] gives it.
+/// A client of Palette for a ref: the project that the ref names by uid or by name in `named`,
+/// as `compare` and `snapshot` read such a ref. With no project in the ref, the client of
+/// `project`, as [`connect`] gives it.
 fn connect_named(named: Option<&str>, project: Option<&str>) -> Result<Palette<Retry<HttpApi>>> {
     match named {
         Some(text) => {
@@ -649,7 +648,7 @@ mod tests {
         };
         assert_eq!(
             tenant.args(&["behind", "r/a.json"]),
-            ["behind", "r/a.json", "--project", "", JSON_FLAG]
+            ["behind", "r/a.json", "--project", "", "--json"]
         );
         let named = Settings {
             project: None,
@@ -664,7 +663,7 @@ mod tests {
                 "--summary",
                 "--project-name",
                 "dev",
-                JSON_FLAG
+                "--json"
             ]
         );
     }

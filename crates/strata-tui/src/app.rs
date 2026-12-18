@@ -239,7 +239,9 @@ impl App {
         let failures = held.failures();
         match failures.first() {
             Some(first) => self.status = self.failure_line(&read, first),
-            None if self.status == READING_AGAIN => self.status.clear(),
+            None if self.status == READING_AGAIN || self.asks(&read) => {
+                self.status.clear();
+            }
             None => {}
         }
         if failures.is_empty() {

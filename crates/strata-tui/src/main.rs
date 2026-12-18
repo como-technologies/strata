@@ -116,8 +116,12 @@ fn print_screen(
         .write_all(text.as_bytes())
         .map_err(|e| e.to_string())?;
     let failures = app.failures();
-    let status = app.status_line();
-    if keys.is_some() && !status.is_empty() && !failures.iter().any(|f| f == status) {
+    // the status line, such as the note of a write, or the command of a path that the keys leave
+    // open. A failure has its own line below.
+    if keys.is_some()
+        && let Some(status) = strata_tui::draw::status_text(&app)
+        && !failures.contains(&status)
+    {
         eprintln!("{status}");
     }
     for line in &failures {

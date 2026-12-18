@@ -1638,6 +1638,10 @@ fn a_asks_palette_about_the_move_of_the_selected_pin_and_the_detail_shows_the_an
         pin: "addon/external-dns".to_string(),
     };
     assert_eq!(app.take_wanted(), std::slice::from_ref(&asked));
+    assert_eq!(
+        app.status_line(),
+        "asking Palette about the move of addon/external-dns"
+    );
     let heading = format!(
         "the answer of Palette about the move: strata behind {dev} --pin addon/external-dns"
     );
@@ -1653,6 +1657,11 @@ fn a_asks_palette_about_the_move_of_the_selected_pin_and_the_detail_shows_the_an
         Some(bump),
     )];
     app.answer(asked.clone(), Ok(pins_document(&dev, moved)));
+    assert_eq!(
+        app.status_line(),
+        "",
+        "the answer clears the line of the question"
+    );
     let text = print::text(&app);
     let answer = text.split(&heading).nth(1).unwrap();
     for line in [
