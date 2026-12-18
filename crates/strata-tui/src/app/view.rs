@@ -115,6 +115,17 @@ impl View {
         )
     }
 
+    /// True when Space marks the rows of the view: the tables of `:records`, `:profiles`, and
+    /// `:clusters`, and the versions of a pack. `d` opens `compare` on two marked rows, and the
+    /// library refuses a row that `compare` does not take, such as a saved tag filter.
+    pub(super) fn marks(&self) -> bool {
+        matches!(
+            self,
+            View::Table(Screen::Records | Screen::Profiles | Screen::Clusters)
+                | View::Packs(Place::Versions(_))
+        )
+    }
+
     /// True when `j` and `k` move the lines of the view: a diff and the answer of `same-release`
     /// can be longer than the terminal.
     pub(crate) fn scrolls(&self) -> bool {

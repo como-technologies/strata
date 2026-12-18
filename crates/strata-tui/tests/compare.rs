@@ -16,12 +16,12 @@ use serde_json::{Value, json};
 use strata::api::RawProfile;
 use strata::closed_set::ClosedSet;
 use strata::diff::{Full, PaletteRepave, PaletteRepaveReason};
-use strata::ops::{LIST_SCHEMA, PairStatus, SameReleaseOptions};
+use strata::ops::{LIST_SCHEMA, PairStatus, PaletteQuestions, SameReleaseOptions};
 use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
 use strata::snapshot::{ClusterSource, Snapshot};
-use strata_tui::app::{App, Header, MARK_RECORDS, MARK_TWO, NO_CLUSTER, View};
-use strata_tui::compare::{Compared, REPAVE, RefCommand};
+use strata_tui::app::{App, Header, MARK_RECORDS, MARK_TWO, View};
+use strata_tui::compare::{Compared, DIFF_QUESTION, REPAVE, RefCommand};
 use strata_tui::detail::Line;
 use strata_tui::draw;
 use strata_tui::print;
@@ -151,6 +151,22 @@ fn stack(version: &str, packs: &[(&str, &str, &str, &str)]) -> Snapshot {
     Snapshot::from_raw(&raw, &reference, "2026-09-17T09:30:00Z").unwrap()
 }
 
+/// A record of the cluster payments, which runs aws-stack@VERSION.
+fn payments_record(version: &str) -> Snapshot {
+    let mut record = stack(version, &[]);
+    record.source.cluster = Some(ClusterSource {
+        uid: "64f1000000000000000000e1".to_string(),
+        name: "payments".to_string(),
+        ..ClusterSource::default()
+    });
+    record
+}
+
+/// Write `record` to the file `path`, as `strata snapshot` writes it.
+fn write_record(path: &str, record: &Snapshot) {
+    std::fs::write(path, record.to_json(false).unwrap()).unwrap();
+}
+
 /// The document of `compare` of `a` and `b`, and of `--repave` with the answer `repave` of
 /// Palette when it holds one.
 fn compare_documents(a: &Snapshot, b: &Snapshot, repave: Option<PaletteRepave>) -> Vec<Document> {
@@ -245,17 +261,19 @@ fn space_marks_two_rows_of_records_profiles_or_clusters_and_d_opens_compare_of_t
     let want = Read::Compare(uids[0].clone(), uids[1].clone());
     assert_eq!(on_profiles.take_wanted(), [want]);
 
-    // a saved tag filter selects a set of clusters, so Space does not mark it
+    // Space marks a saved tag filter too: `compare` refuses the set in its read, by the rule of
+    // the library (see the tests of --print)
     let mut on_clusters = app(&settings, View::of(Screen::Clusters));
     on_clusters.answer(Read::Clusters, Ok(cluster_listing()));
     press(
         &mut on_clusters,
         &[KeyCode::Char('j'), KeyCode::Char('j'), KeyCode::Char(' ')],
     );
-    assert!(!on_clusters.marked("filter:production"));
+    assert!(on_clusters.marked("filter:production"));
     press(
         &mut on_clusters,
         &[
+            KeyCode::Char(' '),
             KeyCode::Char('k'),
             KeyCode::Char(' '),
             KeyCode::Char('k'),
@@ -274,6 +292,7 @@ fn space_marks_two_rows_of_records_profiles_or_clusters_and_d_opens_compare_of_t
 fn d_compares_a_record_and_a_cluster_of_two_screens_and_r_adds_the_answer_of_palette() {
     let (dir, settings) = records();
     let dev = path(&dir, "dev.json");
+    write_record(&dev, &stack("1.1.1", &[]));
     let mut app = app(&settings, View::of(Screen::Records));
     press(&mut app, &[KeyCode::Char(' '), KeyCode::Char(':')]);
     for c in Screen::Clusters.as_str().chars() {
@@ -300,16 +319,18 @@ fn d_compares_a_record_and_a_cluster_of_two_screens_and_r_adds_the_answer_of_pal
     assert_eq!(app.view(), &View::Diff(asked));
     let repave = Read::CompareRepave(dev.clone(), cluster.clone());
     assert_eq!(app.take_wanted(), std::slice::from_ref(&repave));
+    let question =
+        format!("R asks Palette: {DIFF_QUESTION} strata compare {dev} {cluster} {REPAVE}");
+    assert_eq!(
+        app.status_line(),
+        question,
+        "the status line names the question"
+    );
     assert_eq!(
         print::printed(&app).screen,
         format!(":compare {dev} {cluster} {REPAVE}")
     );
-    let mut on_cluster = stack("1.1.0", &[]);
-    on_cluster.source.cluster = Some(ClusterSource {
-        uid: "64f1000000000000000000e1".to_string(),
-        name: "payments".to_string(),
-        ..ClusterSource::default()
-    });
+    let on_cluster = payments_record("1.1.0");
     let answer = PaletteRepave {
         cluster_uid: "64f1000000000000000000e1".to_string(),
         required: true,
@@ -339,17 +360,51 @@ fn d_compares_a_record_and_a_cluster_of_two_screens_and_r_adds_the_answer_of_pal
 }
 
 #[test]
-fn r_in_a_diff_with_no_cluster_side_asks_palette_nothing_and_the_status_line_says_why() {
+fn r_asks_palette_when_a_side_is_a_record_of_a_cluster_as_compare_repave_takes_it() {
     let (dir, settings) = records();
-    let compared = Compared::new(&path(&dir, "dev.json"), &path(&dir, "prod.json"));
-    assert!(!compared.has_cluster());
+    let (on_cluster, version) = (path(&dir, "dev.json"), path(&dir, "prod.json"));
+    write_record(&on_cluster, &payments_record("1.1.0"));
+    write_record(&version, &stack("1.1.1", &[]));
+    let compared = Compared::new(&on_cluster, &version);
+    let mut app = app(&settings, View::Diff(compared.clone()));
+    press(&mut app, &[KeyCode::Char('R')]);
+    assert_eq!(
+        app.status_line(),
+        format!("R asks Palette: {DIFF_QUESTION} strata compare {on_cluster} {version} {REPAVE}")
+    );
+    let asked = Compared {
+        repave: true,
+        ..compared
+    };
+    assert_eq!(app.view(), &View::Diff(asked));
+    assert_eq!(
+        app.take_wanted(),
+        [Read::CompareRepave(on_cluster, version)]
+    );
+}
+
+#[test]
+fn r_on_a_pair_that_compare_repave_refuses_asks_palette_nothing_and_gives_the_words_of_the_rule() {
+    let (dir, settings) = records();
+    let (dev, prod) = (path(&dir, "dev.json"), path(&dir, "prod.json"));
+    write_record(&dev, &stack("1.1.0", &[]));
+    write_record(&prod, &stack("1.1.1", &[]));
+    let compared = Compared::new(&dev, &prod);
     let mut app = app(&settings, View::Diff(compared.clone()));
     press(&mut app, &[KeyCode::Char('R')]);
     assert_eq!(app.view(), &View::Diff(compared));
     assert_eq!(app.take_wanted(), []);
-    assert_eq!(app.status_line(), NO_CLUSTER);
+    // the status line gives the usage error of `compare --repave`, from the library
+    let refused = PaletteQuestions {
+        repave: true,
+        validate: false,
+    }
+    .check(&Ref::parse(&dev), &Ref::parse(&prod))
+    .unwrap_err();
+    assert_eq!(app.status_line(), refused.to_string());
+    // a ref in a project is a cluster side too
     let in_project = format!("project:p-1/{}", cluster_ref("payments"));
-    assert!(Compared::new(&in_project, "a.json").has_cluster());
+    Compared::new(&in_project, &prod).repave_check().unwrap();
 }
 
 #[test]

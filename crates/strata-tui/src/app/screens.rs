@@ -97,21 +97,6 @@ impl App {
         Some(Table { columns, rows })
     }
 
-    /// True when Space marks the row `key` of the view: a row that can be a side of `compare`.
-    /// That is a record, a profile version, a cluster, or a version of a pack. `compare` reads one
-    /// cluster, so a saved tag filter, which selects a set of clusters, is no side.
-    pub(super) fn markable(&self, key: &str) -> bool {
-        match &self.view {
-            View::Table(Screen::Records | Screen::Profiles) | View::Packs(Place::Versions(_)) => {
-                true
-            }
-            View::Table(Screen::Clusters) => clusters::rows(self.listing(&Read::Clusters))
-                .iter()
-                .any(|r| matches!(r, clusters::Row::Cluster { .. }) && r.key() == key),
-            _ => false,
-        }
-    }
-
     /// The first cell of the row `key` of the table of `screen`: it names the row for a person.
     /// The key when the table holds no such row.
     pub(crate) fn row_name(&self, screen: Screen, key: &str) -> String {

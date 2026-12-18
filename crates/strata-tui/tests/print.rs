@@ -1,4 +1,5 @@
-//! `--print SCREEN` of the binary, on a record that strata cannot check: no key, or no connection.
+//! `--print SCREEN` of the binary, on a record that strata cannot check: no key, or no connection,
+//! or a pair of refs that `compare` refuses.
 //! The run gets an empty home and no setting of the machine, so it makes no request that answers.
 
 #![allow(
@@ -14,10 +15,12 @@ use serde_json::json;
 use strata::api::RawProfile;
 use strata::closed_set::ClosedSet;
 use strata::config::{KEY_VARS, URL_VARS};
-use strata::ops::RecordStatus;
+use strata::ops::{PaletteQuestions, RecordStatus};
+use strata::reference::Ref;
 use strata::snapshot::Snapshot;
 use strata::term::color::Paint;
 use strata::term::progress::error_line;
+use strata_tui::compare::RefCommand;
 use strata_tui::screen::Screen;
 
 // The routes and the answers of Palette that the tests of strata use. These tests name the route of
@@ -67,8 +70,14 @@ fn record() -> tempfile::TempDir {
 /// Run `strata-tui --print :records` on the record of `dir`, with only the settings `envs`, and
 /// give the exit code, standard output, and standard error.
 fn print_records(dir: &Path, envs: &[(&str, &str)]) -> (i32, String, String) {
+    print(dir, &Screen::Records.command(), envs)
+}
+
+/// Run `strata-tui --print SCREEN` in `dir`, with only the settings `envs`. Give the exit code,
+/// standard output, and standard error.
+fn print(dir: &Path, screen: &str, envs: &[(&str, &str)]) -> (i32, String, String) {
     let o = Command::new(bin())
-        .args(["--print", &Screen::Records.command(), "--records", "a.json"])
+        .args(["--print", screen, "--records", "a.json"])
         .current_dir(dir)
         .env_clear()
         .env("HOME", dir.join("home"))
@@ -119,4 +128,23 @@ fn print_with_no_connection_writes_the_row_and_exits_2_and_standard_error_names_
         "{out}"
     );
     assert!(records_line(&err).contains(&route), "{err}");
+}
+
+#[test]
+fn print_of_the_compare_of_a_saved_tag_filter_exits_2_with_the_refusal_of_the_library() {
+    let dir = record();
+    let set = "filter:production";
+    let screen = format!(":{} a.json {set}", RefCommand::Compare.as_str());
+    let envs = [(KEY_VARS[0], "k"), (URL_VARS[0], REFUSED)];
+    let (code, out, err) = print(dir.path(), &screen, &envs);
+    assert_eq!(code, 2, "{out}{err}");
+    // the library refuses a set of clusters before a request, with one error for `compare` and
+    // for its questions
+    let refused = PaletteQuestions {
+        repave: true,
+        validate: false,
+    }
+    .check(&Ref::parse(set), &Ref::parse("a.json"))
+    .unwrap_err();
+    assert!(err.contains(&refused.to_string()), "{err}");
 }

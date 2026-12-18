@@ -441,37 +441,36 @@ impl Reader {
     fn releases(&mut self, cluster: &Cluster) -> Result<Vec<Document>> {
         let reference = cluster.reference();
         let mut documents = Vec::new();
-        for (path, _) in self.naming(cluster)? {
+        for path in self.naming(cluster)? {
             documents.push(self.compare(&path, &reference, false)?.0);
         }
         Ok(documents)
     }
 
     /// `compare RECORD cluster:NAME --repave` for each record of the glob that moves `cluster` to a
-    /// newer version, in the order of the glob. The compare of each record gives the
-    /// move first, as [`Reader::releases`] reads it.
+    /// newer version, in the order of the glob. `--repave` must take the pair: see
+    /// [`clusters::asks_repave`]. The compare of each record gives the move first, as
+    /// [`Reader::releases`] reads it.
     fn repave(&mut self, cluster: &Cluster) -> Result<Vec<Document>> {
         let reference = cluster.reference();
         let mut documents = Vec::new();
-        for (path, record) in self.naming(cluster)? {
+        for path in self.naming(cluster)? {
             let (_, diff) = self.compare(&path, &reference, false)?;
-            if clusters::asks_repave(&record, &diff) {
+            if clusters::asks_repave(&path, &reference, &diff) {
                 documents.push(self.compare(&path, &reference, true)?.0);
             }
         }
         Ok(documents)
     }
 
-    /// The path and the record of each record of the glob that names `cluster`, in the order of
-    /// the glob.
-    fn naming(&self, cluster: &Cluster) -> Result<Vec<(String, Snapshot)>> {
+    /// The path of each record of the glob that names `cluster`, in the order of the glob.
+    fn naming(&self, cluster: &Cluster) -> Result<Vec<String>> {
         let now = now_utc();
         let mut named = Vec::new();
         for path in self.settings.paths()? {
             let path = path.display().to_string();
-            let record = record(&path, &now)?;
-            if cluster.named_by(&record) {
-                named.push((path, record));
+            if cluster.named_by(&record(&path, &now)?) {
+                named.push(path);
             }
         }
         Ok(named)

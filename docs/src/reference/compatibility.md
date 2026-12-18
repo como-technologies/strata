@@ -1298,8 +1298,8 @@ field, a value, an input, or an option is in the sections above.
 - **`d` in the terminal UI opens the diff of two marked rows of each screen,
   side by side.** See
   [Compare two marked rows](../commands/tui.md#compare-two-marked-rows).
-  - Space marks a record, a profile version, a cluster, or a version of a pack.
-    Before, it marked each row, also a saved tag filter and a registry.
+  - Space marks a row of `:records`, `:profiles`, or `:clusters`, or a version
+    of a pack. Before, it marked each row, also a registry.
   - The diff of two versions of a pack gives each line of the two sides. Before,
     it gave one line for each pack that changed.
   - `--print ':packs NAME A B' --json` names the screen

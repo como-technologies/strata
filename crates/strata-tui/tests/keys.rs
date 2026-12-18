@@ -1186,7 +1186,7 @@ fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it_a
         "the screen, the compare, and the answer of Palette"
     );
     assert_eq!(app.documents()[0].document["schema"], LIST_SCHEMA);
-    assert!(args[2].contains(&"--repave".to_string()), "{args:?}");
+    assert!(args[2].contains(&REPAVE.to_string()), "{args:?}");
 }
 
 #[test]

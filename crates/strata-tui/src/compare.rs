@@ -4,11 +4,12 @@
 //! Space marks a row of `:records`, `:profiles`, or `:clusters`, or a version of a pack. `d` opens
 //! `compare A B` on two marked rows, `R` adds the answer of Palette to `--repave`, and `S` opens
 //! `same-release` on the marked records. The lines come from the documents of the commands, as
-//! `--json` prints them, and this module holds no rule of strata.
+//! `--json` prints them. [`repave_check`] calls the rule of the library that `compare --repave`
+//! uses, so this module holds no rule of strata.
 
 use strata::closed_set::ClosedSet;
 use strata::diff::{Diff, Leaf, PackDiff, PackSide, PaletteRepave, Status, VariablesDiff};
-use strata::ops::{Chain, PairStatus};
+use strata::ops::{Chain, PairStatus, PaletteQuestions};
 use strata::reference::Ref;
 use strata::render::{count_of, short};
 
@@ -31,6 +32,9 @@ strata::impl_texts!(pub RefCommand {
 
 /// The option of `compare` that asks Palette whether the change replaces the nodes of a cluster.
 pub const REPAVE: &str = "--repave";
+
+/// The question that `R` asks Palette about a diff, as `compare --repave` asks it.
+pub const DIFF_QUESTION: &str = "does the change replace the nodes of the cluster?";
 
 /// The text of a side that has no such part, such as a pack that only the other side holds.
 const NONE: &str = "-";
@@ -90,13 +94,44 @@ impl Compared {
         )
     }
 
-    /// True when a side is the ref of a cluster, such as `cluster:NAME`. Then `R` asks Palette
-    /// whether the change replaces its nodes.
-    pub fn has_cluster(&self) -> bool {
-        [&self.a, &self.b]
-            .into_iter()
-            .any(|r| matches!(Ref::parse(r).without_project(), Ref::Cluster { .. }))
+    /// The command that asks Palette [`DIFF_QUESTION`] about the two sides:
+    /// `strata compare A B --repave`.
+    pub fn repave_command(&self) -> String {
+        format!(
+            "strata {} {} {} {REPAVE}",
+            RefCommand::Compare.as_str(),
+            self.a,
+            self.b
+        )
     }
+
+    /// `Ok` when `compare A B --repave` takes the two sides: see [`repave_check`]. Then `R` asks
+    /// Palette whether the change replaces the nodes of the cluster.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`repave_check`].
+    pub fn repave_check(&self) -> strata::error::Result<()> {
+        repave_check(&self.a, &self.b)
+    }
+}
+
+/// `Ok` when `compare A B --repave` takes the refs `a` and `b`, by the rule of the library.
+///
+/// One side is a cluster, such as `cluster:NAME` or a record of a cluster. The other side is a
+/// profile version that Palette holds, or the update that waits for the cluster. It reads a record
+/// file, and sends no request.
+///
+/// # Errors
+///
+/// The errors of [`PaletteQuestions::check`], such as the usage error that says why
+/// `compare --repave` does not take the pair.
+pub fn repave_check(a: &str, b: &str) -> strata::error::Result<()> {
+    PaletteQuestions {
+        repave: true,
+        validate: false,
+    }
+    .check(&Ref::parse(a), &Ref::parse(b))
 }
 
 /// The name of the view of `same-release` on `records`, as `:` opens it.
@@ -120,7 +155,8 @@ pub(crate) fn diff_lines(
     lines.extend(part_lines(diff, side_lines));
     if compared.repave {
         lines.push(Line::Heading(format!(
-            "does it repave: strata compare {a} {b} {REPAVE}"
+            "does it repave: {}",
+            compared.repave_command()
         )));
         lines.extend(part_lines(repave, |d| match &d.palette_repave {
             Some(answer) => palette_lines(answer, d),

@@ -2,8 +2,8 @@
 
 `strata tui` opens a terminal UI on your records, as `k9s` does for Kubernetes.
 Each screen shows the answers of the commands of strata, and keys move between
-the screens. The UI makes the reads of the commands, and asks Palette questions
-only on a key: see [The reads and the questions](#the-reads-and-the-questions).
+the screens. The UI asks Palette a question only on a key, or in a view that
+names it: see [The reads and the questions](#the-reads-and-the-questions).
 
 <div class="playground-demo">
 
@@ -103,7 +103,7 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 | Rule | What it says |
 | --- | --- |
 | A record that names a cluster | A record of the cluster, or a record of a version of a profile that the cluster runs. The version is in the project of the cluster, or each project can use it. |
-| A move to a newer version | The compare of the record and the cluster gives `versionMove` `back`: the version of the record is above the version on the cluster. |
+| A move to a newer version | The compare of the record and the cluster gives `versionMove` `back`: the version of the record is above the version on the cluster. `R` asks only about a move that `compare --repave` takes. |
 | What `--repave` sends | One question to the validate route of the cluster, and the cluster keeps its nodes: see [Ask Palette if the change repaves](compare/repave.md). |
 | A cluster of another project | At tenant scope, the ref of the cluster names its project: `project:UID/cluster:NAME`. |
 
@@ -205,9 +205,9 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 
 | Rule | What it says |
 | --- | --- |
-| A row that Space marks | A record, a profile version, a cluster, or a version of a pack. A saved tag filter selects a set of clusters, and `compare` reads one cluster. |
+| A row that Space marks | A row of `:records`, `:profiles`, or `:clusters`, or a version of a pack. `compare` reads one cluster, so `d` on a saved tag filter gives the error of `compare`. |
 | Side A of `d` | When the table holds two marked rows, the upper row. For two versions of a pack, the older. Else the row that you marked first, such as a record and then a cluster. |
-| `R` | It asks Palette only when a side is a cluster, such as `cluster:NAME`. Else the status line says why. |
+| `R` | It asks Palette only when `compare --repave` takes the two sides. One side is a cluster, such as `cluster:NAME` or a record of a cluster. Else the status line gives the error of `compare --repave`. |
 | The records of `S` | The marked records of `:records`, in the order of the glob. |
 | `j` and `k` in a diff | They move the lines, for a diff that is longer than the terminal. |
 
@@ -245,7 +245,7 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 | A read fails | The read gives no document, or the command of a document exits `2` on it: see [Each screen holds the documents of its commands](#each-screen-holds-the-documents-of-its-commands). An example is a record that strata cannot check, because the run has no key. The status line and the header name the read, with the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
 | A row with an error, in a read that works | The row shows the error code of Palette, as the output of its command does. An example is a cluster that `list` could not read. |
 | A glob with no record | No screen reads the glob, so no read fails for it. The status line says that the glob matched no files. The detail of a profile version or of a cluster gives the command that records it. |
-| A question to Palette | Only a key of the table below asks one, and the status line names the question. Enter, `r`, and `--print` read only: each request is a `GET`, or the `POST` of a search. |
+| A question to Palette | Only a key of the table below asks one, and the status line names the question. A view that names the question asks it too, such as `:compare A B --repave`. Enter, `r`, and `--print` of another view read only: each request is a `GET`, or the `POST` of a search. |
 | The roles of the key | The UI reads them one time, before the first read of a screen. A refusal shows only in the header, and each screen still works. `--print` does not read them. |
 | The UI ends, or panics | It gives the terminal back. |
 

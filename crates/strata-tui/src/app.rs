@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::clusters::{self, REPAVE_QUESTION};
-use crate::compare::{Compared, REPAVE, RefCommand};
+use crate::compare::{Compared, DIFF_QUESTION, REPAVE, RefCommand};
 use crate::detail::{NO_RECORD, Part};
 use crate::failure::Failure;
 use crate::packs::{PackName, Place};
@@ -40,7 +40,7 @@ pub const KEYS: [(&str, &str); 14] = [
     ("Esc", "go back, or clear the filter"),
     (
         "Space",
-        "mark a record, a profile version, a cluster, or a pack version, or clear its mark",
+        "mark a row of :records, :profiles, or :clusters, or a pack version, or clear its mark",
     ),
     ("d", "open the diff of the two marked rows, side by side"),
     (
@@ -64,11 +64,6 @@ pub const MARK_TWO: &str = "mark two rows with Space, then press d";
 
 /// The status line after `S` with fewer than two marked records.
 pub const MARK_RECORDS: &str = "mark two or more records of :records with Space, then press S";
-
-/// The status line after `R` in a diff with no cluster side: Palette answers `--repave` for a
-/// cluster.
-pub const NO_CLUSTER: &str =
-    "R asks Palette about a repave when a side of the diff is a cluster: mark a row of :clusters";
 
 /// The status line after `r`, until an answer comes.
 pub const READING_AGAIN: &str = "reading again";
@@ -427,10 +422,10 @@ impl App {
         }
     }
 
-    /// Mark the selected row, or clear its mark. Space marks only a row that can be a side of
-    /// `compare`: see [`App::markable`].
+    /// Mark the selected row, or clear its mark, in a view whose rows `d` compares: see
+    /// [`View::marks`].
     fn mark(&mut self) {
-        let Some(key) = self.selected_key().filter(|k| self.markable(k)) else {
+        let Some(key) = self.selected_key().filter(|_| self.view.marks()) else {
             return;
         };
         match self.marks.iter().position(|m| *m == key) {
@@ -473,16 +468,19 @@ impl App {
         }
     }
 
-    /// In a diff with a cluster side, add the answer of Palette to `compare A B --repave`. In a
-    /// diff with no cluster side, the status line says why it asks nothing.
+    /// In a diff that `compare A B --repave` takes, add the answer of Palette to it, and name the
+    /// question on the status line. Else the status line gives the error of the rule of
+    /// `--repave`, which says why it asks nothing: see [`Compared::repave_check`].
     fn repave_diff(&mut self) {
         let View::Diff(compared) = &self.view else {
             return;
         };
-        if !compared.has_cluster() {
-            self.status = NO_CLUSTER.to_string();
+        if let Err(e) = compared.repave_check() {
+            self.status = Failure::of_error(&e).words;
             return;
         }
+        let command = compared.repave_command();
+        self.status = format!("R asks Palette: {DIFF_QUESTION} {command}");
         // the view takes the place of the diff, so Esc goes back to the view before the diff
         self.view = View::Diff(Compared {
             repave: true,
