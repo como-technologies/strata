@@ -7,8 +7,8 @@ use crate::error::Result;
 use crate::reference::Ref;
 use crate::term::progress::Progress;
 
-/// Read the default values of the two versions of each pack of `d` whose version moves, and mark
-/// each changed value that came with the new version: see [`VersionDefaults`].
+/// Read the default values of the two versions of each pack of `d` whose version moves. Mark each
+/// changed value that came with the new version: see [`VersionDefaults`].
 ///
 /// `a` and `b` are the refs of the two sides of `d`. A record file connects to nothing, so the
 /// read goes through the connection of a side that Palette answers: side B, else side A.

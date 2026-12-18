@@ -1,5 +1,5 @@
-//! The tests of the read of the default values: two live sides, a pack version that Palette no
-//! longer has, two record files with no connection, and `verify`.
+//! The tests of the read of the default values. They cover two live sides, a pack version that
+//! Palette no longer has, two record files with no connection, and `verify`.
 
 use std::cell::Cell;
 use std::path::PathBuf;

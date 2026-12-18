@@ -2,8 +2,8 @@
 //!
 //! A value came with the new version when its default changed in the registry between the two
 //! versions, and the record does not set it. So its leaf is also a leaf of the diff of the default
-//! values of the two versions, with the same path, the same old value, and the same new value. A
-//! person changed each other leaf. The ops read the default values from Palette: see
+//! values of the two versions. The two leaves have the same path, the same old value, and the same
+//! new value. A person changed each other leaf. The ops read the default values from Palette: see
 //! [`ops::read_version_defaults`](crate::ops::read_version_defaults).
 
 use schemars::JsonSchema;
