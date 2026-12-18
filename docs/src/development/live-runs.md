@@ -635,6 +635,7 @@ about a move to a newer version: see
 source for
 [Each screen holds the documents of its
 commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
+
 Then it reads the user of the key and its roles with no project, and opens the
 UI on a terminal of `script`. This is the source for
 [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
