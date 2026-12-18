@@ -9,7 +9,8 @@ use super::changes::{
 };
 use super::consumers::{
     NOT_LISTED, consumer_counts, consumer_project, consumer_ref, consumer_runs, consumers_heading,
-    consumers_sentence, not_checked_line, scope_line, searched_rows,
+    consumers_sentence, not_checked_line, pack_consumers_heading, pinning_line, scope_line,
+    searched_rows,
 };
 use super::list::{list_scope, no_version_sentence, registry_heading, side_projects, version_note};
 use super::notes::{
@@ -30,7 +31,8 @@ use crate::closed_set::unknown::report::Report;
 use crate::diff::{Diff, Full};
 use crate::error::Result;
 use crate::ops::{
-    Chain, ConsumersReport, Label, Listing, PackListing, PairStatus, RecordStatus, VerifySummary,
+    Chain, ConsumersReport, Label, Listing, PackConsumersReport, PackListing, PairStatus,
+    RecordStatus, VerifySummary,
 };
 use crate::reference::Ref;
 use crate::snapshot::{Snapshot, Source};
@@ -542,6 +544,25 @@ impl Renderer for TerminalRenderer {
                 out.push('\n');
             }
             out.push('\n');
+        }
+        Ok(out)
+    }
+
+    fn render_pack_consumers(&self, r: &PackConsumersReport) -> Result<String> {
+        let p = &self.paint;
+        let mut out = format!("{}\n", terminal_text(&pack_consumers_heading(r)));
+        // each profile version that pins the pack, and then its consumers as `consumers` gives them
+        for pinning in &r.profiles {
+            let line = terminal_text(&pinning_line(pinning)).into_owned();
+            let line = if pinning.error.is_some() {
+                p.red(&line)
+            } else {
+                p.bold(&line)
+            };
+            out.push_str(&format!("\n{line}\n"));
+            if let Some(consumers) = &pinning.consumers {
+                out.push_str(&self.render_consumers(consumers)?);
+            }
         }
         Ok(out)
     }

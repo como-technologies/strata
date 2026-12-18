@@ -2,10 +2,10 @@
 //! searched, and the scope.
 
 use crate::model::profile_type::ProfileType;
-use crate::ops::{ConsumerKind, ConsumersReport};
+use crate::ops::{ConsumerKind, ConsumersReport, PackConsumersReport};
 use crate::render::consumers::{
-    NOT_LISTED, consumer_project, consumer_runs, consumers_heading, not_checked_line, scope_line,
-    searched_rows,
+    NOT_LISTED, consumer_project, consumer_runs, consumers_heading, not_checked_line,
+    pack_consumers_heading, pinning_line, scope_line, searched_rows,
 };
 use crate::render::{capitalized, entry_error};
 use crate::text::{code_cell, dash, markdown_cell, markdown_line};
@@ -80,6 +80,19 @@ fn consumers_table(r: &ConsumersReport) -> String {
             code_cell(consumer_project(c)),
             markdown_cell(dash(&c.state))
         ));
+    }
+    o
+}
+
+/// The report of `consumers pack:<name>@<version>` as markdown: the heading, and for each profile
+/// version that pins the pack version, its line and the markdown of its consumers.
+pub(super) fn markdown_pack_consumers(r: &PackConsumersReport) -> String {
+    let mut o = format!("## {}\n", markdown_line(&pack_consumers_heading(r)));
+    for p in &r.profiles {
+        o.push_str(&format!("\n{}.\n\n", markdown_line(&pinning_line(p))));
+        if let Some(consumers) = &p.consumers {
+            o.push_str(&markdown_consumers(consumers));
+        }
     }
     o
 }

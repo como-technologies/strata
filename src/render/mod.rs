@@ -100,6 +100,14 @@ pub trait Renderer {
     /// The errors of [`Renderer::render`].
     fn render_consumers(&self, r: &ConsumersReport) -> Result<String>;
 
+    /// Render the profile versions that pin a pack version, and the consumers of each one.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Renderer::render`].
+    fn render_pack_consumers(&self, r: &crate::ops::PackConsumersReport) -> Result<String>;
+
+
     /// Render the profiles, clusters, and projects `list` found.
     ///
     /// # Errors

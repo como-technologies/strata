@@ -72,6 +72,7 @@ says what a profile, a pack, and a copy hold.
 | Does Palette have a newer version of the profile that we run? | [`strata behind 'releases/*.json'`](./commands/behind.md#newer-versions-of-a-profile) |
 | Which clusters are production? | [`strata snapshot filter:production --dir fleet`](./use-cases/fleet.md) |
 | Can I delete this version? | [`strata consumers NAME@VERSION`](./commands/consumers.md) |
+| Where does this pack version run? | [`strata consumers pack:NAME@VERSION`](./commands/consumers.md#where-a-pack-version-runs) |
 | Which digest does each tag run as on this cluster? | [`strata-observer serve --read-pods`](./automation/observer.md#the-pods-of-the-cluster) |
 
 ## Try the commands of a page

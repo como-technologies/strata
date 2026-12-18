@@ -2074,6 +2074,7 @@ fn schema_subcommand_prints_json_schema() {
         ("verify-summary", "strata-verify-summary/1"),
         ("chain", "strata-chain/1"),
         ("consumers", "strata-consumers/1"),
+        ("pack-consumers", "strata-pack-consumers/1"),
         ("list", "strata-list/1"),
         ("packs", "strata-packs/1"),
         ("set", "strata-set/1"),

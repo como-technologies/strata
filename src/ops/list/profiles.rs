@@ -17,7 +17,12 @@ use super::{ConsumerCounts, ListOptions, ListedPack, ListedProfile};
 
 /// The profile versions that `palette` lists, sorted by name and then by version, with what
 /// `options` asks for. The names of the registries of the packs come from `registries`.
-pub(super) fn list_profiles<A: PaletteApi>(
+///
+/// # Errors
+///
+/// The error of the listing, of the profile search, and of the registry listing. A version whose
+/// document strata cannot read stays in the list with its error.
+pub(in crate::ops) fn list_profiles<A: PaletteApi>(
     palette: &Palette<A>,
     options: &ListOptions,
     registries: &mut Registries<'_, A>,

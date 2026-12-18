@@ -1,5 +1,6 @@
 //! `consumers`: the clusters, edge hosts, and cluster templates that use a profile version, and
-//! the app deployments of an app profile.
+//! the app deployments of an app profile. [`pack_consumers`] gives the profile versions that pin
+//! a pack version, and their consumers.
 
 use std::collections::HashMap;
 
@@ -27,11 +28,13 @@ use reads::{
 };
 
 mod app;
+mod pack;
 mod reach;
 mod reads;
 mod target;
 
 use app::app_consumers;
+pub use pack::*;
 pub use reach::ProjectsRead;
 use target::{Target, target_of, uid_of_ref};
 

@@ -5069,6 +5069,63 @@ fn list_with_packs_gives_the_count_of_consumers_with_the_list_of_palette_alone()
     }
 }
 
+/// `consumers pack:<name>@<version>` gives each profile version that pins the pack version, with
+/// the document of `consumers` for it. A version that pins another version of the pack is not in
+/// it, and a version that no profile pins is an answer with no profile and exit 0.
+#[test]
+fn consumers_of_a_pack_version_are_the_consumers_of_each_profile_version_that_pins_it() {
+    let api = a_linked_and_a_shared_version();
+    let options = ops::ConsumersOptions { list_only: true };
+    let of = |reference: &str| {
+        ops::pack_consumers(
+            &Ref::parse(reference),
+            &options,
+            |_| Ok(Palette::new(api.clone())),
+            "t1",
+            &Progress::silent(),
+        )
+    };
+    let r = of("pack:cni-cilium-oss@1.20.1").unwrap();
+    assert_eq!(r.schema, ops::PACK_CONSUMERS_SCHEMA);
+    let refs: Vec<&str> = r.profiles.iter().map(|p| p.reference.as_str()).collect();
+    assert_eq!(refs, ["lab-profile@1.1.0"], "1.0.0 pins 1.19.6");
+    let pinning = &r.profiles[0];
+    assert_eq!(pinning.layer, "cni");
+    let want = ops::consumers_with(
+        &Ref::Uid(pinning.uid.clone()),
+        &options,
+        |_| Ok(Palette::new(api.clone())),
+        "t1",
+        &Progress::silent(),
+    )
+    .unwrap();
+    let got = pinning.consumers.as_ref().expect("the consumers of the version");
+    assert_eq!(
+        serde_json::to_value(got).unwrap(),
+        serde_json::to_value(&want).unwrap(),
+        "the document of consumers for the version"
+    );
+    assert_eq!((r.count, r.exit_code()), (2, 1), "the cluster and the template");
+    let text = common::terminal().render_pack_consumers(&r).unwrap();
+    assert!(
+        text.starts_with("pack:cni-cilium-oss@1.20.1: 1 profile version pins it, 2 consumers\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("lab-profile@1.1.0 pins it in the layer cni"),
+        "{text}"
+    );
+
+    let none = of("pack:cni-cilium-oss@1.18.0").unwrap();
+    assert!(none.profiles.is_empty());
+    assert_eq!(none.exit_code(), 0, "no profile version pins it");
+    let other = of("pack:another-registry/cni-cilium-oss@1.20.1").unwrap();
+    assert!(other.profiles.is_empty(), "the pin names no such registry");
+    for refused in ["pack:cni-cilium-oss@latest", "lab-profile@1.1.0"] {
+        let err = of(refused).unwrap_err();
+        assert_eq!(err.kind(), "usage", "{refused}: {err}");
+    }
+}
 #[test]
 fn list_projects_reads_at_tenant_scope_and_a_project_override_scopes_the_rest() {
     let in_p2 = MemoryApi::new()
