@@ -8,7 +8,7 @@
 use serde_json::Value;
 use strata::closed_set::ClosedSet;
 use strata::diff::Verify;
-use strata::ops::{BehindReport, Chain, RecordStatus, VerifiedRecord, VerifySummary};
+use strata::ops::{BehindReport, Chain, Pin, RecordStatus, VerifiedRecord, VerifySummary};
 
 use crate::detail::{Line, Part, READING, part_lines};
 use crate::failure::Failure;
@@ -158,6 +158,15 @@ impl Detail<'_> {
         lines
     }
 
+    /// The pin of each pack line of the detail, in the order of the lines. Enter opens the pin
+    /// that `j` and `k` select.
+    pub fn pins(&self) -> &[Pin] {
+        match self.behind {
+            Part::Got(report) => &report.pins,
+            _ => &[],
+        }
+    }
+
     /// The findings of `verify` for the row.
     fn findings(&self) -> Vec<Line> {
         let mut lines = vec![Line::Heading(format!(
@@ -233,24 +242,36 @@ fn who_lines(summary: &VerifySummary) -> Vec<Line> {
         .collect()
 }
 
-/// Each pin and each profile version that is behind, with its newest version. Also each one that
-/// strata could not check, with the error code of Palette.
+/// Each pin of the record, as a pack line that opens the screen `:packs`, with its newest version
+/// when it is behind. Then each profile version that is behind. Also each one that strata could
+/// not check, with the error code of Palette.
 fn behind_lines(report: &BehindReport) -> Vec<Line> {
-    let pins = report.pins.iter().filter_map(|p| {
-        let newest = p.newer.first().filter(|_| p.behind);
-        let head = format!("pack {} {}", p.name, p.version);
-        behind_line(head, newest.map(|n| n.version.as_str()), p.error.as_ref())
-    });
+    let pins = report.pins.iter().map(|p| Line::Pack(pin_text(p)));
     let profiles = report.profiles.iter().filter_map(|p| {
         let newest = p.newer.first().filter(|_| p.behind);
         let head = format!("profile {} {}", p.name, p.version);
         behind_line(head, newest.map(|n| n.version.as_str()), p.error.as_ref())
     });
-    let lines: Vec<Line> = pins.chain(profiles).collect();
-    if lines.is_empty() {
-        vec![Line::Text("no newer version".to_string())]
-    } else {
-        lines
+    let mut lines: Vec<Line> = pins.chain(profiles).collect();
+    let newer = report.pins.iter().any(|p| p.behind || p.error.is_some())
+        || report
+            .profiles
+            .iter()
+            .any(|p| p.behind || p.error.is_some());
+    if !newer {
+        lines.push(Line::Text("no newer version".to_string()));
+    }
+    lines
+}
+
+/// The text of the pack line of `pin`: its name and its version. Then the reason that strata could
+/// not check it, or its newest version when it is behind.
+fn pin_text(pin: &Pin) -> String {
+    let head = format!("pack {} {}", pin.name, pin.version);
+    match (&pin.error, pin.newer.first().filter(|_| pin.behind)) {
+        (Some(error), _) => format!("{head}: {}", Failure::of_document(error).words),
+        (None, Some(newest)) => format!("{head} -> {}", newest.version),
+        (None, None) => head,
     }
 }
 

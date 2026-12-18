@@ -314,7 +314,7 @@ mod tests {
         lines
             .iter()
             .map(|line| match line {
-                Line::Heading(text) | Line::Text(text) => text.clone(),
+                Line::Heading(text) | Line::Text(text) | Line::Pack(text) => text.clone(),
                 Line::Failed(text) => format!("!{text}"),
             })
             .collect()

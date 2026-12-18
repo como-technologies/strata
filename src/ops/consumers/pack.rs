@@ -1,6 +1,8 @@
 //! `consumers pack:<name>@<version>`: the profile versions in the scope that pin one pack version,
 //! and the consumers of each one. The answer of "Where does this pack version run?".
 
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,7 +15,7 @@ use crate::model::scope::ProfileScope;
 use crate::ops::in_project;
 use crate::ops::list::profiles::list_profiles;
 use crate::ops::list::{ListOptions, ListedPack, ListedProfile};
-use crate::reference::{LATEST, Ref};
+use crate::reference::{LATEST, PACK_PREFIX, Ref};
 use crate::snapshot::Tool;
 use crate::term::progress::Progress;
 use crate::timestamp::Rfc3339;
@@ -88,6 +90,14 @@ impl PinningProfile {
     pub fn count(&self) -> usize {
         self.consumers.as_ref().map_or(0, |c| c.count)
     }
+
+    /// The exit status of `consumers` for the version: see [`ConsumersReport::exit_code`]. 2 when
+    /// strata could not read the version or its consumers.
+    pub fn exit_code(&self) -> u8 {
+        self.consumers
+            .as_ref()
+            .map_or(2, ConsumersReport::exit_code)
+    }
 }
 
 /// The document of `consumers pack:<name>@<version>`: `strata-pack-consumers/1`.
@@ -119,17 +129,16 @@ impl PackConsumersReport {
         self.profiles.iter().any(PinningProfile::incomplete)
     }
 
-    /// The exit status, as for [`ConsumersReport::exit_code`]. 1 when a profile version that pins
-    /// the pack version has a consumer, whatever else failed. 0 when none has one and each reading
-    /// succeeded. 2 when none has one and a reading failed.
+    /// The exit status, from the exit status of each profile version that pins the pack version. 1
+    /// when one has a consumer, whatever else failed. 2 when none has one and a reading failed. 0
+    /// when none has one and each reading succeeded, also when no profile version pins it.
     pub fn exit_code(&self) -> u8 {
-        if self.count > 0 {
-            1
-        } else if self.incomplete() {
-            2
-        } else {
-            0
-        }
+        let codes: BTreeSet<u8> = self
+            .profiles
+            .iter()
+            .map(PinningProfile::exit_code)
+            .collect();
+        [1, 2].into_iter().find(|c| codes.contains(c)).unwrap_or(0)
     }
 }
 
@@ -207,7 +216,9 @@ fn consumed_pack(reference: &Ref) -> Result<ConsumedPack> {
     } = in_project::checked(reference)?
     else {
         return Err(Error::Usage {
-            message: format!("{reference} is not a pack version: give pack:<name>@<version>"),
+            message: format!(
+                "{reference} is not a pack version: give {PACK_PREFIX}<name>@<version>"
+            ),
         });
     };
     // the pins of a profile name a version, and `@latest` changes with the registry
@@ -249,8 +260,9 @@ fn pinning(pack: &ConsumedPack, profile: ListedProfile) -> Option<PinningProfile
     })
 }
 
-/// True when `pk`, a pack of a profile version, is the version that `pack` names: the same name,
-/// the same version, and the registry of the ref by name or by uid, when the ref names one.
+/// True when `pk`, a pack of a profile version, is the version that `pack` names. The name and
+/// the version are the same. When the ref names a registry, the registry of `pk` has its name or
+/// its uid.
 fn pins(pack: &ConsumedPack, pk: &ListedPack) -> bool {
     pk.name == pack.name
         && pk.version == pack.version

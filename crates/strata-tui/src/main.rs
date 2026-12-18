@@ -15,7 +15,7 @@ use strata::config::Config;
 use strata::term::color::{ColorMode, Paint, Stream};
 use strata::term::progress::error_line;
 use strata_tui::TOOL_NAME;
-use strata_tui::app::{App, Header};
+use strata_tui::app::{App, Header, View};
 use strata_tui::console::{Crossterm, with_console};
 use strata_tui::print::{self, read_all};
 use strata_tui::read::{Answer, Read, Reader, RolesAnswer, Settings};
@@ -45,7 +45,8 @@ struct Cli {
     /// The project of the reads, by name
     #[arg(long, value_name = "NAME")]
     project_name: Option<String>,
-    /// Write one screen to standard output with no UI, and exit: :records, :profiles, or :clusters
+    /// Write one screen to standard output with no UI, and exit. Name it as : does, such as :records,
+    /// :profiles, :clusters, :registries, :packs, or ':packs NAME'
     #[arg(long, value_name = "SCREEN")]
     print: Option<String>,
     /// With --print: write the document of each command that the screen and its rows hold
@@ -84,20 +85,20 @@ fn print_screen(
     header: Header,
     settings: Settings,
 ) -> Result<ExitCode, String> {
-    let screen = Screen::named(screen)
+    let view = View::named(screen)
         .ok_or_else(|| format!("no screen '{screen}': the screens are {}", Screen::listed()))?;
-    let mut app = App::new(header, &settings, screen);
+    let mut app = App::at(header, &settings, view);
     let mut reader = Reader::new(settings);
     read_all(&mut app, &mut reader);
     let text = if json {
         app.ask_details();
         read_all(&mut app, &mut reader);
-        let printed = print::printed(&app, screen);
+        let printed = print::printed(&app);
         let mut text = serde_json::to_string_pretty(&printed).map_err(|e| e.to_string())?;
         text.push('\n');
         text
     } else {
-        print::text(&app, screen)
+        print::text(&app)
     };
     io::stdout()
         .write_all(text.as_bytes())

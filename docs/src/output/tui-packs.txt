@@ -1,0 +1,7 @@
+$ strata tui --print :packs
+PACK           REGISTRY    LAYER VERSIONS       NAMED BY
+cert-manager   Public Repo addon 1.21.1         4 records, 4 profile versions
+cni-cilium-oss Public Repo cni   1.19.6, 1.20.1 4 records, 4 profile versions
+csi-aws-ebs    Public Repo csi   1.63.1, 1.65.0 4 records, 4 profile versions
+kubernetes     Public Repo k8s   1.35.3, 1.36.2 4 records, 4 profile versions
+ubuntu-aws     Public Repo os    20.04, 24.04   4 records, 4 profile versions

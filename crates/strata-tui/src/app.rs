@@ -8,29 +8,32 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use strata::api::KeyRoles;
-use strata::config::Config;
 
-use crate::detail::{Part, READING};
+use crate::detail::Part;
 use crate::failure::Failure;
+use crate::packs::{PackName, Place};
 use crate::read::{Answer, Document, Read, RolesAnswer, Settings};
 use crate::screen::Screen;
-use crate::table::TableRow;
-use crate::{clusters, profiles, records};
+use crate::table::{Table, TableRow};
 
+mod header;
 mod held;
 mod screens;
+mod view;
 
+pub use header::{Header, KeyState, Roles};
 use held::typed;
 pub use held::{Got, Held, Typed};
+pub use view::View;
 
 /// The keys of the UI, and what each one does: the help that `?` shows.
-pub const KEYS: [(&str, &str); 10] = [
-    (":", "open a screen, such as :records"),
+pub const KEYS: [(&str, &str); 11] = [
+    (":", "open a screen, such as :records or :packs NAME"),
     ("/", "keep the rows that hold a text"),
     ("Enter", "open the row"),
     ("Esc", "go back, or clear the filter"),
     ("Space", "mark the row, or clear its mark"),
+    ("d", "open the diff of the two marked versions of a pack"),
     ("?", "show each key, or go back"),
     ("r", "read the screen again from Palette"),
     ("j, Down", "go to the next row"),
@@ -38,152 +41,18 @@ pub const KEYS: [(&str, &str); 10] = [
     ("q, Ctrl-C", "end the UI"),
 ];
 
+/// The status line after `d` with no two marked versions.
+pub const MARK_TWO: &str = "mark two versions of the pack with Space, then press d";
+
 /// The status line after `r`, until an answer comes.
 pub const READING_AGAIN: &str = "reading again";
 
-/// What the header says about the key, from the reads of the session.
-///
-/// A read works when it gives its documents, and no row of them is an error. The first refusal of
-/// the key stays in the header. When no read shows a refusal, the first failure stays.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeyState {
-    /// No read gave an answer yet.
-    NotRead,
-    /// Each read of Palette worked.
-    Works,
-    /// A read failed, and no read showed a refusal of the key. It holds the words of the first
-    /// failure, with the error code of Palette when Palette answered.
-    Failed(String),
-    /// Palette refused the key: the words of the refusal, with its error code.
-    Refused(String),
-}
-
-impl KeyState {
-    /// The words of the header.
-    pub fn words(&self) -> String {
-        match self {
-            KeyState::NotRead => "no read yet".to_string(),
-            KeyState::Works => "each read works".to_string(),
-            KeyState::Failed(words) => format!("a read failed: {words}"),
-            KeyState::Refused(words) => words.clone(),
-        }
-    }
-
-    /// The state that `failure` shows: a refusal of the key, or a read that failed.
-    fn of(failure: &Failure) -> KeyState {
-        match &failure.refusal {
-            Some(refusal) => KeyState::Refused(refusal.words()),
-            None => KeyState::Failed(failure.words.clone()),
-        }
-    }
-
-    /// The rank of the state. A state takes the place of a state of a lower rank only, so the
-    /// first state of a rank stays.
-    fn rank(&self) -> u8 {
-        match self {
-            KeyState::NotRead => 0,
-            KeyState::Works => 1,
-            KeyState::Failed(_) => 2,
-            KeyState::Refused(_) => 3,
-        }
-    }
-}
-
-/// What the header says about the roles of the key, from the read of its user.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Roles {
-    /// The read of the roles runs.
-    Reading,
-    /// The names of the roles of the user of the key.
-    Got(KeyRoles),
-    /// The read failed, with the error code of Palette when Palette answered.
-    Failed(Failure),
-}
-
-impl Roles {
-    /// The words of the header. The roles in the project come first, then the roles in the
-    /// tenant, each with its scope. A refusal names the permission that Palette refused, with its
-    /// error code.
-    pub fn words(&self) -> String {
-        match self {
-            Roles::Reading => READING.to_string(),
-            Roles::Got(roles) => {
-                let scoped = |names: &[String], scope: &str| -> Vec<String> {
-                    names.iter().map(|n| format!("{n} ({scope})")).collect()
-                };
-                // a read with no project gives no role in a project
-                let project = roles.project.as_deref().unwrap_or_default();
-                let mut words = scoped(project, "project");
-                words.extend(scoped(&roles.tenant, "tenant"));
-                if words.is_empty() {
-                    NO_ROLE.to_string()
-                } else {
-                    words.join(", ")
-                }
-            }
-            Roles::Failed(failure) => match &failure.refusal {
-                Some(refusal) => refusal.words(),
-                None => failure.words.clone(),
-            },
-        }
-    }
-}
-
-/// The words of the roles of a user that has no role in the tenant and none in the project.
-const NO_ROLE: &str = "none";
-
-/// The header of the frame: where the reads go, and what they read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Header {
-    /// The tenant: the host of the address of Palette.
-    pub tenant: String,
-    /// The project of the reads, by name or by uid, or `tenant scope`.
-    pub project: String,
-    /// The glob of the records.
-    pub records: String,
-}
-
-/// The project of a session with neither a project nor a name.
-const TENANT_SCOPE: &str = "tenant scope";
-
-impl Header {
-    /// The header of a session of `settings`, with `config`, the settings of the environment.
-    /// `None` when strata cannot read them: the first read then names the fault.
-    pub fn of(settings: &Settings, config: Option<&Config>) -> Header {
-        let tenant = config.map_or_else(
-            || "-".to_string(),
-            |c| {
-                let url = c.base_url.as_str();
-                url.split_once("://")
-                    .map_or(url, |(_, host)| host)
-                    .to_string()
-            },
-        );
-        let named = config.and_then(|c| c.project_name.clone());
-        let project = match (&settings.project, &settings.project_name) {
-            (Some(uid), _) if uid.is_empty() => TENANT_SCOPE.to_string(),
-            (Some(uid), _) => uid.clone(),
-            (None, Some(name)) => name.clone(),
-            (None, None) => named
-                .or_else(|| config.and_then(|c| c.project_uid.clone()))
-                .unwrap_or_else(|| TENANT_SCOPE.to_string()),
-        };
-        Header {
-            tenant,
-            project,
-            records: settings.records.clone(),
-        }
-    }
-}
-
-/// The view under the header.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum View {
-    /// The table of a screen.
-    Table(Screen),
-    /// The detail of one row of the table of a screen: the key of the row, such as the path of a
-    /// record.
-    Row(Screen, String),
+/// A view to go back to with Esc, with its selection and its filter.
+#[derive(Debug, Clone)]
+struct Back {
+    view: View,
+    selected: usize,
+    filter: String,
 }
 
 /// A line that the status line edits after `:` or `/`.
@@ -204,6 +73,7 @@ pub struct App {
     asked: Vec<Read>,
     wanted: Vec<Read>,
     view: View,
+    back: Vec<Back>,
     help: bool,
     selected: usize,
     filter: String,
@@ -216,18 +86,24 @@ pub struct App {
 }
 
 impl App {
-    /// The UI on `screen`, with the records of `settings`. It asks for the read of the screen at
-    /// once. A glob that strata cannot read leaves the table of `:records` empty, and the status
-    /// line says why. The header shows that the roles of the key are reading until
-    /// [`App::answer_roles`]: the binary reads them first.
+    /// The UI on `screen`, with the records of `settings`. It asks for the reads of the screen at
+    /// once. A glob that strata cannot read leaves the records empty, and the status line says
+    /// why. The header shows that the roles of the key are reading until [`App::answer_roles`]:
+    /// the binary reads them first.
     pub fn new(header: Header, settings: &Settings, screen: Screen) -> App {
+        App::at(header, settings, View::of(screen))
+    }
+
+    /// The UI on `view`, as [`App::new`] opens a screen. `--print` opens a view that `:` names.
+    pub fn at(header: Header, settings: &Settings, view: View) -> App {
         let mut app = App {
             header,
             paths: Vec::new(),
             answers: BTreeMap::new(),
             asked: Vec::new(),
             wanted: Vec::new(),
-            view: View::Table(screen),
+            view,
+            back: Vec::new(),
             help: false,
             selected: 0,
             filter: String::new(),
@@ -239,7 +115,9 @@ impl App {
             quit: false,
         };
         app.load(settings);
-        app.ask(screen_read(screen));
+        for read in app.reads_of(&app.view) {
+            app.ask(read);
+        }
         app
     }
 
@@ -275,13 +153,17 @@ impl App {
         }
     }
 
-    /// Ask for the detail of each row of the screen, as Enter on each row asks. `--print` with
+    /// Ask for the reads of each row of the table, as Enter on each row asks. `--print` with
     /// `--json` writes the documents of each row so.
     pub fn ask_details(&mut self) {
-        let screen = self.screen();
-        let keys: Vec<String> = self.rows_of(screen).into_iter().map(|r| r.key).collect();
+        let keys: Vec<String> = self
+            .table_of(&self.view)
+            .map_or_else(Vec::new, |t| t.rows.into_iter().map(|r| r.key).collect());
         for key in keys {
-            for read in self.row_reads(screen, &key) {
+            let Some(view) = self.opens(&key) else {
+                continue;
+            };
+            for read in self.reads_of(&view) {
                 self.ask_once(read);
             }
         }
@@ -354,6 +236,7 @@ impl App {
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('r') => self.read_again(),
             KeyCode::Char(' ') => self.mark(),
+            KeyCode::Char('d') => self.diff(),
             KeyCode::Char('j') | KeyCode::Down => self.go(1),
             KeyCode::Char('k') | KeyCode::Up => self.go(-1),
             KeyCode::Enter => self.open(),
@@ -398,8 +281,11 @@ impl App {
     /// Act on the line that Enter ends.
     fn submit(&mut self, input: Option<Input>) {
         match input {
-            Some(Input::Command(text)) => match Screen::named(&text) {
-                Some(screen) => self.show(screen),
+            Some(Input::Command(text)) => match View::named(&text) {
+                Some(view) => {
+                    self.go_to(view);
+                    self.status.clear();
+                }
                 None if matches!(text.trim(), "q" | "quit") => self.quit = true,
                 None => {
                     self.status = format!(
@@ -414,54 +300,108 @@ impl App {
         }
     }
 
-    /// Show the table of `screen`, and ask for its read when no answer is kept. Another screen
-    /// starts with no filter, on its first row.
-    fn show(&mut self, screen: Screen) {
-        if self.screen() != screen {
-            self.filter.clear();
-            self.selected = 0;
+    /// Open `view`, and ask for its reads that no answer keeps. Esc goes back to the view before,
+    /// with its selection and its filter.
+    fn go_to(&mut self, view: View) {
+        let back = Back {
+            view: std::mem::replace(&mut self.view, view),
+            selected: self.selected,
+            filter: std::mem::take(&mut self.filter),
+        };
+        self.back.push(back);
+        self.selected = 0;
+        for read in self.reads_of(&self.view) {
+            self.ask_once(read);
         }
-        self.view = View::Table(screen);
-        self.status.clear();
-        self.ask_once(screen_read(screen));
     }
 
-    /// Move the selection by `step` rows, inside the rows that the filter keeps.
+    /// Open the versions of the pack `name` on the screen `:packs`, in `registry` when it names
+    /// one, by name or by uid. A pack row of another screen opens its pack so.
+    pub fn open_pack(&mut self, name: &str, registry: Option<&str>) {
+        self.go_to(View::Packs(Place::Versions(PackName {
+            name: name.to_string(),
+            registry: registry.map(str::to_string),
+        })));
+    }
+
+    /// Move the selection by `step` rows, inside the rows that the filter keeps. In the detail of
+    /// a record, move it over the pack lines.
     fn go(&mut self, step: isize) {
-        let count = self.rows().len();
-        if count == 0 || !matches!(self.view, View::Table(_)) {
+        let count = match &self.view {
+            View::Row(Screen::Records, path) => {
+                self.record_detail(path).map_or(0, |d| d.pins().len())
+            }
+            view if view.is_table() => self.rows().len(),
+            _ => 0,
+        };
+        if count == 0 {
             return;
         }
         self.selected = self.selected.saturating_add_signed(step).min(count - 1);
     }
 
-    /// The key of the selected row, when the table has one.
+    /// The key of the selected row, when the view is a table with one.
     fn selected_key(&self) -> Option<String> {
+        if !self.view.is_table() {
+            return None;
+        }
         self.rows().into_iter().nth(self.selected).map(|r| r.key)
     }
 
-    /// Open the selected row, and ask for the reads of its detail that no answer keeps.
+    /// Open the selected row, or the selected pack line of the detail of a record.
     fn open(&mut self) {
-        let View::Table(screen) = self.view else {
+        if let View::Row(Screen::Records, path) = &self.view {
+            let pin = self.record_detail(path).and_then(|d| {
+                let pin = d.pins().get(self.selected)?;
+                let registry = strata::text::name_or_uid(&pin.registry, &pin.registry_uid);
+                Some((pin.name.clone(), registry.to_string()))
+            });
+            if let Some((name, registry)) = pin {
+                self.open_pack(&name, Some(registry.as_str()).filter(|r| !r.is_empty()));
+            }
             return;
-        };
+        }
         let Some(key) = self.selected_key() else {
             return;
         };
-        for read in self.row_reads(screen, &key) {
-            self.ask_once(read);
+        if let Some(view) = self.opens(&key) {
+            self.go_to(view);
         }
-        self.view = View::Row(screen, key);
     }
 
-    /// Go back from a row to its table, or clear the filter of the table.
-    fn back(&mut self) {
-        match self.view {
-            View::Row(screen, _) => self.view = View::Table(screen),
-            View::Table(_) => {
-                self.filter.clear();
-                self.selected = 0;
+    /// The view that Enter opens on the row `key` of the table.
+    fn opens(&self, key: &str) -> Option<View> {
+        match &self.view {
+            View::Table(screen @ (Screen::Records | Screen::Profiles | Screen::Clusters)) => {
+                Some(View::Row(*screen, key.to_string()))
             }
+            View::Table(Screen::Registries) => Some(View::Packs(Place::Named {
+                registry: Some(key.to_string()),
+            })),
+            View::Packs(Place::Named { registry }) => self
+                .named_packs(registry.as_deref())
+                .into_iter()
+                .find(|p| p.key() == key)
+                .map(|p| View::Packs(Place::Versions(p.pack_name()))),
+            View::Packs(Place::Versions(_)) => Some(View::Packs(Place::Version(key.to_string()))),
+            _ => None,
+        }
+    }
+
+    /// Go back to the view before. In a table with a filter, clear the filter first.
+    fn back(&mut self) {
+        if self.view.is_table() && !self.filter.is_empty() {
+            self.filter.clear();
+            self.selected = 0;
+            return;
+        }
+        match self.back.pop() {
+            Some(back) => {
+                self.view = back.view;
+                self.selected = back.selected;
+                self.filter = back.filter;
+            }
+            None => self.selected = 0,
         }
     }
 
@@ -475,15 +415,34 @@ impl App {
         }
     }
 
+    /// Open the diff of the two marked versions of the pack, the older first. The versions come
+    /// newest first. With no two marked versions, the status line says what to do.
+    fn diff(&mut self) {
+        if !matches!(self.view, View::Packs(Place::Versions(_))) {
+            return;
+        }
+        let rows = self
+            .table_of(&self.view)
+            .map(|t| t.rows)
+            .unwrap_or_default();
+        let marked: Vec<String> = rows
+            .into_iter()
+            .map(|r| r.key)
+            .filter(|key| self.marks.contains(key))
+            .collect();
+        match marked.as_slice() {
+            [newer, older] => {
+                let diff = Place::Diff(older.clone(), newer.clone());
+                self.go_to(View::Packs(diff));
+            }
+            _ => self.status = MARK_TWO.to_string(),
+        }
+    }
+
     /// Read the reads of the view again: the table, or the detail of the row.
     fn read_again(&mut self) {
-        match self.view.clone() {
-            View::Table(screen) => self.ask(screen_read(screen)),
-            View::Row(screen, key) => {
-                for read in self.row_reads(screen, &key) {
-                    self.ask(read);
-                }
-            }
+        for read in self.reads_of(&self.view) {
+            self.ask(read);
         }
         self.status = READING_AGAIN.to_string();
     }
@@ -513,13 +472,6 @@ impl App {
         &self.view
     }
 
-    /// The screen of the view: the screen of the table, or of the row.
-    pub fn screen(&self) -> Screen {
-        match self.view {
-            View::Table(screen) | View::Row(screen, _) => screen,
-        }
-    }
-
     /// True while the help of the keys shows.
     pub fn help(&self) -> bool {
         self.help
@@ -540,7 +492,8 @@ impl App {
         &self.status
     }
 
-    /// The index of the selected row, in the rows that the filter keeps.
+    /// The index of the selected row, in the rows that the filter keeps. In the detail of a
+    /// record, the index of the selected pack line.
     pub fn selected(&self) -> usize {
         self.selected
     }
@@ -550,20 +503,30 @@ impl App {
         self.marks.contains(key)
     }
 
-    /// True while the read of the table of `screen` runs.
-    pub fn waiting(&self, screen: Screen) -> bool {
-        matches!(self.answers.get(&screen_read(screen)), Some(Held::Waiting))
+    /// True while a read of the view runs.
+    pub fn waiting(&self) -> bool {
+        self.waiting_on(&self.view)
+    }
+
+    /// True while a read of `view` runs.
+    fn waiting_on(&self, view: &View) -> bool {
+        self.reads_of(view)
+            .iter()
+            .any(|read| matches!(self.answers.get(read), Some(Held::Waiting)))
+    }
+
+    /// The table of the view, with the rows that the filter keeps. `None` for a view that is no
+    /// table.
+    pub fn table(&self) -> Option<Table> {
+        self.table_of(&self.view).map(|t| t.kept(&self.filter))
     }
 
     /// The rows of the table of the view that the filter keeps.
     pub fn rows(&self) -> Vec<TableRow> {
-        self.rows_of(self.screen())
-            .into_iter()
-            .filter(|row| row.holds(&self.filter))
-            .collect()
+        self.table().map(|t| t.rows).unwrap_or_default()
     }
 
-    /// The part of the detail that the answer of `read` gives, through `pick`.
+    /// The part of a view that the answer of `read` gives, through `pick`.
     fn part<T: ?Sized>(&self, read: &Read, pick: fn(&Got) -> Option<&T>) -> Part<'_, T> {
         match self.answers.get(read) {
             None => Part::NotRead,
@@ -573,8 +536,8 @@ impl App {
         }
     }
 
-    /// Each document that the screen holds, in the order of the first ask of its reads. The table
-    /// comes first, then the detail of each row that a read gave.
+    /// Each document that the session holds, in the order of the first ask of its reads. The view
+    /// comes first, then the rows in the order of the table.
     pub fn documents(&self) -> Vec<&Document> {
         self.held_in_order()
             .into_iter()
@@ -618,6 +581,9 @@ impl App {
             Read::Compare(a, b) => format!("compare of {a} {b}"),
             Read::Releases(cluster) => format!("records of {}", cluster.reference()),
             Read::Selects(filter) => format!("clusters of the filter {filter}"),
+            Read::Registries => Screen::Registries.command(),
+            Read::Packs { name, .. } => format!("packs of {name}"),
+            Read::PackConsumers(reference) => format!("consumers of {reference}"),
         }
     }
 
@@ -635,22 +601,4 @@ pub fn detail_reads(path: &str) -> [Read; 3] {
         Read::Behind(path.to_string()),
         Read::SameRelease(path.to_string()),
     ]
-}
-
-/// The read of the table of `screen`.
-fn screen_read(screen: Screen) -> Read {
-    match screen {
-        Screen::Records => Read::Records,
-        Screen::Profiles => Read::Profiles,
-        Screen::Clusters => Read::Clusters,
-    }
-}
-
-/// The headings of the columns of the table of `screen`.
-pub fn columns(screen: Screen) -> &'static [&'static str] {
-    match screen {
-        Screen::Records => &records::COLUMNS,
-        Screen::Profiles => &profiles::COLUMNS,
-        Screen::Clusters => &clusters::COLUMNS,
-    }
 }

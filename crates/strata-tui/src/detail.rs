@@ -37,6 +37,8 @@ pub enum Line {
     Text(String),
     /// A line of a read that failed: the error code of Palette first.
     Failed(String),
+    /// A line of a pack that Enter opens on the screen `:packs`. `j` and `k` select one of them.
+    Pack(String),
 }
 
 /// The lines of one part: its state, or the lines that `got` gives from its document.

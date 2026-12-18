@@ -25,6 +25,17 @@ const PROFILE_DOCUMENTS: &str = "strata tui --print :profiles --json";
 /// The command that writes each document of the screen `:clusters` and of its rows.
 const CLUSTER_DOCUMENTS: &str = "strata tui --print :clusters --json";
 
+/// The steps of the screens `:registries` and `:packs`: the name of the output, and the screen with
+/// its words, as `--print` takes it. A pack, where one of its versions runs, and the diff of two of
+/// its versions come last.
+const PACK_SCREENS: [(&str, &str); 5] = [
+    ("tui-registries", ":registries"),
+    ("tui-packs", ":packs"),
+    ("tui-pack", "':packs cert-manager'"),
+    ("tui-pack-runs", "':packs cert-manager 1.21.1'"),
+    ("tui-pack-diff", "':packs cert-manager 1.21.0 1.21.1'"),
+];
+
 /// Build the tenant of the page, write its records, change the tenant, and print the screens.
 pub(super) fn run(r: &mut Runner) {
     r.chapter("tui", DEV_ENV);
@@ -88,6 +99,9 @@ pub(super) fn run(r: &mut Runner) {
         false,
         &format!("{CLUSTER_DOCUMENTS} | jq -r '.documents[].args | join(\" \")'"),
     );
+    for (name, screen) in PACK_SCREENS {
+        r.step(name, 0, false, &format!("strata tui --print {screen}"));
+    }
     r.open("strata tui");
 }
 
@@ -148,7 +162,7 @@ mod tests {
     use strata::diff::DIFF_SCHEMA;
     use strata::ops::LIST_SCHEMA;
 
-    use super::{CLUSTER_DOCUMENTS, DOCUMENTS, PROFILE_DOCUMENTS, run};
+    use super::{CLUSTER_DOCUMENTS, DOCUMENTS, PACK_SCREENS, PROFILE_DOCUMENTS, run};
     use crate::book::{Mode, Runner, built_examples};
 
     /// The times that differ between two runs of one command. They are the time of the document,
@@ -303,9 +317,9 @@ mod tests {
             let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
             let command = format!("strata {}", quoted.join(" "));
             let (code, out, err) = r.run(&command, false);
-            // exit 1 is a drift, a newer version, another release, or a change, and the command
-            // writes its document. The screen exits 0, so no row is an error, and no command exits
-            // 2.
+            // exit 1 is a drift, a newer version, another release, a consumer, or a change, and the
+            // command writes its document. The screen exits 0, so no row is an error, and no
+            // command exits 2.
             assert!(code < 2, "{command}: exit {code}: {err}");
             let mut want: Value = serde_json::from_str(&out)
                 .unwrap_or_else(|e| panic!("{command}: exit {code}, no document ({e}): {err}"));
@@ -428,6 +442,28 @@ mod tests {
         assert!(
             documents.iter().any(|d| d["queryFilter"].is_object()),
             "the saved tag filter reads the clusters that it selects"
+        );
+    }
+
+    /// Each document of the screens `:registries` and `:packs`, and of their rows, equals the
+    /// `--json` of its command on the stand-in, apart from the times. The documents cover
+    /// `list registries`, `list profiles --detail`, `behind`, `packs`, `consumers pack:`, and
+    /// `compare` of two pack versions.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn each_document_of_the_screens_registries_and_packs_is_the_json_of_its_command_on_the_stand_in()
+     {
+        let r = chapter();
+        let mut commands = BTreeSet::new();
+        for (_, screen) in PACK_SCREENS {
+            let screen = format!("strata tui --print {screen} --json");
+            commands.extend(same_documents(&r, &screen).1);
+        }
+        assert_eq!(
+            commands.into_iter().collect::<Vec<_>>(),
+            ["behind", "compare", "consumers", "list", "packs"]
         );
     }
 }

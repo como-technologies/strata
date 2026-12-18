@@ -3,7 +3,9 @@
 
 use serde::de::DeserializeOwned;
 use strata::diff::Diff;
-use strata::ops::{BehindReport, Chain, ConsumersReport, Listing, VerifySummary};
+use strata::ops::{
+    BehindReport, Chain, ConsumersReport, Listing, PackConsumersReport, PackListing, VerifySummary,
+};
 
 use crate::failure::Failure;
 use crate::profiles;
@@ -53,18 +55,23 @@ pub enum Typed {
     Chains(Vec<Chain>),
     /// The document of `list`.
     List(Box<Listing>),
-    /// The document of `consumers`.
+    /// The document of `consumers` for a profile version.
     Consumers(Box<ConsumersReport>),
     /// The documents of `compare`, one for each compare of the read.
     Diffs(Vec<Diff>),
+    /// The document of `packs`.
+    Packs(Box<PackListing>),
+    /// The document of `consumers pack:<name>@<version>`.
+    PackConsumers(Box<PackConsumersReport>),
 }
 
 impl Typed {
     /// The failure of each row that strata could not check, in the order of the rows. Such a row
     /// is a record of `verify`, or the audit log of `--who`. It is also a pin or a profile version
     /// of `behind`, or a project of `same-release`. It is also a kind, a cluster, or a profile
-    /// version of `list`, or a consumer or a search of `consumers`. A document of `compare` has no
-    /// such row.
+    /// version of `list`, or a consumer or a search of `consumers`. For a pack version, it is a
+    /// profile version or a consumer that `consumers` could not read. A document of `compare` or of
+    /// `packs` has no such row.
     pub(super) fn failures(&self) -> Vec<Failure> {
         match self {
             Typed::Verify(summary) => summary
@@ -113,7 +120,18 @@ impl Typed {
                 .into_iter()
                 .map(|(_, error)| Failure::of_document(error))
                 .collect(),
-            Typed::Diffs(_) => Vec::new(),
+            Typed::PackConsumers(report) => report
+                .profiles
+                .iter()
+                .flat_map(|p| {
+                    let consumers = p.consumers.iter().flat_map(|c| &c.consumers);
+                    p.error
+                        .iter()
+                        .chain(consumers.filter_map(|c| c.error.as_ref()))
+                })
+                .map(Failure::of_document)
+                .collect(),
+            Typed::Packs(_) | Typed::Diffs(_) => Vec::new(),
         }
     }
 }
@@ -124,10 +142,12 @@ pub(super) fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failur
     let typed = match read {
         Read::Records | Read::Who(_) => Typed::Verify(Box::new(one(&documents)?)),
         Read::Behind(_) | Read::BehindAll => Typed::Behind(Box::new(one(&documents)?)),
-        Read::Profiles | Read::Clusters | Read::Selects(_) => {
+        Read::Profiles | Read::Clusters | Read::Selects(_) | Read::Registries => {
             Typed::List(Box::new(one(&documents)?))
         }
         Read::Consumers(_) => Typed::Consumers(Box::new(one(&documents)?)),
+        Read::Packs { .. } => Typed::Packs(Box::new(one(&documents)?)),
+        Read::PackConsumers(_) => Typed::PackConsumers(Box::new(one(&documents)?)),
         Read::SameRelease(_) => Typed::Chains(each(&documents)?),
         Read::Compare(..) | Read::Releases(_) => Typed::Diffs(each(&documents)?),
     };
@@ -156,4 +176,36 @@ fn of_document<T: DeserializeOwned>(document: &serde_json::Value) -> Result<T, F
         words: format!("the document does not read: {e}"),
         refusal: None,
     })
+}
+
+/// The document of `list` in `got`.
+pub(super) fn listing_of(got: &Got) -> Option<&Listing> {
+    match &got.typed {
+        Typed::List(l) => Some(l),
+        _ => None,
+    }
+}
+
+/// The document of `packs` in `got`.
+pub(super) fn packs_of(got: &Got) -> Option<&PackListing> {
+    match &got.typed {
+        Typed::Packs(l) => Some(l),
+        _ => None,
+    }
+}
+
+/// The document of `consumers pack:<name>@<version>` in `got`.
+pub(super) fn runs_of(got: &Got) -> Option<&PackConsumersReport> {
+    match &got.typed {
+        Typed::PackConsumers(r) => Some(r),
+        _ => None,
+    }
+}
+
+/// The document of `compare A B` in `got`: the one compare of the read.
+pub(super) fn diff_of(got: &Got) -> Option<&Diff> {
+    match &got.typed {
+        Typed::Diffs(diffs) => diffs.first(),
+        _ => None,
+    }
 }

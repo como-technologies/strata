@@ -10,12 +10,19 @@ pub enum Screen {
     /// One row for each cluster of the scope and for each saved tag filter of the tenant, with the
     /// answer of `list`.
     Clusters,
+    /// The packs that the records and the profile versions of the scope name, and the versions
+    /// of one pack with the answer of `packs`.
+    Packs,
+    /// One row for each registry in the scope, with the answer of `list registries`.
+    Registries,
 }
 
 strata::impl_texts!(pub Screen {
     Records => "records",
     Profiles => "profiles",
     Clusters => "clusters",
+    Packs => "packs",
+    Registries => "registries",
 });
 
 impl Screen {
@@ -53,6 +60,8 @@ mod tests {
             Screen::named(&Screen::Profiles.command()),
             Some(Screen::Profiles)
         );
+        assert_eq!(Screen::named(":packs"), Some(Screen::Packs));
+        assert_eq!(Screen::named(":profile"), None);
         assert_eq!(Screen::named(":nodes"), None);
         assert_eq!(Screen::named(""), None);
         assert_eq!(Screen::Records.command(), ":records");

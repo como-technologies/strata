@@ -1,7 +1,7 @@
 //! The frame and each view, as ratatui draws them.
 //!
 //! The frame is a header, the view, and a status line. The view is the table of a screen, the
-//! detail of a row, or the help of the keys. The styles are bold and reverse only, so a terminal
+//! lines of a detail, or the help of the keys. The styles are bold and reverse only, so a terminal
 //! with no color shows each one.
 
 use ratatui::Frame;
@@ -12,14 +12,15 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Widget};
 use strata::text::cut;
 
-use crate::app::{App, Input, KEYS, View, columns};
+use crate::app::{App, Input, KEYS, View};
 use crate::detail;
+use crate::packs::Place;
 use crate::screen::Screen;
-use crate::table::TableRow;
+use crate::table::{self, TableRow};
 
 /// The hint of the status line when no message waits.
 const HINT: &str =
-    "? keys  : screen  / filter  Enter open  Esc back  Space mark  r read again  q quit";
+    "? keys  : screen  / filter  Enter open  Esc back  Space mark  d diff  r read again  q quit";
 
 /// The lines of the header: where the reads go, then the roles of the key.
 const HEADER_LINES: u16 = 2;
@@ -41,14 +42,11 @@ pub fn frame(frame: &mut Frame, app: &App) {
     frame.render_widget(header(app, head.width), head);
     if app.help() {
         frame.render_widget(help(), body);
+    } else if let Some(table) = app.table() {
+        let mut state = TableState::default().with_selected(Some(app.selected()));
+        frame.render_stateful_widget(framed(app, table), body, &mut state);
     } else {
-        match app.view() {
-            View::Table(screen) => {
-                let mut state = TableState::default().with_selected(Some(app.selected()));
-                frame.render_stateful_widget(table(app, *screen, true), body, &mut state);
-            }
-            View::Row(screen, key) => frame.render_widget(detail(app, *screen, key), body),
-        }
+        frame.render_widget(detail(app), body);
     }
     frame.render_widget(status(app), foot);
 }
@@ -81,38 +79,36 @@ fn header(app: &App, width: u16) -> Paragraph<'static> {
     Paragraph::new(vec![Line::from(spans), roles])
 }
 
-/// The table of `screen`, with its frame, or alone as `--print` writes it.
+/// `table`, the table of the view of `app`, with its frame.
 ///
-/// The frame names the screen, the count of the rows, the filter, and `reading` while the read of
-/// the screen runs. A table with a frame holds the rows that the filter keeps, and has a first
-/// column with the mark of each row. A table alone holds each row.
-pub fn table(app: &App, screen: Screen, framed: bool) -> Table<'static> {
-    let headings = columns(screen);
-    let rows = if framed {
-        app.rows()
-    } else {
-        app.rows_of(screen)
-    };
-    let mut widths = widths(headings, &rows);
+/// The frame names the view, the count of the rows, the filter, and `reading` while a read of the
+/// view runs. The table holds the rows that the filter keeps, and has a first column with the mark
+/// of each row.
+fn framed(app: &App, table: table::Table) -> Table<'static> {
+    let mut widths = widths(table.columns, &table.rows);
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    if !framed {
-        let head = Row::new(headings.iter().copied()).style(bold);
-        return Table::new(rows.into_iter().map(|r| Row::new(r.cells)), widths).header(head);
-    }
     widths.insert(0, Constraint::Length(1));
-    let mut title = format!(" {} ({}) ", screen.command(), rows.len());
+    let mut title = format!(" {} ({}) ", app.view().command(), table.rows.len());
     if !app.filter().is_empty() {
         title.push_str(&format!("/{} ", app.filter()));
     }
-    if app.waiting(screen) {
+    if app.waiting() {
         title.push_str(&format!("{} ", detail::READING));
     }
-    let lines = rows.into_iter().map(|row| table_row(app, row));
-    let head = Row::new([""].into_iter().chain(headings.iter().copied())).style(bold);
+    let lines = table.rows.into_iter().map(|row| table_row(app, row));
+    let head = Row::new([""].iter().chain(table.columns).copied()).style(bold);
     Table::new(lines, widths)
         .header(head)
         .block(Block::bordered().title(title))
         .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
+}
+
+/// `table` alone, as `--print` writes it: no frame, and no column of marks.
+fn bare(table: table::Table) -> Table<'static> {
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let widths = widths(table.columns, &table.rows);
+    let head = Row::new(table.columns.iter().copied()).style(bold);
+    Table::new(table.rows.into_iter().map(|r| Row::new(r.cells)), widths).header(head)
 }
 
 /// One row of the table, with its mark.
@@ -150,31 +146,41 @@ fn widths(headings: &[&str], rows: &[TableRow]) -> Vec<Constraint> {
         .collect()
 }
 
-/// The detail of the row `key` of `screen`. Its title is the first cell of the row.
-fn detail(app: &App, screen: Screen, key: &str) -> Paragraph<'static> {
+/// The lines of the view of `app` that is no table, in the styles of the frame. In the detail of a
+/// record, the selected pack line is in reverse.
+fn styled(app: &App) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let lines: Vec<Line<'static>> = match app.detail(screen, key) {
-        Some(lines) => lines
-            .into_iter()
-            .map(|line| match line {
-                detail::Line::Heading(text) => Line::styled(text, bold),
-                detail::Line::Text(text) => Line::raw(format!("  {text}")),
-                detail::Line::Failed(text) => Line::styled(format!("  {text}"), bold),
-            })
-            .collect(),
-        None => vec![Line::raw(format!(
-            "the screen {} no longer holds this row",
-            screen.command()
-        ))],
-    };
-    let name = app
-        .rows_of(screen)
+    let reverse = Style::new().add_modifier(Modifier::REVERSED);
+    let mut pack = 0;
+    app.lines()
         .into_iter()
-        .find(|r| r.key == key)
-        .and_then(|r| r.cells.into_iter().next())
-        .unwrap_or_else(|| key.to_string());
-    let mark = if app.marked(key) { " marked" } else { "" };
-    Paragraph::new(lines).block(Block::bordered().title(format!(" {name}{mark} ")))
+        .map(|line| match line {
+            detail::Line::Heading(text) => Line::styled(text, bold),
+            detail::Line::Text(text) => Line::raw(format!("  {text}")),
+            detail::Line::Failed(text) => Line::styled(format!("  {text}"), bold),
+            detail::Line::Pack(text) => {
+                let selected = pack == app.selected();
+                pack += 1;
+                let line = Line::raw(format!("  {text}"));
+                if selected { line.style(reverse) } else { line }
+            }
+        })
+        .collect()
+}
+
+/// The detail of the view: the detail of a row, where a pack version runs, or a diff. The title of
+/// the detail of a row is the first cell of the row.
+fn detail(app: &App) -> Paragraph<'static> {
+    let title = match app.view() {
+        View::Row(screen, key) => {
+            let mark = if app.marked(key) { " marked" } else { "" };
+            format!(" {}{mark} ", app.row_name(*screen, key))
+        }
+        View::Packs(Place::Version(reference)) => format!(" {reference} "),
+        View::Packs(Place::Diff(..)) => format!(" {} diff ", Screen::Packs.command()),
+        view => format!(" {} ", view.command()),
+    };
+    Paragraph::new(styled(app)).block(Block::bordered().title(title))
 }
 
 /// The help: each key and what it does.
@@ -203,14 +209,21 @@ fn status(app: &App) -> Paragraph<'static> {
     Paragraph::new(text)
 }
 
-/// The text of the table of `screen` in `app`, as the UI draws it with no frame. It holds each
-/// row of the screen. Each row is one line, with no space at its end.
-pub fn table_text(app: &App, screen: Screen) -> String {
-    let headings = columns(screen);
-    let rows = app.rows_of(screen);
+/// The text of the view of `app`, as the UI draws it with no frame: the table, or the lines of a
+/// detail. Each row is one line, with no space at its end.
+pub fn view_text(app: &App) -> String {
+    let Some(table) = app.table() else {
+        let mut text = String::new();
+        for line in styled(app) {
+            text.push_str(line.to_string().trim_end());
+            text.push('\n');
+        }
+        return text;
+    };
+    let (headings, rows) = (table.columns, &table.rows);
     // each column, and one space between two columns
     let width = (0..headings.len())
-        .map(|column| longest(headings, &rows, column))
+        .map(|column| longest(headings, rows, column))
         .fold(
             u16::try_from(headings.len().saturating_sub(1)).unwrap_or_default(),
             u16::saturating_add,
@@ -218,7 +231,7 @@ pub fn table_text(app: &App, screen: Screen) -> String {
     let height = u16::try_from(rows.len() + 1).unwrap_or(u16::MAX);
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
-    Widget::render(table(app, screen, false), area, &mut buffer);
+    Widget::render(bare(table), area, &mut buffer);
     lines_of(&buffer)
 }
 

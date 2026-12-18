@@ -1281,6 +1281,9 @@ field, a value, an input, or an option is in the sections above.
     `GET /v1/users/info`. See
     [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
     `--print` sends none of them, and its output and its exit do not change.
+  - The UI has the screens `:registries` and `:packs` too.
+    `strata tui --print` takes a screen as `:` takes it, such as
+    `':packs NAME'`.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.

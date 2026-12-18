@@ -3,63 +3,155 @@
 
 use strata::ops::Listing;
 
-use super::{App, Got, Held, Typed, detail_reads};
-use crate::detail::Line;
+use super::held::{diff_of, listing_of, packs_of, runs_of};
+use super::{App, Got, Typed, View, detail_reads};
+use crate::detail::{Line, Part};
+use crate::packs::{self, PackName, Place};
 use crate::read::Read;
 use crate::screen::Screen;
-use crate::table::TableRow;
-use crate::{clusters, profiles, records};
+use crate::table::{Table, TableRow};
+use crate::{clusters, profiles, records, registries};
 
 impl App {
-    /// The reads of the detail of the row `key` of `screen`. A key that names no row of
-    /// `:clusters` has no read.
-    pub(super) fn row_reads(&self, screen: Screen, key: &str) -> Vec<Read> {
-        match screen {
-            Screen::Records => detail_reads(key).to_vec(),
-            Screen::Profiles if self.paths.is_empty() => vec![Read::Consumers(key.to_string())],
-            Screen::Profiles => vec![Read::BehindAll, Read::Consumers(key.to_string())],
-            Screen::Clusters => clusters::rows(self.listing(&Read::Clusters))
+    /// The reads of `view`: the reads that its table or its detail draws. A profile version reads
+    /// `behind` only when the glob holds a record file. A key that names no row of `:clusters` has
+    /// no read.
+    pub(super) fn reads_of(&self, view: &View) -> Vec<Read> {
+        match view {
+            View::Table(Screen::Records) => vec![Read::Records],
+            View::Table(Screen::Profiles) => vec![Read::Profiles],
+            View::Table(Screen::Clusters) => vec![Read::Clusters],
+            View::Table(Screen::Registries) => vec![Read::Registries],
+            View::Table(Screen::Packs) => self.reads_of(&View::of(Screen::Packs)),
+            View::Row(Screen::Records, path) => detail_reads(path).to_vec(),
+            View::Row(Screen::Profiles, uid) if self.paths.is_empty() => {
+                vec![Read::Consumers(uid.clone())]
+            }
+            View::Row(Screen::Profiles, uid) => vec![Read::BehindAll, Read::Consumers(uid.clone())],
+            View::Row(Screen::Clusters, key) => clusters::rows(self.listing(&Read::Clusters))
                 .into_iter()
-                .find(|row| row.key() == key)
+                .find(|row| row.key() == *key)
                 .map(|row| row.reads())
                 .unwrap_or_default(),
+            View::Row(..) => Vec::new(),
+            View::Packs(Place::Named { .. }) => vec![Read::Profiles, Read::BehindAll],
+            View::Packs(Place::Versions(pack)) => vec![Read::Packs {
+                name: pack.name.clone(),
+                registry: pack.registry.clone(),
+            }],
+            View::Packs(Place::Version(reference)) => vec![Read::PackConsumers(reference.clone())],
+            View::Packs(Place::Diff(a, b)) => vec![Read::Compare(a.clone(), b.clone())],
         }
     }
 
-    /// Each row of the table of `screen`, with no filter.
-    pub fn rows_of(&self, screen: Screen) -> Vec<TableRow> {
-        let waiting = self.waiting(screen);
-        match screen {
-            Screen::Records => self
-                .records()
-                .iter()
-                .map(|row| row.table_row(waiting))
-                .collect(),
-            Screen::Profiles => self
-                .listing(&Read::Profiles)
-                .into_iter()
-                .flat_map(|l| l.profiles.iter().flatten())
-                .map(profiles::table_row)
-                .collect(),
-            Screen::Clusters => clusters::rows(self.listing(&Read::Clusters))
-                .iter()
-                .map(|row| row.table_row(waiting))
-                .collect(),
-        }
+    /// The table of `view` with each row, before the filter. `None` for a view that is no table.
+    pub(super) fn table_of(&self, view: &View) -> Option<Table> {
+        let (columns, rows): (&'static [&'static str], Vec<TableRow>) = match view {
+            View::Table(Screen::Records) => {
+                let waiting = self.waiting_on(view);
+                let rows = self.records();
+                let rows = rows.iter().map(|r| r.table_row(waiting));
+                (&records::COLUMNS, rows.collect())
+            }
+            View::Table(Screen::Profiles) => {
+                let listing = self.listing(&Read::Profiles).into_iter();
+                let rows = listing.flat_map(|l| l.profiles.iter().flatten());
+                (&profiles::COLUMNS, rows.map(profiles::table_row).collect())
+            }
+            View::Table(Screen::Clusters) => {
+                let waiting = self.waiting_on(view);
+                let rows = clusters::rows(self.listing(&Read::Clusters));
+                let rows = rows.iter().map(|r| r.table_row(waiting));
+                (&clusters::COLUMNS, rows.collect())
+            }
+            View::Table(Screen::Registries) => {
+                let listing = self.listing(&Read::Registries);
+                (
+                    &registries::COLUMNS,
+                    listing.map(registries::rows).unwrap_or_default(),
+                )
+            }
+            View::Packs(Place::Named { registry }) => {
+                let named = self.named_packs(registry.as_deref());
+                (
+                    &packs::NAMED_COLUMNS,
+                    named.iter().map(packs::NamedPack::table_row).collect(),
+                )
+            }
+            View::Packs(Place::Versions(pack)) => {
+                (&packs::VERSION_COLUMNS, self.version_rows(pack))
+            }
+            _ => return None,
+        };
+        Some(Table { columns, rows })
     }
 
-    /// The lines of the detail of the row `key` of `screen`. `None` when the screen holds no such
-    /// row.
-    pub fn detail(&self, screen: Screen, key: &str) -> Option<Vec<Line>> {
-        match screen {
-            Screen::Records => Some(self.record_detail(key)?.lines()),
-            Screen::Profiles => Some(self.profile_detail(key)?.lines()),
-            Screen::Clusters => Some(self.cluster_detail(key)?.lines()),
+    /// The first cell of the row `key` of the table of `screen`: it names the row for a person.
+    /// The key when the table holds no such row.
+    pub(crate) fn row_name(&self, screen: Screen, key: &str) -> String {
+        self.table_of(&View::Table(screen))
+            .and_then(|t| t.rows.into_iter().find(|r| r.key == key))
+            .and_then(|r| r.cells.into_iter().next())
+            .unwrap_or_else(|| key.to_string())
+    }
+
+    /// The packs that the records and the profile versions name, in the registry of the uid
+    /// `registry` when it names one.
+    pub(super) fn named_packs(&self, registry: Option<&str>) -> Vec<packs::NamedPack> {
+        let behind = self.typed_of(&Read::BehindAll, |g| match &g.typed {
+            Typed::Behind(b) => Some(b.as_ref()),
+            _ => None,
+        });
+        packs::named_packs(behind, self.listing(&Read::Profiles), registry)
+    }
+
+    /// The rows of the versions of `pack`, each with where it runs when a read gave it.
+    fn version_rows(&self, pack: &PackName) -> Vec<TableRow> {
+        let read = Read::Packs {
+            name: pack.name.clone(),
+            registry: pack.registry.clone(),
+        };
+        let Some(listing) = self.typed_of(&read, packs_of) else {
+            return Vec::new();
+        };
+        packs::version_rows(listing)
+            .iter()
+            .map(|v| v.table_row(self.part(&Read::PackConsumers(v.reference.clone()), runs_of)))
+            .collect()
+    }
+
+    /// The lines of a view that is no table: the detail of a row, where a pack version runs, or
+    /// the diff of two versions.
+    pub fn lines(&self) -> Vec<Line> {
+        match &self.view {
+            View::Row(screen, key) => {
+                let lines = match screen {
+                    Screen::Records => self.record_detail(key).map(|d| d.lines()),
+                    Screen::Profiles => self.profile_detail(key).map(|d| d.lines()),
+                    Screen::Clusters => self.cluster_detail(key).map(|d| d.lines()),
+                    Screen::Packs | Screen::Registries => None,
+                };
+                lines.unwrap_or_else(|| {
+                    vec![Line::Text(format!(
+                        "the screen {} no longer holds this row",
+                        screen.command()
+                    ))]
+                })
+            }
+            View::Packs(Place::Version(reference)) => {
+                let read = Read::PackConsumers(reference.clone());
+                packs::version_lines(reference, self.part(&read, runs_of))
+            }
+            View::Packs(Place::Diff(a, b)) => {
+                let read = Read::Compare(a.clone(), b.clone());
+                packs::diff_lines(a, b, self.part(&read, diff_of))
+            }
+            _ => Vec::new(),
         }
     }
 
     /// The detail of the row of the record `path`. `None` when the glob holds no such record.
-    fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
+    pub(super) fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
         let row = self.records().into_iter().find(|r| r.path == path)?;
         Some(records::Detail {
             row,
@@ -115,33 +207,30 @@ impl App {
             },
             clusters::Row::Set(filter) => clusters::Detail::Set {
                 filter,
-                selects: self.part(&Read::Selects(filter.name.clone()), |g| match &g.typed {
-                    Typed::List(listing) => Some(listing.as_ref()),
-                    _ => None,
-                }),
+                selects: self.part(&Read::Selects(filter.name.clone()), listing_of),
             },
         })
     }
 
     /// Each row of the screen `:records`, with no filter.
     fn records(&self) -> Vec<records::Row<'_>> {
-        let summary = match self.answers.get(&Read::Records) {
-            Some(Held::Got(Got {
-                typed: Typed::Verify(summary),
-                ..
-            })) => Some(summary.as_ref()),
+        let summary = self.typed_of(&Read::Records, |g| match &g.typed {
+            Typed::Verify(s) => Some(s.as_ref()),
             _ => None,
-        };
+        });
         records::rows(&self.paths, summary)
     }
 
-    /// The document of `list` that `read` gave, the read of `:profiles` or of `:clusters`.
+    /// The document of `list` that `read` gave, the read of `:profiles`, of `:clusters`, or of
+    /// `:registries`.
     fn listing(&self, read: &Read) -> Option<&Listing> {
-        match self.answers.get(read) {
-            Some(Held::Got(Got {
-                typed: Typed::List(listing),
-                ..
-            })) => Some(listing.as_ref()),
+        self.typed_of(read, listing_of)
+    }
+
+    /// The document of `read` through `pick`, when the read gave it.
+    fn typed_of<T: ?Sized>(&self, read: &Read, pick: fn(&Got) -> Option<&T>) -> Option<&T> {
+        match self.part(read, pick) {
+            Part::Got(document) => Some(document),
             _ => None,
         }
     }

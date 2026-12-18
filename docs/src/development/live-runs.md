@@ -628,9 +628,9 @@ This is the source for
 It needs the key and the profiles of `just live-profiles`: no cluster, and no
 cost. It records each version of `PROFILES`. Then it runs
 `strata tui --print SCREEN --json` on the records, for `:records`, `:profiles`,
-and `:clusters`. It runs strata with the arguments of each document of each
-screen. When the project has a cluster, `:clusters` asks `compare --repave`
-about a move to a newer version: see
+`:clusters`, and `:packs`. It runs strata with the arguments of each document
+of each screen. When the project has a cluster, `:clusters` asks
+`compare --repave` about a move to a newer version: see
 [Ask Palette if the change repaves](../commands/compare/repave.md). This is the
 source for
 [Each screen holds the documents of its
@@ -652,6 +652,9 @@ UI on a terminal of `script`. This is the source for
 | `tui-clusters` | 0 | #1165: `strata tui --print :clusters --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
 | `tui-clusters-holds` | 0 | #1165: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No result yet: the host runs the script in its next live window. |
 | `tui-clusters-same` | 0 | #1165: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
+| `tui-packs` | 0 | #1166: `strata tui --print :packs --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
+| `tui-packs-holds` | 0 | #1166: the documents are of `list`, `behind`, and `packs`. No result yet: the host runs the script in its next live window. |
+| `tui-packs-same` | 0 | #1166: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
 | `tui-key-user`, `tui-key-user-says` | 0 | #1169: `GET /v1/users/info` with no project answers HTTP 200, and the answer holds `userUid`. No result yet: the host runs the script in its next live window. |
 | `tui-tenant-roles`, `tui-tenant-roles-says` | 0 | #1169: `GET /v1/users/{uid}/roles` of the user of the key answers HTTP 200 with no permission. No result yet: the host runs the script in its next live window. |
 | `tui-project-roles`, `tui-project-roles-says` | 0, ? | #1169: what Palette answers to `GET /v1/users/{uid}/projects` of the user of the key. That is HTTP 200 for a key with `user.get` in the tenant, else HTTP 403 with `AccessDenied`. No result yet: the host runs the script in its next live window. |

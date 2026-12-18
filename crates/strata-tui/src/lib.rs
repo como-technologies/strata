@@ -14,6 +14,9 @@
 //! - [`records`]: the screen `:records`, its rows, and the detail of a row.
 //! - [`profiles`]: the screen `:profiles`, its rows, and the detail of a row.
 //! - [`clusters`]: the screen `:clusters`, its rows, and the detail of a row.
+//! - [`packs`]: the screen `:packs`: the packs that the scope names, the versions of one pack,
+//!   where each version runs, and the diff of two versions.
+//! - [`registries`]: the screen `:registries`, one row for each registry in the scope.
 //! - [`table`] and [`detail`]: the row of a table and the lines of a detail, as each screen gives
 //!   them.
 //! - [`draw`]: the frame and the views, with ratatui.
@@ -28,10 +31,12 @@ pub mod console;
 pub mod detail;
 pub mod draw;
 pub mod failure;
+pub mod packs;
 pub mod print;
 pub mod profiles;
 pub mod read;
 pub mod records;
+pub mod registries;
 pub mod screen;
 pub mod table;
 

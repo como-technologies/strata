@@ -84,8 +84,8 @@ fn consumers_table(r: &ConsumersReport) -> String {
     o
 }
 
-/// The report of `consumers pack:<name>@<version>` as markdown: the heading, and for each profile
-/// version that pins the pack version, its line and the markdown of its consumers.
+/// The report of `consumers pack:<name>@<version>` as markdown. It gives the heading, and the line
+/// and the consumers of each profile version that pins the pack version.
 pub(super) fn markdown_pack_consumers(r: &PackConsumersReport) -> String {
     let mut o = format!("## {}\n", markdown_line(&pack_consumers_heading(r)));
     for p in &r.profiles {
