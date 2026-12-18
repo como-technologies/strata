@@ -3,6 +3,11 @@
 [`strata report`](../../commands/report.md) shows one example for each point. This page gives
 the other cases, each with its output.
 
+## A line of the report
+
+A line of the report gives the set, the value, and the route that gave the value. It also gives
+how many times the log holds the line, and the version of strata that read the value.
+
 ## A line that is not valid
 
 A log that you edited can hold a line that strata did not write. These faults make a line not
