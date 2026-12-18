@@ -160,8 +160,8 @@ fn status(app: &App) -> Paragraph<'static> {
     Paragraph::new(text)
 }
 
-/// The text of the table of `app`, as the UI draws it with no frame: one line for each row, with
-/// no space at the end of a line.
+/// The text of the table of `app`, as the UI draws it with no frame. Each row is one line, with no
+/// space at its end.
 pub fn table_text(app: &App) -> String {
     let rows = app.rows();
     let cells: Vec<[String; 4]> = rows.iter().map(|r| r.cells(app.waiting())).collect();

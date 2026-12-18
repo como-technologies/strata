@@ -21,9 +21,12 @@ use crate::process::CommandExt;
 use crate::tenant::{Edit, PROJECT_LISTING, TENANT, Tenant};
 
 mod binaries;
+mod clock;
+mod serve;
 
 use binaries::OBSERVER_BINARY;
 pub(crate) use binaries::{built_examples, built_observer};
+use clock::Clock;
 
 /// How many runners this process started, so that two runners of one process (two tests) work in
 /// two directories.
@@ -109,6 +112,9 @@ pub struct Runner {
     seeded: BTreeMap<(String, String, String), (String, String)>,
     clock: Clock,
     commit: Regex,
+    /// The command that the playground of the served chapter opens on the terminal, in place of
+    /// the wait: see [`Runner::open`].
+    open: Option<String>,
 }
 
 impl Runner {
@@ -186,6 +192,7 @@ impl Runner {
             seeded: BTreeMap::new(),
             clock: Clock::new(),
             commit: Regex::new(r"(?m) in [0-9a-f]{7,40}$").expect("a pattern"),
+            open: None,
         })
     }
 
@@ -437,13 +444,34 @@ impl Runner {
 
     /// A step the book does not show. It must pass.
     pub fn quiet(&mut self, command: &str) {
-        if !self.runs_commands() {
-            return;
+        if self.runs_commands() {
+            self.must(command);
         }
+    }
+
+    /// A step the book does not show, which the playground of the chapter runs too. It writes a
+    /// file that the command of [`Runner::open`] reads, such as a record. It must pass.
+    pub fn prepare(&mut self, command: &str) {
+        if self.runs_commands() || (self.serving() && self.building()) {
+            self.must(command);
+        }
+    }
+
+    /// Run `command`, and stop the run when it fails.
+    fn must(&self, command: &str) {
         let (got, kept, _) = self.run(command, true);
         if got != 0 {
             eprintln!("{kept}");
             die(&format!("the command '{command}' failed"));
+        }
+    }
+
+    /// The playground of this chapter opens `command` on the terminal, in place of the wait, and
+    /// exits with its exit code. A chapter calls it at its end. A run that writes the book runs no
+    /// such command.
+    pub fn open(&mut self, command: &str) {
+        if self.serving() && self.building() {
+            self.open = Some(command.to_string());
         }
     }
 
@@ -462,6 +490,25 @@ impl Runner {
         } else {
             std::fs::File::create(&err_file).expect("a step file")
         };
+        let mut c = self.bash(command);
+        c.stdout(Stdio::from(out));
+        c.stderr(Stdio::from(err));
+        let status = c
+            .spawn_locked()
+            .and_then(|mut bash| bash.wait())
+            .expect("bash runs");
+        let kept = std::fs::read_to_string(&out_file).unwrap_or_default();
+        let rest = if join {
+            String::new()
+        } else {
+            std::fs::read_to_string(&err_file).unwrap_or_default()
+        };
+        (status.code().unwrap_or(-1), kept, rest)
+    }
+
+    /// `command` as bash runs it in the directory of the chapter. It gets the settings of the
+    /// stand-in and of the chapter, and no other variable of this process.
+    fn bash(&self, command: &str) -> Command {
         let mut c = Command::new("bash");
         c.arg("-o").arg("pipefail").arg("-c").arg(command);
         c.current_dir(&self.dir);
@@ -485,19 +532,7 @@ impl Runner {
         for (k, v) in &self.env {
             c.env(k, v);
         }
-        c.stdout(Stdio::from(out));
-        c.stderr(Stdio::from(err));
-        let status = c
-            .spawn_locked()
-            .and_then(|mut bash| bash.wait())
-            .expect("bash runs");
-        let kept = std::fs::read_to_string(&out_file).unwrap_or_default();
-        let rest = if join {
-            String::new()
-        } else {
-            std::fs::read_to_string(&err_file).unwrap_or_default()
-        };
-        (status.code().unwrap_or(-1), kept, rest)
+        c
     }
 
     /// The lines of `from` that a page teaches, written as `name`. The command line is kept, and
@@ -640,79 +675,6 @@ impl Runner {
             self.tenant.copy_to(&into.join(&self.chapter));
         }
     }
-
-    fn serve_wait(&mut self) -> ! {
-        let project = self
-            .env
-            .iter()
-            .find(|(k, _)| k == "PALETTE_PROJECT")
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default();
-        let listing = self.tenant.doc(TENANT, PROJECT_LISTING);
-        let text = std::fs::read_to_string(&listing).unwrap_or_default();
-        let doc: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::json!({}));
-        let items = doc["items"].as_array().cloned().unwrap_or_default();
-        let others: Vec<String> = items
-            .iter()
-            .map(|p| {
-                format!(
-                    "#   {}  {}",
-                    p["metadata"]["name"].as_str().unwrap_or_default(),
-                    p["metadata"]["uid"].as_str().unwrap_or_default()
-                )
-            })
-            .collect();
-        let scope = if project.is_empty() {
-            // An empty value, not `unset`: strata reads ~/.palette.env when a variable is unset,
-            // so `unset` leaves a real project in place. An empty one says tenant scope.
-            "export PALETTE_PROJECT_UID=                  # this chapter is tenant scope\n\
-             export PALETTE_PROJECT=                    # an empty value beats a ~/.palette.env"
-                .to_string()
-        } else {
-            let uid = items
-                .iter()
-                .find(|p| p["metadata"]["name"] == serde_json::json!(project))
-                .map(|p| {
-                    p["metadata"]["uid"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string()
-                })
-                .unwrap_or_default();
-            format!(
-                "export PALETTE_PROJECT={project}              # the book names the project\n\
-                 export PALETTE_PROJECT_UID={uid}            # or its uid, which has priority"
-            )
-        };
-        let chapter = match &self.mode {
-            Mode::Serve { chapter, .. } => chapter.clone(),
-            _ => self.chapter.clone(),
-        };
-        println!(
-            "\nThe tenant of the chapter \"{chapter}\" is served on this machine. Export these, \
-             and the commands of\nthe book run as the book prints them:\n\n\
-             export PALETTE_API=http://127.0.0.1:{}\n\
-             export PALETTE_API_KEY={EXAMPLE_KEY}\n\
-             export STRATA_REPORT_URL={}   # the stand-in for the endpoint of the report\n{scope}\n\n\
-             # every project of this tenant, for a page that reads more than one:\n{}\n\n\
-             They beat a ~/.palette.env that names a real tenant. When a page describes a change \
-             to this\ntenant -- an edit in place, a version bump, a second publish under one name \
-             -- the playground\nserves the tenant as the steps before that change see it. For \
-             example:\n\n  strata list\n  strata compare aws-stack@1.0.0 aws-stack@1.1.0\n  \
-             strata snapshot aws-stack@1.1.0 -o dev.json && strata verify dev.json\n  \
-             strata compare dev.json cluster:payments\n  strata consumers aws-stack@1.1.0\n\n\
-             Nothing here reaches Palette, and nothing costs anything. Stop with Ctrl-C.",
-            self.port,
-            self.report_endpoint(),
-            others.join("\n")
-        );
-        loop {
-            std::thread::sleep(std::time::Duration::from_secs(1));
-            if self.server.try_wait().ok().flatten().is_some() {
-                std::process::exit(0);
-            }
-        }
-    }
 }
 
 impl Drop for Runner {
@@ -736,52 +698,6 @@ fn sorted_files(dir: &Path) -> BTreeMap<String, String> {
 #[cfg(unix)]
 fn symlink(from: &Path, to: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(from, to)
-}
-
-/// The values of an output that come from the clock: a time stamp, and the time that a step
-/// took. The time of a step changes with the load of the machine, so the runner writes one fixed
-/// value in its place.
-struct Clock {
-    stamp: Regex,
-    /// The milliseconds of a preflight check, in each form that preflight prints.
-    millis: Regex,
-    /// The seconds of a preflight watch.
-    seconds: Regex,
-}
-
-impl Clock {
-    fn new() -> Clock {
-        Clock {
-            stamp: Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z").expect("a pattern"),
-            // the column of the text table, the cell of the Markdown table, the field of the JSON
-            // report, and the end of a verbose line
-            millis: Regex::new(
-                r#"(?P<pad> +)\d+ ms\b|\| \d+ ms \||"elapsedMs": \d+|(?P<lead>-> |, )\d+ ms,"#,
-            )
-            .expect("a pattern"),
-            seconds: Regex::new(r"\bafter \d+s\b").expect("a pattern"),
-        }
-    }
-
-    /// Replace each time stamp with `2026-09-17T09:30:00Z`, each count of milliseconds with 1,
-    /// and each count of seconds with 0.
-    fn fixed(&self, text: &str) -> String {
-        let text = self.stamp.replace_all(text, "2026-09-17T09:30:00Z");
-        let text = self.millis.replace_all(&text, |c: &regex::Captures| {
-            if c.name("pad").is_some() {
-                // the same width as the field had, so the columns stay where they were
-                let width = c[0].len() - " ms".len();
-                format!("{:>width$} ms", 1)
-            } else if let Some(lead) = c.name("lead") {
-                format!("{}1 ms,", lead.as_str())
-            } else if c[0].starts_with('|') {
-                "| 1 ms |".to_string()
-            } else {
-                "\"elapsedMs\": 1".to_string()
-            }
-        });
-        self.seconds.replace_all(&text, "after 0s").into_owned()
-    }
 }
 
 /// Stop the run, as the book's build must fail loudly rather than write a wrong page.

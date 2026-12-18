@@ -125,11 +125,16 @@ jobs:
       # the name carries the `checks-` prefix on purpose: release.yml calls this workflow, and its
       # own build job uploads `strata-<target>`. Two artifacts of one name in one run collide, and
       # v0.6.3 published this job's bare `strata` in place of the release binary.
+      # strata with no argument and no terminal prints the usage and exits 2, as before the UI. A
+      # script and a pipeline run strata so, and this binary is the one that a release ships.
+      - name: strata with no terminal prints the usage
+        run: scripts/dev/no-terminal.sh target/x86_64-unknown-linux-musl/release/strata
       - uses: actions/upload-artifact@v7
         with:
           name: checks-strata-x86_64-unknown-linux-musl
           path: |
             target/x86_64-unknown-linux-musl/release/strata
             target/x86_64-unknown-linux-musl/release/strata-preflight
+            target/x86_64-unknown-linux-musl/release/strata-tui
           if-no-files-found: error
 

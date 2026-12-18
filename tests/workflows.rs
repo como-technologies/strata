@@ -400,7 +400,7 @@ fn just_lint_builds_the_rustdoc_of_each_package_with_the_public_items_and_with_a
     for line in &docs {
         assert!(line.contains(r#"RUSTDOCFLAGS="-D warnings""#), "{line}");
         let words: Vec<&str> = line.split_whitespace().collect();
-        for package in ["strata-palette", "strata-preflight", "xtask"] {
+        for package in ["strata-palette", "strata-preflight", "strata-tui", "xtask"] {
             assert!(
                 words.windows(2).any(|pair| pair == ["-p", package]),
                 "{line}"
@@ -2447,4 +2447,54 @@ fn the_codeql_workflow_analyzes_each_language_and_tests_the_rule_of_strata_on_it
     assert!(!query.contains("observeDiffInformedIncrementalMode"));
     let pack = repo_yaml(".github/codeql/rust/qlpack.yml");
     assert_eq!(pack["dependencies"]["codeql/rust-all"].as_str(), Some("*"));
+}
+
+/// Each binary that a release ships, by its package: `just build` and `just build-target` build
+/// each one. The package of strata is strata-palette, and it gives the binary `strata`.
+const RELEASE_BINARIES: [(&str, &str); 3] = [
+    ("strata-palette", strata::TOOL_NAME),
+    ("strata-preflight", "strata-preflight"),
+    ("strata-tui", "strata-tui"),
+];
+
+/// The release copies, runs, uploads, and checks each binary that the build gives, for each
+/// target. The checks upload each one from the build that a release makes. The binary of strata
+/// with no terminal prints the usage, in both workflows and after the install.
+#[test]
+fn the_release_ships_and_checks_each_binary_that_the_build_gives() {
+    let build = recipe("build").join("\n");
+    // the recipe build-target is a script, with one build for Linux and one for the other targets
+    let justfile = repo_file("justfile");
+    let target_builds: Vec<&str> = justfile
+        .lines()
+        .filter(|l| l.contains("build --release --target \"{{target}}\""))
+        .collect();
+    assert_eq!(target_builds.len(), 2, "{target_builds:?}");
+    let release = workflow_text("release.yml");
+    let checks = workflow_text("checks.yml");
+    let target = "${{ matrix.target }}";
+    for (package, binary) in RELEASE_BINARIES {
+        let flag = format!("-p {package}");
+        assert!(build.contains(&flag), "just build builds {package}");
+        for line in &target_builds {
+            assert!(line.contains(&flag), "{line} builds {package}");
+        }
+        for line in [
+            format!("cp \"target/{target}/release/{binary}\" \"{binary}-{target}\""),
+            format!("./{binary}-{target} --version"),
+            format!("            {binary}-{target}\n"),
+            format!("[ -f \"{binary}-$t\" ]"),
+            format!(".published/{binary} --version"),
+        ] {
+            assert!(release.contains(&line), "release.yml: {line}");
+        }
+        let built = format!("target/x86_64-unknown-linux-musl/release/{binary}\n");
+        assert!(checks.contains(&built), "checks.yml uploads {binary}");
+    }
+    let usage = "scripts/dev/no-terminal.sh";
+    assert!(checks.contains(&format!(
+        "{usage} target/x86_64-unknown-linux-musl/release/strata"
+    )));
+    assert!(release.contains(&format!("{usage} \"./strata-{target}\"")));
+    assert!(release.contains(&format!("{usage} .published/strata")));
 }

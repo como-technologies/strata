@@ -1,0 +1,15 @@
+$ strata tui --help
+Show the answers of strata on screens in a terminal: the records, and what Palette holds now
+
+Usage: strata-tui [OPTIONS]
+
+Options:
+      --records <GLOB>       The record files, as a pattern in quotes [default: releases/**/*.json]
+      --project <UID>        The project of the reads, by uid; an empty value is tenant scope
+      --project-name <NAME>  The project of the reads, by name
+      --print <SCREEN>       Write one screen to standard output with no UI, and exit: :records
+      --json                 With --print: write the document of each command that the screen and its rows hold
+  -h, --help                 Print help
+  -V, --version              Print version
+
+The book: https://como-technologies.github.io/strata/commands/tui.html

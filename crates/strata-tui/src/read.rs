@@ -1,4 +1,4 @@
-//! The reads of a session: each one runs a command of strata through the library, and gives the
+//! The reads of a session. Each one runs a command of strata through the library. It gives the
 //! document that the `--json` of the command prints.
 //!
 //! A read gives the arguments of its command with its document. So a person, a test, and the live

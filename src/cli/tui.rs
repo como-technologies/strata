@@ -21,9 +21,9 @@ pub(crate) fn cmd_tui(a: &TuiArgs) -> Result<ExitCode> {
 /// `strata` with no argument. When standard input and standard output are terminals, it runs
 /// `strata-tui` with no argument, and gives its exit code.
 ///
-/// `None` when one of the two is no terminal: then `strata` prints the usage and exits 2, as it
-/// did before the UI, so a script or a pipeline sees no change. When `strata-tui` does not run,
-/// it prints the usage of `cmd` and one line that says how to install the UI, and gives exit 2.
+/// `None` when one of the two is no terminal. Then `strata` prints the usage and exits 2, as it
+/// did before the UI. So a script or a pipeline sees no change. When `strata-tui` does not run,
+/// it prints the usage of `cmd` and one line that says how to install the UI. It gives exit 2.
 pub(crate) fn no_argument(cmd: &mut clap::Command) -> Option<ExitCode> {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return None;

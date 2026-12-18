@@ -11,8 +11,9 @@ use strata::ops::{BehindReport, Chain, RecordStatus, VerifiedRecord, VerifySumma
 
 use crate::failure::Failure;
 
-/// The kind of a change that `verify` finds for a record: the kinds of the findings of the
-/// observer for the question "Does Palette still have the version that I recorded?".
+/// The kind of a change that `verify` finds for a record, as the findings of the observer name it.
+///
+/// The kinds answer the question "Does Palette still have the version that I recorded?".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finding {
     /// The version holds other content than the record.

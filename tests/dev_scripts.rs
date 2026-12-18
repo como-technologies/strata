@@ -3,7 +3,7 @@
 
 use crate::common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use common::*;
@@ -1401,4 +1401,53 @@ fn merge_group_verify_sets_no_status_and_exits_2_without_a_merge_group_or_a_repo
             text(&o.stderr)
         );
     }
+}
+
+/// Run `no-terminal.sh` on the binary `strata`, with no report.
+fn no_terminal(strata: &Path) -> Output {
+    let mut c = Command::new("bash");
+    without_report(&mut c)
+        .arg(script("dev/no-terminal.sh"))
+        .arg(strata)
+        .output_locked()
+        .unwrap()
+}
+
+#[test]
+fn no_terminal_passes_on_strata_and_fails_on_a_binary_that_exits_0_or_prints_no_usage() {
+    let strata = PathBuf::from(strata_command().get_program());
+    let o = no_terminal(&strata);
+    assert!(o.status.success(), "{}{}", text(&o.stdout), text(&o.stderr));
+    assert!(text(&o.stdout).contains("printed the usage and exited with 2"));
+
+    let dir = tempfile::tempdir().unwrap();
+    for (name, body, fault) in [
+        (
+            "zero",
+            "#!/bin/sh\necho 'Usage: strata <COMMAND>' >&2\n",
+            "exited with 0, and not with 2",
+        ),
+        (
+            "silent",
+            "#!/bin/sh\nexit 2\n",
+            "standard error holds no usage",
+        ),
+        (
+            "loud",
+            "#!/bin/sh\necho out\necho 'Usage: strata <COMMAND>' >&2\nexit 2\n",
+            "standard output is not empty",
+        ),
+    ] {
+        let fake = dir.path().join(name);
+        executable(&fake, body);
+        let o = no_terminal(&fake);
+        assert_eq!(o.status.code(), Some(1), "{name}: {}", text(&o.stderr));
+        assert!(
+            text(&o.stderr).contains(fault),
+            "{name}: {}",
+            text(&o.stderr)
+        );
+    }
+    let o = no_terminal(&dir.path().join("missing"));
+    assert_eq!(o.status.code(), Some(2), "a wrong use: {}", text(&o.stderr));
 }

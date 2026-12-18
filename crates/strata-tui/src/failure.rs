@@ -1,5 +1,5 @@
-//! A read that failed: the words that the row and the status line show, with the error code of
-//! Palette first, and the refusal of the key that the header shows.
+//! A read that failed. The row and the status line show its words, with the error code of Palette
+//! first. The header shows the refusal of the key.
 
 use serde_json::Value;
 use strata::api::codes::Denial;

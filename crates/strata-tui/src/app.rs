@@ -552,8 +552,8 @@ pub fn detail_reads(path: &str) -> [Read; 3] {
     ]
 }
 
-/// The place of `read` in the order of [`App::documents`]: the table first, then the rows in the
-/// order of `paths`, and the reads of one row in the order of [`detail_reads`].
+/// The place of `read` in the order of [`App::documents`]. The table comes first, then the rows in
+/// the order of `paths`. The reads of one row come in the order of [`detail_reads`].
 fn order_of(read: &Read, paths: &[String]) -> (usize, usize) {
     let place = |path: &str| paths.iter().position(|p| p == path).unwrap_or(paths.len()) + 1;
     match read {

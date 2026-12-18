@@ -5,13 +5,14 @@
 #   scripts/ci/install-strata.sh [--version vX.Y.Z] [--dir DIR] [--repo OWNER/REPO]
 #                                [--target TARGET] [--bin-only] [--require-signature]
 #
-# Downloads into DIR (default .strata) the two binaries for this machine, strata and
-# strata-preflight, and SHA256SUMS. Also downloads the CI scripts pr-comment.sh, merge-gate.sh,
-# verify-report.sh, upstream-report.sh, preflight.sh, palette-key.sh, observer-records.sh, and
-# observer-propose.sh.
+# Downloads into DIR (default .strata) the three binaries for this machine, strata,
+# strata-preflight, and strata-tui, and SHA256SUMS. Also downloads the CI scripts pr-comment.sh,
+# merge-gate.sh, verify-report.sh, upstream-report.sh, preflight.sh, palette-key.sh,
+# observer-records.sh, and observer-propose.sh.
 # Checks the signature and the checksums, and prints the path of the strata binary. A job then sets
-# STRATA_BIN to that path and runs DIR/<script>. `strata preflight` runs the strata-preflight beside it. A release from
-# before strata-preflight has no such binary, and the installer says so.
+# STRATA_BIN to that path and runs DIR/<script>. `strata preflight` runs the strata-preflight beside
+# it, and `strata tui` the strata-tui. A release from before one of them has no such binary, and the
+# installer says so.
 #
 # --bin-only installs the binaries alone, into a directory on your PATH. The installer checks the
 # signature and the checksums before it installs any file.
@@ -121,15 +122,18 @@ for name in "${want[@]}"; do
   [ -n "$id" ] || die "the release $tag has no $name"
   fetch_asset "$id" "$name"
 done
-# strata-preflight came with v0.16.0; an older release has none, and installs without it
-preflight=""
-id=$(asset_id "strata-preflight-$target")
-if [ -n "$id" ]; then
-  preflight="strata-preflight-$target"
-  fetch_asset "$id" "$preflight"
-else
-  note "the release $tag has no strata-preflight-$target; strata preflight will not run from this install"
-fi
+# The binaries beside strata. strata-preflight came with v0.16.0, and strata-tui with v0.42.0. An
+# older release has none of one, and installs without it.
+beside=()
+for name in strata-preflight strata-tui; do
+  id=$(asset_id "$name-$target")
+  if [ -n "$id" ]; then
+    fetch_asset "$id" "$name-$target"
+    beside+=("$name")
+  else
+    note "the release $tag has no $name-$target; strata ${name#strata-} will not run from this install"
+  fi
+done
 
 # The bundle says that the release workflow of this repository, at this tag, made SHA256SUMS. One
 # signature covers every file, because the installer checks every file against the sums. A release
@@ -170,10 +174,10 @@ fi
 
 mv "$work/strata-$target" "$dir/strata"
 chmod +x "$dir/strata"
-if [ -n "$preflight" ]; then
-  mv "$work/$preflight" "$dir/strata-preflight"
-  chmod +x "$dir/strata-preflight"
-fi
+for name in ${beside[@]+"${beside[@]}"}; do
+  mv "$work/$name-$target" "$dir/$name"
+  chmod +x "$dir/$name"
+done
 for name in ${scripts[@]+"${scripts[@]}"}; do
   mv "$work/$name" "$dir/$name"
   chmod +x "$dir/$name"

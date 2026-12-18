@@ -1,0 +1,6 @@
+$ strata tui --print :records --records 'releases/**/*.json'
+RECORD                   SUBJECT         STATUS    FINDING
+releases/1.0.0/dev.json  aws-stack@1.0.0 drifted   overwritten
+releases/1.1.0/dev.json  aws-stack@1.1.0 drifted   renamed
+releases/1.1.0/prod.json aws-stack@1.1.0 unchanged
+releases/1.1.1/dev.json  aws-stack@1.1.1 drifted   published-changed

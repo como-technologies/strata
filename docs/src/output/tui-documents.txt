@@ -1,0 +1,5 @@
+$ strata tui --print :records --json | jq -r '.documents[:4][].args | join(" ")'
+verify releases/**/*.json --summary --json
+verify releases/1.0.0/dev.json --who --summary --json
+behind releases/1.0.0/dev.json --json
+same-release releases/1.0.0/dev.json releases/1.1.0/dev.json --json

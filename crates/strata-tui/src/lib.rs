@@ -14,7 +14,7 @@
 //! - [`records`]: the screen `:records`, its rows, and the detail of a row.
 //! - [`draw`]: the frame and the views, with ratatui.
 //! - [`console`]: the terminal, which the UI gives back at the end and after a panic.
-//! - [`print`]: `--print SCREEN`, one screen with no UI.
+//! - [`print`](mod@print): `--print SCREEN`, one screen with no UI.
 //! - [`failure`]: a read that failed, with the error code of Palette.
 //! - [`screen`]: the names of the screens.
 

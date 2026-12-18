@@ -32,6 +32,7 @@ mod release;
 mod repave;
 mod start;
 mod the_loop;
+mod tui;
 
 /// The project and the dates of the commits that the merge-gate chapters need, so a commit is the
 /// same on every machine. The runner gives each step the other git settings: see [`isolate_git`].
@@ -140,6 +141,7 @@ pub fn run(r: &mut Runner) {
     observer::clusters(r);
     automation::run(r);
     preflight::run(r);
+    tui::run(r);
     reference::run(r);
     fields::run(r);
 }

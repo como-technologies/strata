@@ -41,6 +41,7 @@
   - [Confidence and promotion](./commands/preflight/promotion.md)
 - [report](./commands/report.md)
 - [schema](./commands/schema.md)
+- [tui](./commands/tui.md)
 
 # Use cases
 

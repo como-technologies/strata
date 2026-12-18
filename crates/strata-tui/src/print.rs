@@ -12,8 +12,8 @@ use crate::screen::Screen;
 /// The schema id of the document that `--print SCREEN --json` writes.
 pub const PRINT_SCHEMA: &str = "strata-tui-screen/1";
 
-/// The document that `--print SCREEN --json` writes: each document that the screen and its rows
-/// hold, with the arguments of `strata` that print the same document.
+/// The document that `--print SCREEN --json` writes: each document of the screen and its rows.
+/// Each one has the arguments of `strata` that print the same document.
 #[derive(Debug, Serialize)]
 pub struct Printed<'a> {
     /// The schema id of this document.

@@ -7,7 +7,7 @@ ways, the checks by hand, and the install in the reusable workflows.
 
 Each release has these files:
 
-- Two binaries for each platform, `strata` and `strata-preflight`.
+- Three binaries for each platform: `strata`, `strata-preflight`, and `strata-tui`.
 - The CI scripts.
 - The installer.
 - A `SHA256SUMS` file over all of them.
@@ -29,23 +29,23 @@ chmod +x strata-$t && sudo mv strata-$t /usr/local/bin/strata
 
 ## Check an install
 
-`install-strata.sh` gives the two binaries short names: `strata` and
-`strata-preflight`. `SHA256SUMS` names them by their release names, such as
-`strata-x86_64-unknown-linux-musl`. So `sha256sum --check --ignore-missing
-SHA256SUMS` does not find them in the directory of an install. It passes, but
-it checks no binary.
+`install-strata.sh` gives the three binaries short names: `strata`,
+`strata-preflight`, and `strata-tui`. `SHA256SUMS` names them by their release
+names, such as `strata-x86_64-unknown-linux-musl`. So
+`sha256sum --check --ignore-missing SHA256SUMS` does not find them in the
+directory of an install. It passes, but it checks no binary.
 
-This check gives the two lines of the target the short names. It has no
+This check gives the three lines of the target the short names. It has no
 `--ignore-missing`, so a missing binary fails it. `$t` and `$url` are those of
 [One file by hand](#one-file-by-hand). `$v` is the tag that the last note of
 the installer names.
 
-The check of the two binaries in the directory of the install:
+The check of the three binaries in the directory of the install:
 
 ```bash
 dir=~/.local/bin   # the --dir of the install
 curl -fsSL -O "$url/SHA256SUMS"
-sed -nE "s|  (strata(-preflight)?)-$t\$|  $dir/\1|p" SHA256SUMS | sha256sum --check   # macOS: shasum -a 256 --check
+sed -nE "s#  (strata(-preflight|-tui)?)-$t\$#  $dir/\1#p" SHA256SUMS | sha256sum --check   # macOS: shasum -a 256 --check
 ```
 
 The check prints one line for each binary, with `OK` at the end. A binary that
@@ -93,7 +93,7 @@ The installer is the only code that checks a release. It makes sure that the
 release workflow of this repository signed `SHA256SUMS` at that tag, with the
 identity of [Check the signature](../../install.md#check-the-signature). Then it
 checks each binary against the list. The binaries go to `.strata/bin`. Each
-workflow gets `strata` and `strata-preflight` there.
+workflow gets `strata`, `strata-preflight`, and `strata-tui` there.
 
 The job fails in each of these cases:
 
@@ -162,15 +162,15 @@ The package of strata on crates.io is `strata-palette`, and it gives the command
 cargo install --locked strata-palette
 ```
 
-The package does not give `strata-preflight`. So `strata preflight` needs the
-binaries of a release.
+The package does not give `strata-preflight` or `strata-tui`. So
+`strata preflight` and `strata tui` need the binaries of a release.
 
 ## Build from source
 
 These recipes build the binaries in a checkout:
 
 ```bash
-just build                                        # target/release/strata
+just build                                        # strata, strata-preflight, and strata-tui in target/release/
 just build-target x86_64-unknown-linux-musl       # the same build as a release
 ```
 

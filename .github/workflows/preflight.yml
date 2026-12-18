@@ -4,8 +4,8 @@ name: strata preflight
 # Palette can build a cluster before the build: the body of the create, or an existing cluster, against
 # the catalog of strata-preflight; see docs/src/automation/preflight.md. The report goes to the job
 # summary and to an artifact, and the exit status of strata is the status of the job. It installs
-# the two release binaries with scripts/ci/install-strata.sh, which checks the signature of
-# SHA256SUMS and each binary, and runs scripts/ci/preflight.sh, which builds the options of
+# the binaries of a release with scripts/ci/install-strata.sh, which checks the signature of
+# SHA256SUMS and each binary. It then runs scripts/ci/preflight.sh, which builds the options of
 # `strata preflight` from the inputs. For a comment on the pull request, call
 # preflight-comment.yml in a second job. Other CI systems run the script directly.
 on:

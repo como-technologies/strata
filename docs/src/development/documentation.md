@@ -113,6 +113,12 @@ playground then serves the tenant that the steps before the change describe. The
 playground does not make it. Put `serve_here` before an `edit`, a second publish
 under one name, or any other line that a step of the page is written to cause.
 
+A chapter that calls `open` at its end opens that command on the terminal in
+place of the wait, with the settings of the chapter. `just playground tui` opens
+`strata tui` so. The playground stops when the command ends. A step that writes
+a file that the command reads, such as a record, is a `prepare`. The playground
+runs it too, and the book does not show it.
+
 The playground takes each chapter that `r.chapter(...)` starts in
 `xtask/src/chapters/`. No second list of the chapters exists, so a new chapter
 needs no other change. Two chapters with one name stop the runner.

@@ -46,8 +46,9 @@ where each module goes. The Go code of the observer follows
 - When a public module moves under a new parent, keep a `pub use` at the old
   path for one minor release.
 - `cargo test -p xtask` checks the limit of 800 lines for each module file of
-  `src/`, `xtask/src/`, `crates/strata-preflight/src/`, `fuzz/src/`, `crates/strata-report-endpoint/src/`, and
-  `benches/src/`. It checks the limit of 80 lines for each function of the six. It also
+  `src/`, `xtask/src/`, `crates/strata-preflight/src/`, `crates/strata-tui/src/`, `fuzz/src/`,
+  `crates/strata-report-endpoint/src/`, and
+  `benches/src/`. It checks the limit of 80 lines for each function of the seven. It also
   checks the limit of 800 lines for each file of Go and of JavaScript of `observer/`: see
   [The Go of the observer](#the-go-of-the-observer).
 - The check parses each file, so it counts a function with any head, such as `async fn`.
@@ -77,6 +78,7 @@ where each module goes. The Go code of the observer follows
 - An enum that no document holds, such as a segment of a route or a layer, has no serde. Give
   it `ALL`, `as_str`, and `from_text` with `impl_texts!`, from one table. Do not write a
   `match` of its texts by hand, once to read them and once to write them.
+  `crates/strata-tui/` uses the same macro, `strata::impl_texts`.
 - Do not store a field that comes from another field. Calculate it with a
   method.
 - Palette documents stay `serde_json::Value`. Read them with the helpers of
@@ -152,7 +154,7 @@ where each module goes. The Go code of the observer follows
   the new variant. A test fails until its kind is a row of the table in
   `errors.md`.
 - Do not use `unwrap` or `expect`. The lints `clippy::unwrap_used` and
-  `clippy::expect_used` refuse them in strata, strata-preflight, and
+  `clippy::expect_used` refuse them in strata, strata-preflight, strata-tui, and
   strata-report-endpoint, so `just lint` fails. When a call cannot fail, put
   `#[expect(clippy::expect_used, reason = "...")]` on the function and give the
   reason.
@@ -184,7 +186,8 @@ where each module goes. The Go code of the observer follows
 - Use a `BTreeSet` or a `BTreeMap` for a test of membership in a loop. The
   `BTree` types keep the output order stable.
 - strata runs on one thread. Do not add a thread, a lock, or `async` without a
-  measured need.
+  measured need. strata-tui runs the reads of Palette on one thread of its own. So the UI
+  draws and reads the keys while a read waits for the network.
 - A user of the library can share a value between threads. So a cache in a
   public type that is `Sync` goes behind a `Mutex`, not a `RefCell`. An example
   is the cache of the schemas of the packs in `Palette`. Its `entry` holds the
@@ -413,7 +416,7 @@ ASD-STE100.
 - A main entry point of the library has an `# Examples` section. The example
   runs as a test. `ops::snapshot_for`, `ops::compare`, `ops::verify`,
   `ops::snapshot_from_candidate`, and `candidate::resolve` have one.
-- `Cargo.toml` of `strata` and of `strata-preflight` turns on four lints of
+- `Cargo.toml` of `strata`, of `strata-preflight`, and of `strata-tui` turns on four lints of
   clippy: `missing_errors_doc`, `missing_panics_doc`,
   `too_long_first_doc_paragraph`, and `doc_markdown`. They enforce the four
   rules above, so `just lint` fails on a comment that breaks one. Do not add an

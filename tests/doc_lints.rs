@@ -17,9 +17,10 @@ const DOC_LINTS: [&str; 4] = [
 ];
 
 /// The manifest of each package that has public documentation.
-const MANIFESTS: [&str; 3] = [
+const MANIFESTS: [&str; 4] = [
     "Cargo.toml",
     "crates/strata-preflight/Cargo.toml",
+    "crates/strata-tui/Cargo.toml",
     "crates/strata-report-endpoint/Cargo.toml",
 ];
 
@@ -55,6 +56,8 @@ fn no_source_file_turns_off_one_of_the_four_doc_lints() {
         "tests",
         "crates/strata-preflight/src",
         "crates/strata-preflight/tests",
+        "crates/strata-tui/src",
+        "crates/strata-tui/tests",
         "crates/strata-report-endpoint/src",
         "crates/strata-report-endpoint/tests",
     ] {

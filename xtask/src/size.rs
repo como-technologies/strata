@@ -1,7 +1,7 @@
 //! The size limits of `docs/src/development/code.md` for the Rust files of strata, xtask,
-//! strata-preflight, strata-fuzz, strata-report-endpoint, and strata-benches. A module file has at
-//! most 800 lines. A function has at most 80 lines. The limit of 800 lines also holds for each file
-//! of Go and of JavaScript of the observer.
+//! strata-preflight, strata-tui, strata-fuzz, strata-report-endpoint, and strata-benches. A module
+//! file has at most 800 lines. A function has at most 80 lines. The limit of 800 lines also holds
+//! for each file of Go and of JavaScript of the observer.
 
 use std::path::{Path, PathBuf};
 
@@ -179,6 +179,11 @@ fn preflight_src() -> PathBuf {
     crate::repository().join("crates/strata-preflight/src")
 }
 
+/// The directory of the source files of strata-tui.
+fn tui_src() -> PathBuf {
+    crate::repository().join("crates/strata-tui/src")
+}
+
 /// The directory of the source files of strata-fuzz.
 fn fuzz_src() -> PathBuf {
     crate::repository().join("fuzz/src")
@@ -232,6 +237,18 @@ fn no_module_file_of_strata_preflight_has_more_than_800_lines() {
 #[test]
 fn no_function_of_strata_preflight_has_more_than_80_lines() {
     let long = long_functions(&preflight_src());
+    assert!(long.is_empty(), "divide these functions: {long:?}");
+}
+
+#[test]
+fn no_module_file_of_strata_tui_has_more_than_800_lines() {
+    let long = long_modules(&tui_src());
+    assert!(long.is_empty(), "divide these module files: {long:?}");
+}
+
+#[test]
+fn no_function_of_strata_tui_has_more_than_80_lines() {
+    let long = long_functions(&tui_src());
     assert!(long.is_empty(), "divide these functions: {long:?}");
 }
 

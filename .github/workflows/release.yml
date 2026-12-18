@@ -38,13 +38,18 @@ jobs:
       - uses: ./.github/actions/build
         with:
           target: ${{ matrix.target }}
-      # the two binaries of a release: strata, and strata-preflight, which `strata preflight` runs
+      # the three binaries of a release: strata, strata-preflight, which `strata preflight` runs, and
+      # strata-tui, which `strata tui` runs
       - run: |
           cp "target/${{ matrix.target }}/release/strata" "strata-${{ matrix.target }}"
           cp "target/${{ matrix.target }}/release/strata-preflight" "strata-preflight-${{ matrix.target }}"
+          cp "target/${{ matrix.target }}/release/strata-tui" "strata-tui-${{ matrix.target }}"
       - run: |
           ./strata-${{ matrix.target }} --version
           ./strata-preflight-${{ matrix.target }} --version
+          ./strata-tui-${{ matrix.target }} --version
+          # with no terminal, strata prints the usage and exits 2, as before the UI
+          scripts/dev/no-terminal.sh "./strata-${{ matrix.target }}"
         if: matrix.target == 'x86_64-unknown-linux-musl' || matrix.target == 'aarch64-apple-darwin'
       - uses: actions/upload-artifact@v7
         with:
@@ -52,6 +57,7 @@ jobs:
           path: |
             strata-${{ matrix.target }}
             strata-preflight-${{ matrix.target }}
+            strata-tui-${{ matrix.target }}
           if-no-files-found: error
 
   release:
@@ -76,6 +82,7 @@ jobs:
                    aarch64-apple-darwin x86_64-apple-darwin; do
             [ -f "strata-$t" ] || { echo "::error::the build of $t is not here"; missing=1; }
             [ -f "strata-preflight-$t" ] || { echo "::error::the build of strata-preflight for $t is not here"; missing=1; }
+            [ -f "strata-tui-$t" ] || { echo "::error::the build of strata-tui for $t is not here"; missing=1; }
           done
           for f in *; do
             case "$f" in strata-*) ;; *) echo "::error::$f is not a target binary"; missing=1 ;; esac
@@ -134,8 +141,12 @@ jobs:
         run: |
           .published/strata --version
           .published/strata-preflight --version
+          .published/strata-tui --version
           # `strata preflight` finds strata-preflight beside it
           .published/strata preflight --rules --cloud eks > /dev/null
+          # `strata tui` finds strata-tui beside it, and strata with no terminal opens no UI
+          .published/strata tui --help > /dev/null
+          scripts/dev/no-terminal.sh .published/strata
           # the scripts the installer installs; it does not install itself, because running it
           # is how you got it
           for s in pr-comment.sh merge-gate.sh verify-report.sh upstream-report.sh preflight.sh palette-key.sh observer-records.sh observer-propose.sh; do

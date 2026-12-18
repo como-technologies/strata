@@ -1,7 +1,7 @@
 # Build and test
 
 ```bash
-just build             # target/release/strata and target/release/strata-preflight
+just build             # strata, strata-preflight, and strata-tui in target/release/
 just observer-build    # target/observer/strata-observer, a static Go binary
 just observer-contract # the documents of this build of strata go through the allow-list of the observer
 just observer-dev      # the page of the observer, from test data: see The server of the observer
@@ -16,7 +16,7 @@ just copies            # each copy of a closed set, a const, a route, or a helpe
 just test              # the unit, library, binary, and script tests, the tests of xtask, and the Go tests of the observer
 just library-example   # examples/library and examples/library-preflight, crates that use the libraries
 just examples          # examples/ from the tracked registry data
-just docs-check        # docs/src/output/ and the seed corpus are current, and each jq line of Questions for a record gives its output
+just docs-check        # docs/src/output/ and the seed corpus are current, each jq line of Questions for a record gives its output, and each screen of strata tui holds the documents of its commands
 just docs-lint         # each link of the book resolves
 just docs              # the book builds, and mdbook prints no warning
 just bench             # the benchmarks of benches/, with the time of each
@@ -105,7 +105,7 @@ the network, and the contract tests skip. A test outside `internal/docs` reads
 one with `testkit.ReadDoc`. The job `check` of CI runs `just observer-contract`
 after `just examples`.
 
-`just lint` builds the rustdoc of `strata-palette`, `strata-preflight`, `xtask`,
+`just lint` builds the rustdoc of `strata-palette`, `strata-preflight`, `strata-tui`, `xtask`,
 `strata-benches`, `strata-report-endpoint`, and `strata-fuzz` two times. It fails on a warning of each build. The first build
 documents the public items, and it warns when a public item links to a private
 item. The second build documents all items, so it reads the comments of the
@@ -247,10 +247,11 @@ command directly. `cargo xtask` with no command prints its usage and exits `2`. 
 
 ## The tests
 
-`just test` runs six commands, one after the other:
+`just test` runs seven commands, one after the other:
 
 - `cargo test`
 - `cargo test -p strata-preflight`
+- `cargo test -p strata-tui`
 - `cargo test -p xtask`
 - `cargo test -p strata-benches`
 - `cargo test -p strata-fuzz`

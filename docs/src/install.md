@@ -1,7 +1,7 @@
 # Install
 
-One command installs `strata` and `strata-preflight` from a release, with no token. It checks
-each file before it installs it.
+One command installs `strata`, `strata-preflight`, and `strata-tui` from a release, with no
+token. It checks each file before it installs it.
 
 ## Requirements
 
@@ -9,6 +9,7 @@ each file before it installs it.
 | --- | --- |
 | `strata` | The command line. One static binary. |
 | `strata-preflight` | The preflight checks; `strata preflight` runs it from the same directory. One static binary, in every release from the one after v0.15.0. |
+| `strata-tui` | The terminal UI; `strata tui` and `strata` on a terminal run it from the same directory. One static binary, in every release from v0.42.0. |
 | A Palette API key | Reads the profiles and clusters. |
 | `curl`, `jq` | Read the JSON documents in scripts and in this book, and fetch a release. |
 | `gh` | Posts pull request comments and drift issues. |
@@ -17,7 +18,7 @@ each file before it installs it.
 
 ## One command
 
-This installs the two binaries in `~/.local/bin`:
+This installs the three binaries in `~/.local/bin`:
 
 ```bash
 curl -fsSL https://github.com/como-technologies/strata/releases/latest/download/install-strata.sh \
@@ -33,7 +34,7 @@ flowchart TD
   cosign -- yes --> signature["Check the signature of SHA256SUMS"]
   cosign -- no --> sums["Check each file against SHA256SUMS"]
   signature --> sums
-  sums --> put["Put the two binaries in the directory, and the CI scripts without --bin-only"]
+  sums --> put["Put the three binaries in the directory, and the CI scripts without --bin-only"]
   put --> path["Print the path of the strata binary"]
 ```
 
@@ -41,7 +42,7 @@ flowchart TD
 | --- | --- |
 | `--version v0.41.0` | Installs that release. The default is `STRATA_VERSION`, else `latest`, the newest release. An empty version stops the install with exit `2` before any request. |
 | `--repo OWNER/REPO` | The repository to read. The default is `STRATA_REPO`, else `como-technologies/strata`. |
-| `--bin-only` | Installs the two binaries alone. The release after `v0.7.1` is the first one with this option. |
+| `--bin-only` | Installs the three binaries alone. The release after `v0.7.1` is the first one with this option. |
 | `--dir DIR` | Where to install. The default is `.strata`. |
 | `--target TARGET` | Overrides the target this machine detects. |
 | `--require-signature` | Stops with exit `2` before any download when `cosign` 3 or later is not on the `PATH`. Also stops when the release has no signature. |

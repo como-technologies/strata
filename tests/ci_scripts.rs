@@ -2461,6 +2461,11 @@ fn release() -> tempfile::TempDir {
         ("11", "observer-records.sh", "#!/bin/sh\necho records\n"),
         ("12", "observer-propose.sh", "#!/bin/sh\necho propose\n"),
         ("13", "palette-key.sh", "#!/bin/sh\necho key\n"),
+        (
+            "14",
+            "strata-tui-x86_64-unknown-linux-musl",
+            "#!/bin/sh\necho strata-tui 9.9.9\n",
+        ),
     ];
     let mut sums = String::new();
     let mut listed = Vec::new();
@@ -2545,6 +2550,7 @@ fn install_strata_takes_the_binary_and_the_scripts_of_one_release_and_checks_the
     for name in [
         "strata",
         "strata-preflight",
+        "strata-tui",
         "pr-comment.sh",
         "merge-gate.sh",
         "verify-report.sh",
@@ -2561,6 +2567,8 @@ fn install_strata_takes_the_binary_and_the_scripts_of_one_release_and_checks_the
         use std::os::unix::fs::PermissionsExt;
         for name in [
             "strata",
+            "strata-preflight",
+            "strata-tui",
             "pr-comment.sh",
             "merge-gate.sh",
             "verify-report.sh",
@@ -2653,6 +2661,10 @@ fn install_strata_bin_only_installs_the_binary_and_nothing_beside_it() {
         d.join("here").join("strata-preflight").exists(),
         "strata-preflight is installed beside it, so `strata preflight` runs"
     );
+    assert!(
+        d.join("here").join("strata-tui").exists(),
+        "strata-tui is installed beside it, so `strata tui` runs"
+    );
     for name in [
         "pr-comment.sh",
         "merge-gate.sh",
@@ -2704,7 +2716,7 @@ fn install_strata_installs_nothing_when_a_file_does_not_match_the_checksums() {
 /// binary that changed. The check of "Check an install" on the page of the install cases gives the
 /// lines of the target the short names. It fails on a changed binary and on a missing binary.
 #[test]
-fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missing_skips() {
+fn the_check_of_an_install_in_the_book_covers_the_three_binaries_that_ignore_missing_skips() {
     let r = release();
     let d = r.path();
     let home = d.join("home");
@@ -2738,12 +2750,21 @@ fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missi
             .output_locked()
             .unwrap()
     };
-    let (strata, preflight) = (dir.join("strata"), dir.join("strata-preflight"));
+    let (strata, preflight, tui) = (
+        dir.join("strata"),
+        dir.join("strata-preflight"),
+        dir.join("strata-tui"),
+    );
     let o = run_check();
     assert!(o.status.success(), "{}{}", text(&o.stdout), text(&o.stderr));
     assert_eq!(
         text(&o.stdout),
-        format!("{}: OK\n{}: OK\n", strata.display(), preflight.display()),
+        format!(
+            "{}: OK\n{}: OK\n{}: OK\n",
+            strata.display(),
+            preflight.display(),
+            tui.display()
+        ),
         "the check covers each binary of the install"
     );
 
@@ -2773,6 +2794,43 @@ fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missi
         text(&o.stdout).contains(&format!("{}: FAILED open or read\n", preflight.display())),
         "a missing binary fails the check: {}",
         text(&o.stdout)
+    );
+}
+
+/// A release from before strata-tui has no such asset. It installs, with strata-preflight, and the
+/// installer says that `strata tui` does not run from the install.
+#[test]
+fn install_strata_installs_a_release_with_no_strata_tui_and_says_so() {
+    let r = release();
+    let d = r.path();
+    let doc = std::fs::read_to_string(d.join("release.json")).unwrap();
+    let doc = doc.replace(
+        "\"strata-tui-x86_64-unknown-linux-musl\"",
+        "\"another-asset\"",
+    );
+    std::fs::write(d.join("release.json"), doc).unwrap();
+    let o = install(
+        d,
+        &[
+            "--version",
+            "v9.9.9",
+            "--dir",
+            "here",
+            "--target",
+            "x86_64-unknown-linux-musl",
+            "--bin-only",
+        ],
+    );
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(d.join("here").join("strata").exists());
+    assert!(d.join("here").join("strata-preflight").exists());
+    assert!(!d.join("here").join("strata-tui").exists());
+    assert!(
+        text(&o.stderr).contains(
+            "the release v9.9.9 has no strata-tui-x86_64-unknown-linux-musl; strata tui will not run from this install"
+        ),
+        "{}",
+        text(&o.stderr)
     );
 }
 
