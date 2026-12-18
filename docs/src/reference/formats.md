@@ -24,7 +24,7 @@ model.
 | `cluster values` | Only between two clusters with different variable values: one line for each value, as `<profile>.<variable>: "old" -> "new"`. A sensitive variable shows `(sensitive)`. |
 | `cluster tiers` | Only between two cluster records: the state of each tier (`applied`, `policy`, `running`, `shape`, `labels`), and one line for each changed field. See [Two clusters on one release differ](../use-cases/cluster-tiers.md). |
 | `<n> packs:` | The count of the packs, and the count of each status: `5 packs: 4 changed, 0 added, 0 removed, 1 unchanged`. The heading names the kind, so a row of a pack gives its layer and its name. |
-| a pack | The layer, the name, the version, and the flags. Below a changed pack: the upstream digest, the changed values, the manifest changes, and the impact. `upstream unknown` says that the pack has no upstream digest. |
+| a pack | One line for each pack, in layer order: the layer, the name, the version, and the flags. Below a changed pack: the upstream digest, the changed values, the manifest changes, and the impact. `upstream unknown` says that the pack has no upstream digest. |
 | `who:` | Only after `verify --who` on a record that drifted: the writes in the audit log since the record, one line each. |
 | `DRIFT:`, `UNVERIFIED:`, or `OK:` | Only after `verify`: the verdict. [The look of each line](#the-look-of-each-line) gives its place. |
 
