@@ -674,10 +674,9 @@ mod tests {
 
     /// The commands that read no Palette, so they take no project.
     ///
-    /// `preflight` runs `strata-preflight`, which reads the project from the environment. `tui`
-    /// runs `strata-tui`, which takes the project of its own flags.
+    /// `preflight` runs `strata-preflight`, which reads the project from the environment.
     /// `tests/projects.rs` keeps the same list, with `help`, which clap adds at the build.
-    const READS_NO_PALETTE: [&str; 4] = ["preflight", "report", "schema", "tui"];
+    const READS_NO_PALETTE: [&str; 3] = ["preflight", "report", "schema"];
 
     #[test]
     fn each_command_that_reads_palette_takes_one_project_by_uid_or_by_name() {
@@ -687,7 +686,19 @@ mod tests {
             .map(|sub| sub.get_name().to_string())
             .filter(|name| !names.contains(name.as_str()))
             .collect();
-        assert_eq!(others, BTreeSet::from(READS_NO_PALETTE.map(String::from)));
+        // a command that gives each argument to another binary turns off the help flag of clap,
+        // such as `tui`, which takes the project of its own flags
+        let other_binaries = Cli::command()
+            .get_subcommands()
+            .filter(|sub| sub.is_disable_help_flag_set())
+            .map(|sub| sub.get_name().to_string())
+            .collect::<Vec<_>>();
+        let listed = READS_NO_PALETTE
+            .map(String::from)
+            .into_iter()
+            .chain(other_binaries)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(others, listed);
         for args in READS_PALETTE {
             let with = |more: &[&'static str]| [args, more].concat();
             assert!(parses(&with(&["--project", "p1"])), "{args:?}");

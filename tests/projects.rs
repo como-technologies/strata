@@ -84,17 +84,18 @@ fn commands(record: &str) -> Vec<Vec<&str>> {
 
 /// The commands that read no Palette, so they take no project and [`commands`] does not hold them.
 ///
-/// `preflight` runs `strata-preflight`, which reads the project from the environment. `tui` runs
-/// `strata-tui`, which takes the project of its own flags. clap adds `help`. The unit tests of
-/// `src/cli/args.rs` keep the same list, without `help`.
-const READS_NO_PALETTE: [&str; 5] = ["help", "preflight", "report", "schema", "tui"];
+/// `preflight` runs `strata-preflight`, which reads the project from the environment. clap adds
+/// `help`. The unit tests of `src/cli/args.rs` keep the same list, without `help`.
+const READS_NO_PALETTE: [&str; 4] = ["help", "preflight", "report", "schema"];
 
 #[test]
 fn each_command_of_strata_is_in_commands_or_is_a_command_that_reads_no_palette() {
+    // `tui` runs `strata-tui`, which takes the project of its own flags
     let mut listed: Vec<&str> = commands("r.json")
         .iter()
         .map(|args| args[0])
         .chain(READS_NO_PALETTE)
+        .chain(["tui"])
         .collect();
     listed.sort_unstable();
     let mut names = command_names();
