@@ -23,10 +23,11 @@ impl App {
         reads
     }
 
-    /// False for a read of the glob in a session whose glob holds no record file: see
-    /// [`Read::of_glob`]. Such a read can only fail, so no screen asks for it.
+    /// False for a read of the glob in a session whose glob matches no file: see
+    /// [`Read::of_glob`]. Such a read can only fail, so no screen asks for it. A glob that strata
+    /// cannot read keeps each read, so that each one fails as `verify` of the glob does.
     pub(super) fn readable(&self, read: &Read) -> bool {
-        !read.of_glob() || !self.paths.is_empty()
+        !read.of_glob() || !self.glob.holds_no_record()
     }
 
     /// Each read that the table or the detail of `view` draws.
@@ -213,7 +214,7 @@ impl App {
         Some(profiles::Detail {
             profile,
             glob: &self.header.records,
-            records: !self.paths.is_empty(),
+            records: !self.glob.holds_no_record(),
             behind: self.part(&Read::BehindAll, behind_of),
             impact: self.part(&Read::Impact, behind_of),
             consumers: self.part(&Read::Consumers(uid.to_string()), |g| match &g.typed {
@@ -251,7 +252,7 @@ impl App {
                     &Read::Compare(cluster.reference(), cluster.pending()),
                     whole,
                 ),
-                records: !self.paths.is_empty(),
+                records: !self.glob.holds_no_record(),
                 releases: self.part(&Read::Releases(cluster.clone()), whole),
                 repave: self.part(&Read::Repave(cluster.clone()), whole),
                 listed,
@@ -270,7 +271,7 @@ impl App {
             Typed::Verify(s) => Some(s.as_ref()),
             _ => None,
         });
-        records::rows(&self.paths, summary)
+        records::rows(self.glob.files(), summary)
     }
 
     /// The document of `list` that `read` gave, the read of `:profiles`, of `:clusters`, or of

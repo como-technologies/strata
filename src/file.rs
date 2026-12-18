@@ -74,7 +74,8 @@ pub fn is_pattern(arg: &str) -> bool {
     arg.contains(['*', '?', '['])
 }
 
-/// The record files that the arguments `args` name, in the order given.
+/// The record files that the argument `arg` names. No file when `arg` is a pattern that matches
+/// none.
 ///
 /// A path stays as it is. A pattern is expanded by strata, so that a quoted pattern works from any
 /// shell or scheduler: `releases/**/*.json` names the files at every depth, and the ones directly
@@ -82,29 +83,39 @@ pub fn is_pattern(arg: &str) -> bool {
 ///
 /// # Errors
 ///
+/// `Pattern` when `arg` is a pattern that is not valid.
+pub fn record_files(arg: &str) -> Result<Vec<PathBuf>> {
+    if !is_pattern(arg) {
+        return Ok(vec![PathBuf::from(arg)]);
+    }
+    let files = glob::glob(arg)
+        .map_err(|e| Error::Pattern {
+            pattern: arg.to_string(),
+            message: format!("is not a valid pattern: {}", e.msg),
+        })?
+        .filter_map(std::result::Result::ok)
+        .filter(|p| p.is_file())
+        .collect();
+    Ok(files)
+}
+
+/// The record files that the arguments `args` name, in the order given. Each argument names its
+/// files as [`record_files`] gives them.
+///
+/// # Errors
+///
 /// `Pattern` when an argument is a pattern that is not valid, or one that no file matches.
 pub fn expand_records(args: &[String]) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for arg in args {
-        if !is_pattern(arg) {
-            out.push(PathBuf::from(arg));
-            continue;
-        }
-        let matches: Vec<PathBuf> = glob::glob(arg)
-            .map_err(|e| Error::Pattern {
-                pattern: arg.clone(),
-                message: format!("is not a valid pattern: {}", e.msg),
-            })?
-            .filter_map(std::result::Result::ok)
-            .filter(|p| p.is_file())
-            .collect();
-        if matches.is_empty() {
+        let files = record_files(arg)?;
+        if files.is_empty() {
             return Err(Error::Pattern {
                 pattern: arg.clone(),
                 message: "matched no files".to_string(),
             });
         }
-        out.extend(matches);
+        out.extend(files);
     }
     Ok(out)
 }
@@ -159,6 +170,27 @@ mod tests {
         let err = expand_records(std::slice::from_ref(&invalid)).unwrap_err();
         assert_eq!(err.kind(), "pattern");
         assert!(err.to_string().contains("is not a valid pattern"), "{err}");
+    }
+
+    #[test]
+    fn the_files_of_one_pattern_are_none_when_it_matches_no_file_and_an_error_when_it_is_not_valid()
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let none = tmp.path().join("*.yaml").display().to_string();
+        assert_eq!(record_files(&none).unwrap(), Vec::<PathBuf>::new());
+        let invalid = "releases/[";
+        let err = record_files(invalid).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            expand_records(&[invalid.to_string()])
+                .unwrap_err()
+                .to_string()
+        );
+        assert_eq!(
+            record_files("absent.json").unwrap(),
+            vec![PathBuf::from("absent.json")],
+            "a path stays, also when no file is there"
+        );
     }
 
     #[test]

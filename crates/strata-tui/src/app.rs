@@ -21,12 +21,14 @@ use crate::table::{Table, TableRow};
 use crate::write::{Pending, Write, Written};
 
 mod actions;
+mod glob;
 mod header;
 mod held;
 mod screens;
 mod view;
 
 pub use actions::NOTHING_WRITTEN;
+use glob::Glob;
 pub use header::{Header, KeyState, Roles};
 use held::typed;
 pub use held::{Got, Held, NO_ERROR_GIVEN, Typed};
@@ -113,7 +115,7 @@ pub enum Input {
 #[derive(Debug, Clone)]
 pub struct App {
     header: Header,
-    paths: Vec<String>,
+    glob: Glob,
     answers: BTreeMap<Read, Held>,
     asked: Vec<Read>,
     wanted: Vec<Read>,
@@ -136,10 +138,11 @@ pub struct App {
 
 impl App {
     /// The UI on `screen`, with the records of `settings`. It asks for the reads of the screen at
-    /// once. A glob that strata cannot read leaves the records empty, and the status line says
-    /// why. Then no screen asks for a read of the glob, so no read fails for it. The header shows
-    /// that the roles of the key are reading until [`App::answer_roles`]: the binary reads them
-    /// first.
+    /// once. A glob that matches no file leaves the records empty, and the status line says so.
+    /// Then no screen asks for a read of the glob, so no read fails for it. A glob that strata
+    /// cannot read, such as a pattern that is not valid, leaves the records empty too. But each
+    /// read of the glob runs, and fails as `verify` of the glob does. The header shows that the
+    /// roles of the key are reading until [`App::answer_roles`]: the binary reads them first.
     pub fn new(header: Header, settings: &Settings, screen: Screen) -> App {
         App::at(header, settings, View::of(screen))
     }
@@ -148,7 +151,7 @@ impl App {
     pub fn at(header: Header, settings: &Settings, view: View) -> App {
         let mut app = App {
             header,
-            paths: Vec::new(),
+            glob: Glob::Unread,
             answers: BTreeMap::new(),
             asked: Vec::new(),
             wanted: Vec::new(),
@@ -175,15 +178,21 @@ impl App {
         app
     }
 
-    /// Read the files of the glob.
+    /// Read the files of the glob. The status line says when the glob holds no record, or why
+    /// strata cannot read it.
     fn load(&mut self, settings: &Settings) {
-        match settings.paths() {
-            Ok(paths) => self.paths = paths.iter().map(|p| p.display().to_string()).collect(),
-            Err(e) => {
-                self.paths.clear();
-                self.status = Failure::of_error(&e).words;
+        self.glob = match settings.paths() {
+            Ok(paths) => {
+                if paths.is_empty() {
+                    self.status = NO_RECORD.to_string();
+                }
+                Glob::Files(paths.iter().map(|p| p.display().to_string()).collect())
             }
-        }
+            Err(e) => {
+                self.status = Failure::of_error(&e).words;
+                Glob::Unread
+            }
+        };
     }
 
     /// Ask for `read`, and note that it waits.
@@ -577,7 +586,8 @@ impl App {
     /// fewer than two marked records, the status line says what to do.
     fn same_release(&mut self) {
         let records: Vec<String> = self
-            .paths
+            .glob
+            .files()
             .iter()
             .filter(|path| self.marked(path))
             .cloned()

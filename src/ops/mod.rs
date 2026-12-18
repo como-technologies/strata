@@ -54,8 +54,8 @@ pub use verify::*;
 pub use version_defaults::read_version_defaults;
 
 // the command line writes each record through this public path, and names the records of its
-// arguments through the other two
-pub use crate::file::{expand_records, is_pattern, write_file};
+// arguments through the others. The terminal UI reads its glob with `record_files`.
+pub use crate::file::{expand_records, is_pattern, record_files, write_file};
 
 /// The refusal of a command that reads one object, for a ref that names a set of clusters.
 fn names_a_set(reference: &Ref) -> Error {

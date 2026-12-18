@@ -97,8 +97,8 @@ pub enum Read {
 
 impl Read {
     /// True when the read reads the records of the glob: `verify GLOB`, `behind GLOB`,
-    /// `same-release`, and the compares of the records that name a cluster. A session with no
-    /// record makes no such read, because it can only fail.
+    /// `same-release`, and the compares of the records that name a cluster. A session whose glob
+    /// matches no file makes no such read, because it can only fail.
     pub fn of_glob(&self) -> bool {
         matches!(
             self,
@@ -171,13 +171,14 @@ impl Settings {
         args
     }
 
-    /// The record files of the glob, in the order that `verify` reads them.
+    /// The record files of the glob, in the order that `verify` reads them. No file when the glob
+    /// matches none: the session then holds no record.
     ///
     /// # Errors
     ///
-    /// The errors of [`ops::expand_records`], such as a pattern that matches no file.
+    /// The error of [`ops::record_files`]: a pattern that is not valid.
     pub fn paths(&self) -> Result<Vec<PathBuf>> {
-        ops::expand_records(std::slice::from_ref(&self.records))
+        ops::record_files(&self.records)
     }
 }
 

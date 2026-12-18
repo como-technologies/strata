@@ -20,22 +20,22 @@ use strata::diff::{Full, PaletteRepave, PaletteRepaveReason};
 use strata::error::unread_reason;
 use strata::ops::{
     BEHIND_SCHEMA, BehindReport, CONSUMERS_SCHEMA, ConsumersReport, LIST_SCHEMA, Listing,
-    RecordStatus, VERIFY_SUMMARY_SCHEMA, VerifySummary,
+    RecordStatus, VERIFY_SUMMARY_SCHEMA, VerifySummary, expand_records,
 };
 use strata::render::{JsonRenderer, MarkdownRenderer, Renderer};
 use strata::snapshot::{ClusterSource, Snapshot};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
 use strata_tui::app::{
-    App, Header, Input, KEYS, NO_ERROR_GIVEN, NOTHING_WRITTEN, READING_AGAIN, Roles, View,
+    App, Header, Input, KEYS, KeyState, NO_ERROR_GIVEN, NOTHING_WRITTEN, READING_AGAIN, Roles, View,
 };
 use strata_tui::clusters::{self, REPAVE_QUESTION, UPDATE_WAITS};
 use strata_tui::compare::REPAVE;
-use strata_tui::detail::READING;
+use strata_tui::detail::{Line, NO_RECORD, READING};
 use strata_tui::draw::{self, REPLACE_PROMPT, WRITE_PROMPT, lines_of};
 use strata_tui::failure::Failure;
 use strata_tui::profiles::IMPACT_QUESTION;
-use strata_tui::read::{Document, JSON_FLAG, Read, Settings};
+use strata_tui::read::{Document, JSON_FLAG, Read, Reader, Settings};
 use strata_tui::records::{COLUMNS, Finding};
 use strata_tui::screen::Screen;
 use strata_tui::write::{Content, Pending, Write};
@@ -1208,7 +1208,7 @@ fn a_session_with_no_record_asks_for_no_read_of_the_glob_on_each_screen() {
     };
     let mut records = app_on(&settings, Screen::Records);
     assert_eq!(records.take_wanted(), Vec::<Read>::new());
-    assert!(records.status_line().contains("matched no files"));
+    assert_eq!(records.status_line(), NO_RECORD);
     assert!(drawn(&records).contains("key: no read yet"));
     let mut packs = App::at(
         Header::of(&settings, None),
@@ -1251,6 +1251,56 @@ fn a_session_with_no_record_asks_for_no_read_of_the_glob_on_each_screen() {
         "the glob holds no record: R asks Palette no question"
     );
     assert_eq!(app.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_glob_that_is_no_valid_pattern_is_a_read_that_failed_as_verify_of_the_glob_fails() {
+    let settings = Settings {
+        records: "bad[glob/*.json".to_string(),
+        project: None,
+        project_name: None,
+    };
+    let words = expand_records(std::slice::from_ref(&settings.records))
+        .unwrap_err()
+        .to_string();
+    // the read of the glob fails before its first request, so this reader needs no network
+    let mut reader = Reader::new(settings.clone());
+    let mut records = app_on(&settings, Screen::Records);
+    assert_eq!(records.take_wanted(), [Read::Records]);
+    assert_eq!(records.status_line(), words);
+    records.answer(Read::Records, reader.read(&Read::Records));
+    let line = format!("{}: {words}", Screen::Records.command());
+    assert_eq!(records.status_line(), line);
+    assert_eq!(records.key_state(), &KeyState::Failed(line.clone()));
+    assert_eq!(records.failures(), [line]);
+    assert_eq!(records.rows(), Vec::new());
+
+    // the detail of a profile version reads behind of the glob, and shows its failure
+    let mut app = app_on(&settings, Screen::Profiles);
+    app.answer(
+        Read::Profiles,
+        Ok(listing(vec![listed("1.0.0", OLD, None)])),
+    );
+    press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(
+        app.take_wanted(),
+        [
+            Read::Profiles,
+            Read::BehindAll,
+            Read::Consumers(OLD.to_string())
+        ]
+    );
+    app.answer(Read::BehindAll, reader.read(&Read::BehindAll));
+    let line = format!("behind of {}: {words}", settings.records);
+    assert_eq!(app.status_line(), line);
+    assert_eq!(app.key_state(), &KeyState::Failed(line.clone()));
+    assert_eq!(app.failures(), [line]);
+    let lines = app.lines();
+    assert!(lines.contains(&Line::Failed(words)), "{lines:?}");
+    assert!(
+        !drawn(&app).contains(NO_RECORD),
+        "a glob that is no valid pattern is no glob with no record"
+    );
 }
 
 #[test]
