@@ -2701,8 +2701,8 @@ fn install_strata_installs_nothing_when_a_file_does_not_match_the_checksums() {
 
 /// The installer gives the binaries short names, and `SHA256SUMS` names them by their release
 /// names. So `--ignore-missing` in the folder of an install checks no binary, and passes on a
-/// binary that changed. The check of "Check an install" in `install.md` gives the lines of the
-/// target the short names. It fails on a changed binary and on a missing binary.
+/// binary that changed. The check of "Check an install" on the page of the install cases gives the
+/// lines of the target the short names. It fails on a changed binary and on a missing binary.
 #[test]
 fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missing_skips() {
     let r = release();
@@ -2722,7 +2722,7 @@ fn the_check_of_an_install_in_the_book_covers_the_two_binaries_that_ignore_missi
         ],
     );
     assert!(o.status.success(), "{}", text(&o.stderr));
-    let section = page_section(&book_file(INSTALL_PAGE), "## Check an install");
+    let section = page_section(&book_file(INSTALL_CASES_PAGE), "## Check an install");
     let check = block_with(&section, "bash", "sha256sum --check");
     let work = d.join("work");
     std::fs::create_dir(&work).unwrap();
