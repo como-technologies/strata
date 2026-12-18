@@ -146,7 +146,7 @@ format `password`. The values of a pack can also hold a password under a key
 that no schema marks. So strata writes `********` over each value whose key
 names a password, with the rule of a cluster group. A key names a password when
 it ends with `password`, in capitals or not, such as `adminPassword`. See
-[The config that a cluster group gives](../../commands/snapshot/other-objects.md#the-config-that-a-cluster-group-gives).
+[The config that a cluster group gives](../../reference/cases/snapshot.md#the-config-that-a-cluster-group-gives).
 
 Strata writes this mask over the values of each pack of a published version, of
 a draft, and of a cluster. Each record and each answer that `--raw-dir` saves
@@ -220,7 +220,7 @@ published version, a draft, a cluster, an edge host, and a cluster group.
 
 The saved notifications and the saved repave of a cluster name a manifest with
 no content. So strata writes `********` over each digest of a manifest in them:
-see [The saved answers of Palette](../../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+see [The saved answers of Palette](../../reference/cases/snapshot.md#the-saved-answers-of-palette).
 
 The root covers the mask and not the value, as for a password of a pack. So a
 new value of a Secret is no change of its manifest in a record, and the root
@@ -781,7 +781,7 @@ template that uses a linked version. A cluster that runs a linked version is a
 cluster the template applies. A record of a linked version keeps no template,
 and has the root from before the link. Palette shows the templates, and
 `strata consumers` counts them. See
-[The cluster templates of a version](../../commands/snapshot/profile-version.md#the-cluster-templates-of-a-version).
+[The cluster templates of a version](../../reference/cases/snapshot.md#the-cluster-templates-of-a-version).
 
 The template also takes the repave question of its clusters. A live run shows
 the first three facts of this list: see

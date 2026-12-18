@@ -65,7 +65,7 @@ itself. A cluster on AWS gives these fields:
   see [Two keys and a role binding of the system](#two-keys-and-a-role-binding-of-the-system).
   The code of Palette shows that this is true also for the key of a tenant
   admin. Strata keeps each such binding out of the hash of the policy tier: see
-  [A role binding of the system](../../commands/snapshot/cluster.md#a-role-binding-of-the-system).
+  [A role binding of the system](../../reference/cases/snapshot.md#a-role-binding-of-the-system).
 - Palette takes an edit of the subjects of a binding through
   `PUT /v1/spectroclusters/{uid}/config/rbacs`, and the bindings route then
   gives the new subject. The edit also changes the `spcHash` of the cluster.
@@ -145,7 +145,7 @@ system. The other bindings are the same in the two answers.
 Each record of cluster A keeps the binding of the system out of the hash of the
 policy tier. It names the binding in `systemRbacs`. So the policy tier of the
 two records is the same: see
-[A role binding of the system](../../commands/snapshot/cluster.md#a-role-binding-of-the-system).
+[A role binding of the system](../../reference/cases/snapshot.md#a-role-binding-of-the-system).
 
 ## Cluster copies
 

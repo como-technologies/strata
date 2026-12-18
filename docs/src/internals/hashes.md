@@ -169,7 +169,7 @@ needs them:
   text as Palette gives it, so a new password changes the hash.
 - A saved directory of a cluster group holds no such values. `save_dir` gives
   `serialize`, which names `cluster.json`, and writes no file. See
-  [The saved answers of Palette](../commands/snapshot/no-network.md#the-saved-answers-of-palette).
+  [The saved answers of Palette](../reference/cases/snapshot.md#the-saved-answers-of-palette).
 - A pack of a draft with a password field and such values stops the record and
   the save with `serialize`, which names the pack. See
   [Secrets in the values](palette/profiles.md#secrets-in-the-values).
@@ -209,7 +209,7 @@ parser reads it: see
 | The values of a Secret in a manifest | Strata writes `********` over each value of `data` and `stringData` of each Secret in the content of a manifest. `contentHash` covers the masked content, so a new value of a Secret is no change of its manifest, and the root does not move. Strata writes the mask over each field that holds the digest of the content of such a manifest too, and the root covers no digest of a manifest. `same-release`, `compare`, and `verify` do not name such a value. See [A Secret in the content of a manifest](palette/profiles.md#a-secret-in-the-content-of-a-manifest). |
 | The value of a macro | The content holds the macro name, `{{.spectro.macro.<name>}}`, and the root covers that text. Palette gives the value when it applies the profile, and a value can be a secret. `snapshot --macros` keeps the digest of each value on a record of a version, a cluster, or a cluster group, outside the root, and `verify` checks it. See [A macro value changes](../use-cases/macros.md). |
 | Whether an update waits for a cluster | It is what Palette says about the copy, not the copy. A cluster record keeps it as `updatesPending`. See [Whether an update waits](../commands/snapshot/cluster.md#whether-an-update-waits). |
-| The cluster templates that link a version | A template links the version, and the content stays the same. Palette shows the templates, and `strata consumers` counts them. See [The cluster templates of a version](../commands/snapshot/profile-version.md#the-cluster-templates-of-a-version). |
+| The cluster templates that link a version | A template links the version, and the content stays the same. Palette shows the templates, and `strata consumers` counts them. See [The cluster templates of a version](../reference/cases/snapshot.md#the-cluster-templates-of-a-version). |
 | Whether a repave waits for a cluster | It is what Palette says about the cluster, not the copy. A cluster record keeps it as `repavePending`. See [Whether a repave waits](../commands/snapshot/cluster.md#whether-a-repave-waits). |
 | Who changed a version, and when | The audit log of Palette holds that. `verify --who` reads it. See [Who changed it](../commands/verify.md#who-changed-it). |
 | The kind of a record, and the members of a cluster group | They say where the profiles are, and not what they are. See [Other objects that hold profiles](#other-objects-that-hold-profiles). |
@@ -322,7 +322,7 @@ The `running` tier is in the order of profile uid and then pack name, and the
 `shape` tier holds its machine pools in the order of their names, so the order
 that Palette lists them in does not change a hash. The hash of `policy` does not
 cover a role binding of the system: see
-[A role binding of the system](../commands/snapshot/cluster.md#a-role-binding-of-the-system). See
+[A role binding of the system](../reference/cases/snapshot.md#a-role-binding-of-the-system). See
 [More of the cluster than its release](../commands/snapshot/cluster.md#more-of-the-cluster-than-its-release).
 
 ## Other objects that hold profiles

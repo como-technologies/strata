@@ -734,5 +734,5 @@ a pack ref names a registry whose name holds a `/` by its uid: see
 `GET /v1/registries/metadata` lists the registries that the project of the
 request can see. So two projects can get two listings. A snapshot of a set reads
 the listing one time for each project: see
-[A set of clusters](../../commands/snapshot/set.md). The code of Palette shows
+[The registry listing of a set](../../reference/cases/snapshot.md#the-registry-listing-of-a-set). The code of Palette shows
 it; no live run shows it yet.

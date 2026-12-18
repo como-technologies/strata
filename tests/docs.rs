@@ -1160,7 +1160,7 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
 
 /// The pages that Wave 8 touched. The style review of Wave 8 found sentences of more than 25
 /// words and blocks of more than six sentences in them.
-const WAVE_8_PAGES: [&str; 35] = [
+const WAVE_8_PAGES: [&str; 36] = [
     DRIFT_ISSUES_PAGE,
     GATES_PAGE,
     GITLAB_PAGE,
@@ -1177,6 +1177,7 @@ const WAVE_8_PAGES: [&str; 35] = [
     SNAPSHOT_PAGE,
     SNAPSHOT_CLUSTER_PAGE,
     SNAPSHOT_PROFILE_VERSION_PAGE,
+    SNAPSHOT_CASES_PAGE,
     VERIFY_PAGE,
     VERIFY_CASES_PAGE,
     BUILD_TEST_PAGE,
@@ -2257,9 +2258,6 @@ const PREFLIGHT_INTERNALS_PAGE: &str = "internals/preflight.md";
 /// The page of what Palette does with a question to a validate route.
 const VALIDATE_ROUTES_PAGE: &str = "internals/palette/validate-routes.md";
 
-/// The page of a snapshot of an edge host, a cluster group, and an app profile.
-const SNAPSHOT_OTHER_OBJECTS_PAGE: &str = "commands/snapshot/other-objects.md";
-
 /// The page of the static tier and the live tier of `strata preflight`.
 const PREFLIGHT_TIERS_PAGE: &str = "commands/preflight/tiers.md";
 
@@ -2337,6 +2335,9 @@ const SNAPSHOT_CLUSTER_PAGE: &str = "commands/snapshot/cluster.md";
 
 /// The command page of `strata snapshot`.
 const SNAPSHOT_PAGE: &str = "commands/snapshot.md";
+
+/// The page of the more cases of `strata snapshot`.
+const SNAPSHOT_CASES_PAGE: &str = "reference/cases/snapshot.md";
 
 /// The command page of `strata schema`.
 const SCHEMA_PAGE: &str = "commands/schema.md";
@@ -5724,14 +5725,17 @@ fn the_book_states_which_groups_get_a_new_values_hash_and_what_a_password_that_s
             "the section of release 0.28.0 lacks {needle:?}"
         );
     }
-    let page = one_line(&read(&docs().join(SNAPSHOT_OTHER_OBJECTS_PAGE)));
+    let page = one_line(&read(&docs().join(SNAPSHOT_CASES_PAGE)));
     for needle in [
         "Such values with no password keep the hash that strata 0.27.0 gave.",
         "If strata cannot mask a password in such values, a snapshot, `verify`, and `compare` give the error `serialize` and exit `2`.",
         "A record taken again gives the same error. Quote the template, or change the block scalar in the values of the group.",
         "A record of strata 0.27.0 or before of a group with a password has the hash of the text with each password in clear",
     ] {
-        assert!(page.contains(needle), "other-objects.md lacks {needle:?}");
+        assert!(
+            page.contains(needle),
+            "{SNAPSHOT_CASES_PAGE} lacks {needle:?}"
+        );
     }
 }
 
@@ -6068,14 +6072,14 @@ fn the_book_states_that_a_version_that_does_not_parse_reads_as_its_first_three_n
         ),
         "packs.md still states the old order"
     );
-    let snapshot = read(&docs().join(SNAPSHOT_PROFILE_VERSION_PAGE));
+    let snapshot = read(&docs().join(SNAPSHOT_CASES_PAGE));
     for include in [
         "{{#include ../../output/latest-develop-list.txt}}",
         "{{#include ../../output/latest-develop.txt}}",
     ] {
         assert!(
             snapshot.contains(include),
-            "profile-version.md lacks {include}"
+            "{SNAPSHOT_CASES_PAGE} lacks {include}"
         );
     }
     let picked = repo_file(&output_file("latest-develop-version"));
@@ -7508,12 +7512,9 @@ fn the_comments_of_the_swept_files_use_no_refused_word_no_phrasal_verb_and_no_id
 #[test]
 fn the_text_of_the_book_that_the_review_of_wave_14_named_keeps_to_the_limits() {
     let blocks = [
+        (SNAPSHOT_CASES_PAGE, "A record of strata 0.27.0 or before"),
         (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
-            "A record of strata 0.27.0 or before",
-        ),
-        (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
+            SNAPSHOT_CASES_PAGE,
             "The hash covers the mask, so a new password",
         ),
         (LIVE_EXAMPLE_PAGE, "| `github.sh` |"),
@@ -7899,12 +7900,12 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the values of a group with no canonical form
         (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
+            SNAPSHOT_CASES_PAGE,
             "group-template-values",
             "{\"values\":null,\"valuesHash\":\"",
         ),
         (
-            SNAPSHOT_OTHER_OBJECTS_PAGE,
+            SNAPSHOT_CASES_PAGE,
             "group-template-verify",
             "is unchanged since",
         ),

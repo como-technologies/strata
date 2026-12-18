@@ -238,7 +238,7 @@ facts:
     unchecked: The page states the rule from the source of Palette, and no run shows it.
     pages:
       - internals/palette/limits.md#what-the-source-of-palette-says
-      - commands/snapshot/no-network.md#the-saved-answers-of-palette
+      - reference/cases/snapshot.md#the-saved-answers-of-palette
     code:
       - src/api/raw.rs
 
