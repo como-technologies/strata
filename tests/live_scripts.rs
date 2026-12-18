@@ -2187,6 +2187,100 @@ fn tui_document(screen: &serde_json::Value, index: usize) -> String {
     screen["documents"][index]["document"].to_string()
 }
 
+/// The uid of the user of the key in a stage of `tui.sh`.
+const TUI_USER: &str = "u-lab";
+
+/// The check of `tui.sh` that finds each role of the key in the header of the UI.
+const TUI_HEADER_ROLES: &str = "tui-header-roles";
+
+/// The check of `tui.sh` that finds the uid of the user of the key in the answer of Palette.
+const TUI_KEY_USER_SAYS: &str = "tui-key-user-says";
+
+/// The checks of `tui.sh` for the roles of the key in the header (#1169).
+const TUI_ROLE_CHECKS: [&str; 8] = [
+    "tui-key-user",
+    TUI_KEY_USER_SAYS,
+    "tui-tenant-roles",
+    "tui-tenant-roles-says",
+    "tui-project-roles",
+    "tui-expected-roles",
+    "tui-header",
+    TUI_HEADER_ROLES,
+];
+
+/// Palette gives the user [`TUI_USER`] of the key the role Tenant Viewer in the tenant. In the
+/// project `p-1` of the stage, it gives the role Project Editor. With `projects_refused`, Palette refuses
+/// the roles in each project with HTTP 403, as to a key with no `user.get` in the tenant.
+fn tui_user_routes(stage: &Stage, projects_refused: bool) {
+    let none: &[&str] = &[];
+    stage.route(USER_INFO, &user_info_answer(TUI_USER, "t-1").to_string());
+    let tenant = UserRoles {
+        own: &["Tenant Viewer"],
+        teams: none,
+    };
+    stage.route(
+        &user_roles_route(TUI_USER),
+        &user_roles_answer(tenant).to_string(),
+    );
+    let projects = user_projects_route(TUI_USER);
+    if projects_refused {
+        stage.route(&projects, &user_projects_denied());
+        std::fs::write(stage.answer_file(&projects, ".status"), "403").unwrap();
+    } else {
+        let p1 = ProjectRoles {
+            name: "lab",
+            uid: "p-1",
+            roles: UserRoles {
+                own: &["Project Editor"],
+                teams: none,
+            },
+        };
+        stage.route(&projects, &user_projects_answer(&[p1]).to_string());
+    }
+}
+
+/// The header that the stand-in of the UI shows for the roles of [`tui_user_routes`].
+const TUI_HEADER: &str = "roles: Project Editor (project), Tenant Viewer (tenant)";
+
+/// A stage of `tui.sh`: strata answers each command of the screen, `behind` with `behind`, and the
+/// UI on a terminal with `header`. Palette answers the routes of the user, as
+/// [`tui_user_routes`] gives them with `projects_refused`.
+fn tui_stage(behind: &str, header: &str, projects_refused: bool) -> Stage {
+    let screen = tui_screen("2026-09-17T09:30:00Z");
+    let profiles = tui_profiles_screen("2026-09-17T09:30:00Z");
+    let clusters = tui_clusters_screen("2026-09-17T09:30:00Z");
+    // the commands run later than the screen: their times differ, and nothing else does
+    let later = tui_screen("2026-09-17T09:31:00Z");
+    let profiles_later = tui_profiles_screen("2026-09-17T09:31:00Z");
+    let clusters_later = tui_clusters_screen("2026-09-17T09:31:00Z");
+    let mut stage = Stage::new(baseline_outputs());
+    stage.env("PROFILES", "aws-stack@1.0.0 aws-stack@1.1.0");
+    stage.strata("snapshot *", 0, "{}");
+    stage.strata("tui --print :records *", 0, &screen.to_string());
+    stage.strata("tui --print :profiles *", 0, &profiles.to_string());
+    stage.strata("list profiles *", 0, &tui_document(&profiles_later, 0));
+    stage.strata("consumers *", 1, &tui_document(&profiles_later, 2));
+    stage.strata("tui --print :clusters *", 0, &clusters.to_string());
+    stage.strata("list clusters *", 0, &tui_document(&clusters_later, 0));
+    stage.strata("compare *", 1, &tui_document(&clusters_later, 1));
+    stage.strata("tui --records *", 0, header);
+    stage.strata(
+        "verify * --who --summary --json",
+        1,
+        &tui_document(&later, 1),
+    );
+    stage.strata("verify * --summary --json", 1, &tui_document(&later, 0));
+    stage.strata("behind *", 2, behind);
+    stage.strata("same-release *", 0, &tui_document(&later, 3));
+    tui_user_routes(&stage, projects_refused);
+    stage
+}
+
+/// The document of `behind` of [`tui_stage`], with the time of the commands.
+fn tui_behind() -> String {
+    tui_document(&tui_screen("2026-09-17T09:31:00Z"), 2)
+}
+
 #[test]
 fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
     let ids = [
@@ -2201,35 +2295,7 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "tui-clusters-holds",
         "tui-clusters-same",
     ];
-    let screen = tui_screen("2026-09-17T09:30:00Z");
-    let profiles = tui_profiles_screen("2026-09-17T09:30:00Z");
-    let clusters = tui_clusters_screen("2026-09-17T09:30:00Z");
-    // the commands run later than the screen: their times differ, and nothing else does
-    let later = tui_screen("2026-09-17T09:31:00Z");
-    let profiles_later = tui_profiles_screen("2026-09-17T09:31:00Z");
-    let clusters_later = tui_clusters_screen("2026-09-17T09:31:00Z");
-    let stage_with = |behind: &str| {
-        let mut stage = Stage::new(baseline_outputs());
-        stage.env("PROFILES", "aws-stack@1.0.0 aws-stack@1.1.0");
-        stage.strata("snapshot *", 0, "{}");
-        stage.strata("tui --print :records *", 0, &screen.to_string());
-        stage.strata("tui --print :profiles *", 0, &profiles.to_string());
-        stage.strata("list profiles *", 0, &tui_document(&profiles_later, 0));
-        stage.strata("consumers *", 1, &tui_document(&profiles_later, 2));
-        stage.strata("tui --print :clusters *", 0, &clusters.to_string());
-        stage.strata("list clusters *", 0, &tui_document(&clusters_later, 0));
-        stage.strata("compare *", 1, &tui_document(&clusters_later, 1));
-        stage.strata(
-            "verify * --who --summary --json",
-            1,
-            &tui_document(&later, 1),
-        );
-        stage.strata("verify * --summary --json", 1, &tui_document(&later, 0));
-        stage.strata("behind *", 2, behind);
-        stage.strata("same-release *", 0, &tui_document(&later, 3));
-        stage
-    };
-    let stage = stage_with(&tui_document(&later, 2));
+    let stage = tui_stage(&tui_behind(), TUI_HEADER, false);
     let (o, steps) = stage.run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(0), "{steps}");
     passed(&steps, &ids);
@@ -2250,8 +2316,8 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
 
     // a document of behind holds another value than the screens: the run fails on each screen that
     // holds a document of behind
-    let other = tui_document(&later, 2).replace("releases/a.json", "releases/c.json");
-    let (o, steps) = stage_with(&other).run("tui.sh", &[]);
+    let other = tui_behind().replace("releases/a.json", "releases/c.json");
+    let (o, steps) = tui_stage(&other, TUI_HEADER, false).run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
     passed(&steps, &[&ids[..3], &ids[4..6], &ids[7..]].concat());
     failed(&steps, &["tui-documents-same", "tui-profiles-same"]);
@@ -2264,6 +2330,67 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         text(&o.stdout)
     );
     assert_page_names_each_check("tui.sh");
+}
+
+/// `tui.sh` reads the user of the key and its roles with no project (#1169). It opens the UI on a
+/// terminal, and finds each role in the header. The stand-in of the UI prints the header.
+#[cfg(target_os = "linux")]
+#[test]
+fn tui_sh_finds_each_role_of_the_key_or_the_code_of_the_refusal_in_the_header_of_the_ui() {
+    let stage = tui_stage(&tui_behind(), TUI_HEADER, false);
+    let (o, steps) = stage.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}");
+    passed(&steps, &TUI_ROLE_CHECKS);
+    let calls = std::fs::read_to_string(stage.path("strata/calls")).unwrap();
+    assert!(
+        calls.lines().any(|l| l == "tui --records releases/*.json"),
+        "{calls}"
+    );
+    // the three reads of the user go with no project
+    for route in [
+        USER_INFO.to_string(),
+        user_roles_route(TUI_USER),
+        user_projects_route(TUI_USER),
+    ] {
+        let sent = std::fs::read_to_string(stage.path("routes").join(format!(
+            "{}.request",
+            Stage::sent_key(Method::Get.as_str(), &route)
+        )))
+        .unwrap();
+        assert!(!sent.contains(PROJECT_UID_HEADER), "{route}: {sent}");
+    }
+
+    // a key with no user.get in the tenant: the header shows the code of the refusal alone
+    let header = format!(
+        "roles: Palette refused 'user.get' (HTTP 403 {})",
+        Denial::Route.as_str()
+    );
+    let refused = tui_stage(&tui_behind(), &header, true);
+    let (o, steps) = refused.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}");
+    passed(&steps, &TUI_ROLE_CHECKS);
+    let expected = std::fs::read_to_string(refused.path("out/expected-roles.txt")).unwrap();
+    assert_eq!(expected, format!("{}\n", Denial::Route.as_str()));
+
+    // a header that does not show a role of the key fails, after the wait of the UI
+    let mut lacks = tui_stage(&tui_behind(), "roles: Tenant Viewer (tenant)", false);
+    lacks.env("UI_WAIT", "2");
+    let (o, steps) = lacks.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    failed(&steps, &[TUI_HEADER_ROLES]);
+
+    // a key that Palette does not know: the answer of the user keeps the code of the 401
+    let unknown = tui_stage(&tui_behind(), TUI_HEADER, false);
+    unknown.route(USER_INFO, &key_unknown());
+    std::fs::write(unknown.answer_file(USER_INFO, ".status"), "401").unwrap();
+    let (o, steps) = unknown.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    failed(&steps, &[TUI_KEY_USER_SAYS]);
+    let answer = std::fs::read_to_string(unknown.path("out/tui-key-user.out")).unwrap();
+    assert!(
+        answer.starts_with("HTTP 401") && answer.contains(KEY_UNKNOWN_CODE),
+        "{answer}"
+    );
 }
 
 /// A `curl` for `public.sh`. It answers each address that a line `<glob> <status> <file>` of

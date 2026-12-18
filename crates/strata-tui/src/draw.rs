@@ -10,6 +10,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Widget};
+use strata::text::cut;
 
 use crate::app::{App, Input, KEYS, View, columns};
 use crate::detail;
@@ -20,18 +21,24 @@ use crate::table::TableRow;
 const HINT: &str =
     "? keys  : screen  / filter  Enter open  Esc back  Space mark  r read again  q quit";
 
+/// The lines of the header: where the reads go, then the roles of the key.
+const HEADER_LINES: u16 = 2;
+
+/// The label of the roles of the key, at the start of the second line of the header.
+const ROLES_LABEL: &str = "roles: ";
+
 /// The mark of a marked row, in the first column.
 const MARK: &str = "*";
 
 /// Draw the whole frame of `app` on `frame`.
 pub fn frame(frame: &mut Frame, app: &App) {
     let [head, body, foot] = Layout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(HEADER_LINES),
         Constraint::Fill(1),
         Constraint::Length(1),
     ])
     .areas(frame.area());
-    frame.render_widget(header(app), head);
+    frame.render_widget(header(app, head.width), head);
     if app.help() {
         frame.render_widget(help(), body);
     } else {
@@ -46,8 +53,9 @@ pub fn frame(frame: &mut Frame, app: &App) {
     frame.render_widget(status(app), foot);
 }
 
-/// The header: the tenant, the project, the glob, and what the reads show about the key.
-fn header(app: &App) -> Paragraph<'static> {
+/// The header: the tenant, the project, the glob, and what the reads show about the key. The
+/// second line gives the roles of the key, cut with a mark to `width`, the width of the frame.
+fn header(app: &App, width: u16) -> Paragraph<'static> {
     let h = app.header();
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut spans = vec![Span::styled(crate::TOOL_NAME, bold)];
@@ -60,7 +68,17 @@ fn header(app: &App) -> Paragraph<'static> {
         spans.push(Span::raw(format!("  {label}: ")));
         spans.push(Span::styled(value, bold));
     }
-    Paragraph::new(Line::from(spans))
+    let roles = Line::from(vec![
+        Span::raw(ROLES_LABEL),
+        Span::styled(
+            cut(
+                &app.roles().words(),
+                usize::from(width).saturating_sub(ROLES_LABEL.len()),
+            ),
+            bold,
+        ),
+    ]);
+    Paragraph::new(vec![Line::from(spans), roles])
 }
 
 /// The table of `screen`, with its frame, or alone as `--print` writes it.

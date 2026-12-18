@@ -370,6 +370,10 @@ that a record keeps for a read that failed. `error::reason_words`, `error::unrea
 After 0.41.0, the macro `impl_texts` is public, as `impl_closed_set` is. `TUI_BINARY` is new: the
 name of the binary of the terminal UI, `strata-tui`. `strata-tui` uses each of them.
 
+After 0.41.0, `api::Palette::key_user`, `api::Palette::key_roles`, and `api::KeyRoles` are new.
+They read the user of the key and the names of its roles in the tenant and in a project. The header
+of `strata-tui` shows them: see [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
+
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.
 It ignored `full` before. `ops::behind` gives `Error::Usage` for a `pin` that no record pins from a
@@ -1272,6 +1276,11 @@ field, a value, an input, or an option is in the sections above.
     read the path and the subject of a record only.
   - The screen `:clusters` shows each cluster and each saved tag filter.
     `strata tui --print :clusters` prints it.
+  - The header of the UI has a second line, with the roles of the key. At its
+    start, the UI sends three more requests at tenant scope, such as
+    `GET /v1/users/info`. See
+    [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
+    `--print` sends none of them, and its output and its exit do not change.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.

@@ -94,6 +94,10 @@ mod code_span;
 // The test of the stand-in uses `aws_validate_route`. The chapter `loop` gives the answer of a
 // body with no fault with `no_create_results`. The test of the repave route of the stand-in
 // publishes its profiles with `PackFixture`.
+//
+// The tenant serves the user of the key at `USER_INFO`, with `user_info_answer`. It serves the
+// roles of the user at `user_roles_route` and `user_projects_route`, with `user_roles_answer` and
+// `user_projects_answer`. The chapter `tui` gives the roles as `UserRoles` and `ProjectRoles`.
 #[path = "../../tests/common/palette.rs"]
 #[allow(dead_code)]
 mod common_palette;

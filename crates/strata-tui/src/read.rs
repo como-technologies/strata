@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 use serde_json::Value;
-use strata::api::{self, HttpApi, Palette, Retry};
+use strata::api::{self, HttpApi, KeyRoles, Palette, Retry};
 use strata::closed_set::ClosedSet;
 use strata::config::Config;
 use strata::diff::{Diff, Full, Side};
@@ -69,6 +69,9 @@ pub struct Document {
 
 /// What a read gives: the document of each of its commands, or the failure.
 pub type Answer = std::result::Result<Vec<Document>, Failure>;
+
+/// What the read of the roles of the key gives: the names of the roles, or the failure.
+pub type RolesAnswer = std::result::Result<KeyRoles, Failure>;
 
 /// The scope and the records of a session: what each read of the session reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -149,6 +152,27 @@ impl Reader {
             Read::Selects(filter) => self.list(&[ListKind::Clusters], false, Some(filter)),
         };
         answer.map_err(|e| Failure::of_error(&e))
+    }
+
+    /// The names of the roles of the user of the key: in the tenant, and in the project of the
+    /// session when it has one. The header shows them.
+    ///
+    /// # Errors
+    ///
+    /// The failure of the first request that fails, with the error code of Palette.
+    pub fn roles(&mut self) -> RolesAnswer {
+        self.key_roles().map_err(|e| Failure::of_error(&e))
+    }
+
+    /// The roles of the key, read with a client of the tenant. The project of the session comes
+    /// from the flags, or else from the environment, as each read finds it.
+    fn key_roles(&mut self) -> Result<KeyRoles> {
+        let project = match self.project()? {
+            Some(project) => ops::scope_of(&project).map(str::to_string),
+            None => connect(None)?.project_uid().map(str::to_string),
+        };
+        let tenant = api::connect_with(Config::from_env()?.without_project(), Progress::silent());
+        tenant.key_roles(project.as_deref())
     }
 
     /// The project of the flags: `--project`, or the uid of `--project-name`, as `strata` finds

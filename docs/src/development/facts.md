@@ -24,7 +24,7 @@ The list is the files `xtask/facts/*.yaml`. One file holds the facts of one part
 | File | The facts it holds |
 | --- | --- |
 | `profiles.yaml` | The requests of a profile version, the audit log, the macros, the gaps that strata fills, and the sections of `internals/palette/profiles.md`. |
-| `clusters.yaml` | The requests of a cluster, the fleet, an edge host, a cluster group, and an app profile, and the sections of `clusters.md` and `other-objects.md`. |
+| `clusters.yaml` | The requests of a cluster, the fleet, an edge host, a cluster group, an app profile, and the user of the key. The sections of `clusters.md` and `other-objects.md`. |
 | `packs.yaml` | The requests of a registry and of a pack, and the sections of `packs.md`. |
 | `validate.yaml` | The validate routes, the property routes, the list routes, and the sections of `validate-routes.md`. |
 | `preflight.yaml` | The routes that only the rules of strata-preflight send, and the gaps that preflight fills. |

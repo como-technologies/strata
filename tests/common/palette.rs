@@ -618,6 +618,90 @@ pub fn api_key_route(uid: &str) -> String {
     format!("{API_KEYS}/{uid}")
 }
 
+/// The user of the key, `GET /v1/users/info`. The header of `strata tui` reads it.
+pub const USER_INFO: &str = "/v1/users/info";
+
+/// The roles of the user `uid` in the tenant, `GET /v1/users/{uid}/roles`.
+pub fn user_roles_route(uid: &str) -> String {
+    format!("/v1/users/{uid}/roles")
+}
+
+/// The roles of the user `uid` in each project, `GET /v1/users/{uid}/projects`.
+pub fn user_projects_route(uid: &str) -> String {
+    format!("/v1/users/{uid}/projects")
+}
+
+/// The answer of Palette to [`USER_INFO`] for the user `uid` of the tenant `tenant`.
+pub fn user_info_answer(uid: &str, tenant: &str) -> Value {
+    json!({"userUid": uid, "tenantUid": tenant, "orgName": "acme"})
+}
+
+/// The roles of a user in one scope, as an answer of the roles of a user gives them.
+#[derive(Debug, Clone, Copy)]
+pub struct UserRoles<'a> {
+    /// The roles of the user itself.
+    pub own: &'a [&'a str],
+    /// The roles of the teams of the user.
+    pub teams: &'a [&'a str],
+}
+
+/// The roles of a user in one project, in the answer of [`user_projects_route`].
+#[derive(Debug, Clone, Copy)]
+pub struct ProjectRoles<'a> {
+    /// The name of the project.
+    pub name: &'a str,
+    /// The uid of the project.
+    pub uid: &'a str,
+    /// The roles of the user in the project.
+    pub roles: UserRoles<'a>,
+}
+
+/// The roles of `names`, each with its name and a uid, as an answer of the roles of a user gives
+/// them.
+fn role_entries(names: &[&str]) -> Vec<Value> {
+    names
+        .iter()
+        .map(|name| json!({"name": name, "uid": format!("role-{}", name.replace(' ', "-"))}))
+        .collect()
+}
+
+/// The answer of Palette to [`user_roles_route`]: the roles of the user in the tenant.
+pub fn user_roles_answer(roles: UserRoles<'_>) -> Value {
+    json!({"roles": role_entries(roles.own), "inheritedRoles": role_entries(roles.teams)})
+}
+
+/// The answer of Palette to [`user_projects_route`]: the roles of the user in each project of
+/// `projects`.
+pub fn user_projects_answer(projects: &[ProjectRoles<'_>]) -> Value {
+    let entries: Vec<Value> = projects
+        .iter()
+        .map(|p| {
+            json!({"name": p.name, "uid": p.uid, "roles": role_entries(p.roles.own),
+                "inheritedRoles": role_entries(p.roles.teams)})
+        })
+        .collect();
+    json!({"projects": entries})
+}
+
+/// The answer of Palette to [`user_projects_route`] for a key whose roles do not give `user.get`
+/// in the tenant: HTTP 403 with the code of [`Denial::Route`].
+///
+/// [`Denial::Route`]: strata::api::codes::Denial::Route
+pub fn user_projects_denied() -> String {
+    error_body(
+        strata::api::codes::Denial::Route.as_str(),
+        &access_denied_message("user.get", "tenant or system"),
+    )
+}
+
+/// The code of Palette in the answer to a key that it does not know: HTTP 401.
+pub const KEY_UNKNOWN_CODE: &str = "UnAuthorizedAccess";
+
+/// The answer of Palette to a key that it does not know: HTTP 401 with [`KEY_UNKNOWN_CODE`].
+pub fn key_unknown() -> String {
+    error_body(KEY_UNKNOWN_CODE, "Unauthorized Access")
+}
+
 /// The summary of the cloud accounts of a project, `GET /v1/cloudaccounts/summary`. `create_body`
 /// of `lib.sh` reads it, and strata never does.
 pub const CLOUD_ACCOUNT_SUMMARY: &str = "/v1/cloudaccounts/summary";

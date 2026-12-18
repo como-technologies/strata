@@ -42,7 +42,7 @@ pub(crate) use palette::{
     search_group, uid_of_project_named,
 };
 pub use palette::{
-    Palette, VariablesRead, cloud_account_path, cloud_config_path, cluster_events_path,
+    KeyRoles, Palette, VariablesRead, cloud_account_path, cloud_config_path, cluster_events_path,
     cluster_summary_path, subject_path,
 };
 // the unit tests build the route of a download with the one function that builds it

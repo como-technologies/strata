@@ -8,10 +8,11 @@ use serde_json::json;
 use super::edits::RETAIN;
 use super::ids::{
     A100, A110, A110_PROD, A111, A130, AWS_STANDARD, CHECKOUT_PROD, DEV, PAYMENTS, PROD,
-    PRODUCTION, SEARCH, STORE_1,
+    PRODUCTION, SEARCH, STORE_1, TUI_USER,
 };
 use super::{DEV_ENV, DEV_PROJECT};
 use crate::book::Runner;
+use crate::common_palette::{ProjectRoles, UserRoles};
 use crate::tenant::Edit;
 
 /// The command that writes each document of the screen `:records` and of its rows, with the
@@ -33,6 +34,7 @@ pub(super) fn run(r: &mut Runner) {
     for scope in [DEV, PROD] {
         r.tenant(|t| t.registries(scope));
     }
+    user(r);
     r.profile(DEV, A100, "1.0.0", "aws-stack@1.0.0", &[]);
     r.profile(DEV, A110, "1.1.0", "aws-stack@1.1.0", &[]);
     r.profile(DEV, A111, "1.1.1", "aws-stack@1.1.1", &[]);
@@ -106,6 +108,35 @@ fn clusters(r: &mut Runner) {
         )
     });
     r.tenant(|t| t.tag_filter("production", PRODUCTION, "env", "prod"));
+}
+
+/// The user of the key, with its roles in dev, the project of the chapter, in prod, and in the
+/// tenant. The header of the UI shows the roles in dev and in the tenant. A team of the user also
+/// gives Tenant Viewer.
+fn user(r: &mut Runner) {
+    let tenant = UserRoles {
+        own: &["Tenant Viewer"],
+        teams: &["Tenant Viewer"],
+    };
+    let projects = [
+        ProjectRoles {
+            name: DEV_PROJECT,
+            uid: DEV,
+            roles: UserRoles {
+                own: &["Project Editor"],
+                teams: &["Cluster Profile Viewer"],
+            },
+        },
+        ProjectRoles {
+            name: "prod",
+            uid: PROD,
+            roles: UserRoles {
+                own: &["Project Viewer"],
+                teams: &[],
+            },
+        },
+    ];
+    r.tenant(|t| t.user(TUI_USER, tenant, &projects));
 }
 
 #[cfg(test)]
@@ -228,7 +259,8 @@ mod tests {
         reader.join().unwrap();
         let text = shown.lock().unwrap().clone();
         assert!(status.success(), "{text}");
-        // the UI moves the cursor over each blank, so a part holds no blank
+        // the UI moves the cursor over each blank, so a part holds no blank. The roles of the key
+        // in dev and in the tenant are on the second line of the header.
         for part in [
             "tenant:",
             "127.0.0.1",
@@ -242,6 +274,10 @@ mod tests {
             "cluster:search",
             "waits",
             "env=prod",
+            "roles:",
+            "Editor",
+            "(project),",
+            "(tenant)",
         ] {
             assert!(text.contains(part), "{part}:\n{text}");
         }

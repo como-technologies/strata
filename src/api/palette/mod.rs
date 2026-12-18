@@ -19,6 +19,7 @@ use crate::text::query_value;
 mod clusters;
 mod listings;
 mod profiles;
+mod users;
 
 pub(crate) use listings::uid_of_project_named;
 #[cfg(test)]
@@ -28,6 +29,7 @@ pub(crate) use profiles::{DOWNLOAD_INTERVAL_SECONDS, is_download_limit};
 pub use clusters::{
     cloud_account_path, cloud_config_path, cluster_events_path, cluster_summary_path, subject_path,
 };
+pub use users::KeyRoles;
 
 const PROFILE_LISTING: &str = "/v1/dashboard/clusterprofiles/metadata";
 /// The profile search. It pages by `offset`.

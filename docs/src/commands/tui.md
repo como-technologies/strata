@@ -117,6 +117,7 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 | Part of the frame | What it shows |
 | --- | --- |
 | The header | The tenant, the project, the glob of the records, and what the reads show about the key. That is `each read works`, or the permission that Palette refused, with its error code. Or it is `a read failed:` and the error of the first read that failed. |
+| The second line of the header | The roles of the key in the project, then in the tenant, such as `Project Viewer (project), Tenant Viewer (tenant)`. A line wider than the terminal ends with `…`. A refusal shows its error code, such as `HTTP 403 AccessDenied` for a key with no `user.get` in the tenant. See [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key). |
 | The status line | The last message, or the keys. |
 
 | Key | What it does |
@@ -139,6 +140,7 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 | A read of Palette runs | It runs off the thread of the UI. The row or the title of the table shows `reading`, and the keys work while the read runs. |
 | A move back and forth | The UI keeps each answer, so it reads Palette one time. `r` reads it again. |
 | A read fails | The read gives no document, or a row of its document is an error. An example is a record that strata cannot check, because the run has no key. The row and the status line show the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
+| The roles of the key | The UI reads them one time, before the first read of a screen. A refusal shows only in the header, and each screen still works. `--print` does not read them. |
 | The UI ends, or panics | It gives the terminal back. |
 
 ## Each screen holds the documents of its commands
