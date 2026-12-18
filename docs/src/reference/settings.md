@@ -52,8 +52,9 @@ request that times out is the error `transport`.
 
 `--project <uid>` and `--project-name <name>` replace the configured project for
 one command. `--project ''` is tenant scope. Each command that reads Palette
-takes these options. `strata preflight` does not: `strata-preflight` reads the
-project from the environment.
+takes these options. `strata preflight` does not: it runs `strata-preflight`,
+which takes no project flag. `strata-preflight` reads the project from
+`PALETTE_PROJECT_UID` and `PALETTE_PROJECT`.
 
 `compare` and `same-release` also take a project for each side:
 `--project-a <uid>` or `--project-name-a <name>` for the first ref, and
