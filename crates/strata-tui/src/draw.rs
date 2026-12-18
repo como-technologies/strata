@@ -1,4 +1,4 @@
-//! The drawing of the frame and of each view, with ratatui.
+//! The frame and each view, as ratatui draws them.
 //!
 //! The frame is a header, the view, and a status line. The view is the table of a screen, the
 //! detail of a row, or the help of the keys. The styles are bold and reverse only, so a terminal

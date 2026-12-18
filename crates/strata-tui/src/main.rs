@@ -111,7 +111,7 @@ fn print_screen(
 /// The UI on the terminal, until a key quits it.
 ///
 /// A read of Palette waits for the network, so the reads run on a thread of their own. The UI
-/// draws and reads the keys in the meantime, and the row shows that its read waits.
+/// draws and reads the keys while a read waits, and the row shows that its read waits.
 fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(

@@ -203,7 +203,7 @@ impl App {
         self.ask(Read::Records);
     }
 
-    /// Ask for `read`, and mark it as waiting.
+    /// Ask for `read`, and note that it waits.
     fn ask(&mut self, read: Read) {
         self.answers.insert(read.clone(), Held::Waiting);
         self.wanted.push(read);
