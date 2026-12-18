@@ -36,14 +36,14 @@ use common::{
     PROFILE_VALIDATE_PACKS, PROJECT_LISTING, PackFixture, REGISTRY_LISTING, SECRET_VALUE,
     TAG_FILTER_LISTING, UID_A, UID_ADDONS, UID_B, WITH_IMPACT, access_denied_message,
     app_deployment_route, app_profile_route, app_tier_manifest_route, app_tiers_route,
-    audits_route, behind_of, candidate_snapshot, cloud_config_route, cluster_manifests_route,
-    cluster_namespaces_route, cluster_notifications_route, cluster_rbacs_route, cluster_ref,
-    cluster_repave_route, cluster_resolved_values_route, cluster_route,
-    cluster_validate_packs_route, cluster_validate_repave_route, cluster_variables_route,
-    clusters_denied, edge_host_manifest_route, edge_host_route, error_body, fetch_examples,
-    filters_denied, group_members_route, group_resolved_values_route, group_route,
-    layer_entity_answer, listing, manifest_route, manifests_route, merged, no_manifests,
-    no_pack_results, no_repave, no_roles_message, no_template, no_variables,
+    audits_denied, audits_route, behind_of, candidate_snapshot, cloud_config_route,
+    cluster_manifests_route, cluster_namespaces_route, cluster_notifications_route,
+    cluster_rbacs_route, cluster_ref, cluster_repave_route, cluster_resolved_values_route,
+    cluster_route, cluster_validate_packs_route, cluster_validate_repave_route,
+    cluster_variables_route, clusters_denied, edge_host_manifest_route, edge_host_route,
+    error_body, fetch_examples, filters_denied, group_members_route, group_resolved_values_route,
+    group_route, layer_entity_answer, listing, manifest_route, manifests_route, merged,
+    no_manifests, no_pack_results, no_repave, no_roles_message, no_template, no_variables,
     operation_forbidden_message, pack_entity_answer, pack_entity_route, pack_listing_route,
     pack_page_route, pack_states_route, pin_bump, post, profile_audits_route, profile_document,
     profile_route, project_listing, rbacs_answer, read_json, record_line, registry_summary_route,
@@ -9076,7 +9076,7 @@ fn verify_who_keeps_the_verdict_when_palette_refuses_the_audit_read_with_403_or_
     common::make_fixtures(dir.path());
     let recorded = ops::snapshot_from_dir(&dir.path().join("a"), "a", "t0").unwrap();
     let message = access_denied_message("audit.list", EACH_SCOPE);
-    let denied = error_body(Denial::Route.as_str(), &message);
+    let denied = audits_denied();
     let fault = r#"{"code":"InternalError"}"#;
     let denied_words = format!("HTTP 403: AccessDenied: {message}");
     for (status, body, words) in [

@@ -17,9 +17,10 @@ const DOC_LINTS: [&str; 4] = [
 ];
 
 /// The manifest of each package that has public documentation.
-const MANIFESTS: [&str; 3] = [
+const MANIFESTS: [&str; 4] = [
     "Cargo.toml",
     "crates/strata-preflight/Cargo.toml",
+    "crates/strata-tui/Cargo.toml",
     "crates/strata-report-endpoint/Cargo.toml",
 ];
 
@@ -45,19 +46,24 @@ fn the_manifest_of_each_package_denies_the_four_doc_lints() {
     }
 }
 
+/// The folders of the source files and of the tests of each package of [`MANIFESTS`].
+const SOURCE_FOLDERS: [&str; 8] = [
+    "src",
+    "tests",
+    "crates/strata-preflight/src",
+    "crates/strata-preflight/tests",
+    "crates/strata-tui/src",
+    "crates/strata-tui/tests",
+    "crates/strata-report-endpoint/src",
+    "crates/strata-report-endpoint/tests",
+];
+
 #[test]
 fn no_source_file_turns_off_one_of_the_four_doc_lints() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let own = root.join("tests/doc_lints.rs");
     let mut found = Vec::new();
-    for dir in [
-        "src",
-        "tests",
-        "crates/strata-preflight/src",
-        "crates/strata-preflight/tests",
-        "crates/strata-report-endpoint/src",
-        "crates/strata-report-endpoint/tests",
-    ] {
+    for dir in SOURCE_FOLDERS {
         for file in walk(&root.join(dir)) {
             if file == own || file.extension().is_none_or(|e| e != "rs") {
                 continue;

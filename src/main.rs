@@ -22,6 +22,7 @@ use cli::report::cmd_report;
 use cli::same_release::cmd_same_release;
 use cli::schema::cmd_schema;
 use cli::snapshot::cmd_snapshot;
+use cli::tui::{cmd_tui, no_argument};
 use cli::verify::cmd_verify;
 
 /// The command line. The help screen is the one a terminal expects: the description, the usage,
@@ -52,11 +53,12 @@ fn command() -> clap::Command {
         .after_help(format!(
             "Use \"strata <command> --help\" for more information about a command.\nThe book: {BOOK_URL}"
         ));
-    // `strata preflight --help` is the help of strata-preflight, so it goes through
+    // `strata preflight --help` is the help of strata-preflight, and `strata tui --help` the help
+    // of strata-tui, so each goes through. Each such command turns off the help flag of clap.
     let names: Vec<String> = cmd
         .get_subcommands()
+        .filter(|s| !s.is_disable_help_flag_set())
         .map(|s| s.get_name().to_string())
-        .filter(|name| name != "preflight")
         .collect();
     for name in names {
         cmd = cmd.mut_subcommand(name, |s| s.arg(help_flag()));
@@ -74,6 +76,11 @@ fn main() -> ExitCode {
     let mut cmd = command();
     cmd.build();
     let mut argv: Vec<String> = std::env::args().collect();
+    if argv.len() == 1
+        && let Some(code) = no_argument(&mut cmd)
+    {
+        return code;
+    }
     let first = argv.get(1).map(String::as_str).unwrap_or("");
     let is_global_flag = matches!(first, "-h" | "--help" | "-V" | "--version");
     if argv.len() > 1 && !is_command(&cmd, first) && !is_global_flag {
@@ -124,6 +131,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Cmd::Preflight(a) => cmd_preflight(&a),
         Cmd::Report(a) => cmd_report(&a),
         Cmd::Schema { kind } => cmd_schema(kind),
+        Cmd::Tui(a) => cmd_tui(&a),
     }
 }
 
@@ -148,6 +156,7 @@ mod tests {
             "same-release",
             "schema",
             "snapshot",
+            "tui",
             "verify",
         ] {
             assert!(is_command(&built, name), "{name} is a command");

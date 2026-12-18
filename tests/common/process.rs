@@ -5,9 +5,9 @@
 //! start never happens during a write.
 //!
 //! `tests/common/mod.rs` re-exports this file for the tests of strata. The tests of
-//! strata-preflight and of xtask include the file with `#[path]`, so that one lock covers the
-//! processes of each package. `tests/spawn.rs` makes sure that no test of the three starts a
-//! process without it.
+//! strata-preflight, of strata-tui, and of xtask include the file with `#[path]`, so that one lock
+//! covers the processes of each package. `tests/spawn.rs` makes sure that no test of the four
+//! starts a process without it.
 
 use std::io;
 use std::path::Path;
@@ -30,6 +30,17 @@ pub fn executable(path: &Path, body: &str) {
         std::fs::write(path, body).and_then(|()| make_executable(path))
     };
     made.unwrap();
+}
+
+/// Copy the program `from` to `to`, for a test that runs the copy. The copy takes the lock of
+/// [`executable`], so no process that starts during the copy keeps the file open.
+pub fn copy_executable(from: &Path, to: &Path) {
+    let copied = {
+        // no code panics while it holds the lock, so a panic never poisons the lock
+        let _no_start = OPEN_FOR_WRITE.write().unwrap();
+        std::fs::copy(from, to)
+    };
+    copied.unwrap();
 }
 
 #[cfg(unix)]

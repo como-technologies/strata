@@ -14,13 +14,14 @@ default: build
 
 # ---- build and test -------------------------------------------------------------------------
 
-# strata-preflight is a package of its own in crates/strata-preflight/; `strata preflight` runs its binary from
-# the same directory. The two build together, and a release ships both.
+# strata-preflight and strata-tui are packages of their own in crates/. `strata preflight` and
+# `strata tui` run their binaries from the same directory. The three build together, and a release
+# ships each one.
 
-# Build the release binaries at target/release/strata and target/release/strata-preflight
+# Build the release binaries strata, strata-preflight, and strata-tui in target/release/
 [group('build')]
 build:
-    cargo build --release -p strata-palette -p strata-preflight
+    cargo build --release -p strata-palette -p strata-preflight -p strata-tui
 
 # The observer is a Go program in observer/. The build is static (no cgo), and the version is that of Cargo.toml.
 
@@ -87,18 +88,19 @@ build-target target:
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{target}}" in
-      *linux*) cross build --release --target "{{target}}" -p strata-palette -p strata-preflight ;;
-      *) cargo build --release --target "{{target}}" -p strata-palette -p strata-preflight ;;
+      *linux*) cross build --release --target "{{target}}" -p strata-palette -p strata-preflight -p strata-tui ;;
+      *) cargo build --release --target "{{target}}" -p strata-palette -p strata-preflight -p strata-tui ;;
     esac
 
 # strata-fuzz holds the fuzz targets and the property tests. It runs each target on its corpus and
 # on random input.
 
-# Run the tests of strata, strata-preflight, xtask (the stand-in for Palette), strata-benches (the input of the benchmarks), strata-fuzz, strata-report-endpoint, the Go observer, and the request counter of the live example. No network.
+# Run the tests of strata, strata-preflight, strata-tui, xtask, strata-benches, strata-fuzz, and strata-report-endpoint. Also run the tests of the Go observer and of the request counter of the live example. No network.
 [group('check')]
 test: stand-in
     cargo test
     cargo test -p strata-preflight
+    cargo test -p strata-tui
     cargo test -p xtask
     cargo test -p strata-benches
     cargo test -p strata-fuzz
@@ -128,7 +130,7 @@ bench-short:
 # strata-report-endpoint, and strata-fuzz, and runs the command a second time with all items. The
 # build of the public items does not read the comment of a private item. The build of all items does not warn when a public item links to a private item.
 # So `just lint` needs both.
-rustdoc := 'RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p strata-palette -p strata-preflight'
+rustdoc := 'RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p strata-palette -p strata-preflight -p strata-tui'
 
 # The last two lines fail when a module enters observer/go.mod or the go.mod of the request counter: both use the standard library only.
 
@@ -273,13 +275,15 @@ stand-in:
 
 # The check of the seed corpus reads the profiles and the cluster that `just examples` builds. The
 # check of the page "Questions for a record" runs each jq line of the page on the records of its
-# chapter. So this recipe runs the two checks, and `just test` does not.
+# chapter. The checks of the chapter tui run strata tui on its records, and the UI of its
+# playground. So this recipe runs the four checks, and `just test` does not.
 
-# Fail when docs/src/output/ or the seed corpus of fuzz/ is stale, or when a jq line of Questions for a record gives another output
+# Fail when docs/src/output/ or the seed corpus of fuzz/ is stale. Also fail when a jq line of Questions for a record gives another output, or a screen of strata tui differs from its commands
 [group('docs')]
 docs-check: examples stand-in observer-build
     cargo run --quiet -p xtask -- docs-examples --check
     cargo test --quiet -p xtask -- --ignored --exact chapters::reference::tests::each_jq_line_of_the_questions_for_a_record_gives_the_output_that_the_page_includes
+    cargo test --quiet -p xtask -- --ignored --exact chapters::tui::tests::each_document_of_the_screen_records_is_the_json_of_its_command_on_the_stand_in chapters::tui::tests::the_playground_of_the_chapter_opens_the_ui_on_the_stand_in
     cargo test --quiet -p strata-fuzz -- --ignored --exact seed::corpus::the_corpus_holds_each_seed_that_the_writer_gives
 
 # The list is in xtask/facts/. A script reads the JSON with jq. See docs/src/development/facts.md.
@@ -465,6 +469,11 @@ live-api-server-reach engine bodies: build
 [group('live checks')]
 live-export: build
     examples/live/export.sh
+
+# The terminal UI checks: each document of the screen :records is the --json of its command. Needs live-profiles; no cluster, no cost (#1163)
+[group('live checks')]
+live-tui: build
+    examples/live/tui.sh
 
 # Read-only. It needs live-profiles; the instance checks need live-up, and are SEEN without it.
 

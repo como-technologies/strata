@@ -1,0 +1,220 @@
+//! The chapter `tui`: the records that the page of `strata tui` shows on the screen `:records`, and
+//! the changes that give the rows their findings. `just playground tui` opens the UI on its tenant.
+
+use super::edits::RETAIN;
+use super::ids::{A100, A110, A110_PROD, A111, DEV, PROD};
+use super::{DEV_ENV, DEV_PROJECT};
+use crate::book::Runner;
+use crate::tenant::Edit;
+
+/// The command that writes each document of the screen `:records` and of its rows, with the
+/// arguments of the command of strata that prints it.
+const DOCUMENTS: &str = "strata tui --print :records --json";
+
+/// Build the tenant of the page, write its records, change the tenant, and print the screen.
+pub(super) fn run(r: &mut Runner) {
+    r.chapter("tui", DEV_ENV);
+    r.tenant(|t| t.projects(&[(DEV_PROJECT, DEV), ("prod", PROD)]));
+    // behind reads the registries in the scope of each record, and a row of the screen that
+    // behind could not check is an error
+    for scope in [DEV, PROD] {
+        r.tenant(|t| t.registries(scope));
+    }
+    r.profile(DEV, A100, "1.0.0", "aws-stack@1.0.0", &[]);
+    r.profile(DEV, A110, "1.1.0", "aws-stack@1.1.0", &[]);
+    r.profile(DEV, A111, "1.1.1", "aws-stack@1.1.1", &[]);
+    r.profile(PROD, A110_PROD, "1.1.0", "aws-stack@1.1.0", &[]);
+    // the playground needs the records too, so they are no step of the book
+    for version in ["1.0.0", "1.1.0", "1.1.1"] {
+        r.prepare(&format!(
+            "strata snapshot aws-stack@{version} -o releases/{version}/dev.json -q"
+        ));
+    }
+    // the record of 1.1.0 in prod, with the variable of the project of the chapter
+    let project = DEV_ENV[0].0;
+    r.prepare(&format!(
+        "{project}=prod strata snapshot aws-stack@1.1.0 -o releases/1.1.0/prod.json -q"
+    ));
+    // after the records: a bump that takes the uid of 1.0.0, a rename, and an edit in place
+    r.tenant(|t| t.edit(DEV, A100, &[Edit::Version("1.0.1")]));
+    r.tenant(|t| t.edit(DEV, A110, &[Edit::Name("aws-stack-legacy")]));
+    r.tenant(|t| t.edit(DEV, A111, RETAIN));
+    r.step(
+        "tui-records",
+        0,
+        false,
+        "strata tui --print :records --records 'releases/**/*.json'",
+    );
+    r.step(
+        "tui-documents",
+        0,
+        false,
+        &format!("{DOCUMENTS} | jq -r '.documents[:4][].args | join(\" \")'"),
+    );
+    r.open("strata tui");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    use serde_json::Value;
+
+    use super::{DOCUMENTS, run};
+    use crate::book::{Mode, Runner, built_examples};
+
+    /// The times that differ between two runs of one command. They are the time of the document,
+    /// of the check of a record, and of the read of the live side of a diff. The record side of a
+    /// diff keeps the time of the record, which is the same in both.
+    const TIMES: [&str; 3] = ["generatedAt", "checkedAt", "fetchedAt"];
+
+    /// `document` with no field of [`TIMES`], at each depth.
+    fn without_times(document: &mut Value) {
+        match document {
+            Value::Object(fields) => {
+                for time in TIMES {
+                    fields.remove(time);
+                }
+                fields.values_mut().for_each(without_times);
+            }
+            Value::Array(items) => items.iter_mut().for_each(without_times),
+            _ => {}
+        }
+    }
+
+    /// The binaries of strata and of xtask, after a check that the examples and strata-tui are
+    /// built too.
+    fn binaries() -> (PathBuf, PathBuf) {
+        let repo = crate::repository();
+        built_examples(&repo).unwrap_or_else(|e| panic!("{e}"));
+        let strata = repo.join("target/release/strata");
+        let xtask = repo.join("target/debug/xtask");
+        for binary in [&strata, &repo.join("target/release/strata-tui")] {
+            assert!(binary.is_file(), "no {}. Run: just build", binary.display());
+        }
+        assert!(xtask.is_file(), "no xtask binary. Run: just stand-in");
+        (strata, xtask)
+    }
+
+    /// The runner of the book with the chapter `tui` run: its records, and its tenant at the end.
+    fn chapter() -> Runner {
+        let (strata, xtask) = binaries();
+        let mut r = Runner::start(&crate::repository(), &strata, &xtask, Mode::Check).unwrap();
+        run(&mut r);
+        r
+    }
+
+    /// `just playground tui` opens the UI on the tenant of the chapter. The UI reads each record
+    /// from the stand-in, and `q` ends the playground with exit 0. The terminal is a terminal of
+    /// `script` of util-linux, so the test runs on Linux.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn the_playground_of_the_chapter_opens_the_ui_on_the_stand_in() {
+        use std::io::{Read, Write};
+        use std::process::{Command, Stdio};
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+
+        use crate::process::CommandExt;
+
+        let (_, xtask) = binaries();
+        // the terminal of script has no size, and the UI draws in the size of its terminal
+        let command = format!("stty cols 160 rows 30; {} playground tui", xtask.display());
+        let mut child = Command::new("script")
+            .args(["-q", "-e", "-c", &command, "/dev/null"])
+            .current_dir(crate::repository())
+            .env("TERM", "xterm")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn_locked()
+            .unwrap();
+        let shown = Arc::new(Mutex::new(String::new()));
+        let mut out = child.stdout.take().unwrap();
+        let into = Arc::clone(&shown);
+        let reader = std::thread::spawn(move || {
+            let mut chunk = [0u8; 4096];
+            while let Ok(count) = out.read(&mut chunk) {
+                if count == 0 {
+                    break;
+                }
+                into.lock()
+                    .unwrap()
+                    .push_str(&String::from_utf8_lossy(&chunk[..count]));
+            }
+        });
+        // the finding of the edit in place shows when the read of the screen answered
+        let start = Instant::now();
+        while !shown.lock().unwrap().contains("published-changed") {
+            let text = shown.lock().unwrap().clone();
+            assert!(start.elapsed() < Duration::from_secs(120), "no UI:\n{text}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        child.stdin.take().unwrap().write_all(b"q").unwrap();
+        let status = child.wait().unwrap();
+        reader.join().unwrap();
+        let text = shown.lock().unwrap().clone();
+        assert!(status.success(), "{text}");
+        // the UI moves the cursor over each blank, so a part holds no blank
+        for part in [
+            "tenant:",
+            "127.0.0.1",
+            ":records",
+            "(4)",
+            "overwritten",
+            "renamed",
+        ] {
+            assert!(text.contains(part), "{part}:\n{text}");
+        }
+    }
+
+    /// Each document of the screen `:records` and of its rows equals the `--json` of its command on
+    /// the stand-in, apart from the times. The documents cover `verify`, `verify --who`, `behind`,
+    /// and `same-release`.
+    ///
+    /// The test needs the examples and the binaries of strata, strata-tui, and xtask.
+    /// `just docs-check` builds them, and then runs it.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn each_document_of_the_screen_records_is_the_json_of_its_command_on_the_stand_in() {
+        let r = chapter();
+        let (code, out, err) = r.run(DOCUMENTS, false);
+        assert_eq!(code, 0, "{DOCUMENTS}: {err}");
+        let screen: Value = serde_json::from_str(&out).unwrap();
+        let documents = screen["documents"].as_array().unwrap();
+        let mut commands = BTreeSet::new();
+        for document in documents {
+            let args: Vec<&str> = document["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a.as_str().unwrap())
+                .collect();
+            let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
+            let command = format!("strata {}", quoted.join(" "));
+            let (code, out, err) = r.run(&command, false);
+            // exit 1 is a drift, a newer version, or another release, and the command writes its
+            // document. The screen exits 0, so no row is an error, and no command exits 2.
+            assert!(code < 2, "{command}: exit {code}: {err}");
+            let mut want: Value = serde_json::from_str(&out)
+                .unwrap_or_else(|e| panic!("{command}: exit {code}, no document ({e}): {err}"));
+            let mut got = document["document"].clone();
+            without_times(&mut want);
+            without_times(&mut got);
+            assert_eq!(got, want, "{command}");
+            let who = if args.contains(&"--who") {
+                " --who"
+            } else {
+                ""
+            };
+            commands.insert(format!("{}{who}", args[0]));
+        }
+        // the screen is a verify, and each row adds the other three
+        assert_eq!(
+            commands.into_iter().collect::<Vec<_>>(),
+            ["behind", "same-release", "verify", "verify --who"]
+        );
+    }
+}

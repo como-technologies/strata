@@ -2448,3 +2448,64 @@ fn the_codeql_workflow_analyzes_each_language_and_tests_the_rule_of_strata_on_it
     let pack = repo_yaml(".github/codeql/rust/qlpack.yml");
     assert_eq!(pack["dependencies"]["codeql/rust-all"].as_str(), Some("*"));
 }
+
+/// The release copies, runs, uploads, and checks each binary that `just build` gives, for each
+/// target. The checks upload each one from the build that a release makes. The binary of strata
+/// with no terminal prints the usage, in both workflows and after the install.
+#[test]
+fn the_release_ships_and_checks_each_binary_that_the_build_gives() {
+    let build = recipe("build").join("\n");
+    let words: Vec<&str> = build.split_whitespace().collect();
+    let packages: Vec<&str> = words
+        .windows(2)
+        .filter(|pair| pair[0] == "-p")
+        .map(|pair| pair[1])
+        .collect();
+    // the package of the root is strata-palette, and it gives the binary strata. Each other
+    // package gives the binary of its name.
+    let root = repo_file("Cargo.toml");
+    let root_package = toml_value(root.lines(), "name").unwrap();
+    let binary_of = |package: &str| {
+        if package == root_package {
+            strata::TOOL_NAME.to_string()
+        } else {
+            package.to_string()
+        }
+    };
+    assert_eq!(packages.len(), 3, "{build}");
+    assert!(packages.contains(&strata::TUI_BINARY), "{build}");
+    // the recipe build-target is a script, with one build for Linux and one for the other targets
+    let justfile = repo_file("justfile");
+    let target_builds: Vec<&str> = justfile
+        .lines()
+        .filter(|l| l.contains("build --release --target \"{{target}}\""))
+        .collect();
+    assert_eq!(target_builds.len(), 2, "{target_builds:?}");
+    let release = workflow_text("release.yml");
+    let checks = workflow_text("checks.yml");
+    let target = "${{ matrix.target }}";
+    for package in packages {
+        let binary = binary_of(package);
+        let flag = format!("-p {package}");
+        for line in &target_builds {
+            assert!(line.contains(&flag), "{line} builds {package}");
+        }
+        for line in [
+            format!("cp \"target/{target}/release/{binary}\" \"{binary}-{target}\""),
+            format!("./{binary}-{target} --version"),
+            format!("            {binary}-{target}\n"),
+            format!("[ -f \"{binary}-$t\" ]"),
+            format!(".published/{binary} --version"),
+        ] {
+            assert!(release.contains(&line), "release.yml: {line}");
+        }
+        let built = format!("target/x86_64-unknown-linux-musl/release/{binary}\n");
+        assert!(checks.contains(&built), "checks.yml uploads {binary}");
+    }
+    let usage = "scripts/dev/no-terminal.sh";
+    assert!(checks.contains(&format!(
+        "{usage} target/x86_64-unknown-linux-musl/release/strata"
+    )));
+    assert!(release.contains(&format!("{usage} \"./strata-{target}\"")));
+    assert!(release.contains(&format!("{usage} .published/strata")));
+}

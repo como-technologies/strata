@@ -1398,16 +1398,21 @@ fn lib_sh_gives_git_the_author_of_the_script_and_no_setting_of_the_machine() {
     }
 }
 
-/// lib.sh stops on a strata-preflight that is older than its sources, as it stops on such a
-/// strata. `strata preflight` runs the strata-preflight beside strata, so an older one tests old
-/// rules (#822).
+/// lib.sh stops on a strata-preflight or a strata-tui that is older than its sources, as it stops on
+/// such a strata. `strata preflight` runs the strata-preflight beside strata, so an older one tests old
+/// rules (#822). `strata tui` runs the strata-tui beside it (#1163).
 #[test]
-fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
+fn live_scripts_refuse_a_strata_preflight_or_strata_tui_binary_older_than_the_sources() {
     let root = tempfile::tempdir().unwrap();
     let live = root.path().join("examples/live");
     let release = root.path().join("target/release");
     let rules = root.path().join("crates/strata-preflight/rules");
-    for d in [&live, &release, &rules, &root.path().join("src")] {
+    let tui_src = root
+        .path()
+        .join("crates")
+        .join(strata::TUI_BINARY)
+        .join("src");
+    for d in [&live, &release, &rules, &tui_src, &root.path().join("src")] {
         std::fs::create_dir_all(d).unwrap();
     }
     copy_scripts(
@@ -1436,10 +1441,16 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
     let preflight = release.join("strata-preflight");
     executable(&strata, "#!/bin/sh\n");
     executable(&preflight, "#!/bin/sh\n");
+    let tui = release.join(strata::TUI_BINARY);
+    executable(&tui, "#!/bin/sh\n");
+    let screen = tui_src.join("app.rs");
+    let changed = format!("// changed after the build of {}\n", strata::TUI_BINARY);
+    std::fs::write(&screen, changed).unwrap();
     let rule = rules.join("compute.yaml");
     std::fs::write(&rule, "# changed after the build of strata-preflight\n").unwrap();
-    // strata is newer than each source, and strata-preflight is older than a rule
+    // strata and strata-tui are newer than each source, and strata-preflight is older than a rule
     built_at(&strata, 5);
+    built_at(&tui, 5);
     built_at(&preflight, -600);
     let probe = |strata_bin: Option<&Path>| {
         let mut c = Command::new("bash");
@@ -1467,7 +1478,20 @@ fn live_scripts_refuse_a_strata_preflight_binary_older_than_the_sources() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     assert_eq!(text(&o.stdout), "ran\n");
 
-    // the strata-preflight beside a strata of STRATA_BIN is the caller's to keep current
+    // strata-tui is older than a source of its own
+    built_at(&tui, -600);
+    let o = probe(None);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
+    assert_eq!(
+        text(&o.stderr),
+        format!(
+            "probe: {} is older than {}; run just build\n",
+            tui.display(),
+            screen.display()
+        )
+    );
+
+    // each binary beside a strata of STRATA_BIN is the caller's to keep current
     built_at(&preflight, -600);
     let o = probe(Some(&strata));
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
@@ -2109,6 +2133,83 @@ fn release_sh_expects_the_release_with_no_key_and_a_refusal_with_the_key() {
         "{}",
         text(&o.stdout)
     );
+}
+
+/// The screen of `strata tui --print :records --json` with one document of each command, and the
+/// time `at` in each field of a time.
+fn tui_screen(at: &str) -> serde_json::Value {
+    let document = |schema: &str| serde_json::json!({"schema": schema, "generatedAt": at, "records": [{"checkedAt": at, "path": "releases/a.json"}]});
+    serde_json::json!({
+        "schema": "strata-tui-screen/1",
+        "screen": ":records",
+        "documents": [
+            {"args": ["verify", "releases/*.json", "--summary", "--json"], "document": document("v")},
+            {"args": ["verify", "releases/a.json", "--who", "--summary", "--json"], "document": document("w")},
+            {"args": ["behind", "releases/a.json", "--json"], "document": document("b")},
+            {"args": ["same-release", "releases/a.json", "releases/b.json", "--json"], "document": document("s")},
+        ],
+    })
+}
+
+/// The document of the command of the place `index` in [`tui_screen`], with the time `at`.
+fn tui_document(screen: &serde_json::Value, index: usize) -> String {
+    screen["documents"][index]["document"].to_string()
+}
+
+#[test]
+fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
+    let ids = [
+        "tui-records",
+        "tui-screen",
+        "tui-screen-holds",
+        "tui-documents-same",
+    ];
+    let screen = tui_screen("2026-09-17T09:30:00Z");
+    // the commands run later than the screen: their times differ, and nothing else does
+    let later = tui_screen("2026-09-17T09:31:00Z");
+    let stage_with = |behind: &str| {
+        let mut stage = Stage::new(baseline_outputs());
+        stage.env("PROFILES", "aws-stack@1.0.0 aws-stack@1.1.0");
+        stage.strata("snapshot *", 0, "{}");
+        stage.strata("tui --print :records *", 0, &screen.to_string());
+        stage.strata(
+            "verify * --who --summary --json",
+            1,
+            &tui_document(&later, 1),
+        );
+        stage.strata("verify * --summary --json", 1, &tui_document(&later, 0));
+        stage.strata("behind *", 2, behind);
+        stage.strata("same-release *", 0, &tui_document(&later, 3));
+        stage
+    };
+    let stage = stage_with(&tui_document(&later, 2));
+    let (o, steps) = stage.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}");
+    passed(&steps, &ids);
+    let calls = std::fs::read_to_string(stage.path("strata/calls")).unwrap();
+    for call in [
+        "snapshot aws-stack@1.0.0 -o releases/aws-stack@1.0.0.json -q",
+        "tui --print :records --records releases/*.json --json",
+        "behind releases/a.json --json",
+    ] {
+        assert!(calls.lines().any(|l| l == call), "{call}:\n{calls}");
+    }
+
+    // a document of behind holds another value than the screen: the run fails on it
+    let other = tui_document(&later, 2).replace("releases/a.json", "releases/c.json");
+    let (o, steps) = stage_with(&other).run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    passed(&steps, &ids[..3]);
+    failed(&steps, &["tui-documents-same"]);
+
+    let o = stage.run("tui.sh", &["--help"]).0;
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        text(&o.stdout).contains("The terminal UI test (#1163)"),
+        "{}",
+        text(&o.stdout)
+    );
+    assert_page_names_each_check("tui.sh");
 }
 
 /// A `curl` for `public.sh`. It answers each address that a line `<glob> <status> <file>` of

@@ -59,14 +59,17 @@ refuse_stale() {
 }
 
 # The default binaries must be built from these sources: a run with an older one tests old code.
-# `just build`, and each live recipe, builds both. `strata preflight` runs the strata-preflight
-# beside strata, and it holds the code of strata too. A binary set with STRATA_BIN is the
-# caller's, and so is the strata-preflight beside it.
+# `just build`, and each live recipe, builds each one. `strata preflight` runs the strata-preflight
+# beside strata, and `strata tui` the strata-tui. Each holds the code of strata too. A binary set
+# with STRATA_BIN is the caller's, and so is each binary beside it.
 if [ -z "${STRATA_BIN:-}" ]; then
   refuse_stale "$strata" "$live/../../src" "$live/../../Cargo.toml" "$live/../../Cargo.lock"
   refuse_stale "$(dirname "$strata")/strata-preflight" "$live/../../src" "$live/../../Cargo.toml" \
     "$live/../../Cargo.lock" "$live/../../crates/strata-preflight/src" \
     "$live/../../crates/strata-preflight/rules" "$live/../../crates/strata-preflight/Cargo.toml"
+  refuse_stale "$(dirname "$strata")/strata-tui" "$live/../../src" "$live/../../Cargo.toml" \
+    "$live/../../Cargo.lock" "$live/../../crates/strata-tui/src" \
+    "$live/../../crates/strata-tui/Cargo.toml"
 fi
 
 # ---- OpenTofu outputs ----------------------------------------------------------------------------

@@ -18,7 +18,7 @@ error kinds do not. See [Versions and compatibility](../reference/compatibility.
 | `1` | different | a pair or a label fails | a record drifted, or is unverified | a cluster or an edge host uses it | a pin is behind |
 | `2` | error | error, or strata cannot read a project or a version of `--labels` | strata cannot check a record | nothing found, and a reading failed | strata cannot check a pin |
 
-`list`, `packs`, `snapshot`, `candidate`, `report`, and `schema` exit `0`, or `2` on an
+`list`, `packs`, `snapshot`, `candidate`, `report`, `schema`, and `tui` exit `0`, or `2` on an
 error.
 
 `strata preflight` follows the same rule: `0` when no counted check failed,

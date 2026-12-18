@@ -244,17 +244,25 @@ fn the_package_of_strata_carries_the_sources_the_license_and_the_readme_and_no_o
     assert!(other.is_empty(), "the package carries {other:?}");
 }
 
-/// A release ships `strata` and `strata-preflight` together, and the book says that
-/// `strata-preflight --version` is the version of `strata`. The preflight crate has its own
-/// manifest, so it can drift: `just version` rewrites it only while it names the same version.
+/// The manifest of each package of a binary that a release ships beside `strata`.
+const OTHER_BINARY_MANIFESTS: [&str; 2] = [
+    "crates/strata-preflight/Cargo.toml",
+    "crates/strata-tui/Cargo.toml",
+];
+
+/// A release ships `strata`, `strata-preflight`, and `strata-tui` together, and the book says that
+/// `strata-preflight --version` is the version of `strata`. Each of the two other crates has its
+/// own manifest, so it can drift: `just version` rewrites it only while it names the same version.
 #[test]
-fn the_preflight_crate_has_the_version_of_strata() {
+fn the_crates_of_the_other_binaries_of_a_release_have_the_version_of_strata() {
     let strata = version_of("Cargo.toml");
-    let preflight = version_of("crates/strata-preflight/Cargo.toml");
-    assert_eq!(
-        preflight, strata,
-        "crates/strata-preflight/Cargo.toml is {preflight} and Cargo.toml is {strata}: a release keeps them equal"
-    );
+    for manifest in OTHER_BINARY_MANIFESTS {
+        let version = version_of(manifest);
+        assert_eq!(
+            version, strata,
+            "{manifest} is {version} and Cargo.toml is {strata}: a release keeps them equal"
+        );
+    }
 }
 
 /// The pages that the navigation links to, in its order, each as a path from the book.
@@ -956,7 +964,7 @@ fn the_sentences_that_the_style_review_of_wave_11_named_keep_to_the_limits() {
     let sentences_to_check = [
         (
             PREFLIGHT_PIPELINE_PAGE,
-            "checks the signature of `SHA256SUMS`, installs the two binaries,",
+            "checks the signature of `SHA256SUMS`, installs the binaries of the release,",
             MOST_WORDS,
         ),
         (

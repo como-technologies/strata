@@ -14,6 +14,7 @@ own.
 | `src/` | The strata app: the command line and the library. |
 | `tests/` | The tests of the app. They are one crate, `tests/main.rs`. |
 | `crates/strata-preflight/` | The checks of build readiness. `strata preflight` runs this binary. |
+| `crates/strata-tui/` | The terminal UI. `strata tui`, and `strata` on a terminal, run this binary. |
 | `crates/strata-report-endpoint/` | The service on Cloud Run that takes the reports of unknown values. |
 | `crates/strata-knurl/` | The adapter for knurl. It builds on its own, with `just adapter-test`. |
 | `observer/` | The observer: a Go program that shows the checks on a page in a cluster. |
@@ -28,7 +29,7 @@ own.
 | `.github/workflows/` | CI, the release, and the workflows that other repositories call. |
 | `.github/ISSUE_TEMPLATE/` | The issue template for [a finding from a real pipeline](./real-pipelines.md). |
 
-A release carries the binaries `strata` and `strata-preflight`, the image of
+A release carries the binaries `strata`, `strata-preflight`, and `strata-tui`, the image of
 the observer, and the scripts for a pipeline from `scripts/ci/`. The other
 folders are for the development of strata.
 

@@ -10,6 +10,7 @@ use strata::term::progress::Progress;
 use strata::{TOOL_NAME, ops};
 
 use super::progress;
+use super::tui::TuiArgs;
 
 #[derive(Parser)]
 #[command(
@@ -87,6 +88,8 @@ pub(crate) enum Cmd {
     /// pack version in a snapshot file, or each cluster of a tag: or filter: set in a directory
     #[command(after_help = SNAPSHOT_CLEAR_VALUES)]
     Snapshot(SnapshotArgs),
+    /// Open the terminal UI on the records; runs strata-tui
+    Tui(TuiArgs),
     /// Make sure that each record agrees with Palette now
     Verify(VerifyArgs),
 }
@@ -103,7 +106,11 @@ impl Cmd {
             Cmd::Report(a) => Some(&a.out),
             Cmd::SameRelease(a) => Some(&a.out),
             Cmd::Verify(a) => Some(&a.out),
-            Cmd::Candidate(_) | Cmd::Preflight(_) | Cmd::Schema { .. } | Cmd::Snapshot(_) => None,
+            Cmd::Candidate(_)
+            | Cmd::Preflight(_)
+            | Cmd::Schema { .. }
+            | Cmd::Snapshot(_)
+            | Cmd::Tui(_) => None,
         }
     }
 
@@ -120,7 +127,7 @@ impl Cmd {
         match self {
             Cmd::Candidate(a) => a.quiet.progress(),
             Cmd::Snapshot(a) => a.quiet.progress(),
-            Cmd::Preflight(_) | Cmd::Schema { .. } => Progress::silent(),
+            Cmd::Preflight(_) | Cmd::Schema { .. } | Cmd::Tui(_) => Progress::silent(),
             other => other
                 .out()
                 .map_or_else(Progress::silent, OutputArgs::progress),
@@ -667,8 +674,13 @@ mod tests {
     #[test]
     fn each_command_that_reads_palette_takes_one_project_by_uid_or_by_name() {
         let names: BTreeSet<&str> = READS_PALETTE.iter().map(|args| args[0]).collect();
+        // a command that gives each argument to another binary turns off the help flag of clap. It
+        // takes the flags of that binary, so the check skips it unless the list names it.
         let others: BTreeSet<String> = Cli::command()
             .get_subcommands()
+            .filter(|sub| {
+                !sub.is_disable_help_flag_set() || READS_NO_PALETTE.contains(&sub.get_name())
+            })
             .map(|sub| sub.get_name().to_string())
             .filter(|name| !names.contains(name.as_str()))
             .collect();

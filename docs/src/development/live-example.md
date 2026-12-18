@@ -20,6 +20,7 @@ show.
 | `route-bodies.sh` | The case bodies of `validate-route.sh` that depend on a profile or on a VPC, on AWS (#408). It writes `aws-clean.json`, `cidr-overlap.json` with a VPC of the lab and a subnet of it for each pool (#816, #824), and the bodies for `profile-cloud-mismatch` and `pack-cloud-support`. It skips `pack-state-disabled` and `pack-state-deleted`, because Palette refuses their profiles. A body names its profile, so the script runs `validate-route.sh` on the bodies itself, while the profiles are there (#413). Then it deletes each profile and each case body, also when a step fails. It needs the release profile on AWS and the key, and no cluster. |
 | `api-server-reach.sh` | Whether Palette builds a cluster whose API server is behind an internal load balancer (#1117). A run makes the case of one engine. It creates one cluster through the API, with an internal load balancer on AWS or EKS, or a private API server on AKS, and watches the build. Then it deletes the cluster and reads the inventory. The cluster costs money until its delete. It needs the key and a body of a create of the engine. |
 | `export.sh` | The export of each version of the example, read with `snapshot --from-candidate`, and what the export route answers (#156). It needs the profiles, and no cluster. |
+| `tui.sh` | Each document of the screen `:records` of `strata tui`, against the `--json` of its command (#1163). It needs the profiles, and no cluster. |
 | `registry.sh` | The example's own OCI pack registry: a push, a push again of one version with other bytes, and a new version, and what Palette does after each (#66); a tag that the registry deletes while a profile pins it (#108). It needs the profiles, and no cluster. |
 | `template.sh` | The lock of a cluster template on the versions it links, the repave answer for a cluster in the template (#276), and the order in which a cluster installs the packs of two add-on profiles (#66). It needs the profiles and no cluster, and it ends with the removal of the example. |
 | `cluster.sh` | A variable value that a cluster changes, and other answers that only a cluster gives (#66). It needs cluster A, and it ends with the cluster gone. |
@@ -154,6 +155,7 @@ its end.
 | `route-bodies.sh` | The route bodies test (#408, #413). |
 | `api-server-reach.sh` | The internal load balancer test (#1117). |
 | `export.sh` | The profile export test (#156). |
+| `tui.sh` | The terminal UI test (#1163). |
 | `merge-gate.sh` | The merge gate test (#57). |
 | `knurl.sh` | The knurl adapter test. |
 | `registry.sh` | The registry test (#66): pushes into the example's own OCI pack registry and OCI Helm registry, and reads what Palette does with each push. |
@@ -210,6 +212,7 @@ they found it. `packs.sh` and `knurl.sh` read the profiles and change nothing.
 creates at once. `validate-packs.sh` asks validate routes, which change nothing.
 Its stage 4 makes one profile, and deletes it.
 `export.sh` reads the export of each version, and changes nothing.
+`tui.sh` reads the records of the profiles, and changes nothing.
 `merge-gate.sh` makes one edit in place, and puts it back.
 `who.sh` makes one edit in place at a time, and puts each back.
 `draft.sh` makes one draft, publishes it, and puts the edit back.
@@ -241,6 +244,7 @@ gone, and stages 1 to 3 of `order.sh` leave two versions edited: run
 | `route-bodies.sh` | nothing that stays: one add-on profile for each case, deleted after `validate-route.sh` ran on the bodies, and on a failure | the baseline |
 | `api-server-reach.sh` | nothing that stays: one cluster of the engine, deleted after its watch | the baseline |
 | `export.sh` | nothing; it only reads | the baseline |
+| `tui.sh` | nothing; it only reads | the baseline |
 | `release.sh` | nothing; it only reads | the baseline |
 | `public.sh` | nothing; it only reads GitHub | the baseline |
 | `merge-gate.sh` | the add-on version, which stage 4 edits in place and stage 5 puts back | the profiles, the clusters, the baseline |

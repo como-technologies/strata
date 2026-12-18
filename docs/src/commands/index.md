@@ -46,6 +46,7 @@ flowchart LR
 | Check | [verify](./verify.md), [consumers](./consumers.md), [behind](./behind.md), [preflight](./preflight.md) |
 | What strata does not know | [report](./report.md) |
 | The JSON Schema of a document | [schema](./schema.md) |
+| The answers for your records in a terminal UI | [tui](./tui.md) |
 
 ## Refs
 

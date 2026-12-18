@@ -50,6 +50,7 @@ With no tenant, `just examples` builds real profiles offline. See the
 | Before a build | `preflight` |
 | What strata does not know | `report` |
 | Reference | `schema` |
+| See the answers in a terminal UI | `strata` with no arguments, or `tui` |
 
 Run `strata --help` for the list, and `strata <command> --help` for the options.
 
@@ -84,7 +85,7 @@ The source is in `docs/src/`.
 
 ## Requirements
 
-To use strata: the two binaries, `strata` and `strata-preflight`, a Palette API key, `jq`, and `gh`.
+To use strata: the three binaries, `strata`, `strata-preflight`, and `strata-tui`, a Palette API key, `jq`, and `gh`.
 [Install](docs/src/install.md) lists each.
 
 To work on strata:

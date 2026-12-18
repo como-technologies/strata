@@ -28,6 +28,7 @@ fn help(r: &mut Runner) {
         "report",
         "schema",
         "preflight",
+        "tui",
     ] {
         r.step(
             &format!("help-{c}"),

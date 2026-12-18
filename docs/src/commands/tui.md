@@ -1,0 +1,108 @@
+# strata tui
+
+`strata tui` opens a terminal UI on your records, as `k9s` does for Kubernetes.
+Each screen shows the answers of the commands of strata, and keys move between
+the screens. The UI reads Palette as the commands do, and it writes nothing to
+Palette.
+
+<div class="playground-demo">
+
+`just playground tui` opens the UI on the tenant of this page on this machine, with no key and no cost.
+
+</div>
+
+## Open the UI
+
+`strata` alone opens the UI on a terminal, and `strata tui` takes the options:
+
+```bash
+strata                                 # the UI, on a terminal
+strata tui --records 'runs/*.json'     # the UI on the records of another glob
+strata tui --print :records            # one screen, with no UI
+```
+
+| Case | What `strata` does |
+| --- | --- |
+| `strata`, on a terminal | It runs the `strata-tui` beside it, with no argument. Standard input and standard output must both be terminals. |
+| `strata`, with no terminal | It prints the usage and exits `2`, as before the UI. So a script or a pipeline sees no change. |
+| `strata` on a terminal, and no `strata-tui` | It prints the usage and one line that says how to install the UI, and exits `2`. See [Install](../install.md). |
+| `strata tui ...` | It runs `strata-tui` with the same arguments, as `strata preflight` runs `strata-preflight`. |
+
+## The screen `:records`
+
+After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got another name, and a person edited 1.1.1 in place:
+
+```text
+{{#include ../output/tui-records.txt}}
+```
+
+| Column | What it shows |
+| --- | --- |
+| `RECORD` | One row for each record file of the glob. |
+| `STATUS` | The answer of `verify`, or `reading` while the read runs. |
+| `FINDING` | The kind of a drift, as the observer names it: `published-changed`, `overwritten`, `renamed`, or `gone`. [The findings](../development/observer.md#the-findings) gives the rule. A row that strata could not check shows the error code of Palette. |
+
+| Part of a row that Enter opens | Command |
+| --- | --- |
+| The findings | `strata verify RECORD` |
+| Who changed the version | `strata verify RECORD --who` |
+| The newer versions | `strata behind RECORD` |
+| The records that are one release with it | `strata same-release RECORD OTHER`, for each other record of the glob |
+
+## The frame and the keys
+
+| Part of the frame | What it shows |
+| --- | --- |
+| The header | The tenant, the project, the glob of the records, and what the reads show about the key. That is `each read works`, or the permission that Palette refused, with its error code. Or it is `a read failed:` and the error of the first read that failed. |
+| The status line | The last message, or the keys. |
+
+| Key | What it does |
+| --- | --- |
+| `:` | Opens a screen, such as `:records`. |
+| `/` | Keeps the rows that hold a text. |
+| `Enter` | Opens the row. |
+| `Esc` | Goes back, or clears the filter. |
+| `Space` | Marks the row, or clears its mark. |
+| `?` | Shows each key. |
+| `r` | Reads the screen again from Palette. |
+| `j, Down` | Goes to the next row. |
+| `k, Up` | Goes to the row before. |
+| `q, Ctrl-C` | Ends the UI. |
+
+## The reads
+
+| Case | What the UI does |
+| --- | --- |
+| A read of Palette runs | It runs off the thread of the UI. The row shows `reading`, and the keys work while the read runs. |
+| A move back and forth | The UI keeps each answer, so it reads Palette one time. `r` reads it again. |
+| A read fails | The read gives no document, or a row of its document is an error. An example is a record that strata cannot check, because the run has no key. The row and the status line show the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
+| The UI ends, or panics | It gives the terminal back. |
+
+## Each screen holds the documents of its commands
+
+`--print :records --json` writes each document of the screen and its rows, with the arguments that print the same document, apart from the times:
+
+```text
+{{#include ../output/tui-documents.txt}}
+```
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | The UI ended with `q`. With `--print`, each read worked, and no row of a document is an error. |
+| `2` | A read of `--print` failed, or a row of its document is an error, as for `strata verify`. Standard error names each such read. Or the UI has no terminal, and the command has no `--print`. |
+
+## Options
+
+The help of the command:
+
+```text
+{{#include ../output/help-tui.txt}}
+```
+
+| Option | What it does |
+| --- | --- |
+| `--records` | The glob of the record files, in quotes. |
+| `--project`, `--project-name` | The project of each read, as for `strata verify`. An empty `--project` is tenant scope. |
+| `--print` | It writes one screen to standard output with no UI, and exits. The book, the tests, and the live example read a screen so. |
+| `--json` | With `--print`, it writes the document of each command of the screen and of its rows, with the arguments of the command. |
+| `-h` (`--help`), `-V` (`--version`) | The help, and the version. |

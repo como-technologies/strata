@@ -16,6 +16,7 @@ Commands:
   same-release  Make sure that two or more records are one release, or find each label with two contents
   schema        Print the JSON Schema of a document or of the candidate file
   snapshot      Record a profile version, a cluster, an edge host, a cluster group, an app profile, or a pack version in a snapshot file, or each cluster of a tag: or filter: set in a directory
+  tui           Open the terminal UI on the records; runs strata-tui
   verify        Make sure that each record agrees with Palette now
   help          Print this message or the help of the given subcommand(s)
 

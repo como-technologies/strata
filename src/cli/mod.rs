@@ -20,6 +20,7 @@ use args::ProjectArgs;
 
 pub(crate) mod args;
 pub(crate) mod behind;
+pub(crate) mod beside;
 pub(crate) mod candidate;
 pub(crate) mod compare;
 pub(crate) mod consumers;
@@ -30,6 +31,7 @@ pub(crate) mod report;
 pub(crate) mod same_release;
 pub(crate) mod schema;
 pub(crate) mod snapshot;
+pub(crate) mod tui;
 pub(crate) mod verify;
 
 fn progress(quiet: bool) -> Progress {

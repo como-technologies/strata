@@ -131,6 +131,17 @@ pub fn filters_denied() -> String {
     )
 }
 
+/// The answer of Palette to [`AUDIT_LOG`] for a key whose role does not give `audit.list`: HTTP
+/// 403 with the code of [`Denial::Route`].
+///
+/// [`Denial::Route`]: strata::api::codes::Denial::Route
+pub fn audits_denied() -> String {
+    error_body(
+        strata::api::codes::Denial::Route.as_str(),
+        &access_denied_message("audit.list", EACH_SCOPE),
+    )
+}
+
 /// The cluster search, `POST /v1/dashboard/spectroclusters/search?limit=50`.
 pub const CLUSTER_SEARCH: &str = "/v1/dashboard/spectroclusters/search?limit=50";
 

@@ -74,7 +74,7 @@ The watch is the step that says `Running`.
 
 `.github/workflows/preflight.yml` is a reusable workflow. The caller gives the
 source, the cloud, the tiers, the records, and the release of strata. The job
-checks the signature of `SHA256SUMS`, installs the two binaries, and runs
+checks the signature of `SHA256SUMS`, installs the binaries of the release, and runs
 `scripts/ci/preflight.sh`. It writes the markdown to the job summary, and keeps
 the directory of `--out` as an artifact.
 The script builds the options of `strata preflight`, and its exit status is the

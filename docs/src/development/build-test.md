@@ -1,7 +1,7 @@
 # Build and test
 
 ```bash
-just build             # target/release/strata and target/release/strata-preflight
+just build             # strata, strata-preflight, and strata-tui in target/release/
 just observer-build    # target/observer/strata-observer, a static Go binary
 just observer-contract # the documents of this build of strata go through the allow-list of the observer
 just observer-dev      # the page of the observer, from test data: see The server of the observer
@@ -16,7 +16,7 @@ just copies            # each copy of a closed set, a const, a route, or a helpe
 just test              # the unit, library, binary, and script tests, the tests of xtask, and the Go tests of the observer
 just library-example   # examples/library and examples/library-preflight, crates that use the libraries
 just examples          # examples/ from the tracked registry data
-just docs-check        # docs/src/output/ and the seed corpus are current, and each jq line of Questions for a record gives its output
+just docs-check        # the outputs and the seed corpus are current, and the jq lines and the screens of strata tui pass their checks
 just docs-lint         # each link of the book resolves
 just docs              # the book builds, and mdbook prints no warning
 just bench             # the benchmarks of benches/, with the time of each
@@ -105,7 +105,7 @@ the network, and the contract tests skip. A test outside `internal/docs` reads
 one with `testkit.ReadDoc`. The job `check` of CI runs `just observer-contract`
 after `just examples`.
 
-`just lint` builds the rustdoc of `strata-palette`, `strata-preflight`, `xtask`,
+`just lint` builds the rustdoc of `strata-palette`, `strata-preflight`, `strata-tui`, `xtask`,
 `strata-benches`, `strata-report-endpoint`, and `strata-fuzz` two times. It fails on a warning of each build. The first build
 documents the public items, and it warns when a public item links to a private
 item. The second build documents all items, so it reads the comments of the
@@ -167,7 +167,7 @@ table gives the files.
 | `tests/` | The tests of the crate, in one crate: `main.rs` names each file as a module, and `common/mod.rs` holds each helper that two files use. `routes.rs` makes sure that the routes of the tests are the routes that strata builds. `cargo test verify::` runs the tests of `verify.rs`. |
 | `tests/common/palette.rs`, `tests/common/answer.rs` | `common/palette.rs` names the routes of Palette and builds the documents of a profile: the pack ref, the pack manifests, and the variables with their masks. It also builds the entry of a pack and a page of the pack listing, and the body and the message of a denial. The generator of `benches/`, the package `fuzz/`, the tests of `strata-preflight`, a unit test of `src/api/http.rs`, and the stand-in of `xtask/` include that file too. So the routes, the documents, the masks, and the denials have one source. `common/answer.rs` holds the check of an answer and the check of a ref. `tests/fuzz.rs` and `fuzz/` use it, so one rule decides what an answer is. |
 | `tests/common/download.rs` | It writes the download of a profile version, as Palette writes it. The download holds the list of the packs and the archive of each pack. The tests, the unit tests of `src/api/download.rs`, the seeds of `fuzz/`, and the stand-in in `xtask/` include it, so the layout has one writer. |
-| `tests/common/closed_set.rs`, `tests/common/walk.rs`, `tests/common/process.rs`, `tests/common/toml.rs` | `common/closed_set.rs` holds the checks of a closed set, and `common/walk.rs` holds the walk of a directory. `crates/strata-preflight/tests/` includes both. `common/process.rs` holds the lock for the processes of the tests: see [Write the code](./code.md#tests). The tests of `strata-preflight` and of `xtask` include it too. `common/toml.rs` holds the readers of a TOML file: the lines of a table, and the entries `key = "value"`. `xtask` and the tests of `strata-report-endpoint` include it. |
+| `tests/common/closed_set.rs`, `tests/common/walk.rs`, `tests/common/process.rs`, `tests/common/toml.rs` | `common/closed_set.rs` holds the checks of a closed set, and `common/walk.rs` holds the walk of a directory. `crates/strata-preflight/tests/` includes both. `common/process.rs` holds the lock for the processes of the tests: see [Write the code](./code.md#tests). The tests of `strata-preflight`, of `strata-tui`, and of `xtask` include it too. `common/toml.rs` holds the readers of a TOML file: the lines of a table, and the entries `key = "value"`. `xtask` and the tests of `strata-report-endpoint` include it. |
 | `tests/common/git.rs` | `common/git.rs` gives each git command of a test no setting of the machine and one author. The runner of the book in `xtask` includes it too, so a chapter of the book starts git with the same settings. |
 | `tests/common/route.rs` | `common/route.rs` matches a route of Palette with a pattern, such as `v1/clusterprofiles/{uid}`. `xtask` and the tests of `strata-preflight` include it, so each package matches a route in one way. |
 | `tests/common/variants.rs`, `tests/common/table.rs` | `common/variants.rs` holds the macro `one_of_each!`. It makes the list of one value of each variant of an enum. The build fails on a variant that the list does not hold. The tests of `src/error/`, of the edits of the stand-in in `xtask`, and of `Check` in `strata-preflight` include it. `common/table.rs` reads a markdown table: the cells of a row, the rows of a table, and the first cell of each row. The tests of the root package, the tests of `src/error/`, and the check of the facts in `xtask` use it. |
@@ -247,10 +247,11 @@ command directly. `cargo xtask` with no command prints its usage and exits `2`. 
 
 ## The tests
 
-`just test` runs six commands, one after the other:
+`just test` runs seven commands, one after the other:
 
 - `cargo test`
 - `cargo test -p strata-preflight`
+- `cargo test -p strata-tui`
 - `cargo test -p xtask`
 - `cargo test -p strata-benches`
 - `cargo test -p strata-fuzz`

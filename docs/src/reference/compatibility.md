@@ -363,6 +363,13 @@ After 0.39.0, `render::record_word` is public. It gives the word of the verdict 
 `verify` for an `ops::RecordStatus`: `OK`, `DRIFT`, `UNVERIFIED`, or `ERROR`. The output does not
 change.
 
+After 0.41.0, `error::reason_answer` is new. It gives the HTTP status and the body of a reason
+that a record keeps for a read that failed. `error::reason_words`, `error::unread_reason`, and
+`error::Error::reason` are public. The output does not change.
+
+After 0.41.0, the macro `impl_texts` is public, as `impl_closed_set` is. `TUI_BINARY` is new: the
+name of the binary of the terminal UI, `strata-tui`. `strata-tui` uses each of them.
+
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.
 It ignored `full` before. `ops::behind` gives `Error::Usage` for a `pin` that no record pins from a
@@ -1250,6 +1257,17 @@ field, a value, an input, or an option is in the sections above.
 
 ### For a user of the command line or of a document
 
+- **`strata` with no arguments on a terminal opens the terminal UI.** When
+  standard input and standard output are terminals, `strata` runs `strata-tui`
+  beside it. See [strata tui](../commands/tui.md).
+  - With no terminal, `strata` prints the usage and exits `2`, as before. So a
+    script or a pipeline sees no change.
+  - On a terminal, `strata --help` prints the usage.
+  - When `strata-tui` is not installed, `strata` prints the usage and one line
+    that says how to install it. Then it exits `2`.
+- **A binary that strata cannot run gives a new message.** `strata preflight`
+  says that the installer puts each binary in one directory. Before, it said
+  both. The kind `usage` and the exit `2` stay.
 - **`UPSTREAM` lights only for other content under the same version.** A new
   version, a moved floating tag, and a renumber give no `UPSTREAM`. They give
   `IDENTITY`. The line `upstream digest` under the pack still shows the new

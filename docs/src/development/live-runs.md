@@ -623,6 +623,22 @@ This is the source for
 | `release-no-key`, `release-no-key-says` | 0 | #146: a call with no key answers 200, and the body holds `version.installedVersion`. |
 | `release-with-key`, `release-with-key-says` | 2, 0 | #146: a call with the `ApiKey` header answers HTTP 500, so a tenant key cannot read the release. |
 
+## tui.sh
+
+Read-only. It needs the key and the profiles of `just live-profiles`: no
+cluster, and no cost. It records each version of `PROFILES`, and runs
+`strata tui --print :records --json` on the records. Then it runs strata with
+the arguments of each document of the screen. This is the source for
+[Each screen holds the documents of its
+commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
+
+| Check | Expected exit | What it shows |
+|---|---|---|
+| `tui-records` | 0 | #1163: a record of each version of `PROFILES`. No result yet: the host runs the script in its next live window. |
+| `tui-screen` | 0 | #1163: `strata tui --print :records --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
+| `tui-screen-holds` | 0 | #1163: the documents are of `verify`, `verify --who`, `behind`, and `same-release`. No result yet: the host runs the script in its next live window. |
+| `tui-documents-same` | 0 | #1163: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
+
 ## public.sh
 
 Read-only. It needs `gh` and the strata binary of the checkout, and it reads no

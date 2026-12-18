@@ -1,0 +1,162 @@
+//! The strata-tui command line: the UI on a terminal, or one screen with `--print`. `strata tui`
+//! and `strata` on a terminal run this binary.
+
+use std::io::{self, IsTerminal, Write};
+use std::process::ExitCode;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Duration;
+
+use clap::Parser;
+use crossterm::event::{self, Event, KeyEventKind};
+use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
+use strata::BOOK_URL;
+use strata::config::Config;
+use strata::term::color::{ColorMode, Paint, Stream};
+use strata::term::progress::error_line;
+use strata_tui::TOOL_NAME;
+use strata_tui::app::{App, Header};
+use strata_tui::console::{Crossterm, with_console};
+use strata_tui::print::{self, read_all};
+use strata_tui::read::{Answer, Read, Reader, Settings};
+use strata_tui::screen::Screen;
+
+/// The glob of the records when `--records` names none: the folder of the records of the book.
+const DEFAULT_RECORDS: &str = "releases/**/*.json";
+
+/// How long the UI waits for a key before it draws the answers that came.
+const KEY_WAIT: Duration = Duration::from_millis(100);
+
+#[derive(Parser)]
+#[command(
+    name = TOOL_NAME,
+    version,
+    disable_help_flag = true,
+    about = "Show the answers of strata on screens in a terminal: the records, and what Palette holds now",
+    after_help = format!("The book: {BOOK_URL}commands/tui.html")
+)]
+struct Cli {
+    /// The record files, as a pattern in quotes
+    #[arg(long, value_name = "GLOB", default_value = DEFAULT_RECORDS)]
+    records: String,
+    /// The project of the reads, by uid; an empty value is tenant scope
+    #[arg(long, value_name = "UID", conflicts_with = "project_name")]
+    project: Option<String>,
+    /// The project of the reads, by name
+    #[arg(long, value_name = "NAME")]
+    project_name: Option<String>,
+    /// Write one screen to standard output with no UI, and exit: :records
+    #[arg(long, value_name = "SCREEN")]
+    print: Option<String>,
+    /// With --print: write the document of each command that the screen and its rows hold
+    #[arg(long, requires = "print")]
+    json: bool,
+    /// Print help
+    #[arg(short, long, action = clap::ArgAction::HelpShort)]
+    help: Option<bool>,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let settings = Settings {
+        records: cli.records.clone(),
+        project: cli.project.clone(),
+        project_name: cli.project_name.clone(),
+    };
+    let header = Header::of(&settings, Config::from_env().ok().as_ref());
+    let result = match &cli.print {
+        Some(screen) => print_screen(screen, cli.json, header, settings),
+        None => interactive(header, settings),
+    };
+    result.unwrap_or_else(|message| {
+        let paint = Paint::resolve(ColorMode::Auto, Stream::Stderr);
+        eprintln!("{}", error_line(TOOL_NAME, &message, &paint));
+        ExitCode::from(2)
+    })
+}
+
+/// `--print SCREEN`: run the reads of the screen, and write it. With `json`, run the reads of each
+/// row too, and write each document. Exit 2 when a read failed, or when a row of a document is an
+/// error, after the screen.
+fn print_screen(
+    screen: &str,
+    json: bool,
+    header: Header,
+    settings: Settings,
+) -> Result<ExitCode, String> {
+    let screen = Screen::named(screen)
+        .ok_or_else(|| format!("no screen '{screen}': the screens are {}", Screen::listed()))?;
+    let mut app = App::new(header, &settings);
+    let mut reader = Reader::new(settings);
+    read_all(&mut app, &mut reader);
+    let text = if json {
+        app.ask_details();
+        read_all(&mut app, &mut reader);
+        let printed = print::printed(&app, screen);
+        let mut text = serde_json::to_string_pretty(&printed).map_err(|e| e.to_string())?;
+        text.push('\n');
+        text
+    } else {
+        print::text(&app, screen)
+    };
+    io::stdout()
+        .write_all(text.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let failures = app.failures();
+    for line in &failures {
+        let paint = Paint::resolve(ColorMode::Auto, Stream::Stderr);
+        eprintln!("{}", error_line(TOOL_NAME, line, &paint));
+    }
+    Ok(ExitCode::from(if failures.is_empty() { 0 } else { 2 }))
+}
+
+/// The UI on the terminal, until a key quits it.
+///
+/// A read of Palette waits for the network, so the reads run on a thread of their own. The UI
+/// draws and reads the keys while a read waits, and the row shows that its read waits.
+fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err(
+            "the UI needs a terminal on standard input and standard output: run it on a terminal, or give --print SCREEN"
+                .to_string(),
+        );
+    }
+    let mut app = App::new(header, &settings);
+    let (ask, asked) = mpsc::channel::<Read>();
+    let (tell, told) = mpsc::channel::<(Read, Answer)>();
+    std::thread::spawn(move || {
+        let mut reader = Reader::new(settings);
+        for read in asked {
+            let answer = reader.read(&read);
+            if tell.send((read, answer)).is_err() {
+                return;
+            }
+        }
+    });
+    with_console(Crossterm, || run(&mut app, &ask, &told))
+        .and_then(|ran| ran)
+        .map_err(|e| format!("the terminal: {e}"))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Draw `app`, give it each key and each answer, and send each read that it asks for to `ask`.
+fn run(app: &mut App, ask: &Sender<Read>, told: &Receiver<(Read, Answer)>) -> io::Result<()> {
+    let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    while !app.quit() {
+        for read in app.take_wanted() {
+            // the thread of the reads ends only when this loop drops its sender
+            let _ = ask.send(read);
+        }
+        terminal.draw(|frame| strata_tui::draw::frame(frame, app))?;
+        if event::poll(KEY_WAIT)?
+            && let Event::Key(key) = event::read()?
+            && key.kind == KeyEventKind::Press
+        {
+            app.key(key);
+        }
+        while let Ok((read, answer)) = told.try_recv() {
+            app.answer(read, answer);
+        }
+    }
+    Ok(())
+}
