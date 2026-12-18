@@ -1335,8 +1335,8 @@ field, a value, an input, or an option is in the sections above.
   that implements the trait must implement it. `ops::pack_consumers`,
   `ops::PackConsumersReport`, `ops::PinningProfile`, `ops::ConsumedPack`, and
   `ops::PACK_CONSUMERS_SCHEMA` are new.
-- **`render::move_lines` is new.** It gives the lines of the move of a pin of
-  `behind`: the bump, the checks of strata, and the answer of Palette.
+- **`render::move_lines` is new.** It gives the bump of a pin of `behind`, the
+  checks of strata, and the answer of Palette.
 
 ## Release 0.42.0: changes that need action
 
