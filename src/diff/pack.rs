@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use super::leaf::{Leaf, Op, leaf_diff};
 use super::renumber;
+use super::version_defaults::VersionDefaults;
 use super::{Diff, zip_by_key};
 use crate::closed_set::legend::Described;
 use crate::closed_set::{ClosedSet, Open, impl_closed_set};
@@ -476,6 +477,11 @@ pub struct ValuesDiff {
     /// the values, as `--full` prints it. The text holds the mask that Palette writes over a secret.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unified: Option<String>,
+    /// For a pack whose version moves, and whose values changed: whether strata read the default
+    /// values of the two versions. Each leaf of `diff` that came with the new version then has
+    /// `fromNewVersion`. Absent for each other pack, and for a manifest pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_defaults: Option<VersionDefaults>,
 }
 
 /// One manifest across the two sides.
@@ -556,6 +562,7 @@ pub(super) fn values_diff(x: &Pack, y: &Pack) -> ValuesDiff {
         removed_count: count(Op::Removed),
         diff,
         unified: None,
+        version_defaults: None,
     }
 }
 

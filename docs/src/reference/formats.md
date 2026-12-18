@@ -40,6 +40,9 @@ does change it.
   ends with `(from a variable)`. An example is
   `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`. The
   cluster gives the value of the variable, so the report cannot give it.
+- When the version of a pack moves, the line of its values counts the values
+  that came with the new version. See
+  [The values that came with the new version](./impact.md#the-values-that-came-with-the-new-version).
 - Strata cuts a root to its first twelve characters. It cuts the hash of an
   upstream digest the same way, and keeps the name of the algorithm:
   `sha256:ff3df77ebc9c`. The markdown comment cuts them the same way, and the

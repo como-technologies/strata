@@ -4,7 +4,8 @@
 //! `consumers`, `list`, `packs`, and `report`. `holder` makes the record of a cluster, an edge
 //! host, or a cluster group. `sides` gives the project of each side of `compare` and
 //! `same-release`. `scope` gives the client of each project that an operation reads, and
-//! `in_project` reads a ref that names its project.
+//! `in_project` reads a ref that names its project. `version_defaults` reads the default values of
+//! the versions of a pack for `compare` and `verify`.
 
 use crate::error::Error;
 use crate::reference::Ref;
@@ -29,6 +30,7 @@ mod source;
 mod unread_project;
 mod validate;
 mod verify;
+mod version_defaults;
 
 pub use behind::*;
 pub use compare::*;
@@ -49,6 +51,7 @@ pub use source::*;
 pub use unread_project::UnreadProject;
 pub use validate::*;
 pub use verify::*;
+pub use version_defaults::read_version_defaults;
 
 // the command line writes each record through this public path, and names the records of its
 // arguments through the other two

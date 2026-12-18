@@ -182,16 +182,20 @@ facts:
         - packValues[].packUid
         - packValues[].schema[].name
         - packValues[].schema[].format
-    stand_in: []
+        - packValues[].values
+    stand_in:
+      - v1/packs/{uid}
     live: []
-    unchecked: No live run reads the pack of a draft. The page lists the mask of a draft under what no run covers.
+    unchecked: No live run reads the pack of a draft. The page lists the mask of a draft under what no run covers. The code of Palette shows the default values of a pack version; no live run shows them yet.
     pages:
       - reference/palette-api.md#a-profile-version
       - internals/palette/profiles.md#secrets-in-the-values
+      - reference/impact.md#the-values-that-came-with-the-new-version
     code:
       - src/api/palette/listings.rs
       - src/api/palette/profiles.rs
       - src/api/mask.rs
+      - src/ops/version_defaults.rs
 
   - id: profile-manifest
     kind: request

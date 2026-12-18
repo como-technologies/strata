@@ -161,13 +161,15 @@ pub(super) const FIELDS_GROUP: &str = "64fd000000000000000000b1";
 pub(super) const FIELDS_APP_PROFILE: &str = "64fd000000000000000000c1";
 pub(super) const FIELDS_PROFILE: &str = "64fd000000000000000000d1";
 // the chapter fields: the container registry of the app tier, two OCI registries, and two pack
-// registries. Then a pack version that Spectro Cloud marks disabled, and two audit entries
+// registries. Then a pack version that Spectro Cloud marks disabled, a pack version with a password
+// field in its schema, and two audit entries
 pub(super) const FIELDS_CONTAINER_REGISTRY: &str = "64fd000000000000000000e1";
 pub(super) const FIELDS_OCI_PACKS: &str = "64fd000000000000000000e2";
 pub(super) const FIELDS_OCI_CHARTS: &str = "64fd000000000000000000e3";
 pub(super) const FIELDS_PACKS_SYNCED: &str = "64fd000000000000000000e4";
 pub(super) const FIELDS_PACKS_STOPPED: &str = "64fd000000000000000000e5";
 pub(super) const FIELDS_DISABLED_PACK: &str = "64fd000000000000000000f1";
+pub(super) const FIELDS_PASSWORD_PACK: &str = "64fd000000000000000000f2";
 pub(super) const FIELDS_AUDIT_OF_A_SERVICE: &str = "64fd00000000000000000101";
 pub(super) const FIELDS_AUDIT_WITH_A_NOTE: &str = "64fd00000000000000000102";
 

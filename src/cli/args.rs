@@ -284,7 +284,7 @@ pub(crate) struct CompareArgs {
     /// cluster:<cluster>/<profile> does. Beside a cluster group, it holds the profiles of the group
     pub(crate) b: String,
     /// Also print the unified diffs of the values and the manifests, and print each long value
-    /// whole
+    /// whole. Mark each value that came with the new version of its pack
     #[arg(long)]
     pub(crate) full: bool,
     /// With --full: omit from the unified diffs each line that is only a comment or only blanks
@@ -442,7 +442,7 @@ pub(crate) struct VerifyArgs {
     #[arg(long)]
     pub(crate) allow_no_digest: bool,
     /// Also give the unified diffs of the values and of each manifest of a drifted record, and give
-    /// each long value whole
+    /// each long value whole. Mark each value that came with the new version of its pack
     #[arg(long)]
     pub(crate) full: bool,
     #[command(flatten)]

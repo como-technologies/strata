@@ -37,7 +37,9 @@ the values the registry ships changed. A new version is a new build, so it sets
 no `UPSTREAM`: that flag is for other content under the same version. `IMAGES` says that the image list of the values changed: the `image`
 lines name each image that was added, removed, or moved to another tag, by its
 repository, and the `images` line under `root` counts them. The lines under the
-values name each changed key. Exit `1`: the versions differ.
+values name each changed key. A pack record holds the default values of its
+version, so the line of the values counts each changed value as a value that
+came with the new version. Exit `1`: the versions differ.
 
 ```text
 {{#include ../output/pack-compare-images.txt}}
@@ -182,6 +184,11 @@ profile, and no cluster makes this move, so the report gives no impact. A value
 of the profile that reads a profile variable ends with `(from a variable)`.
 `--full --no-comments` gives the text of the change with no line of comments:
 see [See the full diff](../commands/compare/versions.md#see-the-full-diff).
+
+Beside a pack version of an older version, the line of the values counts the
+values that came with the new version, and `--full` marks each one. A value
+with no mark is a value that the profile sets: see
+[The values that came with the new version](../reference/impact.md#the-values-that-came-with-the-new-version).
 
 ## What a pack record does not carry
 

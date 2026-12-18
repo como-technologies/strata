@@ -492,6 +492,10 @@ A comparison of two sides, `a` and `b`.
   - `values`: `changed`, `parseable`, `changedCount`, `addedCount`,
     `removedCount`, and `diff[]`. `unified`, only with `--full` and when
     `changed` is `true`: see [The field unified](#the-field-unified).
+    `versionDefaults`, only when the version of the pack moves and its values
+    changed: `read`, `no-connection`, or `not-served`. `fromNewVersion` of an
+    entry of `diff[]`, only when true: the value came with the new version. See
+    [The values that came with the new version](./impact.md#the-values-that-came-with-the-new-version).
   - `manifests[]`: `op`, `name`, `hashA`, and `hashB`. `unified`, only with
     `--full`.
   - `images` and `charts`, only when true: the `IMAGES` and `CHARTS` flags.

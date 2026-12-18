@@ -31,6 +31,7 @@ pub(crate) mod renumber;
 pub(crate) mod unified;
 mod variables;
 mod verify;
+mod version_defaults;
 
 pub use cluster::{
     ClusterValueChange, ClusterVariablesDiff, OverwrittenProfile, RunningBehind, Side, TierDiff,
@@ -50,6 +51,7 @@ pub use verify::{
     AuditEntry, AuditResource, ClusterProfileOverwritten, InvalidPack, RegistrySync, SyncRecovery,
     Verify, VerifyStatus,
 };
+pub use version_defaults::VersionDefaults;
 
 /// Schema id written into every diff document.
 pub const DIFF_SCHEMA: &str = "strata-diff/1";

@@ -14,7 +14,7 @@ images     8 images, no charts changed in 1 pack
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-controller-manager: v1.35.3 -> v1.36.2
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-proxy: v1.35.3 -> v1.36.2
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-scheduler: v1.35.3 -> v1.36.2
-      values: 9 changed, 2 added, 0 removed
+      values: 9 changed, 2 added, 0 removed (11 from the new version)
         ~ kubeadmconfig.dns.imageTag: "v1.13.1" -> "v1.14.2"
         ~ kubeadmconfig.etcd.local.imageTag: "3.6.6-0" -> "3.6.8-0"
         ~ kubeadmconfig.files[2].content: "apiVersion: apiserver.config.k8s.io/v1\nkind: AdmissionConfiguration\nplugins:\n- name: PodSecurity… (649 chars, see --full) -> "apiVersion: apiserver.config.k8s.io/v1\nkind: AdmissionConfiguration\nplugins:\n- name: PodSecurity… (649 chars, see --full)

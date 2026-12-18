@@ -531,8 +531,10 @@ fn markdown_report_has_table_and_details() {
             .contains("| | layer | pack | version | change | impact |")
     );
     assert!(r.out.contains("| `~` | k8s | `kubernetes` | 1.29.4 → 1.30.2 | IDENTITY AUTHORED | node repave (Kubernetes version change) |"));
+    // two record files connect to nothing, so the report reads no default values
     assert!(r.out.contains(
-        "<details><summary><code>kubernetes</code> values: 3 changed, 1 added, 0 removed</summary>"
+        "<details><summary><code>kubernetes</code> values: 3 changed, 1 added, 0 removed \
+         (default values not read: no connection to Palette)</summary>"
     ));
     assert!(
         r.out

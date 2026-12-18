@@ -36,13 +36,19 @@ pub(super) fn is_password_format(format: &str) -> bool {
     })
 }
 
-/// The names of the secret fields of the pack `uid`, from the answer of `GET /v1/packs/{uid}`. They
-/// are each `packValues[].schema[]` of that pack whose format is a password.
-pub(crate) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
+/// Each entry of `packValues` of `pack`, the answer of `GET /v1/packs/{uid}`, that names the pack
+/// `uid`.
+pub(crate) fn entries_of<'a>(pack: &'a Value, uid: &'a str) -> impl Iterator<Item = &'a Value> {
     arr(pack, "/packValues")
         .iter()
         // an entry of `packValues` names its pack as a pack of a template does
-        .filter(|v| str_at(v, PackForm::Template.uid_at()) == uid)
+        .filter(move |v| str_at(v, PackForm::Template.uid_at()) == uid)
+}
+
+/// The names of the secret fields of the pack `uid`, from the answer of `GET /v1/packs/{uid}`. They
+/// are each `packValues[].schema[]` of that pack whose format is a password.
+pub(crate) fn password_fields(pack: &Value, uid: &str) -> Vec<String> {
+    entries_of(pack, uid)
         .flat_map(|v| arr(v, "/schema"))
         .filter(|s| is_password_format(str_at(s, "/format")))
         .filter_map(|s| opt_text(s, "/name"))

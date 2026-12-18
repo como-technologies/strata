@@ -1,4 +1,4 @@
-# Palette API requests
+ `compare` and `verify` read it again for the two versions of each pack whose version moves and whose values changed. It gives `packValues[].values`, the default values of the version: see [The values that came with the new version](./impact.md#the-values-that-came-with-the-new-version). |# Palette API requests
 
 Strata reads. Most requests are `GET` requests. Ten are `POST` requests. Four
 are searches that Palette takes as a `POST`. With the other six,

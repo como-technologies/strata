@@ -249,6 +249,11 @@ pub(crate) fn pack_listing(name: &str) -> String {
     file_route(&common_palette::pack_listing_route(name))
 }
 
+/// The pack version `uid`, `GET /v1/packs/{uid}`: its default values and their schema.
+pub(crate) fn pack_version_route(uid: &str) -> String {
+    file_route(&common_palette::pack_route(uid))
+}
+
 /// The pack `name` in the registry `registry`, `GET /v1/packs/{name}/registries/{registry}`.
 pub(super) fn pack_entity_route(name: &str, registry: &str) -> String {
     file_route(&common_palette::pack_entity_route(name, registry))

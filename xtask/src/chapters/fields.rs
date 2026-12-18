@@ -11,6 +11,7 @@
 //! Each value is one that Palette can give.
 
 use serde_json::json;
+use strata::api::MASKED;
 use strata::closed_set::ClosedSet;
 use strata::json::set_at;
 use strata::model::cluster_state::ClusterState;
@@ -21,14 +22,15 @@ use strata::model::scope::ProfileScope;
 use super::ids::{
     DEV, FIELDS_ACCOUNT, FIELDS_APP_PROFILE, FIELDS_AUDIT_OF_A_SERVICE, FIELDS_AUDIT_WITH_A_NOTE,
     FIELDS_CLUSTER, FIELDS_CONTAINER_REGISTRY, FIELDS_DISABLED_PACK, FIELDS_GROUP,
-    FIELDS_OCI_CHARTS, FIELDS_OCI_PACKS, FIELDS_PACKS_STOPPED, FIELDS_PACKS_SYNCED, FIELDS_PROFILE,
+    FIELDS_OCI_CHARTS, FIELDS_OCI_PACKS, FIELDS_PACKS_STOPPED, FIELDS_PACKS_SYNCED,
+    FIELDS_PASSWORD_PACK, FIELDS_PROFILE,
 };
 use crate::book::Runner;
 use crate::common_palette::pack_listing_answer;
 use crate::tenant::{
     AUDITS, CLUSTER_LISTING, RegistrySync, app_profile_route, app_tier_manifest_route,
-    app_tiers_route, group_route, pack_listing, profile_route, registry_summary_route,
-    registry_sync, variables_route,
+    app_tiers_route, group_route, pack_listing, pack_version_route, profile_route,
+    registry_summary_route, registry_sync, variables_route,
 };
 
 /// Build the documents of the chapter.
@@ -176,6 +178,14 @@ fn registries_and_packs(r: &mut Runner) {
         &pack_listing("gloo"),
         &pack_listing_answer(json!([{"metadata": {"uid": FIELDS_DISABLED_PACK},
             "spec": {"name": "gloo", "version": "1.2.18", "annotations": {"disabled": "true"}}}])),
+    );
+    // Palette writes the mask over the default of a value whose schema format is a password
+    r.answer(
+        DEV,
+        &pack_version_route(FIELDS_PASSWORD_PACK),
+        &json!({"name": "grafana", "packValues": [{"packUid": FIELDS_PASSWORD_PACK,
+            "values": format!("adminPassword: {MASKED}\n"),
+            "schema": [{"name": "adminPassword", "format": "${password}"}]}]}),
     );
 }
 

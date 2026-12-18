@@ -28,7 +28,7 @@ upstream digest: `sha256:d7aee32a7be4` -> `sha256:2df05daa4eb4` (packRef.digest)
 
 </details>
 
-<details><summary><code>kubernetes</code> values: 9 changed, 2 added, 0 removed</summary>
+<details><summary><code>kubernetes</code> values: 9 changed, 2 added, 0 removed (default values not read: no connection to Palette)</summary>
 
 upstream digest: `sha256:ff3df77ebc9c` -> `sha256:c4f7f20f40c7` (packRef.digest)
 
@@ -67,7 +67,7 @@ upstream digest: `sha256:ff3df77ebc9c` -> `sha256:c4f7f20f40c7` (packRef.digest)
 
 </details>
 
-<details><summary><code>cni-cilium-oss</code> values: 46 changed, 48 added, 18 removed</summary>
+<details><summary><code>cni-cilium-oss</code> values: 46 changed, 48 added, 18 removed (default values not read: no connection to Palette)</summary>
 
 upstream digest: `sha256:3d8661bc3a7e` -> `sha256:917d9de9a696` (packRef.digest)
 
@@ -250,7 +250,7 @@ upstream digest: `sha256:3d8661bc3a7e` -> `sha256:917d9de9a696` (packRef.digest)
 
 </details>
 
-<details><summary><code>csi-aws-ebs</code> values: 25 changed, 0 added, 0 removed</summary>
+<details><summary><code>csi-aws-ebs</code> values: 25 changed, 0 added, 0 removed (default values not read: no connection to Palette)</summary>
 
 upstream digest: `sha256:4a1cb27d13a6` -> `sha256:bd09e8b4187b` (packRef.digest)
 

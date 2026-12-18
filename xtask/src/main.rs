@@ -86,10 +86,10 @@ mod code_span;
 // The listings and the searches are `PROJECT_LISTING`, `PROFILE_LISTING`, `APP_PROFILE_LISTING`,
 // `CLUSTER_LISTING`, `REGISTRY_LISTING`, `TAG_FILTER_LISTING`, `GROUP_LISTING`, `PROFILE_SEARCH`,
 // `CLUSTER_SEARCH`, `EDGE_HOST_SEARCH`, and `APP_DEPLOYMENT_LISTING`. The routes of a pack are
-// `pack_listing_route`, `pack_entity_route`, `pack_states_route`, and `registry_summary_route`. The
-// validate route of a create is `create_validate_route`, and the property route of a cloud is
-// `cloud_properties_validate_route`. The chapter `preflight` serves the cloud account of a create
-// at `cloud_account_route`.
+// `pack_listing_route`, `pack_entity_route`, `pack_states_route`, `pack_route`, and
+// `registry_summary_route`. The validate route of a create is `create_validate_route`, and the
+// property route of a cloud is `cloud_properties_validate_route`. The chapter `preflight` serves
+// the cloud account of a create at `cloud_account_route`.
 //
 // The test of the stand-in uses `aws_validate_route`. The chapter `loop` gives the answer of a
 // body with no fault with `no_create_results`. The test of the repave route of the stand-in

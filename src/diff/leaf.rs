@@ -59,6 +59,11 @@ pub struct Leaf {
     /// Value in B, absent for removals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new: Option<Value>,
+    /// True when the leaf is a value of a pack that came with its new version. The default values
+    /// of the two versions differ at the path in the same way: see
+    /// [`VersionDefaults`](super::VersionDefaults).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_new_version: bool,
 }
 
 /// One step of the path of a leaf. JSON writes a key as text, an index as an integer, and a named
@@ -195,6 +200,7 @@ fn leaf(op: Op, segments: Vec<Segment>, old: Option<&Value>, new: Option<&Value>
         segments,
         old: old.cloned(),
         new: new.cloned(),
+        from_new_version: false,
     }
 }
 

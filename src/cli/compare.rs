@@ -20,14 +20,10 @@ pub(crate) fn cmd_compare(a: &CompareArgs) -> Result<ExitCode> {
         Side::A => ra.project(),
         Side::B => rb.project(),
     };
-    let (sa, sb) = ops::snapshot_pair(
-        &ra,
-        &rb,
-        |side| connect_for(progress, named(side), sides.of(side)),
-        &now,
-        &progress,
-    )?;
+    let connect_side = |side| connect_for(progress, named(side), sides.of(side));
+    let (sa, sb) = ops::snapshot_pair(&ra, &rb, connect_side, &now, &progress)?;
     let mut d = ops::compare(&sa, &sb, &now);
+    ops::read_version_defaults(&mut d, &ra, &rb, connect_side, &progress)?;
     if a.repave || a.validate {
         // the cluster side names its project; the questions go to that project, and to the
         // project of the side for a record that names none

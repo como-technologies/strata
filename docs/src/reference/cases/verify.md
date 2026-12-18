@@ -50,7 +50,10 @@ request for each. See [A version bump overwrites a version](../../use-cases/over
 ## The diff of a drift
 
 `--full` adds the unified diff of the values and of each changed manifest, as
-`compare --full` does. The drift of
+`compare --full` does. It also marks each value that came with the new version
+of its pack: see
+[The values that came with the new version](../impact.md#the-values-that-came-with-the-new-version).
+The drift of
 [A record that drifted](../../commands/verify.md#a-record-that-drifted) changed
 one value.
 

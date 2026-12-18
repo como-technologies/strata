@@ -27,6 +27,7 @@ A value of the CSI pack changed, and the impact `cluster-wide` says that each no
 | A long value | The report cuts it, except with `--full`. The JSON document always holds it whole. [Report formats](../../reference/formats.md#the-terminal-report) gives the length. |
 | `--no-comments` | It omits each line that is only a comment or only blanks. |
 | `--json` | `--full` puts the text in the field `unified`: see [The field unified](../../reference/documents.md#the-field-unified). |
+| A value that came with the new version of its pack | `--full` marks it with `(from the new version)`. See [The values that came with the new version](../../reference/impact.md#the-values-that-came-with-the-new-version). |
 
 ## The images and the charts of a pack
 

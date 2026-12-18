@@ -13,7 +13,7 @@ use crate::common_palette::pack_listing_answer;
 use super::Tenant;
 use super::routes::{
     REGISTRY_LISTING, manifests_route, pack_entity_route, pack_listing, pack_states_file,
-    profile_route, registry_summary_route, variables_route,
+    pack_version_route, profile_route, registry_summary_route, variables_route,
 };
 
 /// The uid of the Public Repo pack registry, as Palette gives it.
@@ -269,16 +269,7 @@ impl Tenant {
                     "status": {"sync": registry_sync(sync)}}]}),
             );
         }
-        let packs = self.repo.join("examples/packs");
-        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&packs)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        dirs.sort();
-        for dir in dirs {
+        for dir in self.example_packs() {
             let name = dir.file_name().unwrap().to_string_lossy().into_owned();
             let summaries: Value = read_json(&dir.join("_summaries.json"));
             let mut listing = pack_listing_answer(summaries);
@@ -306,6 +297,51 @@ impl Tenant {
                 );
             }
             self.write(project, &pack_listing(&name), &listing);
+        }
+    }
+
+    /// The directory of each pack of `examples/packs/`, in the order of the names.
+    fn example_packs(&self) -> Vec<PathBuf> {
+        let packs = self.repo.join("examples/packs");
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&packs)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        dirs
+    }
+
+    /// Each version of a pack of `examples/packs/` that has default values, as
+    /// `GET /v1/packs/{uid}` gives it in `project`. A registry serves a pack, so each project can
+    /// read each version.
+    ///
+    /// The answer is the pack of the tags route with the entry of `packValues` of the version
+    /// alone, and the tags that name the version. A version that the examples do not hold has no
+    /// answer, as Palette answers 404 for a pack version that it does not have.
+    pub(super) fn pack_versions(&self, project: &str) {
+        for dir in self.example_packs() {
+            let entity = read_json(&dir.join("_entity.json"));
+            let of = |list: &str, uid: &Value| -> Vec<Value> {
+                entity[list]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|v| v["packUid"] == *uid)
+                    .cloned()
+                    .collect()
+            };
+            for entry in entity["packValues"].as_array().into_iter().flatten() {
+                let Some(uid) = entry["packUid"].as_str() else {
+                    continue;
+                };
+                let mut answer = entity.clone();
+                answer["packValues"] = json!(of("packValues", &entry["packUid"]));
+                answer["tags"] = json!(of("tags", &entry["packUid"]));
+                self.write(project, &pack_version_route(uid), &answer);
+            }
         }
     }
 
