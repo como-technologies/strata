@@ -18,7 +18,7 @@ use strata::error::unread_reason;
 use strata::ops::VERIFY_SUMMARY_SCHEMA;
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
-use strata_tui::app::{App, Header, KEYS, View};
+use strata_tui::app::{App, Header, KEYS, READING_AGAIN, View};
 use strata_tui::draw::{self, lines_of};
 use strata_tui::failure::Failure;
 use strata_tui::read::{Document, Read, Settings};
@@ -331,8 +331,14 @@ fn r_reads_the_table_or_the_row_again() {
     app.take_wanted();
     press(&mut app, &[KeyCode::Char('r')]);
     assert_eq!(app.take_wanted().len(), 3, "the three reads of the row");
-    assert_eq!(app.status(), "reading again");
-    let _ = dir;
+    assert_eq!(app.status(), READING_AGAIN);
+    let who = Read::Who(path(dir.path(), "dev.json"));
+    app.answer(who, Ok(summary(Vec::new())));
+    assert_eq!(
+        app.status(),
+        "",
+        "an answer that works clears the status of r"
+    );
 }
 
 #[test]

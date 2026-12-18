@@ -31,6 +31,9 @@ pub const KEYS: [(&str, &str); 10] = [
     ("q, Ctrl-C", "end the UI"),
 ];
 
+/// The status line after `r`, until an answer comes.
+pub const READING_AGAIN: &str = "reading again";
+
 /// What the header says about the key, from the reads of the session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyState {
@@ -234,6 +237,9 @@ impl App {
         let held = match answer.and_then(|documents| typed(&read, documents)) {
             Ok(got) => {
                 self.note_reads(&got.typed);
+                if self.status == READING_AGAIN {
+                    self.status.clear();
+                }
                 Held::Got(got)
             }
             Err(failure) => {
@@ -410,7 +416,6 @@ impl App {
     fn read_again(&mut self) {
         match self.view.clone() {
             View::Table(_) => {
-                self.answers.remove(&Read::Records);
                 self.ask(Read::Records);
             }
             View::Row(path) => {
@@ -419,7 +424,7 @@ impl App {
                 }
             }
         }
-        self.status = "reading again".to_string();
+        self.status = READING_AGAIN.to_string();
     }
 
     /// True after a key that ends the UI.

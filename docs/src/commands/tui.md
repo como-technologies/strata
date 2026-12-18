@@ -72,8 +72,8 @@ message, or the keys.
 ## The reads
 
 A read of Palette runs off the thread of the UI. The row shows `reading` until
-the answer comes, and the keys work in the meantime. The UI keeps each answer,
-so a move back and forth reads Palette one time. `r` reads it again.
+the answer comes, and the keys work while the read runs. The UI keeps each
+answer, so a move back and forth reads Palette one time. `r` reads it again.
 
 A read that fails shows the error code of Palette on the row and on the status
 line, such as `HTTP 403: AccessDenied`. The screen stays. The UI gives the
@@ -99,7 +99,7 @@ of the run.
 | Exit | Meaning |
 | --- | --- |
 | `0` | The UI ended with `q`. With `--print`, each read worked. |
-| `2` | A read of `--print` failed, and standard error names it. Or no terminal and no `--print`. |
+| `2` | A read of `--print` failed, and standard error names it. Or the UI has no terminal, and the command has no `--print`. |
 
 `strata` with no arguments on a terminal, and no `strata-tui` beside it, prints
 the usage and one line that says how to install it. Then it exits `2`. See
