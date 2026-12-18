@@ -1,0 +1,48 @@
+$ strata compare 'pack:Public Repo/csi-aws-ebs@1.63.1' aws-stack@1.1.2
+'pack:Public Repo/csi-aws-ebs@1.63.1' (uid 6a75f441d410c3b5762fed2d)  ->  aws-stack@1.1.2 (uid 64e0000000000000000000d4)
+root       1f5606695c61 -> a30ebc12de43   CHANGED
+note       side A is a pack version, so side B and its root hold only the pack csi-aws-ebs and the variables that its values use. No cluster makes this move, so no impact shows
+images     8 images, 1 chart changed in 1 pack
+consumers  aws-stack@1.1.2 has no consumers
+
+  variables unchanged
+
+  1 pack: 1 changed, 0 added, 0 removed, 0 unchanged
+~ [csi  ] csi-aws-ebs                1.63.1 -> 1.65.0   IDENTITY AUTHORED IMAGES CHARTS
+      upstream digest: sha256:4a1cb27d13a6 -> sha256:bd09e8b4187b (packRef.digest)
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/aws-ebs-csi-driver: v1.63.1 -> v1.65.0
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/external-attacher: v4.12.0-eksbuild.4 -> v4.12.0-eksbuild.6
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/external-provisioner: v6.3.0-eksbuild.3 -> v6.3.0-eksbuild.5
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/external-resizer: v2.2.1-eksbuild.2 -> v2.2.1-eksbuild.4
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/external-snapshotter/csi-snapshotter: v8.6.0-eksbuild.4 -> v8.6.0-eksbuild.6
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/livenessprobe: v2.19.0-eksbuild.4 -> v2.19.0-eksbuild.6
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/node-driver-registrar: v2.17.0-eksbuild.4 -> v2.17.0-eksbuild.6
+      ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/volume-modifier-for-k8s: v0.9.5-eksbuild.4 -> v0.9.5-eksbuild.6
+      ~ chart aws-ebs-csi-driver: 2.63.1 -> 2.65.0
+      values: 26 changed, 0 added, 0 removed (25 from the new version)
+        ~ charts.aws-ebs-csi-driver.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/aws-ebs-csi-driver" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/aws-ebs-csi-driver"
+        ~ charts.aws-ebs-csi-driver.image.tag: "v1.63.1" -> "v1.65.0"
+        ~ charts.aws-ebs-csi-driver.sidecars.attacher.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-attacher" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-attacher"
+        ~ charts.aws-ebs-csi-driver.sidecars.attacher.image.tag: "v4.12.0-eksbuild.4" -> "v4.12.0-eksbuild.6"
+        ~ charts.aws-ebs-csi-driver.sidecars.livenessProbe.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/livenessprobe" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/livenessprobe"
+        ~ charts.aws-ebs-csi-driver.sidecars.livenessProbe.image.tag: "v2.19.0-eksbuild.4" -> "v2.19.0-eksbuild.6"
+        ~ charts.aws-ebs-csi-driver.sidecars.nodeDriverRegistrar.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/node-driver-registrar" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/node-driver-registrar"
+        ~ charts.aws-ebs-csi-driver.sidecars.nodeDriverRegistrar.image.tag: "v2.17.0-eksbuild.4" -> "v2.17.0-eksbuild.6"
+        ~ charts.aws-ebs-csi-driver.sidecars.provisioner.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-provisioner" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-provisioner"
+        ~ charts.aws-ebs-csi-driver.sidecars.provisioner.image.tag: "v6.3.0-eksbuild.3" -> "v6.3.0-eksbuild.5"
+        ~ charts.aws-ebs-csi-driver.sidecars.resizer.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-resizer" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-resizer"
+        ~ charts.aws-ebs-csi-driver.sidecars.resizer.image.tag: "v2.2.1-eksbuild.2" -> "v2.2.1-eksbuild.4"
+        ~ charts.aws-ebs-csi-driver.sidecars.snapshotter.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-snapshotter/csi-snapshotter" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-snapshotter/csi-snapshotter"
+        ~ charts.aws-ebs-csi-driver.sidecars.snapshotter.image.tag: "v8.6.0-eksbuild.4" -> "v8.6.0-eksbuild.6"
+        ~ charts.aws-ebs-csi-driver.sidecars.volumemodifier.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/volume-modifier-for-k8s" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/volume-modifier-for-k8s"
+        ~ charts.aws-ebs-csi-driver.sidecars.volumemodifier.image.tag: "v0.9.5-eksbuild.4" -> "v0.9.5-eksbuild.6"
+        ~ charts.aws-ebs-csi-driver.storageClasses[name=spectro-storage-class].reclaimPolicy: "Delete" -> "Retain"
+        ~ pack.content.charts[name=aws-ebs-csi-driver].version: "2.63.1" -> "2.65.0"
+        ~ pack.content.images[0].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/aws-ebs-csi-driver:v1.63.1" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/aws-ebs-csi-driver:v1.65.0"
+        ~ pack.content.images[1].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-provisioner:v6.3.0-eksbuild.3" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-provisioner:v6.3.0-eksbuild.5"
+        ~ pack.content.images[2].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-attacher:v4.12.0-eksbuild.4" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-attacher:v4.12.0-eksbuild.6"
+        ~ pack.content.images[3].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-resizer:v2.2.1-eksbuild.2" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-resizer:v2.2.1-eksbuild.4"
+        ~ pack.content.images[4].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/livenessprobe:v2.19.0-eksbuild.4" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/livenessprobe:v2.19.0-eksbuild.6"
+        ~ pack.content.images[5].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/node-driver-registrar:v2.17.0-eksbuild.4" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/node-driver-registrar:v2.17.0-eksbuild.6"
+        ~ pack.content.images[6].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-snapshotter/csi-snapshotter:v8.6.0-eksbuild.4" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-snapshotter/csi-snapshotter:v8.6.0-eksbuild.6"
+        ~ pack.content.images[7].image: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/volume-modifier-for-k8s:v0.9.5-eksbuild.4" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/volume-modifier-for-k8s:v0.9.5-eksbuild.6"

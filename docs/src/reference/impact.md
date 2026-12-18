@@ -24,7 +24,7 @@ pack. See [The hashes and the root](../internals/hashes.md).
 | --- | --- | --- |
 | `IDENTITY` | the type, tag, version, pack uid, or registry uid of the pack changes | The release points at another pack build. The name and the layer are the key of the pack, so a change to either gives an `ADDED` line and a `REMOVED` line. A renamed tag of the same build prints `tag <a> -> <b>` in place of the flag. A pack uid that Palette mints prints `uid minted by Palette`. A floating tag that names another version now shows first in the version, such as `1.65.x: 1.65.0 -> 1.65.1`. |
 | `UPSTREAM` | the digest on the pack reference changes, and the version is the same | The content of the pack changed under the same version. A push again does this: see [A pack version pushed again](../internals/palette/packs.md#a-pack-version-pushed-again). A new version is a new build with a new digest, so it gives `IDENTITY` and no `UPSTREAM`. A floating tag that moved names a new version too: see [Tag names](../internals/palette/packs.md#tag-names). The line `upstream digest` shows each new digest. A pack whose `upstreamSource` is `none` never shows this flag. |
-| `AUTHORED` | the values, the attached manifests, or the params change | The settings of the pack in the profile changed. A person does this, and so does a new version that brings new values. |
+| `AUTHORED` | the values, the attached manifests, or the params change | The settings of the pack in the profile changed. A person does this, and so does a new version that brings new values: see [The values that came with the new version](#the-values-that-came-with-the-new-version). |
 | `IMAGES` | the image list that the values declare, `pack.content.images`, changes | An image was added, removed, or moved to another tag. It comes with `AUTHORED`: it says which part of the values moved, and a gate that reads `AUTHORED` still sees it. |
 | `CHARTS` | the chart list that the values declare, `pack.content.charts`, changes | A chart was added, removed, or moved to another version. It comes with `AUTHORED`, as `IMAGES` does. |
 
@@ -64,6 +64,53 @@ that moved:
 | `~ image <repository>: <old tag> -> <new tag>`, `+ image ...`, `- image ...` | An image of `pack.content.images` moved, was added, or was removed. |
 | `~ chart <name>: <old> -> <new>`, `+ chart ...`, `- chart ...` | A chart of `pack.content.charts` moved, was added, or was removed. |
 | `~ param <name>: <old> -> <new>`, `+ param ...`, `- param ...` | A param moved, was added, or was removed. It comes with `AUTHORED`. For an app tier, a param is a property of the tier. |
+
+## The values that came with the new version
+
+When the version of a pack moves, a value can change for two causes. A person
+changed the setting, or the new version brings another default value. A value
+came with the new version when its default changed in the registry between the
+two versions, and the record does not set it. So on each side, the value is the
+default value of the version of that side.
+
+`compare` and `verify` read the default values of the two versions from
+Palette. The line of the values then ends with the count of the values that
+came with the new version:
+
+```text
+{{#include ../output/pack-layer-version-count.txt}}
+```
+
+`--full` marks each such value with `(from the new version)`. A value with no
+mark is a value of a person, such as `reclaimPolicy` here. Its default is
+`Delete` in the two versions, and the profile sets `Retain`:
+
+```text
+{{#include ../output/pack-layer-version-marks.txt}}
+```
+
+**A record file connects to nothing.** When each side is a record file, strata
+does not read the default values, and the line says so:
+
+```text
+{{#include ../output/pack-layer-version-files-count.txt}}
+```
+
+When one side is a record file, strata reads the default values of the two
+versions through the connection of the other side. When Palette gives no
+default values for a version, the line ends with `(default values not read:
+Palette gives none for a version)`. A pack that Palette makes at the create has
+no pack uid, and Palette answers 404 for a pack version that it no longer has.
+A manifest pack comes from no registry, so its line has no count.
+
+`GET /v1/packs/{uid}` gives the default values of the pack version in
+`packValues[].values`. Palette writes `********` over each value whose schema
+format is `password`. The code of Palette shows it; no live run shows it yet.
+
+The JSON document gives `packs[].values.versionDefaults`: `read`,
+`no-connection`, or `not-served`. Each value that came with the new version has
+`fromNewVersion: true` in `packs[].values.diff[]`. The flags and the impact
+level do not change.
 
 ## A new machine image
 

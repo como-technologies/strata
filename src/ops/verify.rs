@@ -24,6 +24,7 @@ use crate::timestamp::{Rfc3339, Rfc3339OrEmpty};
 
 use self::who::add_who;
 use super::live::{LiveObject, known_kind, read_live};
+use super::version_defaults::add_version_defaults;
 use super::{connected, scope_of};
 
 mod who;
@@ -265,6 +266,7 @@ pub fn verify_with<A: PaletteApi>(
         ..Verify::new(unchanged, uid, recorded, &live, checked_at)
     };
     let mut diff = diff::compute(recorded, &live, checked_at, Some(verify));
+    add_version_defaults(&mut diff, Some(palette), progress)?;
     let values_changed = diff
         .cluster_variables
         .as_ref()

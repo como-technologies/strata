@@ -12,7 +12,7 @@ images     6 images, no charts changed in 1 pack
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-controller-manager: v1.35.3 -> v1.35.6
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-proxy: v1.35.3 -> v1.35.6
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-scheduler: v1.35.3 -> v1.35.6
-      values: 4 changed, 2 added, 0 removed
+      values: 4 changed, 2 added, 0 removed (6 from the new version)
         ~ pack.content.images[2].image: "us-docker.pkg.dev/palette-images/k8s/kube-apiserver:v1.35.3" -> "us-docker.pkg.dev/palette-images/k8s/kube-apiserver:v1.35.6"
         ~ pack.content.images[3].image: "us-docker.pkg.dev/palette-images/k8s/kube-controller-manager:v1.35.3" -> "us-docker.pkg.dev/palette-images/k8s/kube-controller-manager:v1.35.6"
         ~ pack.content.images[4].image: "us-docker.pkg.dev/palette-images/k8s/kube-proxy:v1.35.3" -> "us-docker.pkg.dev/palette-images/k8s/kube-proxy:v1.35.6"

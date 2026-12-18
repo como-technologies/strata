@@ -419,6 +419,13 @@ its digest moves. `summary.upstreamChanges` and the `flags` of a bump in `strata
 follow it. The hashes and the root do not change.
 [Release 0.42.0](#release-0420-changes-that-need-action) gives the action.
 
+After 0.41.0, `strata-diff/1` has the new field `packs[].values.versionDefaults`, with the
+values `read`, `no-connection`, and `not-served`. Each entry of `packs[].values.diff[]` has the
+new field `fromNewVersion`. Strata writes them only for a pack whose version moves and whose
+values changed, and the id stays. The `diff` of each drifted row of `strata-verify-summary/1`
+has them too. See
+[The values that came with the new version](./impact.md#the-values-that-came-with-the-new-version).
+
 Four values change after 0.27.0 with no new id. A new id breaks each reader of the document
 for a case that is rare. [Release 0.28.0](#release-0280-changes-that-need-action) gives the
 action for each one.
@@ -1274,12 +1281,34 @@ field, a value, an input, or an option is in the sections above.
   - An annotation `imageId` that names the file `.tar.gz` with no name now gives
     the `FAIL` of "unsupported image", as the build does. Before, it gave the
     `FAIL` of the form of the file.
+- **The values line of a pack whose version moves counts the values from the new
+  version,** such as `(25 from the new version)`. `compare`, `verify`, and the
+  markdown report print it at the end of the line. See
+  [The values that came with the new version](./impact.md#the-values-that-came-with-the-new-version).
+  - When strata does not read the default values, the line says why, such as
+    `(default values not read: no connection to Palette)`. Two record files
+    connect to nothing.
+  - With `--full`, each value that came with the new version ends with
+    `(from the new version)`.
+  - A script that reads the line of the values must skip the text in
+    parentheses.
+  - `compare` with a side that Palette answers, and `verify`, send
+    `GET /v1/packs/{uid}` for the two versions of each such pack. An error of
+    the read, apart from 404, stops the command, as an error of the read of the
+    schema of a pack does.
+  - The flags, the impact level, and the exit code do not change.
 
 ### For a user of the library of strata
 
 - **`diff::PackDiff::upstream` is `true` only when the version is the same.**
   For a move of the digest, compare `upstream` of the two sides, `a` and `b`.
   No signature changes.
+- **`diff::Leaf` has the new field `from_new_version`, and `diff::ValuesDiff`
+  the new field `version_defaults`.** A struct literal or a pattern with no `..`
+  must name them. `diff::VersionDefaults`, `diff::ValuesDiff::from_new_version`,
+  and `ops::read_version_defaults` are new. `ops::compare` reads nothing from
+  Palette, so it reads no default values: call `ops::read_version_defaults`
+  after it. `ops::verify` reads them.
 
 ## Release 0.41.0: changes that need action
 

@@ -2,21 +2,21 @@ $ strata preflight cluster.json --cloud aws --no-exec --json --quiet | jq '{summ
 {
   "summary": {
     "rules": 104,
-    "ran": 22,
+    "ran": 24,
     "counted": 0,
-    "passed": 19,
+    "passed": 21,
     "failed": 0,
     "probeFailed": 2,
     "warned": 1,
     "noted": 2,
-    "notRun": 10,
+    "notRun": 11,
     "notRunReasons": {
-      "--no-exec: the command did not run": 10
+      "--no-exec: the command did not run": 11
     },
     "notChecked": 24,
-    "skipped": 41,
+    "skipped": 38,
     "errors": 0,
-    "readiness": 0.59375,
+    "readiness": 0.6,
     "exitCode": 0,
     "verdict": "NOT COUNTED: no check counted on aws; 2 probes failed, not counted"
   },
@@ -69,12 +69,12 @@ $ strata preflight cluster.json --cloud aws --no-exec --json --quiet | jq '{summ
       "probeFailed": 0,
       "warned": 0,
       "notChecked": 1,
-      "readiness": 1.0
+      "readiness": 0.5
     },
     {
       "title": "Kubernetes version and engine",
-      "ran": 1,
-      "passed": 1,
+      "ran": 2,
+      "passed": 2,
       "failed": 0,
       "probeFailed": 0,
       "warned": 0,
@@ -93,13 +93,13 @@ $ strata preflight cluster.json --cloud aws --no-exec --json --quiet | jq '{summ
     },
     {
       "title": "Images and registries",
-      "ran": 6,
-      "passed": 5,
+      "ran": 7,
+      "passed": 6,
       "failed": 0,
       "probeFailed": 0,
       "warned": 1,
       "notChecked": 7,
-      "readiness": 0.8333333333333334
+      "readiness": 0.8571428571428571
     },
     {
       "title": "Profiles and packs",

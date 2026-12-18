@@ -684,6 +684,47 @@ fn pack_against_profile(r: &mut Runner) {
         "pack-layer-no-comments",
         diff,
     );
+    pack_layer_new_version(r);
+}
+
+/// A pack version against its layer in a profile at a newer version. The new version brings the
+/// most values, and a person changed one value of the profile.
+fn pack_layer_new_version(r: &mut Runner) {
+    r.step(
+        "pack-layer-version",
+        1,
+        false,
+        "strata compare 'pack:Public Repo/csi-aws-ebs@1.63.1' aws-stack@1.1.2",
+    );
+    // the page teaches the line of the pack and the line of its values
+    let count = r"^(~ \[| {6}values: )";
+    r.excerpt("pack-layer-version-count", "pack-layer-version", count);
+    r.step(
+        "pack-layer-version-full",
+        1,
+        false,
+        "strata compare 'pack:Public Repo/csi-aws-ebs@1.63.1' aws-stack@1.1.2 --full",
+    );
+    // one value that came with the new version, and the one value of a person
+    r.excerpt(
+        "pack-layer-version-marks",
+        "pack-layer-version-full",
+        r"^( {6}values: | {8}~ charts\.aws-ebs-csi-driver\.(image\.tag|storageClasses))",
+    );
+    // two record files connect to nothing, so strata reads no default values
+    r.quiet("strata snapshot 'pack:Public Repo/csi-aws-ebs@1.63.1' -o csi-aws-ebs.json");
+    r.quiet("strata snapshot aws-stack@1.1.2 -o aws-stack.json");
+    r.step(
+        "pack-layer-version-files",
+        1,
+        false,
+        "strata compare csi-aws-ebs.json aws-stack.json",
+    );
+    r.excerpt(
+        "pack-layer-version-files-count",
+        "pack-layer-version-files",
+        count,
+    );
 }
 
 /// The chapter `palette-latest`: a rebuild of the newest version of a pack.

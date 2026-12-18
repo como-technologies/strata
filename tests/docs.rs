@@ -257,26 +257,71 @@ fn the_preflight_crate_has_the_version_of_strata() {
     );
 }
 
-#[test]
-fn every_page_the_navigation_names_exists() {
+/// The pages that the navigation links to, in its order, each as a path from the book.
+fn navigation_pages() -> Vec<String> {
     let summary = read(&docs().join(SUMMARY_PAGE));
+    let mut pages = Vec::new();
     let mut rest = summary.as_str();
-    let mut checked = 0;
     while let Some(at) = rest.find("](./") {
-        rest = &rest[at + 2..];
+        rest = &rest[at + "](./".len()..];
         let Some(end) = rest.find(')') else { break };
-        let link = &rest[..end];
-        let page = docs().join(link.trim_start_matches("./"));
-        assert!(
-            page.is_file(),
-            "SUMMARY.md names {link}, which is not a file"
-        );
-        checked += 1;
+        pages.push(rest[..end].to_string());
+        rest = &rest[end..];
     }
     assert!(
-        checked > 40,
-        "only {checked} pages checked; the parsing broke"
+        pages.len() > 40,
+        "only {} pages in the navigation; the parsing broke",
+        pages.len()
     );
+    pages
+}
+
+#[test]
+fn every_page_the_navigation_names_exists() {
+    for page in navigation_pages() {
+        assert!(
+            docs().join(&page).is_file(),
+            "{SUMMARY_PAGE} names ./{page}, which is not a file"
+        );
+    }
+}
+
+/// True when the first line of `text` is a title: one `#`, a space, and a text.
+fn starts_with_a_title(text: &str) -> bool {
+    text.lines()
+        .next()
+        .and_then(|line| line.strip_prefix("# "))
+        .is_some_and(|title| !title.trim().is_empty())
+}
+
+#[test]
+fn a_page_starts_with_a_title_only_when_its_first_line_is_one_mark_a_space_and_a_text() {
+    assert!(starts_with_a_title(
+        "# Palette API requests\n\nStrata reads.\n"
+    ));
+    for text in [
+        " `compare` reads it. |# Palette API requests\n",
+        "Strata reads.\n# Palette API requests\n",
+        "## Palette API requests\n",
+        "#Palette API requests\n",
+        "# \n",
+        "",
+    ] {
+        assert!(!starts_with_a_title(text), "{text:?}");
+    }
+}
+
+/// Each page of the navigation starts with its title. A sentence for a row of [`PALETTE_API_PAGE`]
+/// went in front of its title, and the page showed no title. No check found it. No page has a
+/// reason to start in another way.
+#[test]
+fn each_page_of_the_navigation_starts_with_its_title() {
+    let faults: Vec<String> = navigation_pages()
+        .into_iter()
+        .filter(|page| !starts_with_a_title(&read(&docs().join(page))))
+        .map(|page| format!("{page}: the first line is not its `# ` title"))
+        .collect();
+    assert_no_faults(&faults);
 }
 
 /// `strata schema` grew the kind `packs`, and the two hand-written tables that list the kinds did

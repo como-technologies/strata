@@ -13,9 +13,10 @@ use super::{
     named_entries, query_value, route, search_all, sorted_names, uids_named, with_limit,
     with_nested,
 };
+use crate::api::mask::schema::entries_of;
 use crate::api::{AuditKind, PaletteApi};
 use crate::closed_set::ClosedSet;
-use crate::error::{Error, Identifier, Result, served};
+use crate::error::{Error, Identifier, Result, found, served};
 use crate::json::{arr, items, opt_text, str_at, take_array, text};
 use crate::model::registry_kind::RegistryKind;
 use crate::model::uid::looks_like_uid;
@@ -341,6 +342,22 @@ impl<A: PaletteApi> Palette<A> {
     /// the uid `uid`.
     pub fn pack_document(&self, uid: &str) -> Result<Value> {
         self.api.get_json(&route(PACKS, &[uid]))
+    }
+
+    /// The default values of the pack version `uid`, as YAML text: `packValues[].values` of the
+    /// entry of the pack in the answer of `GET /v1/packs/{uid}`. Palette writes `********` over
+    /// each field whose schema format is `password`.
+    ///
+    /// None when Palette no longer has the pack (404), or when the answer holds no entry of it.
+    ///
+    /// # Errors
+    ///
+    /// The error of the request, apart from 404.
+    pub(crate) fn pack_values(&self, uid: &str) -> Result<Option<String>> {
+        let Some(pack) = found(self.pack_document(uid))? else {
+            return Ok(None);
+        };
+        Ok(entries_of(&pack, uid).next().map(|v| text(v, "/values")))
     }
 
     /// One page of the pack listing of `name`,

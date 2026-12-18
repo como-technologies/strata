@@ -127,7 +127,7 @@ Give two or more files, or a pattern in quotes, and each record gets one line, `
 | `--summary` | Prints the summary also for one file, so a script always reads one document shape. |
 | `--who` | Names the writes of a drift: see [Who changed it](#who-changed-it). |
 | `--allow-no-digest` | Accepts a pack with no upstream digest: see [The end of a verdict](../reference/cases/verify.md#the-end-of-a-verdict). |
-| `--full` | Adds the unified diffs: see [The diff of a drift](../reference/cases/verify.md#the-diff-of-a-drift). |
+| `--full` | Adds the unified diffs, and marks each value that came with the new version of its pack: see [The diff of a drift](../reference/cases/verify.md#the-diff-of-a-drift). |
 | `--format markdown` | Writes one table for many files, and the full report for one file. |
 | `--json` | Writes [`strata-diff/1`](../reference/documents.md#strata-diff1) for one file, and [`strata-verify-summary/1`](../reference/documents.md#strata-verify-summary1) for many. |
 | `--format`, `--compact`, `--color`, `--no-color`, and `-q` (`--quiet`) | The output options that each report command takes: see [Output formats](./index.md#output-formats). |

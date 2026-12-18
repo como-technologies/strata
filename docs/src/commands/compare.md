@@ -56,7 +56,7 @@ The help of the command:
 
 | Option | What it does | Page |
 | --- | --- | --- |
-| `--full`, `--no-comments` | Adds the unified diffs, and omits the lines of comments from them. | [See the full diff](compare/versions.md#see-the-full-diff) |
+| `--full`, `--no-comments` | Adds the unified diffs, and omits the lines of comments from them. `--full` also marks each value that came with the new version of its pack. | [See the full diff](compare/versions.md#see-the-full-diff) |
 | `--repave` | Asks Palette if the change repaves the cluster side. | [Ask Palette if the change repaves](compare/repave.md) |
 | `--validate` | Asks Palette if it accepts the packs of the change on the cluster side. | [Ask Palette if it accepts the packs](compare/validate.md) |
 | `--project`, `--project-name`, `--project-a`, `--project-name-a`, `--project-b`, `--project-name-b` | Reads the sides, or one side, in that project. | [Two sides in two projects](../reference/cases/compare.md#two-sides-in-two-projects) |

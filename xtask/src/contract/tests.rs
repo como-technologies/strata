@@ -450,6 +450,10 @@ fn each_get_request_of_the_list_has_a_subject_or_is_named_here_as_having_none() 
             "app-deployment-document",
             "the fact has no listing of the deployments",
         ),
+        (
+            "pack-version",
+            "the uid of a pack version comes from a profile, and no source reads it",
+        ),
     ];
     let facts = real_facts();
     let mut lacking = Vec::new();

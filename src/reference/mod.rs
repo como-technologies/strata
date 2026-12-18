@@ -215,6 +215,11 @@ impl Ref {
         }
     }
 
+    /// True when the ref names a record file, also in a project. A record file connects to nothing.
+    pub(crate) fn is_record_file(&self) -> bool {
+        matches!(self.without_project(), Ref::Snapshot(_))
+    }
+
     /// True when the ref names a profile version: `<name>@<version>`, a uid, or either with
     /// `@draft`. A record file can hold one too, and the record says.
     pub fn is_profile_version(&self) -> bool {

@@ -54,7 +54,7 @@ pub use routes::{
 pub(crate) use registries::{BITNAMI, RegistrySync, registry_sync};
 pub(crate) use routes::{
     CLUSTER_LISTING, REGISTRY_LISTING, app_profile_route, app_tier_manifest_route, app_tiers_route,
-    file_route, group_route, manifests_route, pack_listing, profile_route,
+    file_route, group_route, manifests_route, pack_listing, pack_version_route, profile_route,
     properties_validate_route, registry_summary_route, tag_filter_listing, variables_route,
 };
 #[cfg(test)]
@@ -146,7 +146,8 @@ impl Tenant {
         listings::copy_dir(&self.root, dest);
     }
 
-    /// The projects that the key can see, as `name=uid` pairs.
+    /// The projects that the key can see, as `name=uid` pairs. Each project and the tenant scope
+    /// serve each pack version of the examples: see [`Tenant::pack_versions`].
     pub fn projects(&self, pairs: &[(&str, &str)]) {
         let items: Vec<Value> = pairs
             .iter()
@@ -154,8 +155,10 @@ impl Tenant {
             .collect();
         for (pair, item) in pairs.iter().zip(&items) {
             self.write(pair.1, PROJECT_LISTING, &json!({"items": [item]}));
+            self.pack_versions(pair.1);
         }
         self.write(TENANT, PROJECT_LISTING, &json!({"items": items}));
+        self.pack_versions(TENANT);
         self.listings();
     }
 

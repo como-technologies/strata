@@ -20,7 +20,7 @@ consumers  0 -> 0 clusters
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-controller-manager: v1.35.3 -> v1.36.2
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-proxy: v1.35.3 -> v1.36.2
       ~ image us-docker.pkg.dev/palette-images/k8s/kube-scheduler: v1.35.3 -> v1.36.2
-      values: 9 changed, 2 added, 0 removed
+      values: 9 changed, 2 added, 0 removed (11 from the new version)
         ~ kubeadmconfig.dns.imageTag: "v1.13.1" -> "v1.14.2"
         ~ kubeadmconfig.etcd.local.imageTag: "3.6.6-0" -> "3.6.8-0"
         ~ kubeadmconfig.files[2].content: "apiVersion: apiserver.config.k8s.io/v1\nkind: AdmissionConfiguration\nplugins:\n- name: PodSecurity… (649 chars, see --full) -> "apiVersion: apiserver.config.k8s.io/v1\nkind: AdmissionConfiguration\nplugins:\n- name: PodSecurity… (649 chars, see --full)
@@ -49,7 +49,7 @@ consumers  0 -> 0 clusters
       ~ image us-docker.pkg.dev/palette-images/packs/cilium/<version>/spire-server: 1.9.6 -> 1.15.2
       ~ image us-docker.pkg.dev/palette-images/packs/cilium/<version>/startup-script: 1763560095-8f36c34 -> 1782916218-36ae25f
       ~ image us-docker.pkg.dev/palette-images/packs/cilium/<version>/ztunnel: 1.28.0-distroless -> v1.0.0
-      values: 46 changed, 48 added, 18 removed
+      values: 46 changed, 48 added, 18 removed (112 from the new version)
         ~ charts.cilium.authentication.mutual.spire.install.agent.image.repository: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/spire-agent" -> "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/spire-agent"
         ~ charts.cilium.authentication.mutual.spire.install.agent.image.tag: "1.9.6" -> "1.15.2"
         ~ charts.cilium.authentication.mutual.spire.install.initImage.repository: "us-docker.pkg.dev/palette-images/packs/cilium/1.19.6/busybox" -> "us-docker.pkg.dev/palette-images/packs/cilium/1.20.1/busybox"
@@ -174,7 +174,7 @@ consumers  0 -> 0 clusters
       ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/node-driver-registrar: v2.17.0-eksbuild.4 -> v2.17.0-eksbuild.6
       ~ image us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/<version>/volume-modifier-for-k8s: v0.9.5-eksbuild.4 -> v0.9.5-eksbuild.6
       ~ chart aws-ebs-csi-driver: 2.63.1 -> 2.65.0
-      values: 25 changed, 0 added, 0 removed
+      values: 25 changed, 0 added, 0 removed (25 from the new version)
         ~ charts.aws-ebs-csi-driver.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/aws-ebs-csi-driver" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/aws-ebs-csi-driver"
         ~ charts.aws-ebs-csi-driver.image.tag: "v1.63.1" -> "v1.65.0"
         ~ charts.aws-ebs-csi-driver.sidecars.attacher.image.repository: "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.63.1/external-attacher" -> "us-docker.pkg.dev/palette-images/packs/csi-aws-ebs/1.65.0/external-attacher"

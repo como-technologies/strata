@@ -8,7 +8,7 @@ use crate::api::mask::holds_variable;
 use crate::closed_set::ClosedSet;
 use crate::diff::{
     ChangeFlag, ClusterValueChange, Diff, Full, Leaf, ManifestChange, Op, PackDiff, Status,
-    Summary, ValuesDiff, VariableSummary, VariablesByName,
+    Summary, ValuesDiff, VariableSummary, VariablesByName, VersionDefaults,
 };
 use crate::ops::is_floating;
 use crate::term::color::Paint;
@@ -133,13 +133,26 @@ impl OpLine {
     /// A value that reads a profile variable on side B, and not on side A, has [`FROM_VARIABLE`]
     /// after it. An example:
     /// `~ cluster.id: 0 -> "{{.spectro.var.cluster_id}}" (from a variable)`.
+    ///
+    /// With `--full`, a leaf that came with the new version of its pack ends its line with
+    /// [`FROM_NEW_VERSION`]. The mark comes after the new value, or after the old value of a
+    /// removed leaf.
     pub(crate) fn leaf(path: &str, l: &Leaf, full: Full) -> Self {
+        let mut old = shown(l.old.as_ref(), full);
         let mut new = shown(l.new.as_ref(), full);
         if l.op == Op::Changed && reads_variable(l.new.as_ref()) && !reads_variable(l.old.as_ref())
         {
             new.push_str(&format!(" ({FROM_VARIABLE})"));
         }
-        Self::new(l.op, path, &shown(l.old.as_ref(), full), &new)
+        if full.is_on() && l.from_new_version {
+            let last = if l.op == Op::Removed {
+                &mut old
+            } else {
+                &mut new
+            };
+            last.push_str(&format!(" ({FROM_NEW_VERSION})"));
+        }
+        Self::new(l.op, path, &old, &new)
     }
 
     /// The line of a value that a cluster gives a variable, at `<profile>.<name>`. `full` gives
@@ -319,12 +332,33 @@ pub(crate) fn variable_lines(g: &VariablesByName) -> Vec<VarLine<'_>> {
 }
 
 /// `values: 2 changed, 1 added, 0 removed`: the counts of the leaves of the values of a pack.
+///
+/// For a pack whose version moves, the line ends with what strata read of the default values. That
+/// is `(2 from the new version)`, or why strata did not read them.
 pub(crate) fn values_summary(v: &ValuesDiff) -> String {
-    format!(
+    let counts = format!(
         "values: {} changed, {} added, {} removed",
         v.changed_count, v.added_count, v.removed_count
-    )
+    );
+    let defaults = match v.version_defaults {
+        None => return counts,
+        Some(VersionDefaults::Read) => format!("{} {FROM_NEW_VERSION}", v.from_new_version()),
+        Some(VersionDefaults::NoConnection) => {
+            format!("{DEFAULTS_NOT_READ}: no connection to Palette")
+        }
+        Some(VersionDefaults::NotServed) => {
+            format!("{DEFAULTS_NOT_READ}: Palette gives none for a version")
+        }
+    };
+    format!("{counts} ({defaults})")
 }
+
+/// The words after a value that came with the new version of its pack, and after the count of such
+/// values.
+const FROM_NEW_VERSION: &str = "from the new version";
+
+/// The start of the words that say why strata did not read the default values of the versions.
+const DEFAULTS_NOT_READ: &str = "default values not read";
 
 /// What a report says when the values of a pack changed and one side does not parse as YAML.
 pub(crate) const VALUES_UNPARSED: &str = "values changed (not parseable as YAML on one side)";
@@ -447,6 +481,74 @@ mod tests {
                 ("cluster.x".to_string(), "null".to_string()),
                 ("cluster.y".to_string(), variable.to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn the_values_line_ends_with_the_count_from_the_new_version_or_why_strata_did_not_read_it() {
+        let mut v = ValuesDiff {
+            changed: true,
+            parseable: true,
+            changed_count: 2,
+            diff: leaf_diff(&json!({"a": 1, "b": 1}), &json!({"a": 2, "b": 2})),
+            ..ValuesDiff::default()
+        };
+        v.diff[0].from_new_version = true;
+        let counts = "values: 2 changed, 0 added, 0 removed";
+        for (read, end) in [
+            (None, String::new()),
+            (
+                Some(VersionDefaults::Read),
+                " (1 from the new version)".to_string(),
+            ),
+            (
+                Some(VersionDefaults::NoConnection),
+                " (default values not read: no connection to Palette)".to_string(),
+            ),
+            (
+                Some(VersionDefaults::NotServed),
+                " (default values not read: Palette gives none for a version)".to_string(),
+            ),
+        ] {
+            v.version_defaults = read;
+            assert_eq!(values_summary(&v), format!("{counts}{end}"), "{read:?}");
+        }
+    }
+
+    #[test]
+    fn with_full_a_value_from_the_new_version_ends_its_line_with_the_mark() {
+        let d = leaf_diff(&json!({"a": 1, "b": 1}), &json!({"a": 2, "c": 3}));
+        let marked: Vec<Leaf> = d
+            .into_iter()
+            .map(|l| Leaf {
+                from_new_version: true,
+                ..l
+            })
+            .collect();
+        let sides = |full: Full| -> Vec<(Op, String, String)> {
+            marked
+                .iter()
+                .map(|l| {
+                    let line = OpLine::leaf(&l.path, l, full);
+                    (line.op, line.old, line.new)
+                })
+                .collect()
+        };
+        let mark = format!(" ({FROM_NEW_VERSION})");
+        assert_eq!(
+            sides(Full::Lines),
+            [
+                (Op::Changed, "1".to_string(), format!("2{mark}")),
+                // a removed value has no new side, so the mark ends its old side
+                (Op::Removed, format!("1{mark}"), "null".to_string()),
+                (Op::Added, "null".to_string(), format!("3{mark}")),
+            ]
+        );
+        assert!(
+            sides(Full::Off)
+                .iter()
+                .all(|(_, old, new)| !old.contains(&mark) && !new.contains(&mark)),
+            "without --full, only the count shows"
         );
     }
 

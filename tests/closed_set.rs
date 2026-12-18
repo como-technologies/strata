@@ -13,7 +13,7 @@ use crate::common::closed_set::{
 };
 use crate::common::walk;
 use strata::api::Method;
-use strata::diff::{ChangeFlag, ImpactLevel, Op, Status, VersionMove};
+use strata::diff::{ChangeFlag, ImpactLevel, Op, Status, VersionDefaults, VersionMove};
 use strata::model::cloud::Cloud;
 use strata::model::cluster_state::ClusterState;
 use strata::model::conjunction::Conjunction;
@@ -32,7 +32,7 @@ use strata::snapshot::{ClusterRead, Implementation, SubjectKind, Template, Tier,
 /// This list is a copy of the text on purpose. When a release adds a value to a set, add its text
 /// here. A release must not rename or remove a value and keep the schema id. If it does, a record
 /// of an earlier release reads the value as unknown.
-fn sets() -> [Set; 25] {
+fn sets() -> [Set; 26] {
     [
         set::<Method>(&["GET", "POST"]),
         set::<Implementation>(&["rust", "bash"]),
@@ -52,6 +52,7 @@ fn sets() -> [Set; 25] {
         set::<ChangeFlag>(&["IDENTITY", "UPSTREAM", "AUTHORED", "IMAGES", "CHARTS"]),
         set::<Status>(&["unchanged", "changed", "added", "removed"]),
         set::<VersionMove>(&["forward", "back"]),
+        set::<VersionDefaults>(&["read", "no-connection", "not-served"]),
         set::<Op>(&["changed", "added", "removed"]),
         set::<RecordStatus>(&["unchanged", "drifted", "unverified", "error"]),
         set::<PairStatus>(&[

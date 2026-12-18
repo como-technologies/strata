@@ -9,7 +9,7 @@ Arguments:
 
 Options:
       --full
-          Also print the unified diffs of the values and the manifests, and print each long value whole
+          Also print the unified diffs of the values and the manifests, and print each long value whole. Mark each value that came with the new version of its pack
       --no-comments
           With --full: omit from the unified diffs each line that is only a comment or only blanks
       --repave
