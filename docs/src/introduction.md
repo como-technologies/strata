@@ -4,25 +4,25 @@ Spectro Cloud Palette builds a cluster from a published profile version, and a
 published version can be updated after its publish. A team that approves a release
 by its name needs a way to hold the name to its content, and to see each later change.
 Strata keeps that content in a **record** in your repository, and checks Palette
-against the record at each step of the life of a release.
+against it at each step of the life of a release.
 
 ## Where to start
 
 1. [Install](./install.md) strata, [configure](./configure.md) it, and do the
    [quick start](./quickstart.md).
 2. [The everyday loop](./loop.md) says when to use strata, how to start, and what a
-   normal day holds.
+   day holds.
 3. [One change, start to end](./walkthrough.md) follows a release through the pull request,
    the merge, the publish, a build, each night, and the delete of a version.
 4. [Where each part belongs](./boundary.md) says what Palette does, and what strata
    adds.
-5. [Can Palette build this cluster?](./use-cases/stop-a-build.md) shows `strata preflight`, which
-   checks a cluster before its build. [Use cases](./use-cases/index.md) holds the other problems.
+5. [Use cases](./use-cases/index.md) holds one page for each problem, such as
+   [Can Palette build this cluster?](./use-cases/stop-a-build.md).
 
 ## The model
 
-A solid arrow is somebody else, and a dotted arrow is strata, which reads and
-writes files. Strata publishes nothing.
+A solid arrow is somebody else, and a dotted arrow is strata, which publishes
+nothing.
 
 ```mermaid
 flowchart LR
@@ -54,7 +54,7 @@ or the project that holds them.
 A candidate and the published version give the same root. So `same-release` shows
 that Palette holds the version that a reviewer approved, by its content and not by
 a tag or a name. [The objects](./internals/palette.md#the-objects-and-what-can-change-each-one)
-says what a profile, a layer, a pack, and a copy hold.
+says what a profile, a pack, and a copy hold.
 
 ## The questions that strata answers
 

@@ -253,7 +253,6 @@ keeps its exit code, and writes one note: see
 ## Palette behavior
 
 The live run of `just live-loop` runs this loop end to end against a tenant, with the
-records in a git repository. It covers the comment, the merge gate, the publish, the
-questions to Palette about a move, `preflight` on the body of a cluster, and the nightly
-jobs. It covers a value overridden on a cluster, an edit in place, an incident, a retire,
-and a read of the log of the unknown values. See [What the live example verifies](./development/live-runs.md#loopsh).
+records in a git repository, and a read of the log of the unknown values.
+[The live example](./development/live-example.md) names each step that it covers, and
+[What the live example verifies](./development/live-runs.md#loopsh) gives each check.
