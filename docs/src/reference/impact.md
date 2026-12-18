@@ -1,5 +1,20 @@
 # Change flags and impact
 
+The diagram gives the impact levels, from the least to the most, and what each one
+does to a cluster. [The impact levels](#the-impact-levels) gives the condition of
+each level, and the engine that the table describes.
+
+```mermaid
+flowchart LR
+  none["none<br/>no node changes"]
+  sync["sync<br/>Palette applies the change<br/>at the next profile sync"]
+  inplace["in-place<br/>Palette upgrades or configures<br/>the pack in place"]
+  wide["cluster-wide<br/>each node gets the change,<br/>and no node is replaced"]
+  may["may-repave<br/>Palette can replace the nodes,<br/>for a key on its list"]
+  repave["repave<br/>Palette replaces the nodes"]
+  none --> sync --> inplace --> wide --> may --> repave
+```
+
 ## The change flags
 
 A changed pack shows one or more flags. Each flag comes from one hash of the

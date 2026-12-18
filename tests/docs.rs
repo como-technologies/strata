@@ -1583,7 +1583,8 @@ fn names_a_command(text: &str, names: &[String]) -> bool {
 }
 
 /// A newcomer reads this page first. It opens with the reason for strata. Then it answers three
-/// questions, in order: when to use strata, how to start, and what a day holds.
+/// questions, in order: when to use strata, how to start, and what a day holds. A diagram of the
+/// loop stands between the first two (#1157).
 #[test]
 fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a_day() {
     let page = read(&docs().join(LOOP_PAGE));
@@ -1596,6 +1597,7 @@ fn the_everyday_loop_gives_the_reason_then_when_to_use_strata_how_to_start_and_a
         headings(&page, 2),
         [
             "## When to use strata",
+            "## The loop",
             "## Start from nothing",
             "## A day of work",
             "## See all of it"
@@ -1701,10 +1703,11 @@ fn the_chart_of_the_everyday_loop_has_a_lane_for_you_the_pipeline_and_the_night_
 }
 
 /// The table of today became "The jobs and their commands", for the person who writes the
-/// pipeline. It keeps each command and each page that the table had.
+/// pipeline. It keeps each command and each page that the table had. Since #1157, the page of the
+/// jobs of the loop holds it, so each link starts from `automation/`.
 #[test]
 fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_today() {
-    let text = the_loop();
+    let text = read(&docs().join(JOBS_PAGE));
     let part = section(&text, "## The jobs and their commands");
     let header = part
         .lines()
@@ -1739,18 +1742,18 @@ fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_t
         );
     }
     for link in [
-        "(./use-cases/review.md)",
-        "(./automation/merge-gate.md)",
-        "(./commands/compare/repave.md)",
-        "(./commands/compare/validate.md)",
-        "(./use-cases/promote.md)",
-        "(./use-cases/stop-a-build.md)",
-        "(./automation/drift-issues.md)",
-        "(./use-cases/fleet.md)",
-        "(./automation/upstream-issues.md)",
-        "(./use-cases/find-a-pack.md)",
-        "(./use-cases/retire.md)",
-        "(./use-cases/unknown-value.md)",
+        "(../use-cases/review.md)",
+        "(./merge-gate.md)",
+        "(../commands/compare/repave.md)",
+        "(../commands/compare/validate.md)",
+        "(../use-cases/promote.md)",
+        "(../use-cases/stop-a-build.md)",
+        "(./drift-issues.md)",
+        "(../use-cases/fleet.md)",
+        "(./upstream-issues.md)",
+        "(../use-cases/find-a-pack.md)",
+        "(../use-cases/retire.md)",
+        "(../use-cases/unknown-value.md)",
     ] {
         assert!(part.contains(link), "the table does not link {link}");
     }
@@ -1758,11 +1761,16 @@ fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_t
 
 /// The heading "Who runs what, and when" became two sections. `just docs-check` fails a link to a
 /// heading that a page does not have. So this test needs only the headings and the two new links.
+/// Since #1157, the page of the jobs of the loop holds the second section.
 #[test]
 fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_commands_link_them() {
     let text = the_loop();
-    for heading in ["\n## A day of work\n", "\n## The jobs and their commands\n"] {
-        assert!(text.contains(heading), "loop.md has no heading {heading:?}");
+    let jobs = read(&docs().join(JOBS_PAGE));
+    for (page, heading) in [
+        (&text, "\n## A day of work\n"),
+        (&jobs, "\n## The jobs and their commands\n"),
+    ] {
+        assert!(page.contains(heading), "the loop has no heading {heading:?}");
     }
     assert!(
         !text.contains("## Who runs what, and when"),
@@ -1773,7 +1781,7 @@ fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_comman
         (QUICKSTART_PAGE, LOOP_PAGE.to_string()),
         (
             COMMANDS_PAGE,
-            format!("{WALKTHROUGH_PAGE}#the-jobs-and-their-commands"),
+            format!("{JOBS_PAGE}#the-jobs-and-their-commands"),
         ),
     ] {
         assert!(
@@ -2334,6 +2342,10 @@ const LIBRARY_PAGE: &str = "automation/library.md";
 
 /// The page of one change, from start to end.
 const WALKTHROUGH_PAGE: &str = "walkthrough.md";
+
+/// The page of the jobs of the loop. It holds the table of the jobs that the walkthrough held
+/// before #1157.
+const JOBS_PAGE: &str = "automation/jobs.md";
 
 /// The use case of a team that pins each environment.
 const FAN_OUT_PAGE: &str = "use-cases/fan-out.md";
@@ -5514,7 +5526,8 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
             && row[1].contains("Strata sends nothing unless you choose the send.")),
         "the day of work has no row for the note"
     );
-    let jobs = section(&text, "## The jobs and their commands");
+    let jobs_page = read(&docs().join(JOBS_PAGE));
+    let jobs = section(&jobs_page, "## The jobs and their commands");
     let row = table_rows(jobs, "|")
         .into_iter()
         .find(|row| row[0] == "A note of an unknown value")
@@ -5523,7 +5536,7 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
         row[3].contains("`report --link`") && row[3].contains("`STRATA_REPORT=1`"),
         "{row:?}"
     );
-    assert!(row[4].contains("(./use-cases/unknown-value.md)"), "{row:?}");
+    assert!(row[4].contains("(../use-cases/unknown-value.md)"), "{row:?}");
 
     let unknown = section(&text, "## A value that strata does not know");
     assert!(
@@ -9387,13 +9400,14 @@ fn the_book_shows_same_release_labels_on_the_command_page_in_the_use_case_and_in
         !use_case.contains("A script can find each label"),
         "{use_case}"
     );
-    let the_loop = read(&docs().join(LOOP_PAGE));
-    let night = section(&the_loop, "### 4. Check each night");
+    let loop_page = read(&docs().join(LOOP_PAGE));
+    let night = section(&loop_page, "### 4. Check each night");
     assert!(night.contains("strata same-release --labels"), "{night}");
     assert!(night.contains("`version-labels: true`"), "{night}");
+    // the walkthrough shows the output of the labels in the night, since #1157
     assert!(
-        the_loop.contains("{{#include output/loop-labels.txt}}"),
-        "{the_loop}"
+        the_loop().contains("{{#include output/loop-labels.txt}}"),
+        "the loop and the walkthrough do not show the labels"
     );
 }
 

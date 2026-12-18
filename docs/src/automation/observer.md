@@ -356,7 +356,7 @@ cluster](../development/live-example.md#a-test-cluster).
      | kubectl apply --server-side -f -
    ```
 
-   [The everyday loop](../loop.md#the-pipeline-publishes) keeps a folder for each
+   [The records of each version](#the-records-of-each-version) keeps a folder for each
    version, with the records of `dev` and of `prod` in it. Its glob is
    `releases/*/dev.json`, so it differs from the glob above. [The
    records](../development/observer-deploy.md#the-records) shows what the script writes.
@@ -406,6 +406,35 @@ cluster](../development/live-example.md#a-test-cluster).
 
 [The image and the manifests of the observer](../development/observer-deploy.md)
 gives each file, the signature check of the image, and the live runs of these steps.
+
+### The records of each version
+
+When your team runs the observer, the publish step of
+[the everyday loop](../loop.md#the-pipeline-publishes) also writes the records into
+the cluster. Name the records of the project of the cluster, one for each version.
+In [One change, start to end](../walkthrough.md), the observer watches the cluster
+`payments` of `dev`, so these are the records `releases/*/dev.json`. The observer
+then compares Palette with the records that the step wrote:
+
+```bash
+scripts/ci/observer-records.sh --revision "$GIT_SHA" releases/*/dev.json \
+  | kubectl replace -f -
+```
+
+A replace removes each record that the step does not write, also a first-seen record
+of the seed.
+
+The glob also writes the records of the older versions. After you move the cluster,
+the page names no newer version for them. It lists each of them in a fold under the
+table of the profiles, as "Not on this cluster". See
+[A version that the cluster no longer runs](#a-version-that-the-cluster-no-longer-runs).
+
+The script stops when two records are for one version. So the glob must not match
+the records of `prod`, which hold the same versions. It stops for a record of a
+cluster too, such as `fleet/prod/payments.json`. This layout keeps the records of
+`dev` and of `prod` in each version folder. So the glob names `dev`. It differs from the
+glob `releases/*.json` of step 4 above, which fits a folder with the records of one
+project.
 
 ## Install with a profile in Palette
 

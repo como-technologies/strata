@@ -36,6 +36,43 @@ Only the fetched pack data and the script are tracked. CI runs `just examples`.
   The live example showed that Palette puts the same value there: see
   [What Palette does](../internals/palette/packs.md#the-pack-ref-digest).
 
+## The profile that the pages use
+
+Most pages use one profile, `aws-stack`, with the versions 1.0.0, 1.1.0 and
+1.1.1, and the clusters `payments`, `search` and `ledger`. A page that needs a
+second profile adds the add-on profile `platform-addons`. A page that needs
+another version adds one, such as 1.1.3 or 1.2.0. The pack pages read a pack
+from a registry and use no profile. None of it is a profile of your tenant.
+Strata builds it from the pack data that this repository tracks:
+
+```bash
+just examples
+```
+
+This needs no key and no network, and it costs nothing. It writes the records
+to `examples/profiles/`, so a page that reads a ref by name reads a file here:
+`aws-stack@1.1.1` becomes `examples/profiles/aws-stack@1.1.1.json`.
+
+```bash
+strata compare examples/profiles/aws-stack@1.0.0.json examples/profiles/aws-stack@1.1.0.json
+```
+
+With your own tenant, the same pages read your profile names.
+
+`just playground` serves the same tenant, with the names and the clusters that
+a page prints. It prints the settings to export. A stand-in for the Palette API
+then answers `strata list`, `strata compare aws-stack@1.0.0 aws-stack@1.1.0`,
+`cluster:payments`, and the rest, with no key and no cost. `just playground
+<chapter>` serves the tenant of another chapter of this book: see
+[Serve a chapter](./documentation.md#serve-a-chapter-to-try-a-command-by-hand).
+
+Strata writes its report to standard output, and its progress to standard
+error. A block in this book that starts with a `strata:` line shows both. A
+block that shows the report alone has the progress dropped, or the command
+carries `--quiet`. A page that describes a change to the tenant of its chapter
+gets the tenant as its first steps see it, and the page says what changes
+after that.
+
 ## The profiles
 
 | Profile | Content | Shows |

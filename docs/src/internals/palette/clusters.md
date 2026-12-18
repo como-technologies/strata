@@ -275,6 +275,22 @@ and a cluster record says whether an update waits: see
 update: `cluster:<uid>@pending` reads it. See
 [The update that waits](other-objects.md#the-update-that-waits).
 
+### Behind is not different
+
+Palette tells a cluster that an update of its profile waits. That is a
+different question from the one that the record answers:
+
+| Palette says | The record says | What happened |
+| --- | --- | --- |
+| an update waits | the release drifted, the cluster did not | somebody changed the published version; the cluster keeps its copy until a person accepts the update |
+| no update waits | the cluster drifted | somebody changed the cluster, such as a value overridden on it; nothing in Palette waits for it |
+| no update waits | nothing drifted | the cluster runs the approved release |
+
+A value that a person overrides on a cluster opens no notification. Only the
+record of the cluster shows it. See
+[A cluster does not run its release](../../use-cases/cluster-release.md) and
+[A published version is edited in place](../../use-cases/edited-in-place.md#read-the-two-verdicts-as-a-pair).
+
 ## An object that an edit drops from a manifest
 
 A manifest layer holds manifests, and a manifest holds objects. Palette applies

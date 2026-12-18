@@ -605,6 +605,10 @@ them, or they need more than the body of the create. They stay in the catalog.
 | `aws-quotas`, `gcp-quotas`, `azure-vcpu-quota` | They read the `cpu` of the instance types of a region from Palette, and a quota from the cloud. No route of Palette lists a quota, and Palette owns the rule. |
 | `palette-validate`, `pack-dependency`, `ecr-oci-images`, `worker-cpu-floor`, `eks-public-subnet-mapping`, `iaas-pod-identity`, `sts-account-not-assumable`, `gcp-properties` | They call a route, and copy no answer of it. |
 
+The count of the control plane hosts of `edge-two-node` is one gap: the create
+checks it, and the validate route does not. Palette owns its rule. A profile of
+another cloud type is no gap, because the validate route refuses it.
+
 ## A read of Palette before the command
 
 A rule of the cloud tier can read one list from Palette, and then run the tool of the cloud. Ask
