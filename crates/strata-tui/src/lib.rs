@@ -47,6 +47,7 @@ pub mod records;
 pub mod registries;
 pub mod screen;
 pub mod table;
+pub mod write;
 
 /// The name of the tool, in the header and in each message.
 pub const TOOL_NAME: &str = strata::TUI_BINARY;

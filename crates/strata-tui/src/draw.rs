@@ -19,7 +19,13 @@ use crate::packs::Place;
 use crate::table::{self, TableRow};
 
 /// The hint of the status line when no message waits.
-const HINT: &str = "? keys  : screen  / filter  Enter open  Esc back  Space mark  d diff  a, R ask Palette  r read again  q quit";
+const HINT: &str = "? keys  : screen  / filter  Enter open  Esc back  Space mark  d diff  s record  c candidate  o report  a, R ask Palette  r read again  q quit";
+
+/// The start of the status line while the person edits the path of a file that a key writes.
+pub const WRITE_PROMPT: &str = "Enter writes, Esc does not: ";
+
+/// The end of the status line that asks about a file that exists.
+pub const REPLACE_PROMPT: &str = " exists: y writes over it, another key keeps it";
 
 /// The lines of the header: where the reads go, then the roles of the key.
 const HEADER_LINES: u16 = 2;
@@ -252,11 +258,17 @@ fn help() -> Paragraph<'static> {
     Paragraph::new(lines).block(Block::bordered().title(" keys "))
 }
 
-/// The status line: the line that `:` or `/` edits, the last message, or the hint of the keys.
+/// The status line: the line that `:`, `/`, or a key that writes edits, the question of a file that
+/// exists, the last message, or the hint of the keys. The line of a path shows the command that
+/// writes the same file, with the path last.
 fn status(app: &App) -> Paragraph<'static> {
     let text = match app.input() {
         Some(Input::Command(text)) => format!(":{text}"),
         Some(Input::Filter(text)) => format!("/{text}"),
+        Some(Input::Path { pending, path }) => {
+            format!("{WRITE_PROMPT}{}", app.command_of(pending, path))
+        }
+        Some(Input::Replace(write)) => format!("{}{REPLACE_PROMPT}", write.path),
         None if app.status_line().is_empty() => HINT.to_string(),
         None => app.status_line().to_string(),
     };

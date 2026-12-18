@@ -20,6 +20,7 @@ use strata_tui::console::{Crossterm, with_console};
 use strata_tui::print::{self, read_all};
 use strata_tui::read::{Answer, Read, Reader, RolesAnswer, Settings};
 use strata_tui::screen::Screen;
+use strata_tui::write::{self, Written};
 
 /// The glob of the records when `--records` names none: the folder of the records of the book.
 const DEFAULT_RECORDS: &str = "releases/**/*.json";
@@ -52,6 +53,10 @@ struct Cli {
     /// With --print: write the document of each command that the screen and its rows hold
     #[arg(long, requires = "print")]
     json: bool,
+    /// With --print: press each key of KEYS on the screen before the write, as a person types them,
+    /// such as $'/aws-stack\ns\n'. A line break is Enter
+    #[arg(long, value_name = "KEYS", requires = "print")]
+    keys: Option<String>,
     /// Print help
     #[arg(short, long, action = clap::ArgAction::HelpShort)]
     help: Option<bool>,
@@ -66,7 +71,7 @@ fn main() -> ExitCode {
     };
     let header = Header::of(&settings, Config::from_env().ok().as_ref());
     let result = match &cli.print {
-        Some(screen) => print_screen(screen, cli.json, header, settings),
+        Some(screen) => print_screen(screen, cli.json, cli.keys.as_deref(), header, settings),
         None => interactive(header, settings),
     };
     result.unwrap_or_else(|message| {
@@ -76,13 +81,16 @@ fn main() -> ExitCode {
     })
 }
 
-/// `--print SCREEN`: run the reads of the screen, and write it. With `json`, run the reads of each
-/// row too, and write each document. Exit 2 after the screen when a read failed: it gave no
-/// document, or the command of a document exits 2 on it. `--print` asks Palette a question only
-/// when the screen names it, such as `':compare A B --repave'`.
+/// `--print SCREEN`: run the reads of the screen, press `keys`, and write the view. With `json`,
+/// run the reads of each row too, and write each document. Exit 2 after the screen when a read or a
+/// write failed. A read fails when it gave no document, or when the command of a document exits 2
+/// on it. `--print` asks Palette a question only when the screen names it, such as
+/// `':compare A B --repave'`, or when `keys` press its key. After `keys`, standard error gets the
+/// status line too, such as the note of a write, or the command of a path that is open.
 fn print_screen(
     screen: &str,
     json: bool,
+    keys: Option<&str>,
     header: Header,
     settings: Settings,
 ) -> Result<ExitCode, String> {
@@ -91,6 +99,9 @@ fn print_screen(
     let mut app = App::at(header, &settings, view);
     let mut reader = Reader::new(settings);
     read_all(&mut app, &mut reader);
+    if let Some(keys) = keys {
+        print::press(&mut app, &mut reader, keys);
+    }
     let text = if json {
         app.ask_details();
         read_all(&mut app, &mut reader);
@@ -105,6 +116,10 @@ fn print_screen(
         .write_all(text.as_bytes())
         .map_err(|e| e.to_string())?;
     let failures = app.failures();
+    let status = app.status_line();
+    if keys.is_some() && !status.is_empty() && !failures.iter().any(|f| f == status) {
+        eprintln!("{status}");
+    }
     for line in &failures {
         let paint = Paint::resolve(ColorMode::Auto, Stream::Stderr);
         eprintln!("{}", error_line(TOOL_NAME, line, &paint));
@@ -112,10 +127,27 @@ fn print_screen(
     Ok(ExitCode::from(if failures.is_empty() { 0 } else { 2 }))
 }
 
+/// A job of the thread of the reads: a read of Palette, or a write of a key.
+enum Job {
+    /// A read that a key asked for.
+    Read(Read),
+    /// A file that a key writes. A record and a candidate read Palette first.
+    Write(write::Write),
+}
+
+/// What a job of the thread of the reads gave.
+enum Done {
+    /// The answer of a read.
+    Read(Read, Answer),
+    /// The result of a write.
+    Write(write::Write, Written),
+}
+
 /// The UI on the terminal, until a key quits it.
 ///
-/// A read of Palette waits for the network, so the reads run on a thread of their own. The UI
-/// draws and reads the keys while a read waits, and the row shows that its read waits.
+/// A read of Palette waits for the network, so the reads run on a thread of their own. The writes
+/// of the keys run there too, because a record reads Palette. The UI draws and reads the keys
+/// while a read waits, and the row shows that its read waits.
 fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(
@@ -124,17 +156,26 @@ fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
         );
     }
     let mut app = App::new(header, &settings, Screen::Records);
-    let (ask, asked) = mpsc::channel::<Read>();
-    let (tell, told) = mpsc::channel::<(Read, Answer)>();
+    let (ask, asked) = mpsc::channel::<Job>();
+    let (tell, told) = mpsc::channel::<Done>();
     let (tell_roles, roles) = mpsc::channel::<RolesAnswer>();
     std::thread::spawn(move || {
         let mut reader = Reader::new(settings);
         // the header waits for the roles one time, before the first read of a screen. The UI can
         // end before the answer, and then no one waits for it.
         let _ = tell_roles.send(reader.roles());
-        for read in asked {
-            let answer = reader.read(&read);
-            if tell.send((read, answer)).is_err() {
+        for job in asked {
+            let done = match job {
+                Job::Read(read) => {
+                    let answer = reader.read(&read);
+                    Done::Read(read, answer)
+                }
+                Job::Write(write) => {
+                    let written = reader.write(&write);
+                    Done::Write(write, written)
+                }
+            };
+            if tell.send(done).is_err() {
                 return;
             }
         }
@@ -145,21 +186,23 @@ fn interactive(header: Header, settings: Settings) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Draw `app`, give it each key, each answer, and the roles of the key, and send each read that it
-/// asks for to `ask`.
+/// Draw `app`, give it each key, each answer, each result of a write, and the roles of the key.
+/// Send each read and each write that it asks for to `ask`.
 fn run(
     app: &mut App,
-    ask: &Sender<Read>,
-    told: &Receiver<(Read, Answer)>,
+    ask: &Sender<Job>,
+    told: &Receiver<Done>,
     roles: &Receiver<RolesAnswer>,
 ) -> io::Result<()> {
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     // the colors of a diff follow the rule of the report of strata, such as NO_COLOR
     let colors = Paint::resolve(ColorMode::Auto, Stream::Stdout).is_on();
     while !app.quit() {
-        for read in app.take_wanted() {
+        let reads = app.take_wanted().into_iter().map(Job::Read);
+        let writes = app.take_writes().into_iter().map(Job::Write);
+        for job in reads.chain(writes) {
             // the thread of the reads ends only when this loop drops its sender
-            let _ = ask.send(read);
+            let _ = ask.send(job);
         }
         terminal.draw(|frame| strata_tui::draw::frame(frame, app, colors))?;
         if event::poll(KEY_WAIT)?
@@ -171,8 +214,11 @@ fn run(
         if let Ok(answer) = roles.try_recv() {
             app.answer_roles(answer);
         }
-        while let Ok((read, answer)) = told.try_recv() {
-            app.answer(read, answer);
+        while let Ok(done) = told.try_recv() {
+            match done {
+                Done::Read(read, answer) => app.answer(read, answer),
+                Done::Write(write, written) => app.written(write, written),
+            }
         }
     }
     Ok(())

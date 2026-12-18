@@ -274,6 +274,18 @@ pub(crate) fn palette_lines(pin: &Pin) -> Vec<String> {
     answer.chain(failed).collect()
 }
 
+/// The lines of the move of `pin` to its newest version: its bump, what strata checks beside
+/// Palette, and the answer of Palette. Empty when strata did not compare the move.
+///
+/// `strata tui` shows them for the question about one move, as `behind --pin` asks it.
+pub fn move_lines(pin: &Pin) -> Vec<String> {
+    bump_line(pin)
+        .into_iter()
+        .chain(update_check_lines(pin.bump.as_ref()))
+        .chain(palette_lines(pin))
+        .collect()
+}
+
 /// What strata checks about a bump beside the answer of Palette, one line each: see
 /// [`UpdateChecks::lines`](crate::model::update::UpdateChecks::lines). Empty with no bump.
 pub(crate) fn update_check_lines(bump: Option<&crate::ops::Bump>) -> Vec<String> {

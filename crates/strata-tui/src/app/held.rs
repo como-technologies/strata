@@ -6,6 +6,7 @@ use strata::diff::Diff;
 use strata::ops::{
     BehindReport, Chain, ConsumersReport, Listing, PackConsumersReport, PackListing, VerifySummary,
 };
+use strata::render::Renderer;
 
 use crate::consumers;
 use crate::failure::Failure;
@@ -152,12 +153,29 @@ impl Typed {
     }
 }
 
+impl Typed {
+    /// The report of the document, as its command writes it in the format of `renderer`. `None`
+    /// for the documents that no one command writes: `same-release` for each other record, and
+    /// `compare`, whose report reads the two sides too.
+    pub(super) fn report(&self, renderer: &dyn Renderer) -> Option<strata::Result<String>> {
+        Some(match self {
+            Typed::Verify(summary) => renderer.render_verify_summary(summary),
+            Typed::Behind(report) => renderer.render_behind(report, false),
+            Typed::List(listing) => renderer.render_list(listing),
+            Typed::Consumers(report) => renderer.render_consumers(report),
+            Typed::Packs(listing) => renderer.render_packs(listing),
+            Typed::PackConsumers(report) => renderer.render_pack_consumers(report),
+            Typed::Chains(_) | Typed::Diffs(_) => return None,
+        })
+    }
+}
+
 /// The documents of `read`, with their types. A document that does not read as its type is a
 /// failure of the read.
 pub(super) fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failure> {
     let typed = match read {
         Read::Records | Read::Who(_) => Typed::Verify(Box::new(one(&documents)?)),
-        Read::Behind(_) | Read::BehindAll | Read::Impact => {
+        Read::Behind(_) | Read::BehindAll | Read::Impact | Read::Move { .. } => {
             Typed::Behind(Box::new(one(&documents)?))
         }
         Read::Profiles | Read::Clusters | Read::Selects(_) | Read::Registries => {

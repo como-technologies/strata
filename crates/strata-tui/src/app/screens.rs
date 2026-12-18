@@ -37,7 +37,15 @@ impl App {
             View::Table(Screen::Clusters) => vec![Read::Clusters],
             View::Table(Screen::Registries) => vec![Read::Registries],
             View::Table(Screen::Packs) => self.drawn_reads(&View::of(Screen::Packs)),
-            View::Row(Screen::Records, path) => detail_reads(path).to_vec(),
+            View::Row(Screen::Records, path) => {
+                let mut reads = detail_reads(path).to_vec();
+                let asked = self.moves.get(path).map(|pin| Read::Move {
+                    path: path.clone(),
+                    pin: pin.clone(),
+                });
+                reads.extend(asked);
+                reads
+            }
             View::Row(Screen::Profiles, uid) => vec![Read::BehindAll, Read::Consumers(uid.clone())],
             View::Row(Screen::Clusters, key) => self
                 .cluster_row(key)
@@ -178,7 +186,7 @@ impl App {
     }
 
     /// The detail of the row of the record `path`. `None` when the glob holds no such record.
-    fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
+    pub(super) fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
         let row = self.records().into_iter().find(|r| r.path == path)?;
         Some(records::Detail {
             row,
@@ -188,6 +196,13 @@ impl App {
             }),
             behind: self.part(&Read::Behind(path.to_string()), behind_of),
             same: self.part(&Read::SameRelease(path.to_string()), chains_of),
+            moved: self.moves.get(path).map(|pin| {
+                let read = Read::Move {
+                    path: path.to_string(),
+                    pin: pin.clone(),
+                };
+                (pin.as_str(), self.part(&read, behind_of))
+            }),
         })
     }
 
@@ -250,7 +265,7 @@ impl App {
     }
 
     /// Each row of the screen `:records`, with no filter.
-    fn records(&self) -> Vec<records::Row<'_>> {
+    pub(super) fn records(&self) -> Vec<records::Row<'_>> {
         let summary = self.typed_of(&Read::Records, |g| match &g.typed {
             Typed::Verify(s) => Some(s.as_ref()),
             _ => None,
@@ -260,7 +275,7 @@ impl App {
 
     /// The document of `list` that `read` gave, the read of `:profiles`, of `:clusters`, or of
     /// `:registries`.
-    fn listing(&self, read: &Read) -> Option<&Listing> {
+    pub(super) fn listing(&self, read: &Read) -> Option<&Listing> {
         self.typed_of(read, listing_of)
     }
 

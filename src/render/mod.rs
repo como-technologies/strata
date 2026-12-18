@@ -32,7 +32,7 @@ use crate::snapshot::Snapshot;
 use crate::term::color::Paint;
 use crate::text::{cut, plural, terminal_text};
 
-pub use behind::RowState;
+pub use behind::{RowState, move_lines};
 pub use consumers::Reading;
 pub use json::JsonRenderer;
 pub use list::{invalid_pack_warnings, secret_like_notes, set_counts_line};
