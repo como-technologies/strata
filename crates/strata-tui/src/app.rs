@@ -9,16 +9,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use strata::config::Config;
-use strata::ops::Listing;
 
-use crate::detail::{Line, Part};
+use crate::detail::Part;
 use crate::failure::Failure;
 use crate::read::{Answer, Document, Read, Settings};
 use crate::screen::Screen;
 use crate::table::TableRow;
-use crate::{profiles, records};
+use crate::{clusters, profiles, records};
 
 mod held;
+mod screens;
 
 use held::typed;
 pub use held::{Got, Held, Typed};
@@ -237,15 +237,6 @@ impl App {
             for read in self.row_reads(screen, &key) {
                 self.ask_once(read);
             }
-        }
-    }
-
-    /// The reads of the detail of the row `key` of `screen`.
-    fn row_reads(&self, screen: Screen, key: &str) -> Vec<Read> {
-        match screen {
-            Screen::Records => detail_reads(key).to_vec(),
-            Screen::Profiles if self.paths.is_empty() => vec![Read::Consumers(key.to_string())],
-            Screen::Profiles => vec![Read::BehindAll, Read::Consumers(key.to_string())],
         }
     }
 
@@ -511,103 +502,13 @@ impl App {
             .collect()
     }
 
-    /// Each row of the table of `screen`, with no filter.
-    pub fn rows_of(&self, screen: Screen) -> Vec<TableRow> {
-        match screen {
-            Screen::Records => {
-                let waiting = self.waiting(screen);
-                self.records()
-                    .iter()
-                    .map(|row| row.table_row(waiting))
-                    .collect()
-            }
-            Screen::Profiles => self
-                .listing()
-                .into_iter()
-                .flat_map(|l| l.profiles.iter().flatten())
-                .map(profiles::table_row)
-                .collect(),
-        }
-    }
-
-    /// The lines of the detail of the row `key` of `screen`. `None` when the screen holds no such
-    /// row.
-    pub fn detail(&self, screen: Screen, key: &str) -> Option<Vec<Line>> {
-        match screen {
-            Screen::Records => Some(self.record_detail(key)?.lines()),
-            Screen::Profiles => Some(self.profile_detail(key)?.lines()),
-        }
-    }
-
-    /// The detail of the row of the record `path`. `None` when the glob holds no such record.
-    fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
-        let row = self.records().into_iter().find(|r| r.path == path)?;
-        Some(records::Detail {
-            row,
-            who: self.part(&Read::Who(path.to_string()), |t| match t {
-                Typed::Verify(s) => Some(s.as_ref()),
-                _ => None,
-            }),
-            behind: self.part(&Read::Behind(path.to_string()), |t| match t {
-                Typed::Behind(b) => Some(b.as_ref()),
-                _ => None,
-            }),
-            same: self.part(&Read::SameRelease(path.to_string()), |t| match t {
-                Typed::Chains(c) => Some(c.as_slice()),
-                _ => None,
-            }),
-        })
-    }
-
-    /// The detail of the row of the profile version `uid`. `None` when the listing holds no such
-    /// version.
-    fn profile_detail(&self, uid: &str) -> Option<profiles::Detail<'_>> {
-        let profile = profiles::profile(self.listing()?, uid)?;
-        Some(profiles::Detail {
-            profile,
-            glob: &self.header.records,
-            records: !self.paths.is_empty(),
-            behind: self.part(&Read::BehindAll, |t| match t {
-                Typed::Behind(b) => Some(b.as_ref()),
-                _ => None,
-            }),
-            consumers: self.part(&Read::Consumers(uid.to_string()), |t| match t {
-                Typed::Consumers(c) => Some(c.as_ref()),
-                _ => None,
-            }),
-        })
-    }
-
-    /// Each row of the screen `:records`, with no filter.
-    fn records(&self) -> Vec<records::Row<'_>> {
-        let summary = match self.answers.get(&Read::Records) {
-            Some(Held::Got(Got {
-                typed: Typed::Verify(summary),
-                ..
-            })) => Some(summary.as_ref()),
-            _ => None,
-        };
-        records::rows(&self.paths, summary)
-    }
-
-    /// The document of `list` of the screen `:profiles`, when a read gave it.
-    fn listing(&self) -> Option<&Listing> {
-        match self.answers.get(&Read::Profiles) {
-            Some(Held::Got(Got {
-                typed: Typed::List(listing),
-                ..
-            })) => Some(listing.as_ref()),
-            _ => None,
-        }
-    }
-
     /// The part of the detail that the answer of `read` gives, through `pick`.
-    fn part<T: ?Sized>(&self, read: &Read, pick: fn(&Typed) -> Option<&T>) -> Part<'_, T> {
+    fn part<T: ?Sized>(&self, read: &Read, pick: fn(&Got) -> Option<&T>) -> Part<'_, T> {
         match self.answers.get(read) {
             None => Part::NotRead,
             Some(Held::Waiting) => Part::Reading,
             Some(Held::Failed(failure)) => Part::Failed(failure),
-            Some(Held::Got(got)) => pick(&got.typed).map_or(Part::NotRead, Part::Got),
+            Some(Held::Got(got)) => pick(got).map_or(Part::NotRead, Part::Got),
         }
     }
 
@@ -652,6 +553,10 @@ impl App {
             Read::Profiles => Screen::Profiles.command(),
             Read::BehindAll => format!("behind of {}", self.header.records),
             Read::Consumers(uid) => format!("consumers of {uid}"),
+            Read::Clusters => Screen::Clusters.command(),
+            Read::Compare(a, b) => format!("compare of {a} {b}"),
+            Read::Releases(cluster) => format!("records of {}", cluster.reference()),
+            Read::Selects(filter) => format!("clusters of the filter {filter}"),
         }
     }
 
@@ -676,6 +581,7 @@ fn screen_read(screen: Screen) -> Read {
     match screen {
         Screen::Records => Read::Records,
         Screen::Profiles => Read::Profiles,
+        Screen::Clusters => Read::Clusters,
     }
 }
 
@@ -684,5 +590,6 @@ pub fn columns(screen: Screen) -> &'static [&'static str] {
     match screen {
         Screen::Records => &records::COLUMNS,
         Screen::Profiles => &profiles::COLUMNS,
+        Screen::Clusters => &clusters::COLUMNS,
     }
 }

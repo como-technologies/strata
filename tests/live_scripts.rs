@@ -2167,7 +2167,22 @@ fn tui_profiles_screen(at: &str) -> serde_json::Value {
     })
 }
 
-/// The document of the command of the place `index` in [`tui_screen`], with the time `at`.
+/// The screen of `strata tui --print :clusters --json`, with one document of `list` and one of
+/// `compare`. Each field of a time holds the time `at`.
+fn tui_clusters_screen(at: &str) -> serde_json::Value {
+    let document = |schema: &str| serde_json::json!({"schema": schema, "generatedAt": at, "a": {"fetchedAt": at}});
+    serde_json::json!({
+        "schema": "strata-tui-screen/1",
+        "screen": ":clusters",
+        "documents": [
+            {"args": ["list", "clusters", "filters", "--detail", "--json"], "document": document("l")},
+            {"args": ["compare", "cluster:a", "cluster:a@pending", "--json"], "document": document("c")},
+        ],
+    })
+}
+
+/// The document of the command of the place `index` in `screen`, a screen of [`tui_screen`],
+/// [`tui_profiles_screen`], or [`tui_clusters_screen`].
 fn tui_document(screen: &serde_json::Value, index: usize) -> String {
     screen["documents"][index]["document"].to_string()
 }
@@ -2182,20 +2197,28 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "tui-profiles",
         "tui-profiles-holds",
         "tui-profiles-same",
+        "tui-clusters",
+        "tui-clusters-holds",
+        "tui-clusters-same",
     ];
     let screen = tui_screen("2026-09-17T09:30:00Z");
     let profiles = tui_profiles_screen("2026-09-17T09:30:00Z");
+    let clusters = tui_clusters_screen("2026-09-17T09:30:00Z");
     // the commands run later than the screen: their times differ, and nothing else does
     let later = tui_screen("2026-09-17T09:31:00Z");
     let profiles_later = tui_profiles_screen("2026-09-17T09:31:00Z");
+    let clusters_later = tui_clusters_screen("2026-09-17T09:31:00Z");
     let stage_with = |behind: &str| {
         let mut stage = Stage::new(baseline_outputs());
         stage.env("PROFILES", "aws-stack@1.0.0 aws-stack@1.1.0");
         stage.strata("snapshot *", 0, "{}");
         stage.strata("tui --print :records *", 0, &screen.to_string());
         stage.strata("tui --print :profiles *", 0, &profiles.to_string());
-        stage.strata("list *", 0, &tui_document(&profiles_later, 0));
+        stage.strata("list profiles *", 0, &tui_document(&profiles_later, 0));
         stage.strata("consumers *", 1, &tui_document(&profiles_later, 2));
+        stage.strata("tui --print :clusters *", 0, &clusters.to_string());
+        stage.strata("list clusters *", 0, &tui_document(&clusters_later, 0));
+        stage.strata("compare *", 1, &tui_document(&clusters_later, 1));
         stage.strata(
             "verify * --who --summary --json",
             1,
@@ -2219,21 +2242,24 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "list profiles --detail --json",
         "behind releases/*.json --json",
         "consumers u1 --json",
+        "tui --print :clusters --records releases/*.json --json",
+        "list clusters filters --detail --json",
     ] {
         assert!(calls.lines().any(|l| l == call), "{call}:\n{calls}");
     }
 
-    // a document of behind holds another value than the screens: the run fails on each screen
+    // a document of behind holds another value than the screens: the run fails on each screen that
+    // holds a document of behind
     let other = tui_document(&later, 2).replace("releases/a.json", "releases/c.json");
     let (o, steps) = stage_with(&other).run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
-    passed(&steps, &[&ids[..3], &ids[4..6]].concat());
+    passed(&steps, &[&ids[..3], &ids[4..6], &ids[7..]].concat());
     failed(&steps, &["tui-documents-same", "tui-profiles-same"]);
 
     let o = stage.run("tui.sh", &["--help"]).0;
     assert_eq!(o.status.code(), Some(2));
     assert!(
-        text(&o.stdout).contains("The terminal UI test (#1163)"),
+        text(&o.stdout).contains("The terminal UI test (#1163, #1164, #1165)"),
         "{}",
         text(&o.stdout)
     );

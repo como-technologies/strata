@@ -1,9 +1,15 @@
 //! The chapter `tui`: the records that the page of `strata tui` shows on the screen `:records`, and
 //! the changes that give the rows their findings. The profile versions of the screen `:profiles`
-//! have a consumer of each kind. `just playground tui` opens the UI on its tenant.
+//! have a consumer of each kind. The screen `:clusters` has the clusters and a saved tag filter.
+//! `just playground tui` opens the UI on its tenant.
+
+use serde_json::json;
 
 use super::edits::RETAIN;
-use super::ids::{A100, A110, A110_PROD, A111, A130, AWS_STANDARD, DEV, PAYMENTS, PROD, STORE_1};
+use super::ids::{
+    A100, A110, A110_PROD, A111, A130, AWS_STANDARD, CHECKOUT_PROD, DEV, PAYMENTS, PROD,
+    PRODUCTION, SEARCH, STORE_1,
+};
 use super::{DEV_ENV, DEV_PROJECT};
 use crate::book::Runner;
 use crate::tenant::Edit;
@@ -15,7 +21,10 @@ const DOCUMENTS: &str = "strata tui --print :records --json";
 /// The command that writes each document of the screen `:profiles` and of its rows.
 const PROFILE_DOCUMENTS: &str = "strata tui --print :profiles --json";
 
-/// Build the tenant of the page, write its records, change the tenant, and print the screen.
+/// The command that writes each document of the screen `:clusters` and of its rows.
+const CLUSTER_DOCUMENTS: &str = "strata tui --print :clusters --json";
+
+/// Build the tenant of the page, write its records, change the tenant, and print the screens.
 pub(super) fn run(r: &mut Runner) {
     r.chapter("tui", DEV_ENV);
     r.tenant(|t| t.projects(&[(DEV_PROJECT, DEV), ("prod", PROD)]));
@@ -45,7 +54,9 @@ pub(super) fn run(r: &mut Runner) {
     r.prepare(&format!(
         "{project}=prod strata snapshot aws-stack@1.1.0 -o releases/1.1.0/prod.json -q"
     ));
-    // after the records: a bump that takes the uid of 1.0.0, a rename, and an edit in place
+    clusters(r);
+    // after the records: a bump that takes the uid of 1.0.0, a rename, and an edit in place. The
+    // edit of 1.1.1 waits for payments, which runs it
     r.tenant(|t| t.edit(DEV, A100, &[Edit::Version("1.0.1")]));
     r.tenant(|t| t.edit(DEV, A110, &[Edit::Name("aws-stack-legacy")]));
     r.tenant(|t| t.edit(DEV, A111, RETAIN));
@@ -68,7 +79,33 @@ pub(super) fn run(r: &mut Runner) {
         false,
         &format!("{PROFILE_DOCUMENTS} | jq -r '.documents[].args | join(\" \")'"),
     );
+    r.step("tui-clusters", 0, false, "strata tui --print :clusters");
+    r.step(
+        "tui-cluster-documents",
+        0,
+        false,
+        &format!("{CLUSTER_DOCUMENTS} | jq -r '.documents[].args | join(\" \")'"),
+    );
     r.open("strata tui");
+}
+
+/// The other clusters of the screen `:clusters`, beside payments, which runs 1.1.1 in dev. search
+/// runs 1.1.0 in dev. The saved tag filter `production` selects checkout, which runs 1.1.0 in prod.
+/// The record of 1.1.1 is a move of search to a newer version, and Palette says that the move
+/// repaves search.
+fn clusters(r: &mut Runner) {
+    r.tenant(|t| t.cluster(DEV, SEARCH, "search", &[A110], &[]));
+    r.tenant(|t| t.repave_answer(DEV, SEARCH, true));
+    r.tenant(|t| t.cluster(PROD, CHECKOUT_PROD, "checkout", &[A110_PROD], &[]));
+    r.tenant(|t| {
+        t.cluster_field(
+            PROD,
+            CHECKOUT_PROD,
+            "/metadata/labels",
+            json!({"env": "prod"}),
+        )
+    });
+    r.tenant(|t| t.tag_filter("production", PRODUCTION, "env", "prod"));
 }
 
 #[cfg(test)]
@@ -77,8 +114,10 @@ mod tests {
     use std::path::PathBuf;
 
     use serde_json::Value;
+    use strata::diff::DIFF_SCHEMA;
+    use strata::ops::LIST_SCHEMA;
 
-    use super::{DOCUMENTS, PROFILE_DOCUMENTS, run};
+    use super::{CLUSTER_DOCUMENTS, DOCUMENTS, PROFILE_DOCUMENTS, run};
     use crate::book::{Mode, Runner, built_examples};
 
     /// The times that differ between two runs of one command. They are the time of the document,
@@ -123,8 +162,9 @@ mod tests {
     }
 
     /// `just playground tui` opens the UI on the tenant of the chapter. The UI reads each record
-    /// from the stand-in, and `:profiles` reads the profile versions. `q` ends the playground with
-    /// exit 0. The terminal is a terminal of `script` of util-linux, so the test runs on Linux.
+    /// from the stand-in, and `:profiles` reads the profile versions. `:clusters` shows the
+    /// clusters and the saved tag filter. `q` ends the playground with exit 0. The terminal is a
+    /// terminal of `script` of util-linux, so the test runs on Linux.
     #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
@@ -179,6 +219,9 @@ mod tests {
         // the note of the version that nobody published shows when the read of list answered
         keys.write_all(b":profiles\r").unwrap();
         wait_for("draft");
+        // the saved tag filter shows when the read of the screen :clusters answered
+        keys.write_all(b":clusters\r").unwrap();
+        wait_for("filter:production");
         keys.write_all(b"q").unwrap();
         drop(keys);
         let status = child.wait().unwrap();
@@ -195,6 +238,10 @@ mod tests {
             "renamed",
             "PROFILE",
             "aws-stack-legacy@1.1.0",
+            "cluster:payments",
+            "cluster:search",
+            "waits",
+            "env=prod",
         ] {
             assert!(text.contains(part), "{part}:\n{text}");
         }
@@ -220,8 +267,9 @@ mod tests {
             let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
             let command = format!("strata {}", quoted.join(" "));
             let (code, out, err) = r.run(&command, false);
-            // exit 1 is a drift, a newer version, or another release, and the command writes its
-            // document. The screen exits 0, so no row is an error, and no command exits 2.
+            // exit 1 is a drift, a newer version, another release, or a change, and the command
+            // writes its document. The screen exits 0, so no row is an error, and no command exits
+            // 2.
             assert!(code < 2, "{command}: exit {code}: {err}");
             let mut want: Value = serde_json::from_str(&out)
                 .unwrap_or_else(|e| panic!("{command}: exit {code}, no document ({e}): {err}"));
@@ -316,6 +364,34 @@ mod tests {
             states.into_iter().collect::<Vec<_>>(),
             [false, true],
             "a version that is behind and one that is current"
+        );
+    }
+
+    /// Each document of the screen `:clusters` and of its rows equals the `--json` of its command
+    /// on the stand-in, apart from the times. The screen is a `list`. A cluster adds the update that
+    /// waits, a compare of each record that names it, and `--repave` for a move to a newer version.
+    /// A saved tag filter adds the clusters that it selects.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn each_document_of_the_screen_clusters_is_the_json_of_its_command_on_the_stand_in() {
+        let (documents, _) = same_documents(&chapter(), CLUSTER_DOCUMENTS);
+        let documents: Vec<&Value> = documents.iter().map(|d| &d["document"]).collect();
+        let schemas: BTreeSet<&str> = documents
+            .iter()
+            .map(|d| d["schema"].as_str().unwrap())
+            .collect();
+        assert_eq!(schemas, BTreeSet::from([DIFF_SCHEMA, LIST_SCHEMA]));
+        assert!(
+            documents
+                .iter()
+                .any(|d| d["paletteRepave"]["required"] == true),
+            "the move of search to 1.1.1 asks Palette, and Palette says repave"
+        );
+        assert!(
+            documents.iter().any(|d| d["queryFilter"].is_object()),
+            "the saved tag filter reads the clusters that it selects"
         );
     }
 }

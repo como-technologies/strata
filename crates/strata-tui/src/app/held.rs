@@ -2,6 +2,7 @@
 //! the types of strata.
 
 use serde::de::DeserializeOwned;
+use strata::diff::Diff;
 use strata::ops::{BehindReport, Chain, ConsumersReport, Listing, VerifySummary};
 
 use crate::failure::Failure;
@@ -54,13 +55,16 @@ pub enum Typed {
     List(Box<Listing>),
     /// The document of `consumers`.
     Consumers(Box<ConsumersReport>),
+    /// The documents of `compare`, one for each compare of the read.
+    Diffs(Vec<Diff>),
 }
 
 impl Typed {
     /// The failure of each row that strata could not check, in the order of the rows. Such a row
     /// is a record of `verify`, or the audit log of `--who`. It is also a pin or a profile version
-    /// of `behind`, or a project of `same-release`. It is also a kind or a profile version of
-    /// `list`, or a consumer or a search of `consumers`.
+    /// of `behind`, or a project of `same-release`. It is also a kind, a cluster, or a profile
+    /// version of `list`, or a consumer or a search of `consumers`. A document of `compare` has no
+    /// such row.
     pub(super) fn failures(&self) -> Vec<Failure> {
         match self {
             Typed::Verify(summary) => summary
@@ -91,6 +95,13 @@ impl Typed {
                 .values()
                 .chain(
                     listing
+                        .clusters
+                        .iter()
+                        .flatten()
+                        .filter_map(|c| c.error.as_ref()),
+                )
+                .chain(
+                    listing
                         .profiles
                         .iter()
                         .flatten()
@@ -102,6 +113,7 @@ impl Typed {
                 .into_iter()
                 .map(|(_, error)| Failure::of_document(error))
                 .collect(),
+            Typed::Diffs(_) => Vec::new(),
         }
     }
 }
@@ -112,16 +124,19 @@ pub(super) fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failur
     let typed = match read {
         Read::Records | Read::Who(_) => Typed::Verify(Box::new(one(&documents)?)),
         Read::Behind(_) | Read::BehindAll => Typed::Behind(Box::new(one(&documents)?)),
-        Read::Profiles => Typed::List(Box::new(one(&documents)?)),
+        Read::Profiles | Read::Clusters | Read::Selects(_) => {
+            Typed::List(Box::new(one(&documents)?))
+        }
         Read::Consumers(_) => Typed::Consumers(Box::new(one(&documents)?)),
-        Read::SameRelease(_) => Typed::Chains(
-            documents
-                .iter()
-                .map(|d| of_document(&d.document))
-                .collect::<Result<_, _>>()?,
-        ),
+        Read::SameRelease(_) => Typed::Chains(each(&documents)?),
+        Read::Compare(..) | Read::Releases(_) => Typed::Diffs(each(&documents)?),
     };
     Ok(Got { documents, typed })
+}
+
+/// Each document of `documents`, read into its type.
+fn each<T: DeserializeOwned>(documents: &[Document]) -> Result<Vec<T>, Failure> {
+    documents.iter().map(|d| of_document(&d.document)).collect()
 }
 
 /// The one document of `documents`, read into its type.

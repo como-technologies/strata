@@ -7,11 +7,15 @@ pub enum Screen {
     Records,
     /// One row for each profile version in the scope, with the answer of `list`.
     Profiles,
+    /// One row for each cluster of the scope and for each saved tag filter of the tenant, with the
+    /// answer of `list`.
+    Clusters,
 }
 
 strata::impl_texts!(pub Screen {
     Records => "records",
     Profiles => "profiles",
+    Clusters => "clusters",
 });
 
 impl Screen {

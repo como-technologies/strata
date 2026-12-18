@@ -13,12 +13,17 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
+use strata::api::RawProfile;
 use strata::api::codes::Denial;
+use strata::diff::{Full, PaletteRepave, PaletteRepaveReason};
 use strata::error::unread_reason;
 use strata::ops::{BEHIND_SCHEMA, CONSUMERS_SCHEMA, LIST_SCHEMA, VERIFY_SUMMARY_SCHEMA};
+use strata::render::{JsonRenderer, Renderer};
+use strata::snapshot::{ClusterSource, Snapshot};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
 use strata_tui::app::{App, Header, KEYS, READING_AGAIN, View};
+use strata_tui::clusters::{self, UPDATE_WAITS};
 use strata_tui::detail::READING;
 use strata_tui::draw::{self, lines_of};
 use strata_tui::failure::Failure;
@@ -303,25 +308,21 @@ fn colon_opens_a_screen_and_another_name_lists_the_screens() {
         app.status_line(),
         format!("no screen 'nodes': the screens are {}", Screen::listed())
     );
-    press(&mut app, &[KeyCode::Char(':')]);
-    type_text(&mut app, Screen::Profiles.as_str());
-    press(&mut app, &[KeyCode::Enter]);
-    assert_eq!(app.view(), &View::Table(Screen::Profiles));
-    assert_eq!(app.status_line(), "");
-    assert_eq!(
-        app.take_wanted(),
-        [Read::Profiles],
-        "a screen reads its table"
-    );
-    press(&mut app, &[KeyCode::Char(':')]);
-    type_text(&mut app, Screen::Records.as_str());
-    press(&mut app, &[KeyCode::Enter]);
-    assert_eq!(app.view(), &View::Table(Screen::Records));
-    assert_eq!(
-        app.take_wanted(),
-        [],
-        "the table of :records keeps its answer"
-    );
+    // the first open of a screen asks for its read, and a move back and forth asks for no other
+    for (screen, wanted) in [
+        (Screen::Profiles, vec![Read::Profiles]),
+        (Screen::Records, Vec::new()),
+        (Screen::Clusters, vec![Read::Clusters]),
+        (Screen::Records, Vec::new()),
+        (Screen::Clusters, Vec::new()),
+    ] {
+        press(&mut app, &[KeyCode::Char(':')]);
+        type_text(&mut app, screen.as_str());
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!(app.view(), &View::Table(screen));
+        assert_eq!(app.take_wanted(), wanted, "{screen:?}");
+        assert_eq!(app.status_line(), "");
+    }
 }
 
 #[test]
@@ -764,4 +765,256 @@ fn a_version_or_a_search_that_strata_could_not_read_is_a_read_that_failed() {
         failures[1].starts_with(&format!("consumers of {NEW}: {}", denied_code())),
         "{failures:?}"
     );
+}
+
+// ---- the screen :clusters ----------------------------------------------------------------------
+
+/// The uid of the project dev, which the listing reads.
+const DEV_UID: &str = "64f20000000000000000a0d1";
+
+/// The document of `list` in the project dev, with the fields of `fields`.
+fn cluster_listing(mut fields: Value) -> Vec<Document> {
+    fields["projectUid"] = json!(DEV_UID);
+    fields["projectName"] = json!("dev");
+    strata_document(LIST_SCHEMA, fields)
+}
+
+/// The row of the cluster `name` of the project `project` in a document of `list`.
+fn listed_cluster(name: &str, uid: &str, project: &str) -> Value {
+    json!({
+        "ref": format!("cluster:{uid}"), "name": name, "uid": uid, "state": "Running",
+        "cloudType": "aws", "projectUid": project, "projectName": "dev",
+        "labels": {"env": "prod"},
+    })
+}
+
+/// The document of the screen: payments, which runs aws-stack@1.1.1 and waits for an update,
+/// and the saved tag filter production.
+fn cluster_screen() -> Vec<Document> {
+    let mut payments = listed_cluster("payments", "64f1000000000000000000e1", DEV_UID);
+    payments["profiles"] = json!([{"uid": "64e0000000000000000000c3", "name": "aws-stack",
+        "version": "1.1.1", "type": "cluster"}]);
+    payments["updatesPending"] = json!(true);
+    cluster_listing(json!({
+        "clusters": [payments],
+        "filters": [{"name": "production", "uid": "64f7000000000000000000a2",
+            "conjunction": "and", "conditions": [{"key": "env", "values": ["prod"]}]}],
+    }))
+}
+
+/// A record of aws-stack@VERSION, and of the cluster payments when `cluster` is true.
+fn aws_stack(version: &str, cluster: bool) -> Snapshot {
+    let raw = RawProfile {
+        profile: json!({
+            "metadata": {"uid": "64e0000000000000000000c3", "name": "aws-stack"},
+            "spec": {"version": version, "published": {"packs": []}},
+        }),
+        manifests: json!({"items": []}),
+        variables: json!({"variables": []}),
+        variables_unavailable: false,
+        project_uid: None,
+        fetched_at: None,
+        manifest_entities: None,
+        resolved_values: None,
+    };
+    let reference = format!("aws-stack@{version}");
+    let mut snap = Snapshot::from_raw(&raw, &reference, "2026-09-17T09:30:00Z").unwrap();
+    if cluster {
+        snap.source.cluster = Some(ClusterSource {
+            uid: "64f1000000000000000000e1".to_string(),
+            name: "payments".to_string(),
+            ..ClusterSource::default()
+        });
+    }
+    snap
+}
+
+/// The documents of the records of payments. They are the compare of the record of aws-stack@1.1.2
+/// and the cluster, which runs 1.1.1, and the answer of Palette to `--repave`.
+fn releases(record: &str) -> Vec<Document> {
+    let (a, b) = (aws_stack("1.1.2", false), aws_stack("1.1.1", true));
+    let mut diff = strata::ops::compare(&a, &b, "2026-09-17T09:30:00Z");
+    let compare = JsonRenderer { compact: false }
+        .render(&diff, &a, &b, Full::Off)
+        .unwrap();
+    diff.palette_repave = Some(PaletteRepave {
+        cluster_uid: "64f1000000000000000000e1".to_string(),
+        required: true,
+        reasons: vec![PaletteRepaveReason {
+            code: "PackValuesUpdated".to_string(),
+            message: "Pack 'kubernetes' values are updated".to_string(),
+            pack: "kubernetes".to_string(),
+            keys: Vec::new(),
+            variable_keys: Vec::new(),
+        }],
+        agrees: true,
+        cluster_template: None,
+    });
+    let repave = JsonRenderer { compact: false }
+        .render(&diff, &a, &b, Full::Off)
+        .unwrap();
+    let args = |flags: &[&str]| -> Vec<String> {
+        ["compare", record, "cluster:payments"]
+            .iter()
+            .chain(flags)
+            .map(|a| a.to_string())
+            .collect()
+    };
+    vec![
+        Document {
+            args: args(&["--json"]),
+            document: serde_json::from_str(&compare).unwrap(),
+        },
+        Document {
+            args: args(&["--repave", "--json"]),
+            document: serde_json::from_str(&repave).unwrap(),
+        },
+    ]
+}
+
+/// The line of `text` that holds `part`.
+fn line_with<'a>(text: &'a str, part: &str) -> &'a str {
+    text.lines()
+        .find(|l| l.contains(part))
+        .unwrap_or_else(|| panic!("no line holds {part:?}:\n{text}"))
+}
+
+#[test]
+fn the_screen_clusters_shows_each_cluster_with_its_profiles_and_each_saved_tag_filter() {
+    let (_dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Clusters);
+    assert_eq!(
+        app.take_wanted(),
+        [Read::Clusters],
+        "no verify of the records"
+    );
+    assert!(drawn(&app).contains(":clusters (0)"));
+    app.answer(Read::Clusters, Ok(cluster_screen()));
+    let text = drawn(&app);
+    assert!(text.contains(":clusters (2)"), "{text}");
+    let payments = line_with(&text, "cluster:payments");
+    assert!(
+        payments.contains("aws-stack@1.1.1") && payments.contains(UPDATE_WAITS),
+        "{payments}"
+    );
+    assert!(line_with(&text, "filter:production").contains("env=prod"));
+    assert!(text.contains("key: each read works"), "{text}");
+    let printed = print::text(&app, Screen::Clusters);
+    assert!(printed.starts_with(clusters::COLUMNS[0]), "{printed}");
+    assert_eq!(printed.lines().count(), 3, "{printed}");
+}
+
+#[test]
+fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it() {
+    let (dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Clusters);
+    app.answer(Read::Clusters, Ok(cluster_screen()));
+    app.take_wanted();
+    press(&mut app, &[KeyCode::Enter]);
+    assert_eq!(
+        app.view(),
+        &View::Row(Screen::Clusters, "cluster:payments".to_string())
+    );
+    let wanted = app.take_wanted();
+    let pending = Read::Compare(
+        "cluster:payments".to_string(),
+        "cluster:payments@pending".to_string(),
+    );
+    assert_eq!(wanted[0], pending);
+    assert!(
+        matches!(&wanted[1], Read::Releases(c) if c.name == "payments" && c.profiles == ["aws-stack"]),
+        "{wanted:?}"
+    );
+    let text = drawn(&app);
+    assert!(text.contains("aws-stack@1.1.1  cluster"), "{text}");
+    assert!(
+        text.contains(
+            "the update that waits: strata compare cluster:payments cluster:payments@pending"
+        ),
+        "{text}"
+    );
+    assert!(text.contains(READING), "{text}");
+
+    // the records: the compare of a newer version, and the answer of Palette to --repave
+    let record = path(dir.path(), "dev.json");
+    app.answer(wanted[1].clone(), Ok(releases(&record)));
+    let text = drawn(&app);
+    // the two records hold no pack, so the content is the same, and the versions differ
+    let compare = line_with(&text, "aws-stack@1.1.2 -> aws-stack@1.1.1");
+    assert!(
+        compare.contains(&record) && compare.contains("identical"),
+        "{compare}"
+    );
+    assert!(
+        line_with(&text, "palette:").contains("repave: PackValuesUpdated kubernetes"),
+        "{text}"
+    );
+
+    // the read of the update fails: the part and the status line give the error code
+    app.answer(pending, Err(Failure::of_reason(&denied_reason())));
+    let text = drawn(&app);
+    assert!(
+        app.status_line().starts_with(&format!(
+            "compare of cluster:payments cluster:payments@pending: {}",
+            denied_code()
+        )),
+        "{}",
+        app.status_line()
+    );
+    assert!(
+        text.lines().filter(|l| l.contains(&denied_code())).count() >= 2,
+        "{text}"
+    );
+    let order: Vec<&str> = app
+        .documents()
+        .iter()
+        .map(|d| d.document["schema"].as_str().unwrap())
+        .collect();
+    assert_eq!(order.len(), 3, "the screen, then the two of the records");
+    assert_eq!(order[0], LIST_SCHEMA);
+}
+
+#[test]
+fn enter_on_a_saved_tag_filter_reads_the_clusters_that_it_selects() {
+    let (_dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Clusters);
+    app.answer(Read::Clusters, Ok(cluster_screen()));
+    press(&mut app, &[KeyCode::Char('j'), KeyCode::Enter]);
+    let selects = Read::Selects("production".to_string());
+    assert_eq!(app.take_wanted(), [Read::Clusters, selects.clone()]);
+    let checkout = listed_cluster("checkout", "64f1000000000000000000f2", DEV_UID);
+    app.answer(
+        selects,
+        Ok(cluster_listing(json!({"clusters": [checkout]}))),
+    );
+    let text = drawn(&app);
+    assert!(
+        text.contains("the clusters that it selects: strata list clusters --filter production"),
+        "{text}"
+    );
+    assert!(line_with(&text, "checkout").contains("env=prod"), "{text}");
+}
+
+#[test]
+fn a_cluster_that_list_could_not_read_is_a_read_that_failed_and_its_row_gives_the_code() {
+    let (_dir, settings) = records();
+    let mut app = app_on(&settings, Screen::Clusters);
+    let mut payments = listed_cluster("payments", "64f1000000000000000000e1", DEV_UID);
+    payments["error"] = denied_document();
+    app.answer(
+        Read::Clusters,
+        Ok(cluster_listing(
+            json!({"clusters": [payments], "filters": []}),
+        )),
+    );
+    let text = drawn(&app);
+    assert!(
+        line_with(&text, "cluster:payments").contains(&denied_code()),
+        "{text}"
+    );
+    assert!(
+        text.contains("key: Palette refused 'audit.list' (HTTP 403 AccessDenied)"),
+        "{text}"
+    );
+    assert_eq!(app.failures().len(), 1, "{:?}", app.failures());
 }

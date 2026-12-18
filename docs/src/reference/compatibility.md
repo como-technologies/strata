@@ -1270,6 +1270,8 @@ field, a value, an input, or an option is in the sections above.
     See [The screen `:profiles`](../commands/tui.md#the-screen-profiles).
   - The filter `/` keeps a row when one of its cells holds the text. Before, it
     read the path and the subject of a record only.
+  - The screen `:clusters` shows each cluster and each saved tag filter.
+    `strata tui --print :clusters` prints it.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.
