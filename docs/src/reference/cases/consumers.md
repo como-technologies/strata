@@ -236,7 +236,7 @@ The edge hosts are read with it too: the consumer list names clusters alone.
 The cluster templates are in it too: the profile document names them.
 `strata list --detail` counts the same clusters and templates for each version
 of the scope: see
-[The consumers of a version](../../commands/list.md#the-consumers-of-a-version).
+[The consumers of a version](./list.md#the-consumers-of-a-version).
 
 ## A cluster that runs an overwritten version
 

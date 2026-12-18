@@ -354,7 +354,7 @@ sync of each registry, and the copy is the copy of the last run. A pin that is
 behind has no note either: a newer version in the copy is a newer version in
 the registry. `--json` gives the sync in `pins[].registrySync`, with the fields
 of `verify.registrySync`: see
-[The sync of the registry of a pack record](../../commands/verify.md#the-sync-of-the-registry-of-a-pack-record).
+[The sync of the registry of a pack record](./verify.md#the-sync-of-the-registry-of-a-pack-record).
 When strata cannot read the sync, the pin stays current, and
 `pins[].registrySyncError` gives the reason.
 

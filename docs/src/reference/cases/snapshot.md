@@ -146,7 +146,7 @@ error. The record of each other subject names its registries in the same way.
 `--raw-dir` saves the listing: see
 [The saved answers of Palette](#the-saved-answers-of-palette).
 `strata list --pack <name>` names the registry of a pack in each version: see
-[The registry of each pack](../../commands/list.md#the-registry-of-each-pack).
+[The registry of each pack](./list.md#the-registry-of-each-pack).
 
 ### The values of a pack record
 
@@ -531,7 +531,7 @@ The set holds the clusters in each project the key can read. Each record is
 `<cluster name>.json`, or `<name>.<uid>.json` when two clusters of the set have
 one name, and each cluster is read in its own project. A virtual cluster that
 carries the label is in the set: see
-[The virtual clusters](../../commands/list.md#the-virtual-clusters). Each line
+[The virtual clusters](./list.md#the-virtual-clusters). Each line
 names the cluster by its ref, `cluster:<uid>`, and then by its name.
 
 ### The registry listing of a set

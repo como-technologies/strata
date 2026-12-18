@@ -50,7 +50,7 @@ Here the cluster `search` runs Kubernetes 1.34.9, and `aws-stack@1.1.1` pins 1.3
 ```
 
 `compare` reads no registry, so it names no version of that minor version:
-[`strata behind`](../behind.md#a-move-that-skips-a-minor-version) names one.
+[`strata behind`](../../reference/cases/behind.md#a-move-that-skips-a-minor-version) names one.
 The checks send no request, and they do not change the exit.
 [More cases](../../reference/cases/compare.md#ask-palette-if-it-accepts-the-packs)
 gives the other cases of `--validate`.
