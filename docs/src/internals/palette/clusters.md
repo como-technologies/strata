@@ -459,7 +459,9 @@ Strata sends no denial again, and its message names what Palette denied: see
 
 The header of [`strata tui`](../../commands/tui.md#the-frame-and-the-keys) shows the
 names of the roles of the key. Three routes give them, and strata sends each one
-with no project. The code of Palette shows each answer; no live run shows it yet.
+with no project. A live run shows the answer of each route for a key with
+`user.get`: see [tui.sh](../../development/live-runs.md#tuish). The code of
+Palette shows the two refusals; no live run shows them yet.
 
 | Request | What Palette gives | Permission | The answer without it |
 | --- | --- | --- | --- |

@@ -650,25 +650,25 @@ and `strata verify` passes on it. This is the source for
 | `tui-screen` | 0 | #1163: `strata tui --print :records --json` writes the documents of the screen and of its rows. A live run passed. |
 | `tui-screen-holds` | 0 | #1163: the documents are of `verify`, `verify --who`, `behind`, and `same-release`. A live run passed. |
 | `tui-documents-same` | 0 | #1163: each document equals the `--json` of its command, apart from the times of the run. A live run passed. |
-| `tui-profiles` | 0 | #1164: `strata tui --print :profiles --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
-| `tui-profiles-holds` | 0 | #1164: the documents are of `list`, `behind`, and `consumers`. No result yet: the host runs the script in its next live window. |
-| `tui-profiles-same` | 0 | #1164: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
-| `tui-clusters` | 0 | #1165: `strata tui --print :clusters --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
-| `tui-clusters-holds` | 0 | #1165, #1183: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No document asks `--repave`. No result yet: the host runs the script in its next live window. |
-| `tui-clusters-same` | 0 | #1165: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
-| `tui-packs` | 0 | #1166: `strata tui --print :packs --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
-| `tui-packs-holds` | 0 | #1166: the documents are of `list`, `behind`, and `packs`. No result yet: the host runs the script in its next live window. |
-| `tui-packs-same` | 0 | #1166: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
-| `tui-diff` | 0 | #1167: `strata tui --print ':compare A B'` prints the diff of the records of the first two versions of `PROFILES`, side by side. No result yet: the host runs the script in its next live window. |
-| `tui-diff-json`, `tui-diff-holds` | 0 | #1167: with `--json`, it writes one document, of `compare`. No result yet: the host runs the script in its next live window. |
-| `tui-diff-same` | 0 | #1167: the document equals the `--json` of `compare`, apart from the times of the run. No result yet: the host runs the script in its next live window. |
-| `tui-key-user`, `tui-key-user-says` | 0 | #1169: `GET /v1/users/info` with no project answers HTTP 200, and the answer holds `userUid`. No result yet: the host runs the script in its next live window. |
-| `tui-tenant-roles`, `tui-tenant-roles-says` | 0 | #1169: `GET /v1/users/{uid}/roles` of the user of the key answers HTTP 200 with no permission. No result yet: the host runs the script in its next live window. |
-| `tui-project-roles`, `tui-project-roles-says` | 0, ? | #1169: what Palette answers to `GET /v1/users/{uid}/projects` of the user of the key. That is HTTP 200 for a key with `user.get` in the tenant, else HTTP 403 with `AccessDenied`. No result yet: the host runs the script in its next live window. |
+| `tui-profiles` | 0 | #1164: `strata tui --print :profiles --json` writes the documents of the screen and of its rows. A live run passed. |
+| `tui-profiles-holds` | 0 | #1164: the documents are of `list`, `behind`, and `consumers`. A live run passed. |
+| `tui-profiles-same` | 0 | #1164: each document equals the `--json` of its command, apart from the times of the run. A live run passed. |
+| `tui-clusters` | 0 | #1165: `strata tui --print :clusters --json` writes the documents of the screen and of its rows. A live run passed. |
+| `tui-clusters-holds` | 0 | #1165, #1183: the first document is `list clusters filters --detail`, and each other is of `list` or `compare`. No document asks `--repave`. A live run passed, on a project with no cluster. |
+| `tui-clusters-same` | 0 | #1165: each document equals the `--json` of its command, apart from the times of the run. A live run passed. |
+| `tui-packs` | 0 | #1166: `strata tui --print :packs --json` writes the documents of the screen and of its rows. A live run passed. |
+| `tui-packs-holds` | 0 | #1166: the documents are of `list`, `behind`, and `packs`. A live run passed. |
+| `tui-packs-same` | 0 | #1166: each document equals the `--json` of its command, apart from the times of the run. A live run passed. |
+| `tui-diff` | 0 | #1167: `strata tui --print ':compare A B'` prints the diff of the records of the first two versions of `PROFILES`, side by side. A live run passed. |
+| `tui-diff-json`, `tui-diff-holds` | 0 | #1167: with `--json`, it writes one document, of `compare`. A live run passed. |
+| `tui-diff-same` | 0 | #1167: the document equals the `--json` of `compare`, apart from the times of the run. A live run passed. |
+| `tui-key-user`, `tui-key-user-says` | 0 | #1169: `GET /v1/users/info` with no project answers HTTP 200, and the answer holds `userUid`. A live run passed. |
+| `tui-tenant-roles`, `tui-tenant-roles-says` | 0 | #1169: `GET /v1/users/{uid}/roles` of the user of the key answers HTTP 200 with no permission. A live run passed. |
+| `tui-project-roles`, `tui-project-roles-says` | 0, ? | #1169: what Palette answers to `GET /v1/users/{uid}/projects` of the user of the key. That is HTTP 200 for a key with `user.get` in the tenant, else HTTP 403 with `AccessDenied`. A live run gave HTTP 200: the key of the lab has `user.get` in the tenant. No live run shows the HTTP 403: the lab has no key without that permission. |
 | `tui-expected-roles` | 0 | #1169: the role names of the key in its project and in the tenant, from the two answers. When Palette refuses the projects, the code of the refusal is the one word. |
-| `tui-header`, `tui-header-roles` | 0 | #1169: `strata tui` on a terminal of `script` shows each role name, or the code of the refusal, in its header. No result yet: the host runs the script in its next live window. |
-| `tui-key-record` | 0 | #1168: `s` on the first version of `PROFILES` in `:profiles`, through `--keys` of `strata tui --print`, writes its record into the folder of the glob. No result yet: the host runs the script in its next live window. |
-| `tui-key-verify` | 0 | #1168: `strata verify` passes on the record that `s` wrote. No result yet: the host runs the script in its next live window. |
+| `tui-header`, `tui-header-roles` | 0 | #1169: `strata tui` on a terminal of `script` shows each role name, or the code of the refusal, in its header. A live run passed. |
+| `tui-key-record` | 0 | #1168: `s` on the first version of `PROFILES` in `:profiles`, through `--keys` of `strata tui --print`, writes its record into the folder of the glob. A live run passed. |
+| `tui-key-verify` | 0 | #1168: `strata verify` passes on the record that `s` wrote. A live run passed. |
 
 ## public.sh
 
