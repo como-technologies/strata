@@ -63,7 +63,7 @@ pub(crate) fn part_lines<T: ?Sized>(
     }
 }
 
-/// The words of a session whose glob holds no record file.
+/// The words of a session whose glob matches no file. The status line shows them at the start.
 pub const NO_RECORD: &str = "the glob holds no record";
 
 /// The line of a part that reads the records of the glob, in a session with no record. It gives the

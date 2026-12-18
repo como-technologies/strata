@@ -1,5 +1,6 @@
 //! `--print SCREEN` of the binary, on a record that strata cannot check: no key, or no connection,
-//! or a pair of refs that `compare` refuses.
+//! or a pair of refs that `compare` refuses. Also on a glob that is no valid pattern, and on a glob
+//! that matches no file.
 //! The run gets an empty home and no setting of the machine, so it makes no request that answers.
 
 #![allow(
@@ -15,7 +16,7 @@ use serde_json::json;
 use strata::api::RawProfile;
 use strata::closed_set::ClosedSet;
 use strata::config::{KEY_VARS, URL_VARS};
-use strata::ops::{PaletteQuestions, RecordStatus};
+use strata::ops::{PaletteQuestions, RecordStatus, expand_records};
 use strata::reference::Ref;
 use strata::snapshot::Snapshot;
 use strata::term::color::Paint;
@@ -71,14 +72,14 @@ fn record() -> tempfile::TempDir {
 /// Run `strata-tui --print :records` on the record of `dir`, with only the settings `envs`, and
 /// give the exit code, standard output, and standard error.
 fn print_records(dir: &Path, envs: &[(&str, &str)]) -> (i32, String, String) {
-    print(dir, &Screen::Records.command(), envs)
+    print(dir, &Screen::Records.command(), "a.json", envs)
 }
 
-/// Run `strata-tui --print SCREEN` in `dir`, with only the settings `envs`. Give the exit code,
-/// standard output, and standard error.
-fn print(dir: &Path, screen: &str, envs: &[(&str, &str)]) -> (i32, String, String) {
+/// Run `strata-tui --print SCREEN` in `dir`, with the glob `records` and only the settings `envs`.
+/// Give the exit code, standard output, and standard error.
+fn print(dir: &Path, screen: &str, records: &str, envs: &[(&str, &str)]) -> (i32, String, String) {
     let o = Command::new(bin())
-        .args(["--print", screen, "--records", "a.json"])
+        .args(["--print", screen, "--records", records])
         .current_dir(dir)
         .env_clear()
         .env("HOME", dir.join("home"))
@@ -96,8 +97,12 @@ fn print(dir: &Path, screen: &str, envs: &[(&str, &str)]) -> (i32, String, Strin
 
 /// The line of standard error that names the read of the screen `:records`.
 fn records_line(err: &str) -> &str {
-    let read = format!("{}: ", Screen::Records.command());
-    let start = error_line(strata_tui::TOOL_NAME, &read, &Paint::off());
+    read_line(err, &Screen::Records.command())
+}
+
+/// The line of standard error that names the read `read`, such as `:records`.
+fn read_line<'a>(err: &'a str, read: &str) -> &'a str {
+    let start = error_line(strata_tui::TOOL_NAME, &format!("{read}: "), &Paint::off());
     err.lines()
         .find(|l| l.starts_with(&start))
         .unwrap_or_else(|| panic!("no line names the read {start:?}:\n{err}"))
@@ -137,7 +142,7 @@ fn print_of_the_compare_of_a_saved_tag_filter_exits_2_with_the_refusal_of_the_li
     let set = "filter:production";
     let screen = format!(":{} a.json {set}", RefCommand::Compare.as_str());
     let envs = [(KEY_VARS[0], "k"), (URL_VARS[0], REFUSED)];
-    let (code, out, err) = print(dir.path(), &screen, &envs);
+    let (code, out, err) = print(dir.path(), &screen, "a.json", &envs);
     assert_eq!(code, 2, "{out}{err}");
     // the library refuses a set of clusters before a request, with one error for `compare` and
     // for its questions
@@ -176,4 +181,28 @@ fn print_with_keys_presses_each_key_before_the_print_and_writes_the_status_line_
     assert!(!out.contains("a.json"), "the filter keeps no row: {out}");
     assert_eq!(err.lines().next(), Some(NOTHING_WRITTEN), "{err}");
     assert!(!dir.path().join("records.md").exists());
+}
+
+#[test]
+fn print_of_a_glob_that_is_no_valid_pattern_exits_2_and_names_it_and_a_glob_with_no_file_exits_0() {
+    let dir = record();
+    let bad = "bad[glob/*.json";
+    let words = expand_records(&[bad.to_string()]).unwrap_err().to_string();
+    let (code, out, err) = print(dir.path(), &Screen::Records.command(), bad, &[]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert_eq!(out.lines().count(), 1, "the columns, and no row:\n{out}");
+    assert!(records_line(&err).ends_with(&words), "{err}");
+    let (code, out, err) = print(dir.path(), &Screen::Packs.command(), bad, &[]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(
+        read_line(&err, &format!("behind of {bad}")).ends_with(&words),
+        "{err}"
+    );
+
+    // a glob that matches no file holds no record, and no screen reads it
+    let none = "none/*.json";
+    let (code, out, err) = print(dir.path(), &Screen::Records.command(), none, &[]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let (_, out, err) = print(dir.path(), &Screen::Packs.command(), none, &[]);
+    assert!(!err.contains(none), "{out}{err}");
 }

@@ -259,8 +259,8 @@ pub enum Detail<'a> {
         cluster: Cluster,
         /// `compare cluster:NAME cluster:NAME@pending`.
         pending: Part<'a, Got>,
-        /// True when the glob holds a record file. With no file, the row asks for no compare of a
-        /// record.
+        /// False when the glob matches no file: then the row asks for no compare of a record. A
+        /// glob that strata cannot read is true, and its compares fail.
         records: bool,
         /// `compare RECORD cluster:NAME` for each record that names the cluster.
         releases: Part<'a, Got>,

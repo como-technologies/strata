@@ -375,6 +375,10 @@ After 0.42.0, `api::Palette::key_user`, `api::Palette::key_roles`, and `api::Key
 They read the user of the key and the names of its roles in the tenant and in a project. The header
 of `strata-tui` shows them: see [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
 
+After 0.42.0, `ops::record_files` is new. It gives the record files of one argument, and no file
+for a pattern that matches none. `ops::expand_records` builds on it, and its errors do not change.
+`strata-tui` reads its glob with it.
+
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.
 It ignored `full` before. `ops::behind` gives `Error::Usage` for a `pin` that no record pins from a
@@ -1287,7 +1291,9 @@ field, a value, an input, or an option is in the sections above.
     strata could not read fails now. A row with an error no longer fails when
     its command exits `0` or `1`, such as a cluster that `list` could not read.
   - A glob that matches no file makes no read fail. Before, `--print :clusters`
-    exited `2`, with `matched no files` for each cluster.
+    exited `2`, with `matched no files` for each cluster. A glob that is no
+    valid pattern does not change: each read of the glob fails, as
+    `strata verify` of that glob fails. So `--print :records` exits `2`.
   - `--print :clusters --json` no longer writes the documents of
     `compare RECORD cluster:NAME --repave`. Enter on a cluster no longer asks
     Palette that question: the key `R` asks it.

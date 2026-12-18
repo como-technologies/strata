@@ -76,7 +76,8 @@ pub struct Detail<'a> {
     pub profile: &'a ListedProfile,
     /// The glob of the records, which `behind` reads.
     pub glob: &'a str,
-    /// True when the glob holds a record file. With no file, the row asks for no `behind`.
+    /// False when the glob matches no file: then the row asks for no `behind`. A glob that strata
+    /// cannot read is true, and its `behind` fails.
     pub records: bool,
     /// `behind GLOB --no-impact`.
     pub behind: Part<'a, BehindReport>,
