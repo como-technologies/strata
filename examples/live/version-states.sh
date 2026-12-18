@@ -19,6 +19,10 @@
 # Needs the live example with cluster A (just live-up), the strata release binary, tofu, jq, and
 # the key as verify.sh needs it. It leaves nothing behind. Results go under
 # runs/<UTC time>/version-states/, or OUT. Exit 0 only when no check fails.
+#
+# Git ignores the lock file of terraform-version/, so a lab keeps the lock file of its last run.
+# A plain tofu init refuses a lock file of an older version of the provider. So the script runs
+# tofu init -upgrade. It installs the version that the module pins, and writes it in the lock file.
 set -uo pipefail
 script=version-states
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
@@ -74,7 +78,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-check init 0 'tofu init of the one-version module' -- vtf init -input=false -no-color
+check init 0 'tofu init of the one-version module, with the version that it pins' -- \
+  vtf init -input=false -no-color -upgrade
 
 echo "== 1. version 1.0.0, in its own state" | tee -a steps.log
 check apply-1 0 "#81: apply $NAME@1.0.0 in the state v1.0.0" -- tv 1.0.0 one apply -auto-approve

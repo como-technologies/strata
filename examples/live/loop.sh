@@ -31,14 +31,21 @@
 # Needs the live example at its baseline with cluster A (just live-up), the strata release binary,
 # git, jq, and the key as verify.sh needs it. Each change is undone, so the script leaves the
 # example at its baseline. Stages 2 to 4 only ask Palette: Palette keeps nothing of the questions
-# and of the body. Results go under runs/<UTC time>/loop/, or OUT; FROM_STAGE resumes a run in OUT.
-# Exit 0 only when no check fails.
+# and of the body. Results go under runs/<UTC time>/loop/, or OUT. Exit 0 only when no check fails.
+#
+# FROM_STAGE above 1 resumes the run in OUT, because the stages and the undo at the exit read the
+# git repository repo/ of that run. When OUT is not set, or holds no repo/, the script stops with
+# exit 2. It then makes no folder, and runs no check.
 set -uo pipefail
 script=loop
 from=${1:-1}
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 case "$from" in 1|2|3|4|5|6|7|8|9) ;; *) usage; exit 2 ;; esac
 [ -x "$strata" ] || die "no strata binary at $strata"
+if [ "$from" != 1 ]; then
+  [ -n "${OUT:-}" ] || die "FROM_STAGE $from resumes the run in OUT, and OUT is not set; set it to the folder of that run, or start at stage 1"
+  [ -d "$OUT/repo" ] || die "FROM_STAGE $from resumes the run in OUT, and OUT holds no repo/ of stages 1 to $((from - 1)): $OUT"
+fi
 
 run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/loop}
 mkdir -p "$run" && cd "$run" || exit 2
