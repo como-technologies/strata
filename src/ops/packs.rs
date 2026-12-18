@@ -88,7 +88,7 @@ pub struct PackBuild {
     /// The pack type: spectro, helm, or oci. A listing entry with no type is spectro.
     #[serde(rename = "type")]
     pub kind: PackType,
-    /// The clouds this version supports.
+    /// The clouds this version supports, in name order.
     pub cloud_types: Vec<String>,
     /// Every tag that points at this version, the exact tag first.
     pub tags: Vec<String>,
@@ -362,7 +362,10 @@ fn pack_builds(served: &Served, options: &PackOptions) -> (Vec<PackBuild>, Archi
         if versions.iter().any(|v| v.version == version) {
             continue; // the paged listing repeats a version
         }
-        let cloud_types = strings(e, "/spec/cloudTypes");
+        // Palette gives the clouds of the cloud type `all` in another order on each read. The
+        // name order gives one document for two reads.
+        let mut cloud_types = strings(e, "/spec/cloudTypes");
+        cloud_types.sort();
         if let Some(cloud) = &options.cloud
             && !supports(&cloud_types, cloud)
         {

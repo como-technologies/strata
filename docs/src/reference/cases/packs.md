@@ -65,8 +65,8 @@ not a pre-release: see [A pre-release](./behind.md#a-pre-release).
 A version supports a cloud by the rule of Palette for a pack in a profile: see
 [A pack that supports a cloud](../../internals/palette/packs.md#a-pack-that-supports-a-cloud).
 So `--cloud aws` keeps a version with the cloud type `all`, and a version with
-no cloud type. `--cloud all` keeps each version. The JSON keeps `cloudTypes` as
-Palette gives it.
+no cloud type. `--cloud all` keeps each version. The JSON keeps each cloud type
+that Palette gives, in name order.
 
 ## An empty answer
 

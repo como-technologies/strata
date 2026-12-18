@@ -1328,6 +1328,11 @@ field, a value, an input, or an option is in the sections above.
     [`strata-pack-consumers/1`](./documents.md#strata-pack-consumers1).
     `strata schema pack-consumers` prints its schema.
   - A pack ref with `@latest`, or in a project, gives the error `usage`.
+- **`strata packs` gives the cloud types of a version in name order.**
+  - Before, `cloudTypes` of [`strata-packs/1`](./documents.md#strata-packs1)
+    and the column of the clouds kept the order of the answer of Palette.
+  - For a pack of the cloud type `all`, that order changes on each read: see
+    [A pack that supports a cloud](../internals/palette/packs.md#a-pack-that-supports-a-cloud).
 
 ### For a user of the library of strata
 

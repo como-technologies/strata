@@ -13,7 +13,7 @@ use strata::render;
 
 use crate::detail::{Line, Part, READING, part_lines};
 use crate::failure::Failure;
-use crate::packs::PackName;
+use crate::packs::{self, PackName};
 use crate::table::TableRow;
 
 /// The kind of a change that `verify` finds for a record, as the findings of the observer name it.
@@ -174,7 +174,7 @@ impl<'a> Detail<'a> {
     /// Enter opens the pack that `j` and `k` select.
     pub fn packs(&self) -> Vec<PackName> {
         let pins = self.pins().into_iter();
-        pins.map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
+        pins.filter_map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
             .collect()
     }
 
@@ -266,7 +266,11 @@ fn who_lines(summary: &VerifySummary) -> Vec<Line> {
 /// when it is behind. Then each profile version that is behind. Also each one that strata could
 /// not check, with the error code of Palette.
 fn behind_lines(report: &BehindReport) -> Vec<Line> {
-    let pins = report.pins.iter().map(|p| Line::Pack(pin_text(p)));
+    // `behind` reads only a pin of a registry, so each pin is a pack line
+    let pins = report.pins.iter().map(|p| {
+        let opens = PackName::new(&p.name, &p.registry, &p.registry_uid);
+        packs::line(opens.as_ref(), pin_text(p))
+    });
     let profiles = report.profiles.iter().filter_map(|p| {
         let newest = p.newer.first().filter(|_| p.behind);
         let head = format!("profile {} {}", p.name, p.version);

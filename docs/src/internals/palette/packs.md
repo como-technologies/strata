@@ -550,6 +550,11 @@ listing gives such a version `all` and each cloud of Palette beside it. So
 `--cloud aws` keeps it by `aws` too. `registry.sh` stage 6 shows it: see
 [Live runs](../../development/live-runs.md#registrysh).
 
+The order of the clouds of `all` changes from one answer to the next. So
+`strata packs` gives the cloud types in name order, and two reads give one
+document. The code of Palette shows it, and a live run of
+[`tui.sh`](../../development/live-runs.md#tuish) found two orders in two reads.
+
 ## The architectures of a version
 
 The listing `/v1/packs?filters=spec.name=<name>` names the processor

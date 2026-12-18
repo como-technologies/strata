@@ -1,4 +1,4 @@
 $ strata packs kubernetes --registry 'Public Repo' --cloud aws --latest
 registry Public Repo, pack kubernetes: 1 of 133 versions
-  1.36.2  6a6bd41b16c3cbf9999ad3be  spectro  aws,azure,vsphere,gcp,maas,apache-cloudstack  1.36.2 1.36.x 1.x
+  1.36.2  6a6bd41b16c3cbf9999ad3be  spectro  apache-cloudstack,aws,azure,gcp,maas,vsphere  1.36.2 1.36.x 1.x
 
