@@ -3,10 +3,10 @@
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
+use clap::Args;
 use strata::error::Result;
 use strata::{BOOK_URL, TUI_BINARY};
 
-use super::args::TuiArgs;
 use super::beside::{not_run, run_beside};
 
 /// `strata tui ...` runs the `strata-tui` binary with the same arguments, as `strata preflight`
@@ -38,4 +38,12 @@ pub(crate) fn no_argument(cmd: &mut clap::Command) -> Option<ExitCode> {
         "strata: no UI: cannot run {TUI_BINARY} ({e}). Install it beside strata: {BOOK_URL}install.html"
     );
     Some(ExitCode::from(2))
+}
+
+#[derive(Args)]
+#[command(disable_help_flag = true)]
+pub(crate) struct TuiArgs {
+    /// The arguments of strata-tui, as `strata-tui --help` lists them
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub(crate) args: Vec<std::ffi::OsString>,
 }

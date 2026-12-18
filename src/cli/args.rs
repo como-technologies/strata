@@ -10,6 +10,7 @@ use strata::term::progress::Progress;
 use strata::{TOOL_NAME, ops};
 
 use super::progress;
+use super::tui::TuiArgs;
 
 #[derive(Parser)]
 #[command(
@@ -535,14 +536,6 @@ pub(crate) struct PreflightArgs {
 }
 
 #[derive(Args)]
-#[command(disable_help_flag = true)]
-pub(crate) struct TuiArgs {
-    /// The arguments of strata-tui, as `strata-tui --help` lists them
-    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-    pub(crate) args: Vec<std::ffi::OsString>,
-}
-
-#[derive(Args)]
 pub(crate) struct PacksArgs {
     /// The pack name, as the registry holds it
     pub(crate) name: String,
@@ -681,24 +674,17 @@ mod tests {
     #[test]
     fn each_command_that_reads_palette_takes_one_project_by_uid_or_by_name() {
         let names: BTreeSet<&str> = READS_PALETTE.iter().map(|args| args[0]).collect();
+        // a command that gives each argument to another binary turns off the help flag of clap. It
+        // takes the flags of that binary, so the check skips it unless the list names it.
         let others: BTreeSet<String> = Cli::command()
             .get_subcommands()
+            .filter(|sub| {
+                !sub.is_disable_help_flag_set() || READS_NO_PALETTE.contains(&sub.get_name())
+            })
             .map(|sub| sub.get_name().to_string())
             .filter(|name| !names.contains(name.as_str()))
             .collect();
-        // a command that gives each argument to another binary turns off the help flag of clap.
-        // An example is `tui`, which takes the project of its own flags.
-        let other_binaries = Cli::command()
-            .get_subcommands()
-            .filter(|sub| sub.is_disable_help_flag_set())
-            .map(|sub| sub.get_name().to_string())
-            .collect::<Vec<_>>();
-        let listed = READS_NO_PALETTE
-            .map(String::from)
-            .into_iter()
-            .chain(other_binaries)
-            .collect::<BTreeSet<_>>();
-        assert_eq!(others, listed);
+        assert_eq!(others, BTreeSet::from(READS_NO_PALETTE.map(String::from)));
         for args in READS_PALETTE {
             let with = |more: &[&'static str]| [args, more].concat();
             assert!(parses(&with(&["--project", "p1"])), "{args:?}");
