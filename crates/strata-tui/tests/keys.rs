@@ -1555,9 +1555,14 @@ fn o_writes_the_report_of_the_screen_in_the_format_of_the_path() {
     // the extension json gives the document of --json
     press(
         &mut app,
-        &[KeyCode::Char('o'), KeyCode::Backspace, KeyCode::Backspace],
+        &[
+            KeyCode::Char('o'),
+            KeyCode::Backspace,
+            KeyCode::Backspace,
+            KeyCode::Backspace,
+        ],
     );
-    type_text(&mut app, "json");
+    type_text(&mut app, ".json");
     assert!(
         status_line(&app).ends_with("--format json > records.json"),
         "{}",

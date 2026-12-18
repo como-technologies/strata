@@ -640,6 +640,10 @@ Then it reads the user of the key and its roles with no project, and opens the
 UI on a terminal of `script`. This is the source for
 [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
 
+At the end, the key `s` writes a record of the first version through `--keys`,
+and `strata verify` passes on it. This is the source for
+[The keys that write a file](../commands/tui.md#the-keys-that-write-a-file).
+
 | Check | Expected exit | What it shows |
 |---|---|---|
 | `tui-records` | 0 | #1163: a record of each version of `PROFILES`. A live run passed. |
@@ -663,6 +667,8 @@ UI on a terminal of `script`. This is the source for
 | `tui-project-roles`, `tui-project-roles-says` | 0, ? | #1169: what Palette answers to `GET /v1/users/{uid}/projects` of the user of the key. That is HTTP 200 for a key with `user.get` in the tenant, else HTTP 403 with `AccessDenied`. No result yet: the host runs the script in its next live window. |
 | `tui-expected-roles` | 0 | #1169: the role names of the key in its project and in the tenant, from the two answers. When Palette refuses the projects, the code of the refusal is the one word. |
 | `tui-header`, `tui-header-roles` | 0 | #1169: `strata tui` on a terminal of `script` shows each role name, or the code of the refusal, in its header. No result yet: the host runs the script in its next live window. |
+| `tui-key-record` | 0 | #1168: `s` on the first version of `PROFILES` in `:profiles`, through `--keys` of `strata tui --print`, writes its record into the folder of the glob. No result yet: the host runs the script in its next live window. |
+| `tui-key-verify` | 0 | #1168: `strata verify` passes on the record that `s` wrote. No result yet: the host runs the script in its next live window. |
 
 ## public.sh
 

@@ -151,9 +151,7 @@ impl Typed {
             Typed::Packs(_) | Typed::Diffs(_) => Vec::new(),
         }
     }
-}
 
-impl Typed {
     /// The report of the document, as its command writes it in the format of `renderer`. `None`
     /// for the documents that no one command writes: `same-release` for each other record, and
     /// `compare`, whose report reads the two sides too.

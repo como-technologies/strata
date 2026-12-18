@@ -1,0 +1,23 @@
+$ strata tui --print :records --keys $'\njjja'
+findings: strata verify releases/1.0.0/dev.json
+  aws-stack@1.0.0  drifted  overwritten  impact none  packs changed 0
+  overwritten by aws-stack@1.0.1
+  last modified at 2026-09-18T14:02:11.482Z
+who changed it: strata verify releases/1.0.0/dev.json --who
+  2026-09-18T14:02:11.482Z  John Doe  update
+newer versions: strata behind releases/1.0.0/dev.json --no-impact
+  pack cert-manager 1.21.1
+  pack cni-cilium-oss 1.19.6 -> 1.20.1
+  pack csi-aws-ebs 1.63.1 -> 1.65.0
+  pack kubernetes 1.35.3 -> 1.36.2
+  pack ubuntu-aws 20.04 -> 24.04
+  profile aws-stack 1.0.0 -> 1.1.1
+the answer of Palette about the move: strata behind releases/1.0.0/dev.json --pin k8s/kubernetes
+  pack kubernetes 1.35.3 -> 1.36.2
+    bump to 1.36.2: repave IDENTITY AUTHORED IMAGES
+    palette accepts
+one release with it: strata same-release releases/1.0.0/dev.json OTHER
+  releases/1.1.0/dev.json  different
+  releases/1.1.0/prod.json  different
+  releases/1.1.1/dev.json  different
+  releases/aws-stack@1.0.1.json  identical

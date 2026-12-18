@@ -258,8 +258,7 @@ fn help() -> Paragraph<'static> {
     Paragraph::new(lines).block(Block::bordered().title(" keys "))
 }
 
-/// The status line: the line that `:`, `/`, or a key that writes edits, the question of a file that
-/// exists, the last message, or the hint of the keys.
+/// The status line, as [`status_text`] gives it, or the hint of the keys.
 fn status(app: &App) -> Paragraph<'static> {
     Paragraph::new(status_text(app).unwrap_or_else(|| HINT.to_string()))
 }

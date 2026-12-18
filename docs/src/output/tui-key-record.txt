@@ -1,0 +1,2 @@
+$ strata tui --print :profiles --keys s > /dev/null
+Enter writes, Esc does not: strata snapshot 64e0000000000000000000a1 -o releases/aws-stack@1.0.1.json

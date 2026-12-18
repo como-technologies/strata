@@ -1,0 +1,2 @@
+$ strata tui --print :profiles --keys $'s\n' > /dev/null
+wrote releases/aws-stack@1.0.1.json (root aee66c68d829)

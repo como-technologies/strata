@@ -2,8 +2,9 @@
 
 `strata tui` opens a terminal UI on your records, as `k9s` does for Kubernetes.
 Each screen shows the answers of the commands of strata, and keys move between
-the screens. The UI asks Palette a question only on a key, or in a view that
-names it: see [The reads and the questions](#the-reads-and-the-questions).
+the screens. The UI writes nothing to Palette. It asks Palette a question only
+on a key, or in a view that names it: see
+[The reads and the questions](#the-reads-and-the-questions).
 
 <div class="playground-demo">
 
@@ -47,6 +48,7 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 | The findings | `strata verify RECORD` |
 | Who changed the version | `strata verify RECORD --who` |
 | The packs, with their newer versions | `strata behind RECORD --no-impact` |
+| The answer of Palette about the move of a pack line, after `a` | `strata behind RECORD --pin LAYER/NAME` |
 | The records that are one release with it | `strata same-release RECORD OTHER`, for each other record of the glob |
 
 ## The screen `:profiles`
@@ -217,7 +219,7 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 | --- | --- |
 | The header | The tenant, the project, the glob of the records, and what the reads show about the key. That is `each read works`, or the permission that Palette refused, with its error code. Or it is `a read failed:`, the name of the first read that failed, and its error. |
 | The second line of the header | The roles of the key in the project, then in the tenant, such as `Project Viewer (project), Tenant Viewer (tenant)`. A line wider than the terminal ends with `…`. A refusal shows its error code, such as `HTTP 403 AccessDenied` for a key with no `user.get` in the tenant. See [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key). |
-| The status line | The last message, or the keys. |
+| The status line | The last message, or the keys. After `s`, `c`, or `o`, the command of strata that writes the same file, with the path last. |
 
 | Key | What it does |
 | --- | --- |
@@ -227,6 +229,9 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 | `Esc` | Goes back, or clears the filter. |
 | `Space` | Marks the row, or clears its mark. |
 | `d` | Opens the diff of the two marked rows, side by side. |
+| `s` | Writes the record of the row: see [The keys that write a file](#the-keys-that-write-a-file). |
+| `c` | Writes the candidate file of the row. |
+| `o` | Writes the report of the screen. |
 | `a` | Asks Palette about a move to the newest version: see [The reads and the questions](#the-reads-and-the-questions). |
 | `R` | Asks Palette whether the move of the cluster to a newer version replaces the nodes: see [The reads and the questions](#the-reads-and-the-questions). In a diff with a cluster side, it adds the answer of Palette to `--repave`. |
 | `S` | Shows whether the marked records are one release. |
@@ -236,7 +241,57 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 | `k, Up` | Goes to the row before, or to the line before. |
 | `q, Ctrl-C` | Ends the UI. |
 
+## The keys that write a file
+
+`s`, `c`, and `o` write a local file, and the status line first shows the command of strata that writes the same file:
+
+```text
+{{#include ../output/tui-key-record.txt}}
+```
+
+| Key | Where | The command that writes the same file |
+| --- | --- | --- |
+| `s` | A profile version of `:profiles`, a cluster of `:clusters`, or a version of `:packs NAME` | `strata snapshot REF -o PATH`. The path is in the folder of the glob, so `:records` reads the record. |
+| `c` | A record of `:records`, or a profile version of `:profiles` | `strata candidate REF -o PATH`. |
+| `o` | A screen with one command: `:records`, `:profiles`, `:clusters`, `:registries`, `:packs NAME`, or where a version runs | `strata COMMAND --format FORMAT > PATH`. The extension of the path gives the format: `md` gives `markdown`, `json` gives `json`, and another gives `terminal`. |
+
+| Key on the line of the path | What it does |
+| --- | --- |
+| A character, or `Backspace` | Edits the path. |
+| `Enter` | Writes the file. A file that exists needs a second yes: `y`. |
+| `Esc` | Writes nothing. |
+
+Enter writes the record, as `strata snapshot` writes it:
+
+```text
+{{#include ../output/tui-key-written.txt}}
+```
+
+`strata verify` passes on that record:
+
+```text
+{{#include ../output/tui-key-verify.txt}}
+```
+
+A second `s` and Enter find the file, and ask before they write over it:
+
+```text
+{{#include ../output/tui-key-exists.txt}}
+```
+
+`o` on `:registries` writes the report of `strata list registries --format markdown`:
+
+```text
+{{#include ../output/tui-key-report.txt}}
+```
+
 ## The reads and the questions
+
+Enter reads only, and `a` on a pack line of the detail of a record asks Palette about the move to the newest version:
+
+```text
+{{#include ../output/tui-key-ask.txt}}
+```
 
 | Case | What the UI does |
 | --- | --- |
@@ -245,13 +300,14 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 | A read fails | The read gives no document, or the command of a document exits `2` on it: see [Each screen holds the documents of its commands](#each-screen-holds-the-documents-of-its-commands). An example is a record that strata cannot check, because the run has no key. The status line and the header name the read, with the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
 | A row with an error, in a read that works | The row shows the error code of Palette, as the output of its command does. An example is a cluster that `list` could not read. |
 | A glob with no record | No screen reads the glob, so no read fails for it. The status line says that the glob matched no files. The detail of a profile version or of a cluster gives the command that records it. |
-| A question to Palette | Only a key of the table below asks one, and the status line names the question. A view that names the question asks it too, such as `:compare A B --repave`. Enter, `r`, and `--print` of another view read only: each request is a `GET`, or the `POST` of a search. |
+| A question to Palette | Only a key of the table below asks one, and the status line names the question. A view that names the question asks it too, such as `:compare A B --repave`. Enter, `r`, and `--print` of another view read only: each request is a `GET`, or the `POST` of a search. `--print` of another view asks a question only when `--keys` presses such a key. |
 | The roles of the key | The UI reads them one time, before the first read of a screen. A refusal shows only in the header, and each screen still works. `--print` does not read them. |
 | The UI ends, or panics | It gives the terminal back. |
 
 | Key that asks Palette a question | Where | Command |
 | --- | --- | --- |
 | `a` | The detail of a profile version of `:profiles` | `strata behind GLOB`: the impact of each move to the newest version. Palette gets a question about the move of each pin that is behind: see [Palette accepts the move, or refuses it](behind.md#palette-accepts-the-move-or-refuses-it). |
+| `a` | A pack line of the detail of a record, for a pack that is behind | `strata behind RECORD --pin LAYER/NAME`, which asks the validate route of the profile version. See [Palette accepts the move, or refuses it](behind.md#palette-accepts-the-move-or-refuses-it). |
 | `R` | The detail of a cluster of `:clusters` | `strata compare RECORD cluster:NAME --repave`, for each record that moves the cluster to a newer version. The cluster keeps its nodes. For some packs, Palette can save the address of a console: see [Ask Palette if the change repaves](compare/repave.md). |
 | `R` | A diff with a cluster side, or `:compare A B --repave` | `strata compare A B --repave`. The cluster keeps its nodes: see [Ask Palette if the change repaves](compare/repave.md). |
 
@@ -265,8 +321,8 @@ Space marks two rows, and `d` opens their diff side by side, here the records of
 
 | Exit | Meaning |
 | --- | --- |
-| `0` | The UI ended with `q`. With `--print`, each read worked: each command of the screen exits `0` or `1` on its document. |
-| `2` | A read of `--print` failed: it gave no document, or the command of a document exits `2` on it. Standard error names each such read. Or the UI has no terminal, and the command has no `--print`. |
+| `0` | The UI ended with `q`. With `--print`, each read and each write worked: each command of the screen exits `0` or `1` on its document. |
+| `2` | A read of `--print` failed: it gave no document, or the command of a document exits `2` on it. Standard error names each such read. Or a write of `--keys` failed. Or the UI has no terminal, and the command has no `--print`. |
 
 | Document | When its command exits `2`, and the read fails |
 | --- | --- |
@@ -292,4 +348,5 @@ The help of the command:
 | `--project`, `--project-name` | The project of each read, as for `strata verify`. An empty `--project` is tenant scope. |
 | `--print` | It writes one screen to standard output with no UI, and exits. It takes the screen as `:` takes it, such as `':packs NAME'` or `':compare A B'`. The book, the tests, and the live example read a screen so. |
 | `--json` | With `--print`, it writes the document of each command of the screen and of its rows, with the arguments of the command. |
+| `--keys` | With `--print`, it presses each key of the text before the print, as a person types them. A line break is Enter. Standard error gets the status line, such as the command of a path, or the note of a write. The live example writes a record so. |
 | `-h` (`--help`), `-V` (`--version`) | The help, and the version. |

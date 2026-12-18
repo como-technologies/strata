@@ -51,7 +51,7 @@
 //! commands. A page can show what Palette does after an edit in place.
 //!
 //! The runner gives the server a log file. The server adds a line `METHOD TARGET` to it for each
-//! request, so a test can show what a command sent, such as no request that changes Palette.
+//! request. So a test can show what a command sent, such as no request that changes Palette.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};

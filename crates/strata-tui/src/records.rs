@@ -309,8 +309,8 @@ fn behind_line(head: String, newest: Option<&str>, error: Option<&Value>) -> Opt
     }
 }
 
-/// The answer of `behind --pin` about the move of each pin of the pack: the pin, with its newest
-/// version or the reason that strata could not check it. Then the lines of its move, as `behind`
+/// The answer of `behind --pin` about the move of each pin of the pack. Each pin comes first, with
+/// its newest version or the reason that strata could not check it. Then the lines of its move, as `behind`
 /// writes them: the bump, what strata checks, and the answer of Palette. A pin that is current
 /// has no move, so strata asks Palette nothing about it.
 fn asked_lines(report: &BehindReport) -> Vec<Line> {

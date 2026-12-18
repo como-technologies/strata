@@ -2401,6 +2401,32 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
     assert_page_names_each_check("tui.sh");
 }
 
+/// `tui.sh` writes a record of the first version of `PROFILES` with the key `s` of `:profiles`,
+/// through `--keys`, into the folder of its glob (#1168). Then `strata verify` must pass on it.
+#[test]
+fn tui_sh_writes_a_record_with_the_key_s_and_verify_passes_on_it() {
+    let ids = ["tui-key-record", "tui-key-verify"];
+    let stage = tui_stage(&tui_behind(), TUI_HEADER, false);
+    let (o, steps) = stage.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(0), "{steps}");
+    passed(&steps, &ids);
+    let calls = std::fs::read_to_string(stage.path("strata/calls")).unwrap();
+    for call in [
+        "tui --print :profiles --records tui-record/*.json --keys /aws-stack@1.0.0\ns\n",
+        "verify tui-record/aws-stack@1.0.0.json\n",
+    ] {
+        assert!(calls.contains(call), "{call}:\n{calls}");
+    }
+
+    // a record that verify does not pass fails the run
+    let mut drifted = tui_stage(&tui_behind(), TUI_HEADER, false);
+    drifted.strata("verify tui-record/*", 1, "");
+    let (o, steps) = drifted.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    passed(&steps, &ids[..1]);
+    failed(&steps, &ids[1..]);
+}
+
 /// `tui.sh` reads the user of the key and its roles with no project (#1169). It opens the UI on a
 /// terminal, and finds each role in the header. The stand-in of the UI prints the header.
 #[cfg(target_os = "linux")]

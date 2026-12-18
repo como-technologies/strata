@@ -53,8 +53,8 @@ struct Cli {
     /// With --print: write the document of each command that the screen and its rows hold
     #[arg(long, requires = "print")]
     json: bool,
-    /// With --print: press each key of KEYS on the screen before the write, as a person types them,
-    /// such as $'/aws-stack\ns\n'. A line break is Enter
+    /// With --print: press each key of KEYS before the print, as a person types them, such as
+    /// $'s\n'. A line break is Enter
     #[arg(long, value_name = "KEYS", requires = "print")]
     keys: Option<String>,
     /// Print help

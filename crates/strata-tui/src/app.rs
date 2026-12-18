@@ -60,7 +60,7 @@ pub const KEYS: [(&str, &str); 17] = [
     ),
     (
         "a",
-        "ask Palette about the move of the selected pack, as strata behind --pin asks it",
+        "ask Palette about a move to the newest version, as strata behind asks it",
     ),
     (
         "R",

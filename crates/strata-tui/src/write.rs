@@ -80,8 +80,8 @@ pub fn report_args(args: &[String], format: Format) -> Vec<String> {
     args
 }
 
-/// The format of a report at `path`, from its extension: markdown for `md`, the document for
-/// `json`, and the text of the terminal, with no color, for another path.
+/// The format of a report at `path`, from its extension. `md` gives markdown, and `json` gives the
+/// document. Another path gives the text of the terminal, with no color.
 pub fn format_of(path: &str) -> Format {
     match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some(MARKDOWN_EXTENSION) => Format::Markdown,
@@ -131,7 +131,7 @@ impl Write {
 }
 
 /// The path that `s` proposes for the record of `name`: the folder of `glob`, the glob of the
-/// records, so that the glob holds the record.
+/// records. So the glob holds the record.
 pub fn record_path(glob: &str, name: &str) -> String {
     let file = format!("{}.{JSON_EXTENSION}", file_name(name));
     glob_folder(glob).join(file).display().to_string()
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(format_of("records.md"), Format::Markdown);
         assert_eq!(format_of("records.json"), Format::Json);
         assert_eq!(format_of("records.txt"), Format::Terminal);
-        assert_eq!(format_of("records"), Format::Terminal);
+        assert_eq!(format_of("a-file-with-no-extension"), Format::Terminal);
         let args: Vec<String> = ["verify", "r/*.json", "--summary", JSON_FLAG]
             .iter()
             .map(|a| a.to_string())
