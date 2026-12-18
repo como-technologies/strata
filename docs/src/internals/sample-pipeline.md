@@ -183,7 +183,7 @@ pre-release `1.66.0-g4f1c2a9b7d30`:
 {{#include ../output/pipeline-behind-final.txt}}
 ```
 
-See [A pre-release](../commands/behind.md#a-pre-release).
+See [A pre-release](../reference/cases/behind.md#a-pre-release).
 
 #### A pre-release and its final version
 
@@ -232,7 +232,7 @@ final version now. These are the pins that the final commit must move:
 {{#include ../output/pipeline-behind-pre-release-lines.txt}}
 ```
 
-Exit `1`. See [A pre-release](../commands/behind.md#a-pre-release).
+Exit `1`. See [A pre-release](../reference/cases/behind.md#a-pre-release).
 
 #### The sweep
 

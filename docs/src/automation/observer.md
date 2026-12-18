@@ -539,7 +539,7 @@ under the answer:
 
 | The column "Palette" | The card "Move to" | Meaning |
 | --- | --- | --- |
-| Skips a minor version | `The move skips a minor version: <pack>@<from> → <pack>@<to>` | The move of the Kubernetes pack skips a minor version. The card names the rule of Kubernetes: `Kubernetes moves one minor version at each upgrade`. It names the next step: the newest version of the next minor version in the registry, or `a version of <minor>`. The card gives no code of Palette. See [A move that skips a minor version](../commands/behind.md#a-move-that-skips-a-minor-version). |
+| Skips a minor version | `The move skips a minor version: <pack>@<from> → <pack>@<to>` | The move of the Kubernetes pack skips a minor version. The card names the rule of Kubernetes: `Kubernetes moves one minor version at each upgrade`. It names the next step: the newest version of the next minor version in the registry, or `a version of <minor>`. The card gives no code of Palette. See [A move that skips a minor version](../reference/cases/behind.md#a-move-that-skips-a-minor-version). |
 | Adds a required variable | `The move adds a required variable: <name>` | The move adds a required variable with no default value. The card says that Palette refuses an update that gives it no value, with `InvalidVariable`. With more variables, the words name the count and each variable. |
 
 - **A check comes from strata, and not from Palette.** The note says so. A check keeps its line

@@ -305,7 +305,7 @@ verdict do not change: an unchanged pack is `OK` and exits `0`.
 With many records, the line of a pack record ends with the same note. `behind`
 ends the line of a pin that is current with the same note, when the last sync
 of the registry did not complete. See
-[A pin that is current against an older copy](./behind.md#a-pin-that-is-current-against-an-older-copy).
+[A pin that is current against an older copy](../reference/cases/behind.md#a-pin-that-is-current-against-an-older-copy).
 
 ```text
 {{#include ../output/pack-verify-json.txt}}

@@ -495,7 +495,7 @@ After 0.33.0, a pin of `strata-behind/1` can have the new field `nextPatch`: the
 the minor version of the pin. Only a pin that is behind a newer minor version can have it. A pin
 with no newer patch of its own minor version does not have it. The id stays, and `--since` reads
 a report of 0.33.0 and before. See
-[The pins that are behind](../commands/behind.md#the-pins-that-are-behind).
+[The next patch](./cases/behind.md#the-next-patch).
 
 After 0.33.0, a bump of `strata-behind/1` can have the new field `updateChecks`, and so can a
 comparison of `strata-diff/1` with `compare --validate`. The field holds two checks of a move
@@ -2172,7 +2172,7 @@ field, a value, an input, or an option is in the sections above.
 - **A query of `list` with `--project` searches that project.** Before, it searched each
   project, and `projectUid` was empty. A script that gives
   `--project` with a query and wants each project must drop `--project`. The line of the query
-  says `in this project`. See [Find the clusters of a label](../commands/list.md#find-the-clusters-of-a-label).
+  says `in this project`. See [The search of one project](./cases/list.md#the-search-of-one-project).
 - **The observer gives a profile of the tenant the scope `tenant`.** A record of 0.36.0
   names its scope, and the observer reads it. Before, the observer gave `project` to each
   record with a `projectUid`, also to a profile of the tenant that a project recorded. A check that
@@ -2388,7 +2388,7 @@ field, a value, an input, or an option is in the sections above.
   the layer. A tag that the profile pins follows the ref as `(tag <tag>)`. Before,
   the row gave the name and the version in columns, and no registry. A script that reads the
   text of a row must read the new form, or read `--json`. See
-  [The registry of each pack](../commands/list.md#the-registry-of-each-pack).
+  [The registry of each pack](./cases/list.md#the-registry-of-each-pack).
   - When the key cannot see the registry, or when its name holds a `/`, the ref gives its uid.
     A pack with no registry reads `pack <name> <version> (no registry)`.
   - With `--format markdown`, the pack ends with `in` and the registry.
@@ -2599,7 +2599,7 @@ field, a value, an input, or an option is in the sections above.
 - **The note of `pack:<name>@latest` names the skipped pre-release.** Its note
   `recording pack` ends with `; it skips 1.22.0-rc.1, a pre-release by SemVer`. A script that
   matches the whole note must match the new text. Standard output and the exit code of both
-  changes stay. See [Which version is the newest](../commands/packs.md#which-version-is-the-newest).
+  changes stay. See [A pre-release that Palette marks](./cases/packs.md#a-pre-release-that-palette-marks).
 - **`behind` and `compare --validate` name two rules of a move that no validate route
   checks.** A line can come before the answer of Palette. A script that reads these lines must skip
   it, or read `updateChecks` of the JSON. The exit does not change. See
@@ -2787,7 +2787,7 @@ field, a value, an input, or an option is in the sections above.
   command line refused the value with `invalid value 'packs'`. The exit code stays `2`, and
   strata still sends no request. The message names `strata list --detail` and
   `strata packs <name>`, and `--json` writes the error document. A script that matches the old
-  text must match the new one. See [The packs of a registry](../commands/list.md#the-packs-of-a-registry).
+  text must match the new one. See [The packs of a registry](./cases/list.md#the-packs-of-a-registry).
 
 ### For a user of the CI drop-ins
 

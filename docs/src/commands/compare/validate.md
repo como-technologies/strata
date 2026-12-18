@@ -114,7 +114,7 @@ each one that it finds. Each rule names its owner in
 The line names the next minor version. `compare` reads no registry, so it names
 no version of that minor version. `strata behind` on a record of the cluster
 names one: see
-[A move that skips a minor version](../behind.md#a-move-that-skips-a-minor-version).
+[A move that skips a minor version](../../reference/cases/behind.md#a-move-that-skips-a-minor-version).
 
 `--json` gives the two checks in `updateChecks`: see
 [`strata-diff/1`](../../reference/documents.md#strata-diff1). The checks send no

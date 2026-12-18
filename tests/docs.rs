@@ -370,7 +370,7 @@ fn the_blocks_of_the_minor_step_name_the_update_the_put_of_a_draft_and_the_publi
     let mut blocks = Vec::new();
     for (page, anchor) in [
         (BOUNDARY_PAGE, "No validate route checks the minor step"),
-        (BEHIND_PAGE, "no validate route checks the minor step"),
+        (BEHIND_CASES_PAGE, "no validate route checks the minor step"),
         (
             COMPARE_CLUSTERS_PAGE,
             "No validate route checks the minor step",
@@ -1157,8 +1157,9 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
 // ---- the style sweep of Wave 12 ----------------------------------------------------------------
 
 /// The pages that Wave 8 touched. The style review of Wave 8 found sentences of more than 25
-/// words and blocks of more than six sentences in them.
-const WAVE_8_PAGES: [&str; 31] = [
+/// words and blocks of more than six sentences in them. A More cases page holds text that a
+/// command page of the list held before (#1157).
+const WAVE_8_PAGES: [&str; 33] = [
     DRIFT_ISSUES_PAGE,
     GATES_PAGE,
     GITLAB_PAGE,
@@ -1167,8 +1168,10 @@ const WAVE_8_PAGES: [&str; 31] = [
     PR_COMMENTS_PAGE,
     PREFLIGHT_PIPELINE_PAGE,
     BEHIND_PAGE,
+    BEHIND_CASES_PAGE,
     CONSUMERS_PAGE,
     PACKS_PAGE,
+    PACKS_CASES_PAGE,
     SAME_RELEASE_PAGE,
     SNAPSHOT_PAGE,
     SNAPSHOT_CLUSTER_PAGE,
@@ -2194,8 +2197,14 @@ const PALETTE_PROFILES_PAGE: &str = "internals/palette/profiles.md";
 /// The command page of `strata list`.
 const LIST_PAGE: &str = "commands/list.md";
 
+/// The edge cases of `strata list`.
+const LIST_CASES_PAGE: &str = "reference/cases/list.md";
+
 /// The command page of `strata behind`.
 const BEHIND_PAGE: &str = "commands/behind.md";
+
+/// The edge cases of `strata behind`.
+const BEHIND_CASES_PAGE: &str = "reference/cases/behind.md";
 
 /// The use case of `strata behind`.
 const BEHIND_USE_CASE_PAGE: &str = "use-cases/behind.md";
@@ -2232,6 +2241,9 @@ const PREFLIGHT_WATCH_PAGE: &str = "commands/preflight/watch.md";
 
 /// The command page of `strata packs`.
 const PACKS_PAGE: &str = "commands/packs.md";
+
+/// The edge cases of `strata packs`.
+const PACKS_CASES_PAGE: &str = "reference/cases/packs.md";
 
 /// The page of the forms of a ref.
 const REFS_PAGE: &str = "reference/refs.md";
@@ -2795,17 +2807,17 @@ fn the_row_of_packs_palette_latest_states_the_result_of_the_live_window_of_wave_
 }
 
 /// The pages of `behind` that depend on the order of versions of Palette link the section that
-/// shows it live. They are the page of the command at "A pre-release", and step 4 of the use case.
+/// shows it live. They are the More cases page of the command at "A pre-release", and step 5 of
+/// the use case.
 #[test]
 fn the_behind_pages_link_the_version_that_palette_calls_the_latest_from_the_pre_release() {
-    let link = "(../internals/palette/packs.md#the-version-that-palette-calls-the-latest)";
-    for (page, anchor) in [
-        (BEHIND_PAGE, "A pipeline can publish a pre-release"),
-        (BEHIND_USE_CASE_PAGE, "A pipeline can publish a pre-release"),
-    ] {
+    let target = "internals/palette/packs.md#the-version-that-palette-calls-the-latest)";
+    for (page, up) in [(BEHIND_CASES_PAGE, "../../"), (BEHIND_USE_CASE_PAGE, "../")] {
+        let anchor = "A pipeline can publish a pre-release";
+        let link = format!("({up}{target}");
         let found = block(&read(&docs().join(page)), anchor);
         assert!(
-            found.contains(link),
+            found.contains(&link),
             "{page}: the block of {anchor:?} does not link {link}: {found}"
         );
     }
@@ -3637,7 +3649,7 @@ fn the_pages_state_the_results_of_the_first_live_window_of_wave_18() {
         LIVE_RUN_PASSED,
     );
     // each page, the words of a result or of a part with no result, and the words that are gone
-    let pages: [(&str, &[&str], &[&str]); 6] = [
+    let pages: [(&str, &[&str], &[&str]); 7] = [
         (
             LIVE_RUNS_PAGE,
             &[
@@ -3683,8 +3695,13 @@ fn the_pages_state_the_results_of_the_first_live_window_of_wave_18() {
             &["A run shows only the searches of a key that reads each project."],
         ),
         (
-            LIST_PAGE,
+            LIST_CASES_PAGE,
             &["A live run shows these refusals to a key with Project Viewer alone."],
+            &["The code of Palette shows these refusals; no live run shows them yet."],
+        ),
+        (
+            LIST_PAGE,
+            &[],
             &["The code of Palette shows these refusals; no live run shows them yet."],
         ),
         (
@@ -5622,14 +5639,20 @@ fn the_book_states_the_cases_where_latest_is_not_the_version_that_the_ref_record
         "If `aws` has `2.0.0` and `gcp` has `1.0.0`, `--cloud gcp` marks `1.0.0`, and the ref records `2.0.0`.",
         "The listing and the ref pick from one list: the versions that the registry serves.",
         "If `1.30.0` has no tag and `1.29.0` has one, the mark and the ref give `1.29.0`.",
-        "So the highest version is the version that Palette marks. Strata marks the same version, unless that version is a pre-release:",
     ] {
         assert!(packs.contains(needle), "packs.md lacks {needle:?}");
     }
+    let cases = one_line(&read(&docs().join(PACKS_CASES_PAGE)));
     assert!(
-        !packs.contains("So the version that strata marks is the version that Palette marks"),
-        "packs.md says that the two marks are one version"
+        cases.contains("So the highest version is the version that Palette marks. Strata marks the same version, unless that version is a pre-release:"),
+        "the cases of packs lack the mark of Palette"
     );
+    for page in [&packs, &cases] {
+        assert!(
+            !page.contains("So the version that strata marks is the version that Palette marks"),
+            "a page of packs says that the two marks are one version"
+        );
+    }
     let palette = one_line(&read(&docs().join(PALETTE_PACKS_PAGE)));
     assert!(
         palette
@@ -6042,17 +6065,19 @@ fn the_book_states_that_a_version_that_does_not_parse_reads_as_its_first_three_n
         !refs.contains("For a text that does not parse, digit runs compare as numbers"),
         "refs.md gives the natural order to each text that does not parse"
     );
-    let packs = one_line(&read(&docs().join(PACKS_PAGE)));
+    let packs = one_line(&read(&docs().join(PACKS_CASES_PAGE)));
     assert!(
         packs.contains("Or Palette reads two versions as one, such as `1.30.0.1` and `1.30.0`, and marks one of them: see"),
-        "packs.md lacks the case of two versions that Palette reads as one"
+        "the cases of packs lack the case of two versions that Palette reads as one"
     );
-    assert!(
-        !packs.contains(
-            "a version does not parse as a semantic version, such as a version with four numbers"
-        ),
-        "packs.md still states the old order"
-    );
+    for page in [PACKS_PAGE, PACKS_CASES_PAGE] {
+        assert!(
+            !one_line(&read(&docs().join(page))).contains(
+                "a version does not parse as a semantic version, such as a version with four numbers"
+            ),
+            "{page} still states the old order"
+        );
+    }
     let snapshot = read(&docs().join(SNAPSHOT_PROFILE_VERSION_PAGE));
     for include in [
         "{{#include ../../output/latest-develop-list.txt}}",
@@ -6155,7 +6180,7 @@ fn the_book_states_the_order_of_the_crate_versions_where_palette_gives_none() {
             "strata follows the order of the Rust crate `versions` 8.0.1: see",
         ),
         (
-            BEHIND_PAGE,
+            BEHIND_CASES_PAGE,
             "So `--pre-release` names it as newer than `1.65.0`.",
         ),
         (
@@ -7871,14 +7896,14 @@ fn no_output_of_the_book_names_the_folder_of_the_runner() {
 fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book() {
     let rows = [
         // a pre-release above a release: the two marks are on two versions
-        (PACKS_PAGE, "packs-pre-release", "latest in Palette"),
+        (PACKS_CASES_PAGE, "packs-pre-release", "latest in Palette"),
         (
-            PACKS_PAGE,
+            PACKS_CASES_PAGE,
             "packs-pre-release-json",
             "\"version\":\"1.22.0-rc.1\",\"latest\":false,\"paletteLatest\":true",
         ),
         (
-            PACKS_PAGE,
+            PACKS_CASES_PAGE,
             "packs-pre-release-json",
             "\"version\":\"1.21.1\",\"latest\":true,\"paletteLatest\":null",
         ),
@@ -7962,17 +7987,17 @@ fn the_hash_that_the_book_shows_for_values_with_no_canonical_form_covers_the_mas
     assert!(!text.contains("s3cr3t"));
 }
 
-/// S9: the mark of Palette follows the highest version of a pack in the stand-in, as the page of
-/// the packs says. The version `1.22.0-rc.1` is above `1.21.1`, so the output marks `1.22.0-rc.1`
+/// S9: the mark of Palette follows the highest version of a pack in the stand-in, as the cases of
+/// the packs say. The version `1.22.0-rc.1` is above `1.21.1`, so the output marks `1.22.0-rc.1`
 /// as the latest of Palette, and `1.21.1` as the latest of strata.
 #[test]
 fn the_page_of_the_packs_gives_the_pre_release_above_the_release_as_the_case() {
-    let page = one_line(&read(&docs().join(PACKS_PAGE)));
+    let page = one_line(&read(&docs().join(PACKS_CASES_PAGE)));
     for needle in [
         "The highest version is a pre-release, such as `1.22.0-rc.1` above `1.21.1`: `@latest` skips it, and Palette marks the highest version.",
         "The JSON gives `latest` on the version that strata picks, and `paletteLatest` on the version that Palette marks.",
     ] {
-        assert!(page.contains(needle), "packs.md lacks {needle:?}");
+        assert!(page.contains(needle), "the cases of packs lack {needle:?}");
     }
     let example = repo_file(&output_file("packs-pre-release"));
     let lines: Vec<&str> = example.lines().collect();

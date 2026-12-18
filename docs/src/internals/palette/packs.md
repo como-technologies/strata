@@ -49,7 +49,7 @@ one registry. `verify` of a pack record and `behind` read the summary listing.
 See
 [The sync of the registry of a pack record](../../commands/verify.md#the-sync-of-the-registry-of-a-pack-record)
 and
-[A pin that is current against an older copy](../../commands/behind.md#a-pin-that-is-current-against-an-older-copy).
+[A pin that is current against an older copy](../../reference/cases/behind.md#a-pin-that-is-current-against-an-older-copy).
 
 | Field | What it is |
 | --- | --- |
@@ -462,8 +462,8 @@ does not sync.
 
 When no registry has a pack of a name, `strata packs`, `strata behind`, and a
 `pack:` ref name each such registry in their error. See
-[strata packs](../../commands/packs.md#one-registry-or-one-cloud) and
-[A pin that strata cannot check](../../commands/behind.md#a-pin-that-strata-cannot-check).
+[strata packs](../../reference/cases/packs.md#a-registry-that-palette-does-not-sync) and
+[A pin that strata cannot check](../../reference/cases/behind.md#a-pin-that-strata-cannot-check).
 
 A [candidate file](../../reference/candidate-file.md#a-layer-from-a-registry-that-palette-does-not-sync)
 builds the same pack, with no uid. The check on a live tenant is
@@ -564,7 +564,7 @@ The documentation of Palette lists the architectures on the page of each pack,
 so `strata packs` does not repeat them. `strata behind` reads them for its own
 answer. A newer version that supports fewer architectures than the pinned
 version says what a move drops, as `3.6.7 (drops arm64)`. See
-[strata behind](../../commands/behind.md#the-pins-that-are-behind). The live
+[strata behind](../../reference/cases/behind.md#the-rules-of-a-newer-version). The live
 example [checks it](../../development/live-runs.md#packssh).
 
 ## The version that Palette calls the latest
@@ -581,7 +581,7 @@ The floating tags follow the same order. In `Public Repo`, the tag `1.19.x` of
 Strata orders versions by semantic version too, so `1.19.3-rev1` is below
 `1.19.3` for strata as for Palette. `strata packs` gives the mark of Palette as
 `paletteLatest`, and `strata behind` gives it on each newer version: see
-[Which version is the newest](../../commands/packs.md#which-version-is-the-newest).
+[The version that Palette marks](../../reference/cases/packs.md#the-version-that-palette-marks).
 
 On the live tenant, `kubernetes` and `cert-manager` in `Public Repo` each have
 one marked version. The live example
@@ -649,9 +649,9 @@ Strata reads the state from the listing:
   a deleted `system_state` in a registry, strata also sends the `states`
   query, and joins the two answers. A registry that answers 404 to both shows
   only the disabled and the deleted versions of the listing, with no tags. See
-  [strata packs](../../commands/packs.md#what-to-expect).
+  [strata packs](../../reference/cases/packs.md#a-registry-that-answers-404-for-the-tags).
 - `strata behind` does not offer a disabled or a deleted version as a move:
-  see [strata behind](../../commands/behind.md#the-pins-that-are-behind).
+  see [strata behind](../../reference/cases/behind.md#the-rules-of-a-newer-version).
 - `strata snapshot pack:` and a candidate stop with `pack-unavailable` on a
   disabled or a deleted `system_state`. Palette does not serve the version,
   and refuses a profile that pins it.
@@ -686,7 +686,7 @@ answer serves, and omit a listed version that has no tag in it. A version that
 Spectro Cloud retired as `disabled` or `deleted` stays.
 A 404 is an answer with no version, so a pack with no FIPS compliant version
 has no version to offer. Then `behind` says that the pinned version is absent.
-See [strata packs](../../commands/packs.md#what-to-expect).
+See [strata packs](../../reference/cases/packs.md#a-fips-tenant).
 
 The live tenant has the mode `none`, and its Palette does not run in FIPS mode.
 No listed version has the annotation `fips`, and the registry answer gives each

@@ -158,7 +158,7 @@ Each other error, such as HTTP 403, stops the record, and strata gives the
 error. The record of each other subject names its registries in the same way.
 `--raw-dir` saves the listing: see [A record with no network](no-network.md).
 `strata list --pack <name>` names the registry of a pack in each version: see
-[The registry of each pack](../list.md#the-registry-of-each-pack).
+[The registry of each pack](../../reference/cases/list.md#the-registry-of-each-pack).
 
 ## Record a pack version
 

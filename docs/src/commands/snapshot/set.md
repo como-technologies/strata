@@ -16,7 +16,7 @@ strata also reads it one time for the project, and the records name no
 registry: see
 [The registry of each pack](profile-version.md#the-registry-of-each-pack). A virtual
 cluster that carries the label is in the set: see
-[The virtual clusters](../list.md#the-virtual-clusters). `--prune`
+[The virtual clusters](../../reference/cases/list.md#the-virtual-clusters). `--prune`
 removes each cluster record of the directory whose cluster the query no longer
 selects, and leaves every other file:
 

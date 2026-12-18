@@ -886,7 +886,7 @@ of the secret does not show, because the two sides hold the mask: see
     newest version is of the minor version of the pin, and when the version of
     the pin does not parse. It is also absent when `newer` has no version of the
     minor version of the pin. See
-    [The pins that are behind](../commands/behind.md#the-pins-that-are-behind).
+    [The next patch](./cases/behind.md#the-next-patch).
   - `bump`, for a pin that is behind, unless `--no-impact`: `to`, the newest
     version, `impact`, the impact level, and `flags[]`. `flags[]` holds
     `IDENTITY`, `UPSTREAM`, `AUTHORED`, `IMAGES`, or `CHARTS` for each change.
@@ -912,7 +912,7 @@ of the secret does not show, because the two sides hold the mask: see
       `skippedMinor` when the move skips a minor version. `skippedMinor` then
       also has `nextStep`: the newest version of `nextMinor` in the registry.
       Absent when strata finds nothing. See
-      [A move that skips a minor version](../commands/behind.md#a-move-that-skips-a-minor-version).
+      [A move that skips a minor version](./cases/behind.md#a-move-that-skips-a-minor-version).
   - `carriers[]`, for a pin that is behind: one entry for each profile version that
     holds the pin and has a newer version. A version holds the pin when a record of
     the pin holds the version, and its template holds the pack. Absent when there is

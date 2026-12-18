@@ -25,6 +25,7 @@ facts:
       - reference/palette-api.md#other-reads
       - internals/palette/packs.md#a-pack-that-palette-makes-at-the-create
       - commands/list.md#list-the-registries
+      - reference/cases/list.md#the-registries
     code:
       - src/api/palette/listings.rs
       - src/api/registry.rs
