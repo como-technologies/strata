@@ -154,8 +154,8 @@ fn status(app: &App) -> Paragraph<'static> {
     let text = match app.input() {
         Some(Input::Command(text)) => format!(":{text}"),
         Some(Input::Filter(text)) => format!("/{text}"),
-        None if app.status().is_empty() => HINT.to_string(),
-        None => app.status().to_string(),
+        None if app.status_line().is_empty() => HINT.to_string(),
+        None => app.status_line().to_string(),
     };
     Paragraph::new(text)
 }

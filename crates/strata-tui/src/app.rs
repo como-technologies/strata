@@ -35,12 +35,18 @@ pub const KEYS: [(&str, &str); 10] = [
 pub const READING_AGAIN: &str = "reading again";
 
 /// What the header says about the key, from the reads of the session.
+///
+/// A read works when it gives its documents, and no row of them is an error. The first refusal of
+/// the key stays in the header. When no read shows a refusal, the first failure stays.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyState {
     /// No read gave an answer yet.
     NotRead,
     /// Each read of Palette worked.
     Works,
+    /// A read failed, and no read showed a refusal of the key. It holds the words of the first
+    /// failure, with the error code of Palette when Palette answered.
+    Failed(String),
     /// Palette refused the key: the words of the refusal, with its error code.
     Refused(String),
 }
@@ -51,7 +57,27 @@ impl KeyState {
         match self {
             KeyState::NotRead => "no read yet".to_string(),
             KeyState::Works => "each read works".to_string(),
+            KeyState::Failed(words) => format!("a read failed: {words}"),
             KeyState::Refused(words) => words.clone(),
+        }
+    }
+
+    /// The state that `failure` shows: a refusal of the key, or a read that failed.
+    fn of(failure: &Failure) -> KeyState {
+        match &failure.refusal {
+            Some(refusal) => KeyState::Refused(refusal.words()),
+            None => KeyState::Failed(failure.words.clone()),
+        }
+    }
+
+    /// The rank of the state. A state takes the place of a state of a lower rank only, so the
+    /// first state of a rank stays.
+    fn rank(&self) -> u8 {
+        match self {
+            KeyState::NotRead => 0,
+            KeyState::Works => 1,
+            KeyState::Failed(_) => 2,
+            KeyState::Refused(_) => 3,
         }
     }
 }
@@ -129,6 +155,19 @@ pub enum Held {
     Failed(Failure),
 }
 
+impl Held {
+    /// Each failure of the read, in order. A read that gave no document has one failure. A read
+    /// that gave its documents has the failure of each row of them that is an error. Empty while
+    /// the read runs, and for a read that works.
+    fn failures(&self) -> Vec<Failure> {
+        match self {
+            Held::Waiting => Vec::new(),
+            Held::Got(got) => got.typed.failures(),
+            Held::Failed(failure) => vec![failure.clone()],
+        }
+    }
+}
+
 /// The documents of a read, and the same documents as the types of strata, which the UI draws.
 #[derive(Debug, Clone)]
 pub struct Got {
@@ -147,6 +186,39 @@ pub enum Typed {
     Behind(Box<BehindReport>),
     /// The documents of `same-release`, one for each other record.
     Chains(Vec<Chain>),
+}
+
+impl Typed {
+    /// The failure of each row that strata could not check, in the order of the rows. Such a row
+    /// is a record of `verify`, or the audit log of `--who`. It is also a pin or a profile version
+    /// of `behind`, or a project of `same-release`.
+    fn failures(&self) -> Vec<Failure> {
+        match self {
+            Typed::Verify(summary) => summary
+                .records
+                .iter()
+                .filter_map(|record| {
+                    if let Some(error) = &record.error {
+                        return Some(Failure::of_document(error));
+                    }
+                    let verify = record.diff.as_ref().and_then(|d| d.verify.as_ref())?;
+                    verify.who_error.as_deref().map(Failure::of_reason)
+                })
+                .collect(),
+            Typed::Behind(report) => report
+                .pins
+                .iter()
+                .filter_map(|p| p.error.as_ref())
+                .chain(report.profiles.iter().filter_map(|p| p.error.as_ref()))
+                .map(Failure::of_document)
+                .collect(),
+            Typed::Chains(chains) => chains
+                .iter()
+                .flat_map(|c| &c.unread)
+                .map(|u| Failure::of_document(&u.error))
+                .collect(),
+        }
+    }
 }
 
 /// The state of the UI.
@@ -231,49 +303,32 @@ impl App {
         std::mem::take(&mut self.wanted)
     }
 
-    /// Keep `answer`, the answer of `read`. A read that failed sets the status line, and the
-    /// screen stays.
+    /// Keep `answer`, the answer of `read`. A read that failed, or a document with a row that is
+    /// an error, sets the status line and the header. The screen stays.
     pub fn answer(&mut self, read: Read, answer: Answer) {
         let held = match answer.and_then(|documents| typed(&read, documents)) {
-            Ok(got) => {
-                self.note_reads(&got.typed);
-                if self.status == READING_AGAIN {
-                    self.status.clear();
-                }
-                Held::Got(got)
-            }
-            Err(failure) => {
-                self.status = format!("{}: {}", read_name(&read), failure.words);
-                self.note_refusal(&failure);
-                Held::Failed(failure)
-            }
+            Ok(got) => Held::Got(got),
+            Err(failure) => Held::Failed(failure),
         };
+        let failures = held.failures();
+        match failures.first() {
+            Some(first) => self.status = failure_line(&read, first),
+            None if self.status == READING_AGAIN => self.status.clear(),
+            None => {}
+        }
+        if failures.is_empty() {
+            self.note(KeyState::Works);
+        }
+        for failure in &failures {
+            self.note(KeyState::of(failure));
+        }
         self.answers.insert(read, held);
     }
 
-    /// Note what a read that worked shows about the key. A row or a who of the document can
-    /// hold a refusal of its own.
-    fn note_reads(&mut self, typed: &Typed) {
-        if self.key == KeyState::NotRead {
-            self.key = KeyState::Works;
-        }
-        if let Typed::Verify(summary) = typed {
-            for record in &summary.records {
-                if let Some(error) = &record.error {
-                    self.note_refusal(&Failure::of_document(error));
-                }
-                let who = record.diff.as_ref().and_then(|d| d.verify.as_ref());
-                if let Some(reason) = who.and_then(|v| v.who_error.as_ref()) {
-                    self.note_refusal(&Failure::of_reason(reason));
-                }
-            }
-        }
-    }
-
-    /// Note the refusal of the key that `failure` holds, when it holds one.
-    fn note_refusal(&mut self, failure: &Failure) {
-        if let Some(refusal) = &failure.refusal {
-            self.key = KeyState::Refused(refusal.words());
+    /// Show `state` in the header, when its rank is above the rank of the state that it shows.
+    fn note(&mut self, state: KeyState) {
+        if state.rank() > self.key.rank() {
+            self.key = state;
         }
     }
 
@@ -463,7 +518,7 @@ impl App {
     }
 
     /// The last message of the status line.
-    pub fn status(&self) -> &str {
+    pub fn status_line(&self) -> &str {
         &self.status
     }
 
@@ -535,16 +590,31 @@ impl App {
     /// Each document that the screen holds, in the order of its reads: the table, then the
     /// detail of each row that a read gave.
     pub fn documents(&self) -> Vec<&Document> {
-        let mut reads: Vec<&Read> = self.answers.keys().collect();
-        reads.sort_by_key(|read| order_of(read, &self.paths));
-        reads
+        self.held_in_order()
             .into_iter()
-            .filter_map(|read| match self.answers.get(read) {
-                Some(Held::Got(got)) => Some(&got.documents),
+            .filter_map(|(_, held)| match held {
+                Held::Got(got) => Some(&got.documents),
                 _ => None,
             })
             .flatten()
             .collect()
+    }
+
+    /// The line of each read that failed, in the order of [`App::documents`]. It names the read
+    /// and its first failure, as the status line does. `--print` writes these lines to standard
+    /// error.
+    pub fn failures(&self) -> Vec<String> {
+        self.held_in_order()
+            .into_iter()
+            .filter_map(|(read, held)| Some(failure_line(read, held.failures().first()?)))
+            .collect()
+    }
+
+    /// Each read and its answer, in the order of [`order_of`].
+    fn held_in_order(&self) -> Vec<(&Read, &Held)> {
+        let mut held: Vec<(&Read, &Held)> = self.answers.iter().collect();
+        held.sort_by_key(|(read, _)| order_of(read, &self.paths));
+        held
     }
 }
 
@@ -577,6 +647,11 @@ fn read_name(read: &Read) -> String {
         Read::Behind(path) => format!("behind of {path}"),
         Read::SameRelease(path) => format!("same-release of {path}"),
     }
+}
+
+/// The line of `failure`, a failure of `read`: the name of the read, and the words of the failure.
+fn failure_line(read: &Read, failure: &Failure) -> String {
+    format!("{}: {}", read_name(read), failure.words)
 }
 
 /// The documents of `read`, with their types. A document that does not read as its type is a

@@ -15,7 +15,7 @@ use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
 use strata::api::codes::Denial;
 use strata::error::unread_reason;
-use strata::ops::VERIFY_SUMMARY_SCHEMA;
+use strata::ops::{BEHIND_SCHEMA, VERIFY_SUMMARY_SCHEMA};
 use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
 use strata_tui::app::{App, Header, KEYS, READING_AGAIN, View};
@@ -176,6 +176,83 @@ fn the_header_names_the_tenant_the_project_the_glob_and_what_the_reads_show_abou
 }
 
 #[test]
+fn a_document_whose_rows_are_errors_is_a_read_that_failed_in_the_header_and_on_the_status_line() {
+    let (dir, settings) = records();
+    let mut app = app(&settings);
+    let no_key = json!({"kind": "missing-credential", "message": "no key"});
+    let rows = ["dev.json", "prod.json"]
+        .map(|name| row(&path(dir.path(), name), "error", Some(no_key.clone())))
+        .to_vec();
+    app.answer(Read::Records, Ok(summary(rows)));
+    let text = drawn(&app);
+    let head = text.lines().next().unwrap();
+    assert!(head.contains("key: a read failed: no key"), "{head}");
+    assert!(!text.contains("each read works"), "{text}");
+    let line = format!("{}: no key", Screen::Records.command());
+    assert_eq!(app.status_line(), line);
+    assert_eq!(app.failures(), [line]);
+
+    // a read that works later keeps the failure in the header, and a refusal of the key replaces it
+    let dev = path(dir.path(), "dev.json");
+    let unchanged = row(&dev, "unchanged", None);
+    app.answer(Read::Who(dev.clone()), Ok(summary(vec![unchanged])));
+    assert!(drawn(&app).contains("key: a read failed: no key"));
+    let prod = path(dir.path(), "prod.json");
+    let refused = row(&prod, "error", Some(denied_document()));
+    app.answer(Read::Who(prod.clone()), Ok(summary(vec![refused])));
+    assert!(
+        drawn(&app).contains("key: Palette refused 'audit.list' (HTTP 403 AccessDenied)"),
+        "{}",
+        drawn(&app)
+    );
+    let failures = app.failures();
+    assert_eq!(
+        failures.len(),
+        2,
+        "the table and the who of prod: {failures:?}"
+    );
+    assert!(failures[1].starts_with(&format!("who of {prod}: {}", denied_code())));
+}
+
+#[test]
+fn a_pin_that_behind_could_not_check_shows_its_error_in_the_detail_and_on_the_status_line() {
+    let (dir, mut app) = answered();
+    let dev = path(dir.path(), "dev.json");
+    press(&mut app, &[KeyCode::Enter]);
+    let pin = json!({
+        "name": "kubernetes", "layer": "k8s", "registry": "", "registryUid": "r1",
+        "version": "1.29.4", "tag": "1.29.4", "pinnedBy": [], "newer": [], "behind": false,
+        "error": denied_document(),
+    });
+    let report = json!({
+        "schema": BEHIND_SCHEMA,
+        "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
+        "generatedAt": "2026-09-17T09:30:00Z",
+        "records": [dev],
+        "pins": [pin],
+        "summary": {"pins": 1, "behind": 0, "floating": 0, "errors": 1, "arrived": 0},
+    });
+    let document = Document {
+        args: Vec::new(),
+        document: report,
+    };
+    app.answer(Read::Behind(dev.clone()), Ok(vec![document]));
+    let text = drawn(&app);
+    let line = text
+        .lines()
+        .find(|l| l.contains("pack kubernetes 1.29.4"))
+        .unwrap_or_else(|| panic!("no line of the pin:\n{text}"));
+    assert!(line.contains(&denied_code()), "{line}");
+    assert!(!text.contains("no newer version"), "{text}");
+    assert!(
+        app.status_line()
+            .starts_with(&format!("behind of {dev}: {}", denied_code())),
+        "{}",
+        app.status_line()
+    );
+}
+
+#[test]
 fn each_row_of_the_glob_waits_for_its_read_and_then_shows_the_answer_of_verify() {
     let (dir, settings) = records();
     let app_waiting = app(&settings);
@@ -216,7 +293,7 @@ fn colon_opens_a_screen_and_another_name_lists_the_screens() {
     assert!(drawn(&app).lines().last().unwrap().starts_with(":profiles"));
     press(&mut app, &[KeyCode::Enter]);
     assert_eq!(
-        app.status(),
+        app.status_line(),
         "no screen 'profiles': the screens are :records"
     );
     press(&mut app, &[KeyCode::Enter, KeyCode::Char(':')]);
@@ -226,7 +303,7 @@ fn colon_opens_a_screen_and_another_name_lists_the_screens() {
         app.view(),
         &View::Table(strata_tui::screen::Screen::Records)
     );
-    assert_eq!(app.status(), "");
+    assert_eq!(app.status_line(), "");
 }
 
 #[test]
@@ -331,11 +408,11 @@ fn r_reads_the_table_or_the_row_again() {
     app.take_wanted();
     press(&mut app, &[KeyCode::Char('r')]);
     assert_eq!(app.take_wanted().len(), 3, "the three reads of the row");
-    assert_eq!(app.status(), READING_AGAIN);
+    assert_eq!(app.status_line(), READING_AGAIN);
     let who = Read::Who(path(dir.path(), "dev.json"));
     app.answer(who, Ok(summary(Vec::new())));
     assert_eq!(
-        app.status(),
+        app.status_line(),
         "",
         "an answer that works clears the status of r"
     );

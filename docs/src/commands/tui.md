@@ -53,7 +53,7 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 
 | Part of the frame | What it shows |
 | --- | --- |
-| The header | The tenant, the project, the glob of the records, and what the reads show about the key. That is `each read works`, or the permission that Palette refused, with its error code. |
+| The header | The tenant, the project, the glob of the records, and what the reads show about the key. That is `each read works`, or the permission that Palette refused, with its error code. Or it is `a read failed:` and the error of the first read that failed. |
 | The status line | The last message, or the keys. |
 
 | Key | What it does |
@@ -75,7 +75,7 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 | --- | --- |
 | A read of Palette runs | It runs off the thread of the UI. The row shows `reading`, and the keys work while the read runs. |
 | A move back and forth | The UI keeps each answer, so it reads Palette one time. `r` reads it again. |
-| A read fails | The row and the status line show the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
+| A read fails | The read gives no document, or a row of its document is an error. An example is a record that strata cannot check, because the run has no key. The row and the status line show the error code of Palette, such as `HTTP 403: AccessDenied`. The screen stays. |
 | The UI ends, or panics | It gives the terminal back. |
 
 ## Each screen holds the documents of its commands
@@ -88,8 +88,8 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 
 | Exit | Meaning |
 | --- | --- |
-| `0` | The UI ended with `q`. With `--print`, each read worked. |
-| `2` | A read of `--print` failed, and standard error names it. Or the UI has no terminal, and the command has no `--print`. |
+| `0` | The UI ended with `q`. With `--print`, each read worked, and no row of a document is an error. |
+| `2` | A read of `--print` failed, or a row of its document is an error, as for `strata verify`. Standard error names each such read. Or the UI has no terminal, and the command has no `--print`. |
 
 ## Options
 

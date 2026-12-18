@@ -76,7 +76,8 @@ fn main() -> ExitCode {
 }
 
 /// `--print SCREEN`: run the reads of the screen, and write it. With `json`, run the reads of each
-/// row too, and write each document. Exit 2 when a read failed, after the screen.
+/// row too, and write each document. Exit 2 when a read failed, or when a row of a document is an
+/// error, after the screen.
 fn print_screen(
     screen: &str,
     json: bool,
@@ -87,10 +88,10 @@ fn print_screen(
         .ok_or_else(|| format!("no screen '{screen}': the screens are {}", Screen::listed()))?;
     let mut app = App::new(header, &settings);
     let mut reader = Reader::new(settings);
-    let mut failures = read_all(&mut app, &mut reader);
+    read_all(&mut app, &mut reader);
     let text = if json {
         app.ask_details();
-        failures.extend(read_all(&mut app, &mut reader));
+        read_all(&mut app, &mut reader);
         let printed = print::printed(&app, screen);
         let mut text = serde_json::to_string_pretty(&printed).map_err(|e| e.to_string())?;
         text.push('\n');
@@ -101,9 +102,10 @@ fn print_screen(
     io::stdout()
         .write_all(text.as_bytes())
         .map_err(|e| e.to_string())?;
-    for failure in &failures {
+    let failures = app.failures();
+    for line in &failures {
         let paint = Paint::resolve(ColorMode::Auto, Stream::Stderr);
-        eprintln!("{}", error_line(TOOL_NAME, &failure.words, &paint));
+        eprintln!("{}", error_line(TOOL_NAME, line, &paint));
     }
     Ok(ExitCode::from(if failures.is_empty() { 0 } else { 2 }))
 }

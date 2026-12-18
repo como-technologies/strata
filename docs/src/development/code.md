@@ -564,11 +564,11 @@ ASD-STE100.
   lock. Without it, a process can start during the write and keep the script
   open. The run of the script then fails with "Text file busy".
 - `CommandExt`, `executable`, and `copy_executable` are in `tests/common/process.rs`. The tests of
-  `strata-preflight` and of `xtask` include that file with `#[path]`, so one lock
-  covers the processes of the three packages. The runner of the book in `xtask`
-  takes the same lock. `tests/spawn.rs` scans `tests/`, `crates/strata-preflight/tests/`, and
-  `xtask/src/`, and makes sure of the rule. The other packages start no process, so
-  they need no lock.
+  `strata-preflight`, of `strata-tui`, and of `xtask` include that file with `#[path]`, so one
+  lock covers the processes of the four packages. The runner of the book in `xtask`
+  takes the same lock. `tests/spawn.rs` scans `tests/`, `crates/strata-preflight/tests/`,
+  `crates/strata-tui/tests/`, and `xtask/src/`, and makes sure of the rule. The other
+  packages start no process, so they need no lock.
 - Make a temporary directory with `tempfile::tempdir()`, never by hand from
   `std::env::temp_dir()`. The directory goes when the test ends, also when the
   test fails.

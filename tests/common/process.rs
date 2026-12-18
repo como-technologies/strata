@@ -5,9 +5,9 @@
 //! start never happens during a write.
 //!
 //! `tests/common/mod.rs` re-exports this file for the tests of strata. The tests of
-//! strata-preflight and of xtask include the file with `#[path]`, so that one lock covers the
-//! processes of each package. `tests/spawn.rs` makes sure that no test of the three starts a
-//! process without it.
+//! strata-preflight, of strata-tui, and of xtask include the file with `#[path]`, so that one lock
+//! covers the processes of each package. `tests/spawn.rs` makes sure that no test of the four
+//! starts a process without it.
 
 use std::io;
 use std::path::Path;

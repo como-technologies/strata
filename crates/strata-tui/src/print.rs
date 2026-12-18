@@ -5,7 +5,6 @@ use serde::Serialize;
 
 use crate::app::App;
 use crate::draw;
-use crate::failure::Failure;
 use crate::read::{Document, Reader};
 use crate::screen::Screen;
 
@@ -25,20 +24,16 @@ pub struct Printed<'a> {
     pub documents: Vec<&'a Document>,
 }
 
-/// Run each read that `app` asks for with `reader`, until it asks for no more. Give each failure,
-/// in the order of the reads.
-pub fn read_all(app: &mut App, reader: &mut Reader) -> Vec<Failure> {
-    let mut failures = Vec::new();
+/// Run each read that `app` asks for with `reader`, until it asks for no more. [`App::failures`]
+/// then names each read that failed.
+pub fn read_all(app: &mut App, reader: &mut Reader) {
     loop {
         let wanted = app.take_wanted();
         if wanted.is_empty() {
-            return failures;
+            return;
         }
         for read in wanted {
             let answer = reader.read(&read);
-            if let Err(failure) = &answer {
-                failures.push(failure.clone());
-            }
             app.answer(read, answer);
         }
     }

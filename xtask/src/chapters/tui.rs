@@ -15,6 +15,11 @@ const DOCUMENTS: &str = "strata tui --print :records --json";
 pub(super) fn run(r: &mut Runner) {
     r.chapter("tui", DEV_ENV);
     r.tenant(|t| t.projects(&[(DEV_PROJECT, DEV), ("prod", PROD)]));
+    // behind reads the registries in the scope of each record, and a row of the screen that
+    // behind could not check is an error
+    for scope in [DEV, PROD] {
+        r.tenant(|t| t.registries(scope));
+    }
     r.profile(DEV, A100, "1.0.0", "aws-stack@1.0.0", &[]);
     r.profile(DEV, A110, "1.1.0", "aws-stack@1.1.0", &[]);
     r.profile(DEV, A111, "1.1.1", "aws-stack@1.1.1", &[]);
@@ -190,8 +195,9 @@ mod tests {
             let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
             let command = format!("strata {}", quoted.join(" "));
             let (code, out, err) = r.run(&command, false);
-            // exit 1 is a drift, a newer version, or another release. Exit 2 of behind is a
-            // version that it could not check. Each one writes its document.
+            // exit 1 is a drift, a newer version, or another release, and the command writes its
+            // document. The screen exits 0, so no row is an error, and no command exits 2.
+            assert!(code < 2, "{command}: exit {code}: {err}");
             let mut want: Value = serde_json::from_str(&out)
                 .unwrap_or_else(|e| panic!("{command}: exit {code}, no document ({e}): {err}"));
             let mut got = document["document"].clone();

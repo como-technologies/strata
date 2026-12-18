@@ -5,6 +5,7 @@
 //! module reads those documents, and holds no rule of strata. The one rule is [`Finding::of`],
 //! the kind of a change, as the observer names it.
 
+use serde_json::Value;
 use strata::closed_set::ClosedSet;
 use strata::diff::Verify;
 use strata::ops::{BehindReport, Chain, RecordStatus, VerifiedRecord, VerifySummary};
@@ -274,27 +275,38 @@ fn who_lines(summary: &VerifySummary) -> Vec<Line> {
         .collect()
 }
 
-/// Each pin and each profile version that is behind, with its newest version.
+/// Each pin and each profile version that is behind, with its newest version. Also each one that
+/// strata could not check, with the error code of Palette.
 fn behind_lines(report: &BehindReport) -> Vec<Line> {
-    let pins = report.pins.iter().filter(|p| p.behind).filter_map(|p| {
-        let newest = p.newer.first()?;
-        Some(format!(
-            "pack {} {} -> {}",
-            p.name, p.version, newest.version
-        ))
+    let pins = report.pins.iter().filter_map(|p| {
+        let newest = p.newer.first().filter(|_| p.behind);
+        let head = format!("pack {} {}", p.name, p.version);
+        behind_line(head, newest.map(|n| n.version.as_str()), p.error.as_ref())
     });
-    let profiles = report.profiles.iter().filter(|p| p.behind).filter_map(|p| {
-        let newest = p.newer.first()?;
-        Some(format!(
-            "profile {} {} -> {}",
-            p.name, p.version, newest.version
-        ))
+    let profiles = report.profiles.iter().filter_map(|p| {
+        let newest = p.newer.first().filter(|_| p.behind);
+        let head = format!("profile {} {}", p.name, p.version);
+        behind_line(head, newest.map(|n| n.version.as_str()), p.error.as_ref())
     });
-    let lines: Vec<Line> = pins.chain(profiles).map(Line::Text).collect();
+    let lines: Vec<Line> = pins.chain(profiles).collect();
     if lines.is_empty() {
         vec![Line::Text("no newer version".to_string())]
     } else {
         lines
+    }
+}
+
+/// The line of a pin or a profile version of `behind`, which `head` names. It gives `error`, the
+/// reason that strata could not check it, or `newest`, its newest version. `None` for a version
+/// that is current.
+fn behind_line(head: String, newest: Option<&str>, error: Option<&Value>) -> Option<Line> {
+    match (error, newest) {
+        (Some(error), _) => Some(Line::Failed(format!(
+            "{head}: {}",
+            Failure::of_document(error).words
+        ))),
+        (None, Some(newest)) => Some(Line::Text(format!("{head} -> {newest}"))),
+        (None, None) => None,
     }
 }
 

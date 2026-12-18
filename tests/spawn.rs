@@ -36,10 +36,23 @@ fn a_script_that_a_test_writes_runs_while_other_threads_write_scripts_and_start_
 }
 
 /// The trees of Rust files that start a process in a test, from the root of the repository. They
-/// are the tests of strata, the tests of strata-preflight, and the source of xtask. The unit tests
-/// and the runner of the book in xtask start processes. The three include
+/// are the tests of strata, of strata-preflight, and of strata-tui, and the source of xtask. The
+/// unit tests and the runner of the book in xtask start processes. The four include
 /// `tests/common/process.rs`. The other packages start no process.
-const TREES: [&str; 3] = ["tests", "crates/strata-preflight/tests", "xtask/src"];
+const TREES: [&str; 4] = [
+    "tests",
+    "crates/strata-preflight/tests",
+    "crates/strata-tui/tests",
+    "xtask/src",
+];
+
+/// A file of each tree of [`TREES`] but `tests` that includes `tests/common/process.rs` with
+/// `#[path]`. The tests of strata reach it through `tests/common/mod.rs`.
+const INCLUDES: [&str; 3] = [
+    "crates/strata-preflight/tests/cli.rs",
+    "crates/strata-tui/tests/print.rs",
+    "xtask/src/main.rs",
+];
 
 /// Each Rust file of [`TREES`] but the file that holds the lock and the two methods that take it.
 fn files_that_start_processes() -> Vec<std::path::PathBuf> {
@@ -90,7 +103,7 @@ fn the_trees_that_the_scan_reads_are_the_trees_that_include_the_lock() {
                 .is_some_and(|up| !up.is_empty() && up.split_terminator('/').all(|p| p == ".."))
         })
     };
-    for file in ["crates/strata-preflight/tests/cli.rs", "xtask/src/main.rs"] {
+    for file in INCLUDES {
         let text = std::fs::read_to_string(root.join(file)).unwrap();
         assert!(includes(&text), "{file} includes process.rs");
     }

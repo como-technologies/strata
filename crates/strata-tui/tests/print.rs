@@ -1,0 +1,122 @@
+//! `--print SCREEN` of the binary, on a record that strata cannot check: no key, or no connection.
+//! The run gets an empty home and no setting of the machine, so it makes no request that answers.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a panic fails the test and shows its message"
+)]
+
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::json;
+use strata::api::RawProfile;
+use strata::closed_set::ClosedSet;
+use strata::config::{KEY_VARS, URL_VARS};
+use strata::ops::RecordStatus;
+use strata::snapshot::Snapshot;
+use strata::term::color::Paint;
+use strata::term::progress::error_line;
+use strata_tui::screen::Screen;
+
+// The routes and the answers of Palette that the tests of strata use. These tests name the route of
+// a profile version, so the others are dead code here.
+#[path = "../../../tests/common/palette.rs"]
+#[allow(dead_code)]
+mod routes;
+use routes::{UID_A, profile_route};
+
+// The lock of the tests of strata: a process that a test starts takes it. These tests write no
+// script, so they do not call `executable`.
+#[path = "../../../tests/common/process.rs"]
+#[allow(dead_code)]
+mod process;
+use process::CommandExt;
+
+/// An address that refuses each connection: no program listens on the port 9 of the machine.
+const REFUSED: &str = "http://127.0.0.1:9";
+
+/// The binary of the package.
+fn bin() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_strata-tui"))
+}
+
+/// A folder with a record of the profile version [`UID_A`] in `a.json`, and an empty home.
+fn record() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = RawProfile {
+        profile: json!({
+            "metadata": {"uid": UID_A, "name": "aws-stack"},
+            "spec": {"version": "1.1.1", "published": {"packs": []}},
+        }),
+        manifests: json!({"items": []}),
+        variables: json!({"variables": []}),
+        variables_unavailable: false,
+        project_uid: None,
+        fetched_at: None,
+        manifest_entities: None,
+        resolved_values: None,
+    };
+    let snap = Snapshot::from_raw(&raw, "aws-stack@1.1.1", "2026-09-17T09:30:00Z").unwrap();
+    std::fs::write(dir.path().join("a.json"), snap.to_json(false).unwrap()).unwrap();
+    std::fs::create_dir(dir.path().join("home")).unwrap();
+    dir
+}
+
+/// Run `strata-tui --print :records` on the record of `dir`, with only the settings `envs`, and
+/// give the exit code, standard output, and standard error.
+fn print_records(dir: &Path, envs: &[(&str, &str)]) -> (i32, String, String) {
+    let o = Command::new(bin())
+        .args(["--print", &Screen::Records.command(), "--records", "a.json"])
+        .current_dir(dir)
+        .env_clear()
+        .env("HOME", dir.join("home"))
+        .env("NO_COLOR", "1")
+        .env("STRATA_RETRIES", "0")
+        .envs(envs.iter().copied())
+        .output_locked()
+        .unwrap();
+    (
+        o.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// The line of standard error that names the read of the screen `:records`.
+fn records_line(err: &str) -> &str {
+    let read = format!("{}: ", Screen::Records.command());
+    let start = error_line(strata_tui::TOOL_NAME, &read, &Paint::off());
+    err.lines()
+        .find(|l| l.starts_with(&start))
+        .unwrap_or_else(|| panic!("no line names the read {start:?}:\n{err}"))
+}
+
+#[test]
+fn print_with_no_key_writes_the_row_and_exits_2_and_standard_error_names_the_read() {
+    let dir = record();
+    let (code, out, err) = print_records(dir.path(), &[]);
+    assert_eq!(code, 2, "{out}{err}");
+    let row = out.lines().find(|l| l.starts_with("a.json")).unwrap();
+    assert!(
+        row.contains(RecordStatus::Error.as_str()) && row.contains(KEY_VARS[0]),
+        "{out}"
+    );
+    assert!(records_line(&err).contains(KEY_VARS[0]), "{err}");
+}
+
+#[test]
+fn print_with_no_connection_writes_the_row_and_exits_2_and_standard_error_names_the_read() {
+    let dir = record();
+    let envs = [(KEY_VARS[0], "k"), (URL_VARS[0], REFUSED)];
+    let (code, out, err) = print_records(dir.path(), &envs);
+    assert_eq!(code, 2, "{out}{err}");
+    let route = profile_route(UID_A);
+    let row = out.lines().find(|l| l.starts_with("a.json")).unwrap();
+    assert!(
+        row.contains(RecordStatus::Error.as_str()) && row.contains(&route),
+        "{out}"
+    );
+    assert!(records_line(&err).contains(&route), "{err}");
+}
