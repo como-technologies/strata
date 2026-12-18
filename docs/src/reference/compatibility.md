@@ -15,7 +15,8 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Fifteen sections list the changes that need action. The newest are
+Sixteen sections list the changes that need action. The newest are
+[Release 0.43.0](#release-0430-changes-that-need-action),
 [Release 0.42.0](#release-0420-changes-that-need-action),
 [Release 0.41.0](#release-0410-changes-that-need-action),
 [Release 0.40.0](#release-0400-changes-that-need-action),
@@ -23,9 +24,9 @@ Fifteen sections list the changes that need action. The newest are
 [Release 0.38.0](#release-0380-changes-that-need-action),
 [Release 0.37.0](#release-0370-changes-that-need-action),
 [Release 0.36.0](#release-0360-changes-that-need-action),
-[Release 0.35.0](#release-0350-changes-that-need-action),
-[Release 0.34.0](#release-0340-changes-that-need-action), and
-[Release 0.33.0](#release-0330-changes-that-need-action). The older are
+[Release 0.35.0](#release-0350-changes-that-need-action), and
+[Release 0.34.0](#release-0340-changes-that-need-action). The older are
+[Release 0.33.0](#release-0330-changes-that-need-action),
 [Release 0.28.0](#release-0280-changes-that-need-action),
 [Release 0.27.0](#release-0270-changes-that-need-action),
 [Release 0.26.0](#release-0260-changes-that-need-action),
@@ -370,7 +371,7 @@ that a record keeps for a read that failed. `error::reason_words`, `error::unrea
 After 0.41.0, the macro `impl_texts` is public, as `impl_closed_set` is. `TUI_BINARY` is new: the
 name of the binary of the terminal UI, `strata-tui`. `strata-tui` uses each of them.
 
-After 0.41.0, `api::Palette::key_user`, `api::Palette::key_roles`, and `api::KeyRoles` are new.
+After 0.42.0, `api::Palette::key_user`, `api::Palette::key_roles`, and `api::KeyRoles` are new.
 They read the user of the key and the names of its roles in the tenant and in a project. The header
 of `strata-tui` shows them: see [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
 
@@ -1252,6 +1253,49 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.43.0: changes that need action
+
+Release 0.43.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **The terminal UI has four more screens, and its header shows the roles of
+  the key.** See [strata tui](../commands/tui.md).
+  - The screen `:profiles` shows each profile version in the scope. `--print
+    :profiles --json` writes the documents of `list`, `behind`, and `consumers`.
+    See [The screen `:profiles`](../commands/tui.md#the-screen-profiles).
+  - The filter `/` keeps a row when one of its cells holds the text. Before, it
+    read the path and the subject of a record only.
+  - The screen `:clusters` shows each cluster and each saved tag filter.
+    `strata tui --print :clusters` prints it.
+  - The header of the UI has a second line, with the roles of the key. At its
+    start, the UI sends three more requests at tenant scope, such as
+    `GET /v1/users/info`. See
+    [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
+    `--print` sends none of them, and its output and its exit do not change.
+  - The UI has the screens `:registries` and `:packs` too.
+    `strata tui --print` takes a screen as `:` takes it, such as
+    `':packs NAME'`.
+- **`strata consumers pack:<name>@<version>` gives the profile versions that pin
+  the pack version, and the consumers of each one.** See
+  [Where a pack version runs](../commands/consumers.md#where-a-pack-version-runs).
+  - Before, a pack ref gave the error `profile-ref-required` and exit `2`. Now
+    the exit is `0`, `1`, or `2`, as for a profile version.
+  - `--json` writes the new document
+    [`strata-pack-consumers/1`](./documents.md#strata-pack-consumers1).
+    `strata schema pack-consumers` prints its schema.
+  - A pack ref with `@latest`, or in a project, gives the error `usage`.
+
+### For a user of the library of strata
+
+- **`render::Renderer` has the new method `render_pack_consumers`.** A type
+  that implements the trait must implement it. `ops::pack_consumers`,
+  `ops::PackConsumersReport`, `ops::PinningProfile`, `ops::ConsumedPack`, and
+  `ops::PACK_CONSUMERS_SCHEMA` are new.
+
 ## Release 0.42.0: changes that need action
 
 Release 0.42.0 is a minor release, so it can change the API of the library. This
@@ -1269,21 +1313,6 @@ field, a value, an input, or an option is in the sections above.
   - On a terminal, `strata --help` prints the usage.
   - When `strata-tui` is not installed, `strata` prints the usage and one line
     that says how to install it. Then it exits `2`.
-  - The screen `:profiles` shows each profile version in the scope. `--print
-    :profiles --json` writes the documents of `list`, `behind`, and `consumers`.
-    See [The screen `:profiles`](../commands/tui.md#the-screen-profiles).
-  - The filter `/` keeps a row when one of its cells holds the text. Before, it
-    read the path and the subject of a record only.
-  - The screen `:clusters` shows each cluster and each saved tag filter.
-    `strata tui --print :clusters` prints it.
-  - The header of the UI has a second line, with the roles of the key. At its
-    start, the UI sends three more requests at tenant scope, such as
-    `GET /v1/users/info`. See
-    [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
-    `--print` sends none of them, and its output and its exit do not change.
-  - The UI has the screens `:registries` and `:packs` too.
-    `strata tui --print` takes a screen as `:` takes it, such as
-    `':packs NAME'`.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.
@@ -1334,22 +1363,9 @@ field, a value, an input, or an option is in the sections above.
     the read, apart from 404, stops the command, as an error of the read of the
     schema of a pack does.
   - The flags, the impact level, and the exit code do not change.
-- **`strata consumers pack:<name>@<version>` gives the profile versions that pin
-  the pack version, and the consumers of each one.** See
-  [Where a pack version runs](../commands/consumers.md#where-a-pack-version-runs).
-  - Before, a pack ref gave the error `profile-ref-required` and exit `2`. Now
-    the exit is `0`, `1`, or `2`, as for a profile version.
-  - `--json` writes the new document
-    [`strata-pack-consumers/1`](./documents.md#strata-pack-consumers1).
-    `strata schema pack-consumers` prints its schema.
-  - A pack ref with `@latest`, or in a project, gives the error `usage`.
 
 ### For a user of the library of strata
 
-- **`render::Renderer` has the new method `render_pack_consumers`.** A type
-  that implements the trait must implement it. `ops::pack_consumers`,
-  `ops::PackConsumersReport`, `ops::PinningProfile`, `ops::ConsumedPack`, and
-  `ops::PACK_CONSUMERS_SCHEMA` are new.
 - **`diff::PackDiff::upstream` is `true` only when the version is the same.**
   For a move of the digest, compare `upstream` of the two sides, `a` and `b`.
   No signature changes.
