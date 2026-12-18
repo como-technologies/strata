@@ -2,9 +2,9 @@
 
 `strata tui` opens a terminal UI on your records, as `k9s` does for Kubernetes.
 Each screen shows the answers of the commands of strata, and keys move between
-the screens. The UI writes nothing to Palette. It asks Palette a question only
-on a key, or in a view that names it: see
-[The reads and the questions](#the-reads-and-the-questions).
+the screens. The UI writes nothing to Palette, and
+[asks Palette a question](#the-reads-and-the-questions) only on a key or in a
+view that names the question.
 
 <div class="playground-demo">
 
