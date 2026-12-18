@@ -634,10 +634,10 @@ commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 
 | Check | Expected exit | What it shows |
 |---|---|---|
-| `tui-records` | 0 | #1163: a record of each version of `PROFILES`. No result yet: the host runs the script in its next live window. |
-| `tui-screen` | 0 | #1163: `strata tui --print :records --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
-| `tui-screen-holds` | 0 | #1163: the documents are of `verify`, `verify --who`, `behind`, and `same-release`. No result yet: the host runs the script in its next live window. |
-| `tui-documents-same` | 0 | #1163: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
+| `tui-records` | 0 | #1163: a record of each version of `PROFILES`. A live run passed. |
+| `tui-screen` | 0 | #1163: `strata tui --print :records --json` writes the documents of the screen and of its rows. A live run passed. |
+| `tui-screen-holds` | 0 | #1163: the documents are of `verify`, `verify --who`, `behind`, and `same-release`. A live run passed. |
+| `tui-documents-same` | 0 | #1163: each document equals the `--json` of its command, apart from the times of the run. A live run passed. |
 
 ## public.sh
 
