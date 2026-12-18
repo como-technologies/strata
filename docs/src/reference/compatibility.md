@@ -365,9 +365,10 @@ change.
 
 After 0.41.0, `error::reason_answer` is new. It gives the HTTP status and the body of a reason
 that a record keeps for a read that failed. `error::reason_words`, `error::unread_reason`, and
-`error::Error::reason` are public. The macro `impl_texts` is public, as `impl_closed_set` is.
-`TUI_BINARY` is new: the name of the binary of the terminal UI, `strata-tui`. `strata-tui` uses
-each of them. The output does not change.
+`error::Error::reason` are public. The output does not change.
+
+After 0.41.0, the macro `impl_texts` is public, as `impl_closed_set` is. `TUI_BINARY` is new: the
+name of the binary of the terminal UI, `strata-tui`. `strata-tui` uses each of them.
 
 After 0.29.0, the JSON renderer reads the argument `full` of `render::Renderer::render`. With
 `true`, it adds the field `unified` to the values and to the manifest changes of each changed pack.

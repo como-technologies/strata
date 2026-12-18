@@ -559,10 +559,11 @@ ASD-STE100.
 - Start a process with `output_locked` or `spawn_locked` of `CommandExt`, never
   with `output`, `spawn`, or `status` of `Command`. To wait for the end of a
   process, call `wait` on the result of `spawn_locked`. Write a script that a test
-  runs with `executable`. The tests run on many threads, and the two functions
-  share a lock. Without it, a process can start during the write and keep the
-  script open. The run of the script then fails with "Text file busy".
-- `CommandExt` and `executable` are in `tests/common/process.rs`. The tests of
+  runs with `executable`, and copy a program that a test runs with
+  `copy_executable`. The tests run on many threads, and these functions share a
+  lock. Without it, a process can start during the write and keep the script
+  open. The run of the script then fails with "Text file busy".
+- `CommandExt`, `executable`, and `copy_executable` are in `tests/common/process.rs`. The tests of
   `strata-preflight` and of `xtask` include that file with `#[path]`, so one lock
   covers the processes of the three packages. The runner of the book in `xtask`
   takes the same lock. `tests/spawn.rs` scans `tests/`, `crates/strata-preflight/tests/`, and

@@ -21,7 +21,7 @@ const USAGE: &str = "Usage: strata <COMMAND>";
 fn beside(tui: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let strata = dir.path().join(strata::TOOL_NAME);
-    std::fs::copy(strata_command().get_program(), &strata).unwrap();
+    copy_executable(Path::new(strata_command().get_program()), &strata);
     if let Some(body) = tui {
         executable(&dir.path().join(strata::TUI_BINARY), body);
     }

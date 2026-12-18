@@ -32,6 +32,17 @@ pub fn executable(path: &Path, body: &str) {
     made.unwrap();
 }
 
+/// Copy the program `from` to `to`, for a test that runs the copy. The copy takes the lock of
+/// [`executable`], so no process that starts during the copy keeps the file open.
+pub fn copy_executable(from: &Path, to: &Path) {
+    let copied = {
+        // no code panics while it holds the lock, so a panic never poisons the lock
+        let _no_start = OPEN_FOR_WRITE.write().unwrap();
+        std::fs::copy(from, to)
+    };
+    copied.unwrap();
+}
+
 #[cfg(unix)]
 fn make_executable(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
