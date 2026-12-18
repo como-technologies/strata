@@ -5,6 +5,10 @@ or JSON. `strata schema candidate` prints its JSON Schema. Strata also reads the
 export of a profile version that Palette writes: see
 [A profile export of Palette](#a-profile-export-of-palette).
 
+A profile version is a stack of packs with their values, and the variables of
+the profile. A person reads and edits the file. A [record](../commands/snapshot.md) holds
+the same version as hashes, which a machine compares.
+
 ```yaml
 name: aws-stack
 version: 1.1.1

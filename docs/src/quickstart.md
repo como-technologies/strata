@@ -15,8 +15,8 @@ flowchart LR
   refs["Find the refs"] --> record["Record a release"]
   record --> verify["Palette still has it"]
   verify --> cluster["A cluster runs it"]
-  cluster --> versions["Compare the next version"]
-  versions --> repave["Ask Palette: does the move repave?"]
+  cluster --> versions["Compare versions"]
+  versions --> repave["Ask about a repave"]
 ```
 
 ## 1. Find the refs
@@ -89,5 +89,4 @@ just examples
 - [The everyday loop](./loop.md): when to use strata.
 - [A published version is edited in place](./use-cases/edited-in-place.md): step 3 on a schedule.
 - [The observer](./automation/observer.md): the same checks on a timer.
-- [Palette gives a value that strata does not know](./use-cases/unknown-value.md): a note of an
-  unknown value.
+- [Palette gives a value that strata does not know](./use-cases/unknown-value.md).

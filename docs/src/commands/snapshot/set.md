@@ -1,15 +1,14 @@
 # A set of clusters
 
 `tag:<key>=<value>` and `filter:<name>` name a set of clusters, and `--dir DIR`
-writes one record for each. [strata snapshot](../snapshot.md) gives the options,
-and [More cases](../../reference/cases/snapshot.md#a-set-of-clusters) gives the
+writes one record for each. [More cases](../../reference/cases/snapshot.md#a-set-of-clusters) gives the
 edge cases.
 
 ```mermaid
 flowchart LR
   query["tag: or filter:"] --> set["the clusters of the set<br/>in each project that the key can read"]
   set -- "--dir" --> records["one record for each cluster"]
-  records -- "--prune" --> removed["the records of the clusters<br/>that the query no longer selects: removed"]
+  records -- "--prune" --> removed["the records that the query<br/>no longer selects: removed"]
   records -- "--json" --> doc["the report: strata-set/1"]
 ```
 

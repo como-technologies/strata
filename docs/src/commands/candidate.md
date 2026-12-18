@@ -26,9 +26,6 @@ flowchart LR
 | To keep the version in git | With `--files-dir`, a change to one value is a change to one line, with an author and a reason. |
 | To prove that Palette has the release you approved | Record the published version. Then `strata same-release candidate.json published.json` exits `0` when the two are one release. |
 
-A profile version is a stack of packs with their values, and the variables of
-the profile. A person reads and edits the file. A [record](./snapshot.md) holds
-the same version as hashes, which a machine compares.
 [The candidate file](../reference/candidate-file.md) gives each field, and
 [Write one from your own source](../reference/candidate-file.md#write-one-from-your-own-source)
 gives the next file after this first one.

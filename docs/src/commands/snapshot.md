@@ -7,10 +7,10 @@ the file later.
 
 ```mermaid
 flowchart LR
-  ref["a ref: a profile version, a cluster,<br/>an edge host, a cluster group,<br/>an app profile, or a pack version"]
+  ref["a ref"]
   set["tag: or filter:"]
   saved["--from-raw: the saved answers"]
-  candidate["--from-candidate: a candidate file"]
+  candidate["--from-candidate"]
   snapshot["strata snapshot"]
   record["a record<br/>strata-snapshot/1"]
   dir["--dir: one record<br/>for each cluster"]
