@@ -686,8 +686,8 @@ mod tests {
             .map(|sub| sub.get_name().to_string())
             .filter(|name| !names.contains(name.as_str()))
             .collect();
-        // a command that gives each argument to another binary turns off the help flag of clap,
-        // such as `tui`, which takes the project of its own flags
+        // a command that gives each argument to another binary turns off the help flag of clap.
+        // An example is `tui`, which takes the project of its own flags.
         let other_binaries = Cli::command()
             .get_subcommands()
             .filter(|sub| sub.is_disable_help_flag_set())

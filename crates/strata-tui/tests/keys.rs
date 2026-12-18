@@ -37,8 +37,8 @@ fn denied_reason() -> String {
     unread_reason(403, &audits_denied())
 }
 
-/// The start of the words of the refusal of [`audits_denied`], as the row, the status line, and
-/// the header give them: the status and the code of Palette.
+/// The status and the code of Palette at the start of the words of [`audits_denied`]. The row, the
+/// status line, and the header give these words.
 fn denied_code() -> String {
     format!("HTTP 403: {}", Denial::Route.as_str())
 }
