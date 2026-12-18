@@ -36,12 +36,6 @@ fn help(r: &mut Runner) {
             &format!("strata {c} --help"),
         );
     }
-    // the page of compare states its exit codes from the help, so the two cannot differ (#624)
-    r.excerpt(
-        "help-compare-exit",
-        "help-compare",
-        r"^(Exit codes:|  [0-9]  |.* do not change the exit code)",
-    );
 }
 
 /// The chapter `configure`: the projects that a new key can see, and a uid and a name of two
