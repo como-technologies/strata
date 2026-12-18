@@ -42,7 +42,7 @@ pub fn read_all(app: &mut App, reader: &mut Reader) {
 /// The text of `screen` in `app`, as the UI draws its table, with no frame.
 pub fn text(app: &App, screen: Screen) -> String {
     match screen {
-        Screen::Records => draw::table_text(app),
+        Screen::Records | Screen::Profiles => draw::table_text(app, screen),
     }
 }
 

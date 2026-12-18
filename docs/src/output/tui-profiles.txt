@@ -1,0 +1,6 @@
+$ strata tui --print :profiles
+PROFILE                SCOPE   TYPE    CONSUMERS NOTE
+aws-stack@1.0.1        project cluster 1
+aws-stack@1.1.1        project cluster 1
+aws-stack@1.3.0        project cluster 0         draft
+aws-stack-legacy@1.1.0 project cluster 0

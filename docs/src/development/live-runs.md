@@ -627,8 +627,9 @@ This is the source for
 
 Read-only. It needs the key and the profiles of `just live-profiles`: no
 cluster, and no cost. It records each version of `PROFILES`, and runs
-`strata tui --print :records --json` on the records. Then it runs strata with
-the arguments of each document of the screen. This is the source for
+`strata tui --print :records --json` on the records. It also runs
+`strata tui --print :profiles --json` in the project of the key. Then it runs
+strata with the arguments of each document of each screen. This is the source for
 [Each screen holds the documents of its
 commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 
@@ -638,6 +639,9 @@ commands](../commands/tui.md#each-screen-holds-the-documents-of-its-commands).
 | `tui-screen` | 0 | #1163: `strata tui --print :records --json` writes the documents of the screen and of its rows. A live run passed. |
 | `tui-screen-holds` | 0 | #1163: the documents are of `verify`, `verify --who`, `behind`, and `same-release`. A live run passed. |
 | `tui-documents-same` | 0 | #1163: each document equals the `--json` of its command, apart from the times of the run. A live run passed. |
+| `tui-profiles` | 0 | #1164: `strata tui --print :profiles --json` writes the documents of the screen and of its rows. No result yet: the host runs the script in its next live window. |
+| `tui-profiles-holds` | 0 | #1164: the documents are of `list`, `behind`, and `consumers`. No result yet: the host runs the script in its next live window. |
+| `tui-profiles-same` | 0 | #1164: each document equals the `--json` of its command, apart from the times of the run. No result yet: the host runs the script in its next live window. |
 
 ## public.sh
 

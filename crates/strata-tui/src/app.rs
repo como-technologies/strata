@@ -8,14 +8,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use serde::de::DeserializeOwned;
 use strata::config::Config;
-use strata::ops::{BehindReport, Chain, VerifySummary};
+use strata::ops::Listing;
 
+use crate::detail::{Line, Part};
 use crate::failure::Failure;
 use crate::read::{Answer, Document, Read, Settings};
-use crate::records::{self, Detail, Part, Row};
 use crate::screen::Screen;
+use crate::table::TableRow;
+use crate::{profiles, records};
+
+mod held;
+
+use held::typed;
+pub use held::{Got, Held, Typed};
 
 /// The keys of the UI, and what each one does: the help that `?` shows.
 pub const KEYS: [(&str, &str); 10] = [
@@ -131,8 +137,9 @@ impl Header {
 pub enum View {
     /// The table of a screen.
     Table(Screen),
-    /// The detail of one row of the table: the path of its record.
-    Row(String),
+    /// The detail of one row of the table of a screen: the key of the row, such as the path of a
+    /// record.
+    Row(Screen, String),
 }
 
 /// A line that the status line edits after `:` or `/`.
@@ -144,89 +151,13 @@ pub enum Input {
     Filter(String),
 }
 
-/// The answer of one read, as the UI keeps it.
-#[derive(Debug, Clone)]
-pub enum Held {
-    /// The read runs.
-    Waiting,
-    /// The read gave its documents.
-    Got(Got),
-    /// The read failed.
-    Failed(Failure),
-}
-
-impl Held {
-    /// Each failure of the read, in order. A read that gave no document has one failure. A read
-    /// that gave its documents has the failure of each row of them that is an error. Empty while
-    /// the read runs, and for a read that works.
-    fn failures(&self) -> Vec<Failure> {
-        match self {
-            Held::Waiting => Vec::new(),
-            Held::Got(got) => got.typed.failures(),
-            Held::Failed(failure) => vec![failure.clone()],
-        }
-    }
-}
-
-/// The documents of a read, and the same documents as the types of strata, which the UI draws.
-#[derive(Debug, Clone)]
-pub struct Got {
-    /// The documents, as `--json` prints them.
-    pub documents: Vec<Document>,
-    /// The same documents, read into their types.
-    pub typed: Typed,
-}
-
-/// The documents of a read, read into the types of strata.
-#[derive(Debug, Clone)]
-pub enum Typed {
-    /// The document of `verify`.
-    Verify(Box<VerifySummary>),
-    /// The document of `behind`.
-    Behind(Box<BehindReport>),
-    /// The documents of `same-release`, one for each other record.
-    Chains(Vec<Chain>),
-}
-
-impl Typed {
-    /// The failure of each row that strata could not check, in the order of the rows. Such a row
-    /// is a record of `verify`, or the audit log of `--who`. It is also a pin or a profile version
-    /// of `behind`, or a project of `same-release`.
-    fn failures(&self) -> Vec<Failure> {
-        match self {
-            Typed::Verify(summary) => summary
-                .records
-                .iter()
-                .filter_map(|record| {
-                    if let Some(error) = &record.error {
-                        return Some(Failure::of_document(error));
-                    }
-                    let verify = record.diff.as_ref().and_then(|d| d.verify.as_ref())?;
-                    verify.who_error.as_deref().map(Failure::of_reason)
-                })
-                .collect(),
-            Typed::Behind(report) => report
-                .pins
-                .iter()
-                .filter_map(|p| p.error.as_ref())
-                .chain(report.profiles.iter().filter_map(|p| p.error.as_ref()))
-                .map(Failure::of_document)
-                .collect(),
-            Typed::Chains(chains) => chains
-                .iter()
-                .flat_map(|c| &c.unread)
-                .map(|u| Failure::of_document(&u.error))
-                .collect(),
-        }
-    }
-}
-
 /// The state of the UI.
 #[derive(Debug, Clone)]
 pub struct App {
     header: Header,
     paths: Vec<String>,
     answers: BTreeMap<Read, Held>,
+    asked: Vec<Read>,
     wanted: Vec<Read>,
     view: View,
     help: bool,
@@ -240,16 +171,17 @@ pub struct App {
 }
 
 impl App {
-    /// The UI on the screen `:records`, with the rows of `settings`. It asks for the read of the
-    /// screen at once. A glob that strata cannot read leaves the table empty, and the status
+    /// The UI on `screen`, with the records of `settings`. It asks for the read of the screen at
+    /// once. A glob that strata cannot read leaves the table of `:records` empty, and the status
     /// line says why.
-    pub fn new(header: Header, settings: &Settings) -> App {
+    pub fn new(header: Header, settings: &Settings, screen: Screen) -> App {
         let mut app = App {
             header,
             paths: Vec::new(),
             answers: BTreeMap::new(),
+            asked: Vec::new(),
             wanted: Vec::new(),
-            view: View::Table(Screen::Records),
+            view: View::Table(screen),
             help: false,
             selected: 0,
             filter: String::new(),
@@ -260,10 +192,11 @@ impl App {
             quit: false,
         };
         app.load(settings);
+        app.ask(screen_read(screen));
         app
     }
 
-    /// Read the files of the glob, and ask for the read of the screen.
+    /// Read the files of the glob.
     fn load(&mut self, settings: &Settings) {
         match settings.paths() {
             Ok(paths) => self.paths = paths.iter().map(|p| p.display().to_string()).collect(),
@@ -272,13 +205,20 @@ impl App {
                 self.status = Failure::of_error(&e).words;
             }
         }
-        self.ask(Read::Records);
     }
 
     /// Ask for `read`, and note that it waits.
     fn ask(&mut self, read: Read) {
+        self.note_asked(&read);
         self.answers.insert(read.clone(), Held::Waiting);
         self.wanted.push(read);
+    }
+
+    /// Keep the place of `read` in the order of [`App::documents`]: the order of its first ask.
+    fn note_asked(&mut self, read: &Read) {
+        if !self.answers.contains_key(read) {
+            self.asked.push(read.clone());
+        }
     }
 
     /// Ask for `read` when no answer is kept: a move back and forth reads Palette one time.
@@ -288,13 +228,24 @@ impl App {
         }
     }
 
-    /// Ask for the detail of each row, as Enter on each row asks. `--print` with `--json` writes
-    /// the documents of each row so.
+    /// Ask for the detail of each row of the screen, as Enter on each row asks. `--print` with
+    /// `--json` writes the documents of each row so.
     pub fn ask_details(&mut self) {
-        for path in self.paths.clone() {
-            for read in detail_reads(&path) {
+        let screen = self.screen();
+        let keys: Vec<String> = self.rows_of(screen).into_iter().map(|r| r.key).collect();
+        for key in keys {
+            for read in self.row_reads(screen, &key) {
                 self.ask_once(read);
             }
+        }
+    }
+
+    /// The reads of the detail of the row `key` of `screen`.
+    fn row_reads(&self, screen: Screen, key: &str) -> Vec<Read> {
+        match screen {
+            Screen::Records => detail_reads(key).to_vec(),
+            Screen::Profiles if self.paths.is_empty() => vec![Read::Consumers(key.to_string())],
+            Screen::Profiles => vec![Read::BehindAll, Read::Consumers(key.to_string())],
         }
     }
 
@@ -312,7 +263,7 @@ impl App {
         };
         let failures = held.failures();
         match failures.first() {
-            Some(first) => self.status = failure_line(&read, first),
+            Some(first) => self.status = self.failure_line(&read, first),
             None if self.status == READING_AGAIN => self.status.clear(),
             None => {}
         }
@@ -322,6 +273,7 @@ impl App {
         for failure in &failures {
             self.note(KeyState::of(failure));
         }
+        self.note_asked(&read);
         self.answers.insert(read, held);
     }
 
@@ -400,10 +352,7 @@ impl App {
     fn submit(&mut self, input: Option<Input>) {
         match input {
             Some(Input::Command(text)) => match Screen::named(&text) {
-                Some(screen) => {
-                    self.view = View::Table(screen);
-                    self.status.clear();
-                }
+                Some(screen) => self.show(screen),
                 None if matches!(text.trim(), "q" | "quit") => self.quit = true,
                 None => {
                     self.status = format!(
@@ -418,6 +367,18 @@ impl App {
         }
     }
 
+    /// Show the table of `screen`, and ask for its read when no answer is kept. Another screen
+    /// starts with no filter, on its first row.
+    fn show(&mut self, screen: Screen) {
+        if self.screen() != screen {
+            self.filter.clear();
+            self.selected = 0;
+        }
+        self.view = View::Table(screen);
+        self.status.clear();
+        self.ask_once(screen_read(screen));
+    }
+
     /// Move the selection by `step` rows, inside the rows that the filter keeps.
     fn go(&mut self, step: isize) {
         let count = self.rows().len();
@@ -427,29 +388,29 @@ impl App {
         self.selected = self.selected.saturating_add_signed(step).min(count - 1);
     }
 
-    /// The path of the selected row, when the table has one.
-    fn selected_path(&self) -> Option<String> {
-        self.rows().get(self.selected).map(|r| r.path.to_string())
+    /// The key of the selected row, when the table has one.
+    fn selected_key(&self) -> Option<String> {
+        self.rows().into_iter().nth(self.selected).map(|r| r.key)
     }
 
     /// Open the selected row, and ask for the reads of its detail that no answer keeps.
     fn open(&mut self) {
-        if !matches!(self.view, View::Table(_)) {
-            return;
-        }
-        let Some(path) = self.selected_path() else {
+        let View::Table(screen) = self.view else {
             return;
         };
-        for read in detail_reads(&path) {
+        let Some(key) = self.selected_key() else {
+            return;
+        };
+        for read in self.row_reads(screen, &key) {
             self.ask_once(read);
         }
-        self.view = View::Row(path);
+        self.view = View::Row(screen, key);
     }
 
     /// Go back from a row to its table, or clear the filter of the table.
     fn back(&mut self) {
         match self.view {
-            View::Row(_) => self.view = View::Table(Screen::Records),
+            View::Row(screen, _) => self.view = View::Table(screen),
             View::Table(_) => {
                 self.filter.clear();
                 self.selected = 0;
@@ -459,22 +420,20 @@ impl App {
 
     /// Mark the selected row, or clear its mark.
     fn mark(&mut self) {
-        let Some(path) = self.selected_path() else {
+        let Some(key) = self.selected_key() else {
             return;
         };
-        if !self.marks.remove(&path) {
-            self.marks.insert(path);
+        if !self.marks.remove(&key) {
+            self.marks.insert(key);
         }
     }
 
     /// Read the reads of the view again: the table, or the detail of the row.
     fn read_again(&mut self) {
         match self.view.clone() {
-            View::Table(_) => {
-                self.ask(Read::Records);
-            }
-            View::Row(path) => {
-                for read in detail_reads(&path) {
+            View::Table(screen) => self.ask(screen_read(screen)),
+            View::Row(screen, key) => {
+                for read in self.row_reads(screen, &key) {
                     self.ask(read);
                 }
             }
@@ -502,6 +461,13 @@ impl App {
         &self.view
     }
 
+    /// The screen of the view: the screen of the table, or of the row.
+    pub fn screen(&self) -> Screen {
+        match self.view {
+            View::Table(screen) | View::Row(screen, _) => screen,
+        }
+    }
+
     /// True while the help of the keys shows.
     pub fn help(&self) -> bool {
         self.help
@@ -527,28 +493,56 @@ impl App {
         self.selected
     }
 
-    /// True when the row of `path` has a mark.
-    pub fn marked(&self, path: &str) -> bool {
-        self.marks.contains(path)
+    /// True when the row of `key` has a mark.
+    pub fn marked(&self, key: &str) -> bool {
+        self.marks.contains(key)
     }
 
-    /// True while the read of the table runs.
-    pub fn waiting(&self) -> bool {
-        matches!(self.answers.get(&Read::Records), Some(Held::Waiting))
+    /// True while the read of the table of `screen` runs.
+    pub fn waiting(&self, screen: Screen) -> bool {
+        matches!(self.answers.get(&screen_read(screen)), Some(Held::Waiting))
     }
 
-    /// The rows of the table that the filter keeps.
-    pub fn rows(&self) -> Vec<Row<'_>> {
-        self.rows_all()
+    /// The rows of the table of the view that the filter keeps.
+    pub fn rows(&self) -> Vec<TableRow> {
+        self.rows_of(self.screen())
             .into_iter()
             .filter(|row| row.holds(&self.filter))
             .collect()
     }
 
-    /// The detail of the row of `path`. `None` when the glob holds no such record.
-    pub fn detail(&self, path: &str) -> Option<Detail<'_>> {
-        let row = self.rows_all().into_iter().find(|r| r.path == path)?;
-        Some(Detail {
+    /// Each row of the table of `screen`, with no filter.
+    pub fn rows_of(&self, screen: Screen) -> Vec<TableRow> {
+        match screen {
+            Screen::Records => {
+                let waiting = self.waiting(screen);
+                self.records()
+                    .iter()
+                    .map(|row| row.table_row(waiting))
+                    .collect()
+            }
+            Screen::Profiles => self
+                .listing()
+                .into_iter()
+                .flat_map(|l| l.profiles.iter().flatten())
+                .map(profiles::table_row)
+                .collect(),
+        }
+    }
+
+    /// The lines of the detail of the row `key` of `screen`. `None` when the screen holds no such
+    /// row.
+    pub fn detail(&self, screen: Screen, key: &str) -> Option<Vec<Line>> {
+        match screen {
+            Screen::Records => Some(self.record_detail(key)?.lines()),
+            Screen::Profiles => Some(self.profile_detail(key)?.lines()),
+        }
+    }
+
+    /// The detail of the row of the record `path`. `None` when the glob holds no such record.
+    fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
+        let row = self.records().into_iter().find(|r| r.path == path)?;
+        Some(records::Detail {
             row,
             who: self.part(&Read::Who(path.to_string()), |t| match t {
                 Typed::Verify(s) => Some(s.as_ref()),
@@ -565,8 +559,27 @@ impl App {
         })
     }
 
-    /// Each row of the table, with no filter.
-    fn rows_all(&self) -> Vec<Row<'_>> {
+    /// The detail of the row of the profile version `uid`. `None` when the listing holds no such
+    /// version.
+    fn profile_detail(&self, uid: &str) -> Option<profiles::Detail<'_>> {
+        let profile = profiles::profile(self.listing()?, uid)?;
+        Some(profiles::Detail {
+            profile,
+            glob: &self.header.records,
+            records: !self.paths.is_empty(),
+            behind: self.part(&Read::BehindAll, |t| match t {
+                Typed::Behind(b) => Some(b.as_ref()),
+                _ => None,
+            }),
+            consumers: self.part(&Read::Consumers(uid.to_string()), |t| match t {
+                Typed::Consumers(c) => Some(c.as_ref()),
+                _ => None,
+            }),
+        })
+    }
+
+    /// Each row of the screen `:records`, with no filter.
+    fn records(&self) -> Vec<records::Row<'_>> {
         let summary = match self.answers.get(&Read::Records) {
             Some(Held::Got(Got {
                 typed: Typed::Verify(summary),
@@ -575,6 +588,17 @@ impl App {
             _ => None,
         };
         records::rows(&self.paths, summary)
+    }
+
+    /// The document of `list` of the screen `:profiles`, when a read gave it.
+    fn listing(&self) -> Option<&Listing> {
+        match self.answers.get(&Read::Profiles) {
+            Some(Held::Got(Got {
+                typed: Typed::List(listing),
+                ..
+            })) => Some(listing.as_ref()),
+            _ => None,
+        }
     }
 
     /// The part of the detail that the answer of `read` gives, through `pick`.
@@ -587,8 +611,8 @@ impl App {
         }
     }
 
-    /// Each document that the screen holds, in the order of its reads: the table, then the
-    /// detail of each row that a read gave.
+    /// Each document that the screen holds, in the order of the first ask of its reads. The table
+    /// comes first, then the detail of each row that a read gave.
     pub fn documents(&self) -> Vec<&Document> {
         self.held_in_order()
             .into_iter()
@@ -606,15 +630,35 @@ impl App {
     pub fn failures(&self) -> Vec<String> {
         self.held_in_order()
             .into_iter()
-            .filter_map(|(read, held)| Some(failure_line(read, held.failures().first()?)))
+            .filter_map(|(read, held)| Some(self.failure_line(read, held.failures().first()?)))
             .collect()
     }
 
-    /// Each read and its answer, in the order of [`order_of`].
+    /// Each read and its answer, in the order of the first ask of each read.
     fn held_in_order(&self) -> Vec<(&Read, &Held)> {
-        let mut held: Vec<(&Read, &Held)> = self.answers.iter().collect();
-        held.sort_by_key(|(read, _)| order_of(read, &self.paths));
-        held
+        self.asked
+            .iter()
+            .filter_map(|read| Some((read, self.answers.get(read)?)))
+            .collect()
+    }
+
+    /// The name of `read` on the status line.
+    fn read_name(&self, read: &Read) -> String {
+        match read {
+            Read::Records => Screen::Records.command(),
+            Read::Who(path) => format!("who of {path}"),
+            Read::Behind(path) => format!("behind of {path}"),
+            Read::SameRelease(path) => format!("same-release of {path}"),
+            Read::Profiles => Screen::Profiles.command(),
+            Read::BehindAll => format!("behind of {}", self.header.records),
+            Read::Consumers(uid) => format!("consumers of {uid}"),
+        }
+    }
+
+    /// The line of `failure`, a failure of `read`: the name of the read, and the words of the
+    /// failure.
+    fn failure_line(&self, read: &Read, failure: &Failure) -> String {
+        format!("{}: {}", self.read_name(read), failure.words)
     }
 }
 
@@ -627,64 +671,18 @@ pub fn detail_reads(path: &str) -> [Read; 3] {
     ]
 }
 
-/// The place of `read` in the order of [`App::documents`]. The table comes first, then the rows in
-/// the order of `paths`. The reads of one row come in the order of [`detail_reads`].
-fn order_of(read: &Read, paths: &[String]) -> (usize, usize) {
-    let place = |path: &str| paths.iter().position(|p| p == path).unwrap_or(paths.len()) + 1;
-    match read {
-        Read::Records => (0, 0),
-        Read::Who(path) => (place(path), 0),
-        Read::Behind(path) => (place(path), 1),
-        Read::SameRelease(path) => (place(path), 2),
+/// The read of the table of `screen`.
+fn screen_read(screen: Screen) -> Read {
+    match screen {
+        Screen::Records => Read::Records,
+        Screen::Profiles => Read::Profiles,
     }
 }
 
-/// The name of `read` on the status line.
-fn read_name(read: &Read) -> String {
-    match read {
-        Read::Records => Screen::Records.command(),
-        Read::Who(path) => format!("who of {path}"),
-        Read::Behind(path) => format!("behind of {path}"),
-        Read::SameRelease(path) => format!("same-release of {path}"),
+/// The headings of the columns of the table of `screen`.
+pub fn columns(screen: Screen) -> &'static [&'static str] {
+    match screen {
+        Screen::Records => &records::COLUMNS,
+        Screen::Profiles => &profiles::COLUMNS,
     }
-}
-
-/// The line of `failure`, a failure of `read`: the name of the read, and the words of the failure.
-fn failure_line(read: &Read, failure: &Failure) -> String {
-    format!("{}: {}", read_name(read), failure.words)
-}
-
-/// The documents of `read`, with their types. A document that does not read as its type is a
-/// failure of the read.
-fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failure> {
-    let typed = match read {
-        Read::Records | Read::Who(_) => Typed::Verify(Box::new(one(&documents)?)),
-        Read::Behind(_) => Typed::Behind(Box::new(one(&documents)?)),
-        Read::SameRelease(_) => Typed::Chains(
-            documents
-                .iter()
-                .map(|d| of_document(&d.document))
-                .collect::<Result<_, _>>()?,
-        ),
-    };
-    Ok(Got { documents, typed })
-}
-
-/// The one document of `documents`, read into its type.
-fn one<T: DeserializeOwned>(documents: &[Document]) -> Result<T, Failure> {
-    match documents {
-        [only] => of_document(&only.document),
-        _ => Err(Failure {
-            words: format!("{} documents, and the read gives one", documents.len()),
-            refusal: None,
-        }),
-    }
-}
-
-/// `document`, read into its type.
-fn of_document<T: DeserializeOwned>(document: &serde_json::Value) -> Result<T, Failure> {
-    T::deserialize(document).map_err(|e| Failure {
-        words: format!("the document does not read: {e}"),
-        refusal: None,
-    })
 }

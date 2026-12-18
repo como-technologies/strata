@@ -2151,6 +2151,22 @@ fn tui_screen(at: &str) -> serde_json::Value {
     })
 }
 
+/// The screen of `strata tui --print :profiles --json` with one document of each command, and the
+/// time `at` in each field of a time. Its `behind` is the `behind` of [`tui_screen`], because the
+/// stand-in of the test gives one answer to each `behind`.
+fn tui_profiles_screen(at: &str) -> serde_json::Value {
+    let document = |schema: &str| serde_json::json!({"schema": schema, "generatedAt": at, "profiles": [{"uid": "u1"}]});
+    serde_json::json!({
+        "schema": "strata-tui-screen/1",
+        "screen": ":profiles",
+        "documents": [
+            {"args": ["list", "profiles", "--detail", "--json"], "document": document("l")},
+            {"args": ["behind", "releases/*.json", "--json"], "document": tui_screen(at)["documents"][2]["document"]},
+            {"args": ["consumers", "u1", "--json"], "document": document("c")},
+        ],
+    })
+}
+
 /// The document of the command of the place `index` in [`tui_screen`], with the time `at`.
 fn tui_document(screen: &serde_json::Value, index: usize) -> String {
     screen["documents"][index]["document"].to_string()
@@ -2163,15 +2179,23 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "tui-screen",
         "tui-screen-holds",
         "tui-documents-same",
+        "tui-profiles",
+        "tui-profiles-holds",
+        "tui-profiles-same",
     ];
     let screen = tui_screen("2026-09-17T09:30:00Z");
+    let profiles = tui_profiles_screen("2026-09-17T09:30:00Z");
     // the commands run later than the screen: their times differ, and nothing else does
     let later = tui_screen("2026-09-17T09:31:00Z");
+    let profiles_later = tui_profiles_screen("2026-09-17T09:31:00Z");
     let stage_with = |behind: &str| {
         let mut stage = Stage::new(baseline_outputs());
         stage.env("PROFILES", "aws-stack@1.0.0 aws-stack@1.1.0");
         stage.strata("snapshot *", 0, "{}");
         stage.strata("tui --print :records *", 0, &screen.to_string());
+        stage.strata("tui --print :profiles *", 0, &profiles.to_string());
+        stage.strata("list *", 0, &tui_document(&profiles_later, 0));
+        stage.strata("consumers *", 1, &tui_document(&profiles_later, 2));
         stage.strata(
             "verify * --who --summary --json",
             1,
@@ -2191,16 +2215,20 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "snapshot aws-stack@1.0.0 -o releases/aws-stack@1.0.0.json -q",
         "tui --print :records --records releases/*.json --json",
         "behind releases/a.json --json",
+        "tui --print :profiles --records releases/*.json --json",
+        "list profiles --detail --json",
+        "behind releases/*.json --json",
+        "consumers u1 --json",
     ] {
         assert!(calls.lines().any(|l| l == call), "{call}:\n{calls}");
     }
 
-    // a document of behind holds another value than the screen: the run fails on it
+    // a document of behind holds another value than the screens: the run fails on each screen
     let other = tui_document(&later, 2).replace("releases/a.json", "releases/c.json");
     let (o, steps) = stage_with(&other).run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
-    passed(&steps, &ids[..3]);
-    failed(&steps, &["tui-documents-same"]);
+    passed(&steps, &[&ids[..3], &ids[4..6]].concat());
+    failed(&steps, &["tui-documents-same", "tui-profiles-same"]);
 
     let o = stage.run("tui.sh", &["--help"]).0;
     assert_eq!(o.status.code(), Some(2));

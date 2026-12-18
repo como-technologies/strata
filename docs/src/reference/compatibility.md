@@ -1265,6 +1265,11 @@ field, a value, an input, or an option is in the sections above.
   - On a terminal, `strata --help` prints the usage.
   - When `strata-tui` is not installed, `strata` prints the usage and one line
     that says how to install it. Then it exits `2`.
+  - The screen `:profiles` shows each profile version in the scope. `--print
+    :profiles --json` writes the documents of `list`, `behind`, and `consumers`.
+    See [The screen `:profiles`](../commands/tui.md#the-screen-profiles).
+  - The filter `/` keeps a row when one of its cells holds the text. Before, it
+    read the path and the subject of a record only.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.
