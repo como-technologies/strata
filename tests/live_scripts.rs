@@ -2375,6 +2375,19 @@ fn tui_sh_finds_each_role_of_the_key_or_the_code_of_the_refusal_in_the_header_of
     let (o, steps) = lacks.run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
     failed(&steps, &[TUI_HEADER_ROLES]);
+
+    // a key that Palette does not know: the answer of the user keeps the code of the 401
+    let unknown = tui_stage(&tui_behind(), TUI_HEADER, false);
+    unknown.route(USER_INFO, &key_unknown());
+    std::fs::write(unknown.answer_file(USER_INFO, ".status"), "401").unwrap();
+    let (o, steps) = unknown.run("tui.sh", &[]);
+    assert_eq!(o.status.code(), Some(1), "{steps}");
+    failed(&steps, &["tui-key-user-says"]);
+    let answer = std::fs::read_to_string(unknown.path("out/tui-key-user.out")).unwrap();
+    assert!(
+        answer.starts_with("HTTP 401") && answer.contains(KEY_UNKNOWN_CODE),
+        "{answer}"
+    );
 }
 
 /// A `curl` for `public.sh`. It answers each address that a line `<glob> <status> <file>` of
