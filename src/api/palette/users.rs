@@ -1,7 +1,7 @@
 //! The user of the key, and the names of its roles in the tenant and in a project.
 //!
 //! The answer of the user of the key holds no role. So strata reads the roles of that user in two
-//! more routes, and sends the three requests at tenant scope.
+//! more routes.
 
 use serde_json::Value;
 
@@ -11,9 +11,8 @@ use crate::error::Result;
 use crate::json::{arr, str_at, text};
 use crate::text::query_value;
 
-/// The user of the key: `userUid`, `tenantUid`, and `orgName`. Palette needs no permission for it.
-const USER_INFO: &str = "/v1/users/info";
-/// The collection of the users: the roles of the user `{uid}` are under `/v1/users/{uid}`.
+/// The collection of the users: the user of the key is at `/v1/users/info`, and the roles of the
+/// user `{uid}` are under `/v1/users/{uid}`.
 const USERS: &str = "/v1/users";
 /// The two arrays of an answer of the roles of a user: the roles of the user itself, then the
 /// roles of its teams.
@@ -33,14 +32,15 @@ pub struct KeyRoles {
 }
 
 impl<A: PaletteApi> Palette<A> {
-    /// The user of the key, `GET /v1/users/info`: `userUid`, `tenantUid`, and `orgName`.
+    /// The user of the key, `GET /v1/users/info`: `userUid`, `tenantUid`, and `orgName`. Palette
+    /// needs no permission for it.
     ///
     /// # Errors
     ///
     /// The error of the request. Palette refuses a key that it does not know with HTTP 401 and the
     /// code `UnAuthorizedAccess`.
     pub fn key_user(&self) -> Result<Value> {
-        self.api.get_json(USER_INFO)
+        self.api.get_json(&format!("{USERS}/info"))
     }
 
     /// The names of the roles of the user of the key: in the tenant, and in `project` when it is
@@ -51,9 +51,8 @@ impl<A: PaletteApi> Palette<A> {
     ///
     /// # Errors
     ///
-    /// The error of the first request that fails. Palette refuses the roles in each project with
-    /// HTTP 403 and the code `AccessDenied` to a key whose roles do not give `user.get` in the
-    /// tenant.
+    /// The error of the first request that fails. A key whose roles give no `user.get` in the
+    /// tenant reads no roles in a project: Palette answers HTTP 403 with the code `AccessDenied`.
     pub fn key_roles(&self, project: Option<&str>) -> Result<KeyRoles> {
         // Palette gives each user a uid. An answer with none sends a route with an empty uid, and
         // the error of Palette for it shows.
@@ -86,8 +85,9 @@ fn project_roles_route(user: &str) -> String {
     format!("{USERS}/{}/projects", query_value(user))
 }
 
-/// The names of the roles of `entry`, an answer of the roles of a user or an entry of a project:
-/// the names of [`ROLE_ARRAYS`], in order. A name that two arrays hold is in the list one time.
+/// The names of the roles of `entry`: the names of [`ROLE_ARRAYS`], in order. `entry` is an answer
+/// of the roles of a user, or an entry of a project. A name that two arrays hold is in the list one
+/// time.
 fn role_names(entry: &Value) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for role in ROLE_ARRAYS
@@ -121,10 +121,10 @@ mod tests {
     use crate::error::Error;
 
     /// The uid of the user of the key in each test.
-    const FRED: &str = "u-fred";
+    const FRED: &str = "u-key-user";
 
     /// The uid of the project of a read.
-    const DEV: &str = "p-dev";
+    const DEV: &str = "p-roles";
 
     /// No role.
     const NONE: UserRoles<'static> = UserRoles {

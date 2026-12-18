@@ -105,8 +105,8 @@ project=${PALETTE_PROJECT_UID:-$(from_env_file PALETTE_PROJECT_UID)}
 role_names='(.roles // [])[].name, (.inheritedRoles // [])[].name'
 
 # expected_roles: the words that the header must show, one on each line, with no blank. They are the
-# role names of the user of the key in the project and in the tenant, or in the tenant alone with no
-# project. When Palette refuses the roles in each project, the header shows the refusal alone, so
+# role names of the user of the key in the project and in the tenant. With no project, they are the
+# names in the tenant. When Palette refuses the roles in each project, the header shows the refusal alone, so
 # its code is the one word. `none` stands for no role at all.
 expected_roles() {
   {
@@ -134,8 +134,8 @@ shows_each_role() {
   done < expected-roles.txt
 }
 
-# ui_header: open the UI on a terminal of script, and end it with q when the header shows each word
-# of expected-roles.txt, or after UI_WAIT seconds. ui.raw holds what the terminal showed.
+# ui_header: open the UI on a terminal of script. End it with q when the header shows each word of
+# expected-roles.txt, or after UI_WAIT seconds. ui.raw holds what the terminal showed.
 ui_header() {
   local i
   : > ui.raw

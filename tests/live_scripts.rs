@@ -2188,7 +2188,10 @@ fn tui_document(screen: &serde_json::Value, index: usize) -> String {
 }
 
 /// The uid of the user of the key in a stage of `tui.sh`.
-const TUI_USER: &str = "u-fred";
+const TUI_USER: &str = "u-lab";
+
+/// The check of `tui.sh` that finds each role of the key in the header of the UI.
+const TUI_HEADER_ROLES: &str = "tui-header-roles";
 
 /// The checks of `tui.sh` for the roles of the key in the header (#1169).
 const TUI_ROLE_CHECKS: [&str; 8] = [
@@ -2199,11 +2202,11 @@ const TUI_ROLE_CHECKS: [&str; 8] = [
     "tui-project-roles",
     "tui-expected-roles",
     "tui-header",
-    "tui-header-roles",
+    TUI_HEADER_ROLES,
 ];
 
-/// Palette gives the user [`TUI_USER`] of the key the role Tenant Viewer in the tenant, and the
-/// role Project Editor in the project `p-1` of the stage. With `projects_refused`, Palette refuses
+/// Palette gives the user [`TUI_USER`] of the key the role Tenant Viewer in the tenant. In the
+/// project `p-1` of the stage, it gives the role Project Editor. With `projects_refused`, Palette refuses
 /// the roles in each project with HTTP 403, as to a key with no `user.get` in the tenant.
 fn tui_user_routes(stage: &Stage, projects_refused: bool) {
     let none: &[&str] = &[];
@@ -2326,8 +2329,8 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
     assert_page_names_each_check("tui.sh");
 }
 
-/// `tui.sh` reads the user of the key and its roles with no project, opens the UI on a terminal,
-/// and finds each role in the header (#1169). The stand-in of the UI prints the header.
+/// `tui.sh` reads the user of the key and its roles with no project (#1169). It opens the UI on a
+/// terminal, and finds each role in the header. The stand-in of the UI prints the header.
 #[cfg(target_os = "linux")]
 #[test]
 fn tui_sh_finds_each_role_of_the_key_or_the_code_of_the_refusal_in_the_header_of_the_ui() {
@@ -2346,11 +2349,10 @@ fn tui_sh_finds_each_role_of_the_key_or_the_code_of_the_refusal_in_the_header_of
         user_roles_route(TUI_USER),
         user_projects_route(TUI_USER),
     ] {
-        let sent = std::fs::read_to_string(
-            stage
-                .path("routes")
-                .join(format!("{}.request", Stage::sent_key("GET", &route))),
-        )
+        let sent = std::fs::read_to_string(stage.path("routes").join(format!(
+            "{}.request",
+            Stage::sent_key(Method::Get.as_str(), &route)
+        )))
         .unwrap();
         assert!(!sent.contains(PROJECT_UID_HEADER), "{route}: {sent}");
     }
@@ -2372,7 +2374,7 @@ fn tui_sh_finds_each_role_of_the_key_or_the_code_of_the_refusal_in_the_header_of
     lacks.env("UI_WAIT", "2");
     let (o, steps) = lacks.run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
-    failed(&steps, &["tui-header-roles"]);
+    failed(&steps, &[TUI_HEADER_ROLES]);
 }
 
 /// A `curl` for `public.sh`. It answers each address that a line `<glob> <status> <file>` of
