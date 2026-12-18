@@ -20,6 +20,7 @@ use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
 use strata::snapshot::Snapshot;
 use strata_tui::app::{App, Header, KeyState, MARK_TWO, View};
+use strata_tui::compare::Compared;
 use strata_tui::detail::Line;
 use strata_tui::packs::{PackName, Place};
 use strata_tui::read::{Document, Read, Settings};
@@ -346,10 +347,7 @@ fn space_marks_two_versions_and_d_opens_their_diff_the_older_first() {
         ],
     );
     let (older, newer) = (version_ref("1.29.0"), version_ref("1.31.0"));
-    assert_eq!(
-        app.view(),
-        &View::Packs(Place::Diff(older.clone(), newer.clone()))
-    );
+    assert_eq!(app.view(), &View::Diff(Compared::new(&older, &newer)));
     assert_eq!(app.take_wanted(), [Read::Compare(older, newer)]);
 }
 
@@ -410,7 +408,7 @@ fn colon_packs_takes_a_name_a_version_or_two_versions() {
         ),
         (
             "packs kubernetes 1.29.0 1.30.0",
-            Some(View::Packs(Place::Diff(pack("1.29.0"), pack("1.30.0")))),
+            Some(View::Diff(Compared::new(&pack("1.29.0"), &pack("1.30.0")))),
         ),
         (":registries", Some(View::Table(Screen::Registries))),
         (":records dev", None),

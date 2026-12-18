@@ -46,7 +46,7 @@ struct Cli {
     #[arg(long, value_name = "NAME")]
     project_name: Option<String>,
     /// Write one screen to standard output with no UI, and exit. Name it as : does, such as :records,
-    /// :profiles, :clusters, :registries, :packs, or ':packs NAME'
+    /// :profiles, :clusters, :registries, :packs, ':packs NAME', or ':compare A B'
     #[arg(long, value_name = "SCREEN")]
     print: Option<String>,
     /// With --print: write the document of each command that the screen and its rows hold
@@ -78,7 +78,8 @@ fn main() -> ExitCode {
 
 /// `--print SCREEN`: run the reads of the screen, and write it. With `json`, run the reads of each
 /// row too, and write each document. Exit 2 after the screen when a read failed: it gave no
-/// document, or the command of a document exits 2 on it. `--print` asks Palette no question.
+/// document, or the command of a document exits 2 on it. `--print` asks Palette a question only
+/// when the screen names it, such as `':compare A B --repave'`.
 fn print_screen(
     screen: &str,
     json: bool,
@@ -153,12 +154,14 @@ fn run(
     roles: &Receiver<RolesAnswer>,
 ) -> io::Result<()> {
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    // the colors of a diff follow the rule of the report of strata, such as NO_COLOR
+    let colors = Paint::resolve(ColorMode::Auto, Stream::Stdout).is_on();
     while !app.quit() {
         for read in app.take_wanted() {
             // the thread of the reads ends only when this loop drops its sender
             let _ = ask.send(read);
         }
-        terminal.draw(|frame| strata_tui::draw::frame(frame, app))?;
+        terminal.draw(|frame| strata_tui::draw::frame(frame, app, colors))?;
         if event::poll(KEY_WAIT)?
             && let Event::Key(key) = event::read()?
             && key.kind == KeyEventKind::Press

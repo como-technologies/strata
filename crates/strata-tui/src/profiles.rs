@@ -321,6 +321,7 @@ mod tests {
             .map(|line| match line {
                 Line::Heading(text) | Line::Text(text) | Line::Pack(text) => text.clone(),
                 Line::Failed(text) => format!("!{text}"),
+                Line::Sides { a, b, .. } => format!("{a} | {b}"),
             })
             .collect()
     }

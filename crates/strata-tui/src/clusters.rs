@@ -9,11 +9,12 @@
 use strata::closed_set::ClosedSet;
 use strata::diff::{Diff, PackDiff, Status, VersionMove};
 use strata::model::scope::ProfileScope;
-use strata::ops::{ListKind, ListedCluster, Listing, PairStatus, SavedFilter};
+use strata::ops::{ListKind, ListedCluster, Listing, SavedFilter};
 use strata::reference::Ref;
 use strata::snapshot::Snapshot;
 
 use crate::app::{Got, Typed};
+use crate::compare::{diff_word, repave_check, repave_words};
 use crate::detail::{Line, Part, READING, no_record, not_asked, part_lines};
 use crate::failure::Failure;
 use crate::packs::PackName;
@@ -122,14 +123,15 @@ impl Cluster {
     }
 }
 
-/// True when `diff`, the compare of `record` and a cluster, is a move of the cluster to a newer
-/// version.
+/// True when `diff`, the compare of the record at `path` and `cluster`, is a move to a newer
+/// version that `compare --repave` takes.
 ///
-/// The record is a profile version, and `versionMove` from the record to the cluster is `back`.
-/// So the version of the record is above the version on the cluster. Then
-/// `compare RECORD cluster:NAME --repave` asks Palette whether the move replaces the nodes.
-pub fn asks_repave(record: &Snapshot, diff: &Diff) -> bool {
-    record.source.cluster.is_none() && diff.version_move == Some(VersionMove::Back)
+/// `versionMove` from the record to the cluster is `back`. So the version of the record is above
+/// the version on the cluster. The rule of `--repave` in the library takes the pair: see
+/// [`repave_check`]. Then `compare RECORD cluster:NAME --repave` asks Palette whether the move
+/// replaces the nodes.
+pub fn asks_repave(path: &str, cluster: &str, diff: &Diff) -> bool {
+    diff.version_move == Some(VersionMove::Back) && repave_check(path, cluster).is_ok()
 }
 
 /// One row of the screen: a cluster, or a saved tag filter, which selects a set of clusters.
@@ -371,17 +373,6 @@ fn compared(got: &Got) -> Vec<(&Document, &Diff)> {
     }
 }
 
-/// The word of `diff`: `identical`, `same-content`, or `changed`.
-fn diff_word(diff: &Diff) -> &'static str {
-    if diff.same {
-        PairStatus::Identical.as_str()
-    } else if diff.same_content {
-        PairStatus::SameContent.as_str()
-    } else {
-        Status::Changed.as_str()
-    }
-}
-
 /// What the update that waits changes: each pack that it changes, adds, or removes, with its
 /// impact. Each pack is a pack line, which Enter opens on the screen `:packs`.
 fn pending_lines(diff: &Diff) -> Vec<Line> {
@@ -471,24 +462,6 @@ fn repave_lines(got: &Got) -> Vec<Line> {
         )]
     } else {
         lines
-    }
-}
-
-/// The answer of Palette to `--repave`: `no repave`, or `repave` with the code and the pack of
-/// each reason.
-fn repave_words(repave: &strata::diff::PaletteRepave) -> String {
-    if !repave.required {
-        return "no repave".to_string();
-    }
-    let reasons: Vec<String> = repave
-        .reasons
-        .iter()
-        .map(|r| format!("{} {}", r.code, r.pack))
-        .collect();
-    if reasons.is_empty() {
-        "repave".to_string()
-    } else {
-        format!("repave: {}", reasons.join(", "))
     }
 }
 
@@ -649,8 +622,10 @@ mod tests {
     }
 
     #[test]
-    fn repave_asks_about_a_move_of_the_cluster_to_a_newer_version_and_no_other_compare() {
+    fn repave_asks_about_a_move_of_the_cluster_to_a_newer_version_that_the_rule_of_repave_takes() {
         let on_cluster = cluster_record("1.1.0", PAYMENTS);
+        let mut no_uid = record("1.1.1", DEV);
+        no_uid.source.uid.clear();
         let cases = [
             ("a newer version", record("1.1.1", DEV), true),
             ("an older version", record("1.0.0", DEV), false),
@@ -660,10 +635,17 @@ mod tests {
                 cluster_record("1.1.1", PAYMENTS),
                 false,
             ),
+            // the rule of --repave in the library: Palette holds no version with no uid
+            ("a newer version with no uid", no_uid, false),
         ];
+        let dir = tempfile::tempdir().unwrap();
+        let cluster = Ref::cluster(PAYMENTS).to_string();
         for (case, record, want) in cases {
+            let path = dir.path().join("record.json");
+            std::fs::write(&path, record.to_json(false).unwrap()).unwrap();
+            let path = path.display().to_string();
             let diff = strata::ops::compare(&record, &on_cluster, "2026-09-17T09:30:00Z");
-            assert_eq!(asks_repave(&record, &diff), want, "{case}");
+            assert_eq!(asks_repave(&path, &cluster, &diff), want, "{case}");
         }
     }
 

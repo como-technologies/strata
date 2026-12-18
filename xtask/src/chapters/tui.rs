@@ -1,6 +1,7 @@
 //! The chapter `tui`: the records that the page of `strata tui` shows on the screen `:records`, and
 //! the changes that give the rows their findings. The profile versions of the screen `:profiles`
 //! have a consumer of each kind. The screen `:clusters` has the clusters and a saved tag filter.
+//! The keys `d`, `R`, and `S` compare the records, and ask Palette about the move of search.
 //! `just playground tui` opens the UI on its tenant.
 
 use serde_json::json;
@@ -34,6 +35,24 @@ const PACK_SCREENS: [(&str, &str); 5] = [
     ("tui-pack", "':packs cert-manager'"),
     ("tui-pack-runs", "':packs cert-manager 1.21.1'"),
     ("tui-pack-diff", "':packs cert-manager 1.21.0 1.21.1'"),
+];
+
+/// The steps of the keys `d`, `R`, and `S`: the name of the output, and the view as `--print` takes
+/// it. They are the diff of two records, and the diff of a record and the cluster search with the
+/// answer of Palette. The last one says whether two records are one release.
+const MARKED_VIEWS: [(&str, &str); 3] = [
+    (
+        "tui-diff",
+        "':compare releases/1.1.0/dev.json releases/1.1.1/dev.json'",
+    ),
+    (
+        "tui-diff-repave",
+        "':compare releases/1.1.1/dev.json cluster:search --repave'",
+    ),
+    (
+        "tui-same-release",
+        "':same-release releases/1.1.0/dev.json releases/1.1.0/prod.json'",
+    ),
 ];
 
 /// Build the tenant of the page, write its records, change the tenant, and print the screens.
@@ -99,7 +118,7 @@ pub(super) fn run(r: &mut Runner) {
         false,
         &format!("{CLUSTER_DOCUMENTS} | jq -r '.documents[].args | join(\" \")'"),
     );
-    for (name, screen) in PACK_SCREENS {
+    for (name, screen) in PACK_SCREENS.iter().chain(&MARKED_VIEWS) {
         r.step(name, 0, false, &format!("strata tui --print {screen}"));
     }
     r.open("strata tui");
@@ -160,9 +179,12 @@ mod tests {
 
     use serde_json::Value;
     use strata::diff::DIFF_SCHEMA;
-    use strata::ops::LIST_SCHEMA;
+    use strata::ops::{CHAIN_SCHEMA, LIST_SCHEMA};
 
-    use super::{CLUSTER_DOCUMENTS, DEV, DOCUMENTS, PACK_SCREENS, PROFILE_DOCUMENTS, SEARCH, run};
+    use super::{
+        CLUSTER_DOCUMENTS, DEV, DOCUMENTS, MARKED_VIEWS, PACK_SCREENS, PROFILE_DOCUMENTS, SEARCH,
+        run,
+    };
     use crate::book::{Mode, Runner, built_examples};
     use crate::common_palette::{EDGE_HOST_SEARCH, cluster_route};
     use crate::palette::route_path;
@@ -576,6 +598,43 @@ mod tests {
         assert_eq!(
             commands.into_iter().collect::<Vec<_>>(),
             ["behind", "compare", "consumers", "list", "packs"]
+        );
+    }
+
+    /// The document of each view of the keys `d`, `R`, and `S` equals the `--json` of its command
+    /// on the stand-in, apart from the times. The diff of two records is one `compare`. After `R`,
+    /// the diff of a record and a cluster adds `compare --repave`, and Palette says repave. The
+    /// answer of `S` is one `same-release` of the two records.
+    ///
+    /// The test needs the examples and the binaries, as the test of `:records` does.
+    #[test]
+    #[ignore = "it needs the examples and the binaries: just docs-check runs it"]
+    fn each_document_of_the_diff_of_two_marked_rows_and_of_same_release_is_the_json_of_its_command_on_the_stand_in()
+     {
+        let r = chapter();
+        let views: Vec<Vec<Value>> = MARKED_VIEWS
+            .iter()
+            .map(|(_, view)| same_documents(&r, &format!("strata tui --print {view} --json")).0)
+            .collect();
+        let schemas: Vec<Vec<&str>> = views
+            .iter()
+            .map(|documents| {
+                let schemas = documents.iter().map(|d| d["document"]["schema"].as_str());
+                schemas.map(Option::unwrap).collect()
+            })
+            .collect();
+        assert_eq!(
+            schemas,
+            [
+                vec![DIFF_SCHEMA],
+                vec![DIFF_SCHEMA, DIFF_SCHEMA],
+                vec![CHAIN_SCHEMA]
+            ],
+            "a compare of two records, a compare and its repave, and a same-release"
+        );
+        assert_eq!(
+            views[1][1]["document"]["paletteRepave"]["required"], true,
+            "the move of search to 1.1.1 repaves search"
         );
     }
 }

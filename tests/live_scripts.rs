@@ -2198,6 +2198,27 @@ fn tui_packs_screen(at: &str) -> serde_json::Value {
     })
 }
 
+/// The records of the diff of `tui.sh`: the records of the two versions of `PROFILES` of
+/// [`tui_stage`].
+const TUI_DIFF_RECORDS: [&str; 2] = [
+    "releases/aws-stack@1.0.0.json",
+    "releases/aws-stack@1.1.0.json",
+];
+
+/// The screen of `strata tui --print ':compare A B' --json` on [`TUI_DIFF_RECORDS`], with the time
+/// `at` in each field of a time. Its `compare` is that of [`tui_clusters_screen`], because the
+/// stand-in of the test gives one answer to each command.
+fn tui_compare_screen(at: &str) -> serde_json::Value {
+    let [a, b] = TUI_DIFF_RECORDS;
+    serde_json::json!({
+        "schema": "strata-tui-screen/1",
+        "screen": format!(":compare {a} {b}"),
+        "documents": [
+            {"args": ["compare", a, b, "--json"], "document": tui_clusters_screen(at)["documents"][1]["document"]},
+        ],
+    })
+}
+
 /// The document of the command of the place `index` in `screen`, a screen of [`tui_screen`],
 /// [`tui_profiles_screen`], [`tui_clusters_screen`], or [`tui_packs_screen`].
 fn tui_document(screen: &serde_json::Value, index: usize) -> String {
@@ -2293,6 +2314,9 @@ fn tui_stage(behind: &str, header: &str, projects_refused: bool) -> Stage {
     stage.strata("same-release *", 0, &tui_document(&later, 3));
     stage.strata("tui --print :packs *", 0, &packs.to_string());
     stage.strata("packs *", 0, &tui_document(&packs_later, 2));
+    let compare = tui_compare_screen("2026-09-17T09:30:00Z");
+    stage.strata("tui --print :compare * --json", 0, &compare.to_string());
+    stage.strata("tui --print :compare *", 0, "diff: strata compare A B\n");
     tui_user_routes(&stage, projects_refused);
     stage
 }
@@ -2318,6 +2342,10 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "tui-packs",
         "tui-packs-holds",
         "tui-packs-same",
+        "tui-diff",
+        "tui-diff-json",
+        "tui-diff-holds",
+        "tui-diff-same",
     ];
     let stage = tui_stage(&tui_behind(), TUI_HEADER, false);
     let (o, steps) = stage.run("tui.sh", &[]);
@@ -2339,13 +2367,25 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
     ] {
         assert!(calls.lines().any(|l| l == call), "{call}:\n{calls}");
     }
+    // the diff of the records of the first two versions of PROFILES, as text and as JSON
+    let [a, b] = TUI_DIFF_RECORDS;
+    for call in [
+        format!("tui --print :compare {a} {b} --records releases/*.json"),
+        format!("tui --print :compare {a} {b} --records releases/*.json --json"),
+        format!("compare {a} {b} --json"),
+    ] {
+        assert!(calls.lines().any(|l| l == call), "{call}:\n{calls}");
+    }
 
     // a document of behind holds another value than the screens: the run fails on each screen that
     // holds a document of behind
     let other = tui_behind().replace("releases/a.json", "releases/c.json");
     let (o, steps) = tui_stage(&other, TUI_HEADER, false).run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
-    passed(&steps, &[&ids[..3], &ids[4..6], &ids[7..12]].concat());
+    passed(
+        &steps,
+        &[&ids[..3], &ids[4..6], &ids[7..12], &ids[13..]].concat(),
+    );
     failed(
         &steps,
         &["tui-documents-same", "tui-profiles-same", "tui-packs-same"],
@@ -2354,7 +2394,7 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
     let o = stage.run("tui.sh", &["--help"]).0;
     assert_eq!(o.status.code(), Some(2));
     assert!(
-        text(&o.stdout).contains("The terminal UI test (#1163, #1164, #1165, #1166)"),
+        text(&o.stdout).contains("The terminal UI test (#1163, #1164, #1165, #1166, #1167)"),
         "{}",
         text(&o.stdout)
     );

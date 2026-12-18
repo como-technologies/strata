@@ -28,6 +28,7 @@ use strata::{TOOL_NAME, TOOL_VERSION};
 use strata_tui::TOOL_NAME as TUI_NAME;
 use strata_tui::app::{App, Header, KEYS, NO_ERROR_GIVEN, READING_AGAIN, Roles, View};
 use strata_tui::clusters::{self, REPAVE_QUESTION, UPDATE_WAITS};
+use strata_tui::compare::REPAVE;
 use strata_tui::detail::READING;
 use strata_tui::draw::{self, lines_of};
 use strata_tui::failure::Failure;
@@ -157,7 +158,9 @@ fn drawn(app: &App) -> String {
 /// The text of the frame of `app`, on a terminal of `columns` columns and 20 lines.
 fn drawn_in(app: &App, columns: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(columns, 20)).unwrap();
-    terminal.draw(|frame| draw::frame(frame, app)).unwrap();
+    terminal
+        .draw(|frame| draw::frame(frame, app, true))
+        .unwrap();
     lines_of(terminal.backend().buffer())
 }
 
@@ -1048,7 +1051,7 @@ fn releases(record: &str) -> (Vec<Document>, Vec<Document>) {
         document: serde_json::from_str(&compare).unwrap(),
     }];
     let answers = vec![Document {
-        args: args(&["--repave", "--json"]),
+        args: args(&[REPAVE, "--json"]),
         document: serde_json::from_str(&repave).unwrap(),
     }];
     (compares, answers)
@@ -1183,7 +1186,7 @@ fn enter_on_a_cluster_reads_the_update_that_waits_and_the_records_that_name_it_a
         "the screen, the compare, and the answer of Palette"
     );
     assert_eq!(app.documents()[0].document["schema"], LIST_SCHEMA);
-    assert!(args[2].contains(&"--repave".to_string()), "{args:?}");
+    assert!(args[2].contains(&REPAVE.to_string()), "{args:?}");
 }
 
 #[test]

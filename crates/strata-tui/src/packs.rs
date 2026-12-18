@@ -1,5 +1,7 @@
 //! The screen `:packs`. It lists the packs that the records and the profile versions of the scope
-//! name. It also shows the versions of one pack, where each version runs, and a diff of two.
+//! name. It also shows the versions of one pack and where each version runs.
+//!
+//! `d` on two marked versions opens their diff: see [`compare`](crate::compare).
 //!
 //! `packs` is no catalog, so the screen lists no pack that nothing names. A row opens one pack,
 //! and `:packs NAME` opens it by its name. The rows and the lines come from the documents of the
@@ -7,8 +9,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use strata::closed_set::ClosedSet;
-use strata::diff::{Diff, Status};
 use strata::ops::{BehindReport, Listing, PackConsumersReport, PackListing, PinningProfile};
 use strata::reference::{Ref, version};
 use strata::render::count_of;
@@ -32,8 +32,6 @@ pub enum Place {
     Versions(PackName),
     /// Where one version runs: the pack ref of the version, for `consumers`.
     Version(String),
-    /// The diff of two versions: their pack refs, the older first.
-    Diff(String, String),
 }
 
 /// A pack, and the registry to read it in.
@@ -233,7 +231,7 @@ pub(crate) fn runs_cell(runs: Part<'_, PackConsumersReport>) -> String {
         Some(Line::Text(text) | Line::Failed(text) | Line::Heading(text) | Line::Pack(text)) => {
             text
         }
-        None => String::new(),
+        Some(Line::Sides { .. }) | None => String::new(),
     }
 }
 
@@ -283,41 +281,6 @@ fn pinning_lines(p: &PinningProfile) -> Vec<Line> {
     }
     let searches = p.consumers.iter().flat_map(consumers::failed_search_texts);
     lines.extend(searches.map(|text| Line::Failed(format!("  {text}"))));
-    lines
-}
-
-/// The lines of the diff of the versions `a` and `b`: the summary, and each pack that changed.
-pub(crate) fn diff_lines(a: &str, b: &str, diff: Part<'_, Diff>) -> Vec<Line> {
-    let mut lines = vec![Line::Heading(format!("diff: strata compare {a} {b}"))];
-    lines.extend(part_lines(diff, |d| {
-        if d.same {
-            return vec![Line::Text(
-                "the two versions hold the same content".to_string(),
-            )];
-        }
-        let s = &d.summary;
-        let mut lines = vec![Line::Text(format!(
-            "impact {}  packs changed {}  added {}  removed {}",
-            s.max_impact.as_str(),
-            s.packs_changed,
-            s.packs_added,
-            s.packs_removed
-        ))];
-        for p in d.packs.iter().filter(|p| p.status != Status::Unchanged) {
-            let side = |s: Option<&strata::diff::PackSide>| {
-                s.map(|s| s.version.clone()).unwrap_or_default()
-            };
-            lines.push(Line::Text(format!(
-                "{} {} {}  {} -> {}",
-                dash(&p.layer),
-                p.name,
-                p.status.as_str(),
-                dash(&side(p.a.as_ref())),
-                dash(&side(p.b.as_ref()))
-            )));
-        }
-        lines
-    }));
     lines
 }
 

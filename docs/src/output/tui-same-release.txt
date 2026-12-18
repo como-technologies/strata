@@ -1,0 +1,4 @@
+$ strata tui --print ':same-release releases/1.1.0/dev.json releases/1.1.0/prod.json'
+one release: strata same-release releases/1.1.0/dev.json releases/1.1.0/prod.json
+  identical  releases/1.1.0/dev.json -> releases/1.1.0/prod.json
+  one release: 1 pair passed

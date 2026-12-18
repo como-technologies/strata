@@ -3,7 +3,7 @@
 
 use strata::ops::Listing;
 
-use super::held::{behind_of, diff_of, listing_of, packs_of, runs_of};
+use super::held::{behind_of, chains_of, diff_of, listing_of, packs_of, runs_of};
 use super::{App, Got, Typed, View, detail_reads};
 use crate::clusters::Cluster;
 use crate::detail::{Line, Part};
@@ -11,7 +11,7 @@ use crate::packs::{self, PackName, Place};
 use crate::read::Read;
 use crate::screen::Screen;
 use crate::table::{Table, TableRow};
-use crate::{clusters, profiles, records, registries};
+use crate::{clusters, compare, profiles, records, registries};
 
 impl App {
     /// The reads of `view`: the reads that its table or its detail draws. A session with no record
@@ -50,7 +50,8 @@ impl App {
                 registry: pack.registry.clone(),
             }],
             View::Packs(Place::Version(reference)) => vec![Read::PackConsumers(reference.clone())],
-            View::Packs(Place::Diff(a, b)) => vec![Read::Compare(a.clone(), b.clone())],
+            View::Diff(compared) => compared.reads(),
+            View::Release(records) => vec![Read::OneRelease(records.clone())],
         }
     }
 
@@ -149,9 +150,13 @@ impl App {
                 let read = Read::PackConsumers(reference.clone());
                 packs::version_lines(reference, self.part(&read, runs_of))
             }
-            View::Packs(Place::Diff(a, b)) => {
-                let read = Read::Compare(a.clone(), b.clone());
-                packs::diff_lines(a, b, self.part(&read, diff_of))
+            View::Diff(compared) => {
+                let [diff, repave] = compared.both_reads().map(|r| self.part(&r, diff_of));
+                compare::diff_lines(compared, diff, repave)
+            }
+            View::Release(records) => {
+                let read = Read::OneRelease(records.clone());
+                compare::release_lines(records, self.part(&read, chains_of))
             }
             _ => Vec::new(),
         }
@@ -182,10 +187,7 @@ impl App {
                 _ => None,
             }),
             behind: self.part(&Read::Behind(path.to_string()), behind_of),
-            same: self.part(&Read::SameRelease(path.to_string()), |g| match &g.typed {
-                Typed::Chains(c) => Some(c.as_slice()),
-                _ => None,
-            }),
+            same: self.part(&Read::SameRelease(path.to_string()), chains_of),
         })
     }
 

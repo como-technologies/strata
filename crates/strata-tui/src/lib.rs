@@ -3,8 +3,9 @@
 //!
 //! Each screen holds the document of a command of strata: the document that its `--json` prints.
 //! The screen draws that document, so the UI and the command always agree. The UI makes the reads
-//! of the commands. It asks Palette a question only on a key of its own. `a` asks `behind` for
-//! the impact of a move, and `R` asks `compare --repave`.
+//! of the commands. It asks Palette a question only on a key of its own, or when the view names
+//! the question, such as `:compare A B --repave`. `a` asks `behind` for the impact of a move, and
+//! `R` asks `compare --repave`.
 //!
 //! The pieces:
 //!
@@ -16,7 +17,9 @@
 //! - [`profiles`]: the screen `:profiles`, its rows, and the detail of a row.
 //! - [`clusters`]: the screen `:clusters`, its rows, and the detail of a row.
 //! - [`packs`]: the screen `:packs`: the packs that the scope names, the versions of one pack,
-//!   where each version runs, and the diff of two versions.
+//!   and where each version runs.
+//! - [`compare`]: the diff of two marked rows, side by side, and the answer of `same-release`
+//!   for the marked records.
 //! - [`registries`]: the screen `:registries`, one row for each registry in the scope.
 //! - [`consumers`]: the readings of a document of `consumers` that failed, as each screen counts
 //!   them.
@@ -30,6 +33,7 @@
 
 pub mod app;
 pub mod clusters;
+pub mod compare;
 pub mod console;
 pub mod consumers;
 pub mod detail;

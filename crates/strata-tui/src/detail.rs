@@ -39,6 +39,15 @@ pub enum Line {
     Failed(String),
     /// A line of a pack that Enter opens on the screen `:packs`. `j` and `k` select one of them.
     Pack(String),
+    /// A line of a diff with the text of each side, side by side.
+    Sides {
+        /// The text of side A.
+        a: String,
+        /// The text of side B.
+        b: String,
+        /// True when the two sides differ. The frame shows such a line in color, with a mark.
+        differs: bool,
+    },
 }
 
 /// The lines of one part: its state, or the lines that `got` gives from its document.
