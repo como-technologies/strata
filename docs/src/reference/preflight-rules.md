@@ -181,6 +181,19 @@ pack. The code of Palette shows each case below; no live run shows them yet.
   `u-2404`, the build maps the name to the base image of that release. In each
   other case, the base image is `<osName>/<osVersion>`. So the build refuses no
   name of a `generic-byoi` image for its release.
+- `maas-os-image` reads the form of `pack.osImageOverride` as the build reads
+  it, and as it reads the annotation `imageId`. The build removes the prefix
+  `<osName>/`, with the same capital letters as `pack.osName`. Then a value
+  with no `/` names an image of MAAS. Each other value needs a last part
+  `<name>.tar.gz`, with no dot in `<name>`. If not, the build stops at the image
+  step with the event `ImageResolveFailed`.
+- `azure-private-api-server` reads on AKS the fields that the AKS build reads.
+  The AKS build reads no `infraLBConfig`. For a private API server, it reads
+  `apiServerAccessProfile.enablePrivateCluster` of the cloud config. Then it
+  takes `privateDNSZone` from `managedControlPlane.apiServerAccessProfile` of
+  the values of the Kubernetes pack, and not from the cloud config. The check
+  reads the name of the zone there. A custom zone needs the name
+  `private.<region>.azmk8s.io`.
 - `skip-k8s-upgrade` reads the flag of a worker pool of AWS, GCP, Azure, MAAS,
   vSphere, and Edge, with the value `enabled`. Palette refuses the flag on a
   control plane pool, and on EKS, AKS, and GKE, with `InvalidParam`.

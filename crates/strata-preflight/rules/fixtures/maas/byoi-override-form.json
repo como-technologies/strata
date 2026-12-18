@@ -1,0 +1,31 @@
+{
+  "_base": "clean.json",
+  "_note": "a generic-byoi OS pack whose osImageOverride names a file with a dot in its name: the build needs a file <name>.tar.gz, and stops at the image step",
+  "_patch": {
+    "profiles": [
+      {
+        "source": {
+          "uid": "prof-maas-1"
+        },
+        "packs": [
+          {
+            "key": "os/generic-byoi",
+            "layer": "os",
+            "name": "generic-byoi",
+            "version": "1.0.0",
+            "tag": "1.0.0",
+            "packUid": "pk-os-byoi",
+            "registryUid": "5eecc89d0b150045ae661cef",
+            "valuesCanon": {
+              "pack": {
+                "osImageOverride": "https://images.example.com/rocky-9.4-0-k-1285-0.tar.gz",
+                "osName": "rhel",
+                "osVersion": "9"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

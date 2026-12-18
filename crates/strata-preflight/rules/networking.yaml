@@ -967,31 +967,41 @@ rules:
       static address alone: the docs say dynamic allocation "is no longer supported". It needs a
       private DNS zone, and it is available through a self-hosted PCG in Azure alone, because
       Palette must reach the API server. The check reads the load balancer fields, and the PCG
-      annotation of the account when the world has one. For AKS, a private cluster with a custom
-      `privateDNSZone` needs the name `private.<region>.azmk8s.io`.
+      annotation of the account when the world has one.
+
+      The AKS build does not read `infraLBConfig`, so the check does not read it on AKS. For a
+      private API server, the AKS build reads `apiServerAccessProfile.enablePrivateCluster` of the
+      cloud config. Then it takes `privateDNSZone` from `managedControlPlane.apiServerAccessProfile`
+      of the values of the Kubernetes pack, and not from the cloud config. The check reads the zone
+      there. A custom zone needs the name `private.<region>.azmk8s.io`, and `System` and `None`, in
+      any case, are modes of the zone. The code of Palette shows it; no live run shows it yet.
 
       No live run shows the build of an AKS cluster with a private API server yet: the lab has no
-      cloud account of Azure. The AKS build reads `apiServerAccessProfile.enablePrivateCluster` for
-      a private API server. The code of Palette shows it; no live run shows it yet. When the lab
-      has one, a live run builds such a cluster, and the rule follows its result.
+      cloud account of Azure. When the lab has one, a live run builds such a cluster, and the rule
+      follows its result.
     check:
       kind: static
       expr: |
-        .entity.spec.cloudConfig as $c | ($c.infraLBConfig.apiServerLB // {}) as $lb
-        | (if ($lb.type // "Public") == "Internal" then
-             [ ( if ($lb.ipAllocationMethod // "Dynamic") != "Static" then "apiServerLB.type is Internal with ipAllocationMethod \($lb.ipAllocationMethod // "Dynamic"): the docs allow Static alone, with a valid apiServerLBStaticIP" else empty end ),
-               ( if ($lb.ipAllocationMethod // "") == "Static" and ($lb.apiServerLBStaticIP // "") == "" then "apiServerLB.ipAllocationMethod is Static and apiServerLBStaticIP is empty" else empty end ),
-               ( if ($lb.privateDNSName // "") == "" then "apiServerLB.type is Internal and privateDNSName is empty: a private DNS zone is required for the private API server load balancer" else empty end ),
-               ( if .account != null and (.account.metadata.annotations.overlordUid // "") == "" then "apiServerLB.type is Internal and the cloud account names no PCG (annotation overlordUid): the private load balancer is available through a self-hosted PCG in Azure alone" else empty end ) ]
-           else [] end)
-        + (if .cloud == "aks" and ($c.apiServerAccessProfile.enablePrivateCluster // $c.enablePrivateCluster // false) then
-             (($c.apiServerAccessProfile.privateDNSZone // "") as $z
-              | if $z != "" and $z != "system" and $z != "none" and ($z | test("private\\.\($c.location)\\.azmk8s\\.io$") | not)
-                then ["apiServerAccessProfile.privateDNSZone \($z) is not named private.\($c.location).azmk8s.io: AKS needs that name for the API server zone"] else [] end)
-           else [] end)
+        .entity.spec.cloudConfig as $c
+        | if .cloud == "aks" then
+            if ($c.apiServerAccessProfile.enablePrivateCluster // $c.enablePrivateCluster // false) then
+              [ (.profiles // [])[] | .packs[] | select(.layer == "k8s") | .name as $n
+                | (.valuesCanon.managedControlPlane.apiServerAccessProfile.privateDNSZone // "") | strings
+                | select(. != "" and (ascii_downcase | . == "system" or . == "none" | not) and (test("private\\.\($c.location)\\.azmk8s\\.io$") | not))
+                | "pack \($n) sets managedControlPlane.apiServerAccessProfile.privateDNSZone \(.), which is not named private.\($c.location).azmk8s.io: AKS needs that name for the API server zone" ]
+            else [] end
+          else
+            ($c.infraLBConfig.apiServerLB // {}) as $lb
+            | if ($lb.type // "Public") == "Internal" then
+                [ ( if ($lb.ipAllocationMethod // "Dynamic") != "Static" then "apiServerLB.type is Internal with ipAllocationMethod \($lb.ipAllocationMethod // "Dynamic"): the docs allow Static alone, with a valid apiServerLBStaticIP" else empty end ),
+                  ( if ($lb.ipAllocationMethod // "") == "Static" and ($lb.apiServerLBStaticIP // "") == "" then "apiServerLB.ipAllocationMethod is Static and apiServerLBStaticIP is empty" else empty end ),
+                  ( if ($lb.privateDNSName // "") == "" then "apiServerLB.type is Internal and privateDNSName is empty: a private DNS zone is required for the private API server load balancer" else empty end ),
+                  ( if .account != null and (.account.metadata.annotations.overlordUid // "") == "" then "apiServerLB.type is Internal and the cloud account names no PCG (annotation overlordUid): the private load balancer is available through a self-hosted PCG in Azure alone" else empty end ) ]
+              else [] end
+          end
     fix:
       owner: palette
-      text: Check the three fields and the PCG in the validate route when the load balancer is Internal.
+      text: Check the three fields and the PCG in the validate route when the load balancer is Internal. Also check the name of the zone of a private AKS cluster.
     evidence:
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/public-cloud/azure/create-azure-cluster/
@@ -1001,10 +1011,15 @@ rules:
         note: the private DNS zone of the API server must be named private.<cluster-region>.azmk8s.io
       - kind: source
         note: defaults ipAllocationMethod to Dynamic and type to Public, and checks nothing
+      - kind: source
+        note: The AKS build reads no infraLBConfig. It reads apiServerAccessProfile.enablePrivateCluster of the cloud config. For a private cluster, it takes privateDNSZone from managedControlPlane.apiServerAccessProfile of the values of the Kubernetes pack. The type of the zone in Palette names the modes System and None
     tests:
       - fault: fixtures/azure/private-lb-dynamic.json
         clean: fixtures/azure/private-lb-clean.json
       - clean: fixtures/azure/clean.json
+      - fault: fixtures/aks/private-zone-name.json
+        clean: fixtures/aks/private-zone-clean.json
+      - clean: fixtures/aks/clean.json
 
   - id: maas-domain
     title: The DNS domain of the cluster exists in MAAS

@@ -785,11 +785,17 @@ EKS alone.
 
 No live run shows an AKS cluster with a private API server yet, because the lab
 has no cloud account of Azure. For a private API server, the AKS build reads
-`apiServerAccessProfile.enablePrivateCluster` of the cloud config. Only the
-build of Azure reads `infraLBConfig.apiServerLB`. The code of Palette shows it;
-no live run shows it yet. The case `aks-internal-lb` of `api-server-reach.sh`
-sets `apiServerAccessProfile.enablePrivateCluster`. Until a run of that case,
-`azure-private-api-server` keeps the checks that the docs of Palette give.
+`apiServerAccessProfile.enablePrivateCluster` of the cloud config. Then it takes
+`privateDNSZone` from `managedControlPlane.apiServerAccessProfile` of the values
+of the Kubernetes pack, and not from the cloud config. Only the build of Azure
+reads `infraLBConfig.apiServerLB`. The code of Palette shows it; no live run
+shows it yet.
+
+On AKS, `azure-private-api-server` reads the fields that the AKS build reads,
+and checks the name of the zone that the docs of Palette give. The case
+`aks-internal-lb` of `api-server-reach.sh` sets
+`apiServerAccessProfile.enablePrivateCluster`. After a run of that case, the
+rule follows its result.
 
 ## A cluster on GCP
 

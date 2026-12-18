@@ -1258,6 +1258,22 @@ field, a value, an input, or an option is in the sections above.
   version now,** such as `1.65.x: 1.65.0 -> 1.65.1`. The terminal and the
   markdown report print it. A script that reads the version column must skip
   the tag. The JSON does not change.
+- **Two rules of `strata preflight` read the fields that the build reads.** See
+  [A value that Palette reads](./preflight-rules.md#a-value-that-palette-reads).
+  - `azure-private-api-server` reads no `infraLBConfig` on AKS. So an AKS body
+    with an internal load balancer in `infraLBConfig` gives `PASS` now. Before,
+    it gave `FAIL`.
+  - On AKS, `azure-private-api-server` reads `privateDNSZone` from
+    `managedControlPlane.apiServerAccessProfile` of the values of the Kubernetes
+    pack. Before, it read the field of the cloud config. So a zone with another
+    name gives `FAIL` in the values of the pack, and `PASS` in the cloud config.
+    The modes `System` and `None` give `PASS` in any case.
+  - `maas-os-image` gives `FAIL` for a `pack.osImageOverride` of `generic-byoi`
+    that the build refuses, such as a file with a dot in its name. Before, it
+    gave `PASS`.
+  - An annotation `imageId` that names the file `.tar.gz` with no name now gives
+    the `FAIL` of "unsupported image", as the build does. Before, it gave the
+    `FAIL` of the form of the file.
 
 ### For a user of the library of strata
 

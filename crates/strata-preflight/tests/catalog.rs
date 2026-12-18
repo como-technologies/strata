@@ -1795,6 +1795,188 @@ fn maas_os_image_reads_the_image_annotations_and_not_the_name_or_the_version_of_
     );
 }
 
+/// `maas-os-image` reads the form of `pack.osImageOverride` of `generic-byoi` as the build reads it
+/// (#1149). The build trims the value, and removes the prefix `<osName>/` with the same capital
+/// letters. Then a value with no `/` names an image of MAAS. Each other value needs a last part
+/// `<name>.tar.gz` with no dot in `<name>`. The annotation `imageId` has the same form.
+#[test]
+fn maas_os_image_reads_the_form_of_the_image_of_generic_byoi_as_the_build_reads_it() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("maas-os-image").unwrap();
+    let jq = Jq::new();
+    for (image, os, refused) in [
+        ("rocky-94-0-k-1285-0", "rhel", false),
+        ("rhel/rocky-94-0-k-1285-0", "rhel", false),
+        (" rhel/rocky-94-0-k-1285-0 ", " rhel ", false),
+        ("rhel/rocky-94-0-k-1285-0", "RHEL", true),
+        ("images/rocky-94-0-k-1285-0", "rhel", true),
+        ("rhel/images/rocky-94-0-k-1285-0.tar.gz", "rhel", false),
+        (
+            "https://images.example.com/rocky-94-0-k-1285-0.tar.gz",
+            "rhel",
+            false,
+        ),
+        (
+            "https://images.example.com/rocky-9.4-0-k-1285-0.tar.gz",
+            "rhel",
+            true,
+        ),
+        (
+            "https://images.example.com/rocky-94-0-k-1285-0.tgz",
+            "rhel",
+            true,
+        ),
+        (
+            "https://images.example.com/rocky-94-0-k-1285-0.tar.xz",
+            "rhel",
+            true,
+        ),
+        ("https://images.example.com/", "rhel", true),
+    ] {
+        let mut doc = fixture::load(&fixture_path("maas", "byoi-clean.json")).unwrap();
+        doc["profiles"][0]["packs"][0]["valuesCanon"]["pack"] =
+            serde_json::json!({"osImageOverride": image, "osName": os, "osVersion": "9"});
+        let out = outcome_of(rule, doc, &jq);
+        if refused {
+            assert_eq!(
+                out.messages,
+                [format!(
+                    "OS pack generic-byoi of profile maas-stack names {} in pack.osImageOverride: \
+                     Palette needs the name of an image, or a file <name>.tar.gz. A dot in <name> \
+                     or another form stops the build at the image step with ImageResolveFailed",
+                    image.trim()
+                )],
+                "{image}, {os}"
+            );
+        } else {
+            assert_eq!(
+                out.verdict,
+                Verdict::Passed,
+                "{image}, {os}: {:?}",
+                out.messages
+            );
+        }
+    }
+
+    // the annotation imageId: a file with an empty name gives an empty image, as in the build
+    for (image, message) in [
+        ("https://images.example.com/u-2204-0-k-1323-0.tar.gz", None),
+        (
+            "https://images.example.com/u-2204.0-k-1323-0.tar.gz",
+            Some(
+                "OS pack ubuntu-maas of profile maas-stack names \
+                 https://images.example.com/u-2204.0-k-1323-0.tar.gz in its annotation imageId: \
+                 Palette needs the name of an image, or a file <name>.tar.gz",
+            ),
+        ),
+        (
+            "https://images.example.com/.tar.gz",
+            Some(
+                "OS pack ubuntu-maas of profile maas-stack names the image : Palette maps \
+                 u-1804, u-2004, u-2204, and u-2404 to a MAAS base image, and refuses  with \
+                 \"unsupported image\"",
+            ),
+        ),
+    ] {
+        let mut doc = fixture::load(&fixture_path("maas", "os-image-id-clean.json")).unwrap();
+        doc["packs"]["pk-os-maas"]["packValues"][0]["annotations"]["imageId"] =
+            serde_json::json!(image);
+        let doc = derived_again(&doc);
+        let out = outcome_of(rule, doc, &jq);
+        assert_eq!(out.messages, Vec::from_iter(message), "{image}");
+    }
+}
+
+/// `azure-private-api-server` reads on AKS the fields that the AKS build reads (#1149). The AKS
+/// build reads no `infraLBConfig`. It makes a private API server when the cloud config sets
+/// `apiServerAccessProfile.enablePrivateCluster` or the older `enablePrivateCluster`. Then it takes
+/// `privateDNSZone` from `managedControlPlane.apiServerAccessProfile` of the values of the
+/// Kubernetes pack, and not from the cloud config.
+#[test]
+fn azure_private_api_server_reads_on_aks_the_fields_that_the_aks_build_reads() {
+    let catalog = catalog::builtin().unwrap();
+    let rule = catalog.rule("azure-private-api-server").unwrap();
+    let jq = Jq::new();
+
+    // an internal load balancer with a dynamic address: the Azure build reads it, the AKS build
+    // does not
+    for (engine, verdict) in [("azure", Verdict::Failed), ("aks", Verdict::Passed)] {
+        let mut doc = fixture::load(&fixture_path(engine, "clean.json")).unwrap();
+        set_at(
+            &mut doc,
+            &["entity", "spec", "cloudConfig", "infraLBConfig"],
+            serde_json::json!({"apiServerLB": {"type": "Internal", "ipAllocationMethod": "Dynamic"}}),
+        );
+        let out = outcome_of(rule, doc, &jq);
+        assert_eq!(out.verdict, verdict, "{engine}: {:?}", out.messages);
+    }
+
+    let other = "private.westus2.azmk8s.io";
+    let refused = format!(
+        "pack kubernetes-aks sets managedControlPlane.apiServerAccessProfile.privateDNSZone \
+         {other}, which is not named private.eastus.azmk8s.io: AKS needs that name for the API \
+         server zone"
+    );
+    // the fields of the cloud config, the zone of the Kubernetes pack, and the message
+    for (config, zone, message) in [
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true, "privateDNSZone": other}}),
+            None,
+            None,
+        ),
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
+            Some(other),
+            Some(&refused),
+        ),
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": false}}),
+            Some(other),
+            None,
+        ),
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": false}, "enablePrivateCluster": true}),
+            Some(other),
+            Some(&refused),
+        ),
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
+            Some("private.eastus.azmk8s.io"),
+            None,
+        ),
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
+            Some("System"),
+            None,
+        ),
+        (
+            serde_json::json!({"apiServerAccessProfile": {"enablePrivateCluster": true}}),
+            Some("NONE"),
+            None,
+        ),
+    ] {
+        let mut doc = fixture::load(&fixture_path("aks", "clean.json")).unwrap();
+        for (field, value) in config.as_object().unwrap() {
+            set_at(
+                &mut doc,
+                &["entity", "spec", "cloudConfig", field.as_str()],
+                value.clone(),
+            );
+        }
+        if let Some(zone) = zone {
+            doc["profiles"][0]["packs"][1]["valuesCanon"] = serde_json::json!(
+                {"managedControlPlane": {"apiServerAccessProfile": {"privateDNSZone": zone}}}
+            );
+        }
+        let out = outcome_of(rule, doc, &jq);
+        assert_eq!(
+            out.messages,
+            Vec::from_iter(message.cloned()),
+            "{config}, {zone:?}"
+        );
+    }
+}
+
 /// `edge-two-node` finds the k3s engine by the annotation of a pack, as Palette does, and not by
 /// the name (#1117). One pack of the profiles with the annotation is enough. With no document of a
 /// pack, nothing shows the annotations, and the rule gives no message about the engine.
