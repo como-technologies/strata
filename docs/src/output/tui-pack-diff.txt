@@ -1,0 +1,4 @@
+$ strata tui --print ':packs cert-manager 1.21.0 1.21.1'
+diff: strata compare pack:cert-manager@1.21.0 pack:cert-manager@1.21.1
+  impact in-place  packs changed 1  added 0  removed 0
+  addon cert-manager changed  1.21.0 -> 1.21.1

@@ -7,7 +7,10 @@ use super::{count_of, entry_error};
 use crate::closed_set::impl_texts;
 use crate::diff::Diff;
 use crate::model::profile_type::ProfileType;
-use crate::ops::{ClustersRead, Consumer, ConsumerKind, ConsumersReport, Resolved, UnreadProject};
+use crate::ops::{
+    ClustersRead, Consumer, ConsumerKind, ConsumersReport, PackConsumersReport, PinningProfile,
+    Resolved, UnreadProject,
+};
 use crate::reference::{Ref, name_version};
 use crate::snapshot::Source;
 use crate::text::{and_list, dash, name_or_uid, plural};
@@ -425,4 +428,46 @@ pub(crate) fn not_checked_line(r: &ConsumersReport) -> Option<String> {
         parts.push(format!("each project of the tenant ({})", error_message(e)));
     }
     (!parts.is_empty()).then(|| Verdict::NotChecked.line(&parts.join("; ")))
+}
+
+/// `pack:kubernetes@1.29.4: 2 profile versions pin it, 3 consumers`: the first line of
+/// `consumers pack:<name>@<version>`. With no consumer and a reading that failed, the count says
+/// so, as [`consumers_heading`] says it.
+pub(crate) fn pack_consumers_heading(r: &PackConsumersReport) -> String {
+    let pack = Ref::Pack {
+        registry: r.pack.registry.clone(),
+        name: r.pack.name.clone(),
+        version: r.pack.version.clone(),
+    };
+    if r.profiles.is_empty() {
+        return format!("{pack}: no profile version in the scope pins it");
+    }
+    let count = if r.count == 0 && r.incomplete() {
+        "no consumer found, and a reading failed".to_string()
+    } else {
+        consumer_count(r.count)
+    };
+    let profiles = count_of(r.profiles.len(), "profile version");
+    let pin = plural(r.profiles.len(), "pins", "pin");
+    format!("{pack}: {profiles} {pin} it, {count}")
+}
+
+/// `aws-stack@1.1.0 pins it in the layer k8s, from the registry Public Repo`: the line of one
+/// profile version of `consumers pack:<name>@<version>`, before its consumers. A version that
+/// strata could not read gives the message of its error.
+pub(crate) fn pinning_line(p: &PinningProfile) -> String {
+    if let Some(e) = &p.error {
+        return format!(
+            "{} (uid {}): strata could not read it: {}",
+            p.reference,
+            dash(&p.uid),
+            error_message(e)
+        );
+    }
+    format!(
+        "{} pins it in the layer {}, from the registry {}",
+        p.reference,
+        dash(&p.layer),
+        dash(name_or_uid(&p.registry, &p.registry_uid))
+    )
 }

@@ -1281,6 +1281,9 @@ field, a value, an input, or an option is in the sections above.
     `GET /v1/users/info`. See
     [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
     `--print` sends none of them, and its output and its exit do not change.
+  - The UI has the screens `:registries` and `:packs` too.
+    `strata tui --print` takes a screen as `:` takes it, such as
+    `':packs NAME'`.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.
@@ -1331,9 +1334,22 @@ field, a value, an input, or an option is in the sections above.
     the read, apart from 404, stops the command, as an error of the read of the
     schema of a pack does.
   - The flags, the impact level, and the exit code do not change.
+- **`strata consumers pack:<name>@<version>` gives the profile versions that pin
+  the pack version, and the consumers of each one.** See
+  [Where a pack version runs](../commands/consumers.md#where-a-pack-version-runs).
+  - Before, a pack ref gave the error `profile-ref-required` and exit `2`. Now
+    the exit is `0`, `1`, or `2`, as for a profile version.
+  - `--json` writes the new document
+    [`strata-pack-consumers/1`](./documents.md#strata-pack-consumers1).
+    `strata schema pack-consumers` prints its schema.
+  - A pack ref with `@latest`, or in a project, gives the error `usage`.
 
 ### For a user of the library of strata
 
+- **`render::Renderer` has the new method `render_pack_consumers`.** A type
+  that implements the trait must implement it. `ops::pack_consumers`,
+  `ops::PackConsumersReport`, `ops::PinningProfile`, `ops::ConsumedPack`, and
+  `ops::PACK_CONSUMERS_SCHEMA` are new.
 - **`diff::PackDiff::upstream` is `true` only when the version is the same.**
   For a move of the digest, compare `upstream` of the two sides, `a` and `b`.
   No signature changes.

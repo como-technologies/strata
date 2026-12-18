@@ -2181,8 +2181,25 @@ fn tui_clusters_screen(at: &str) -> serde_json::Value {
     })
 }
 
+/// The screen of `strata tui --print :packs --json` with one document of each command, and the
+/// time `at` in each field of a time. Its `list` and its `behind` are those of
+/// [`tui_profiles_screen`], because the stand-in of the test gives one answer to each command.
+fn tui_packs_screen(at: &str) -> serde_json::Value {
+    let profiles = tui_profiles_screen(at);
+    let document = |schema: &str| serde_json::json!({"schema": schema, "generatedAt": at});
+    serde_json::json!({
+        "schema": "strata-tui-screen/1",
+        "screen": ":packs",
+        "documents": [
+            profiles["documents"][0],
+            profiles["documents"][1],
+            {"args": ["packs", "kubernetes", "--registry", "Public Repo", "--json"], "document": document("p")},
+        ],
+    })
+}
+
 /// The document of the command of the place `index` in `screen`, a screen of [`tui_screen`],
-/// [`tui_profiles_screen`], or [`tui_clusters_screen`].
+/// [`tui_profiles_screen`], [`tui_clusters_screen`], or [`tui_packs_screen`].
 fn tui_document(screen: &serde_json::Value, index: usize) -> String {
     screen["documents"][index]["document"].to_string()
 }
@@ -2249,10 +2266,12 @@ fn tui_stage(behind: &str, header: &str, projects_refused: bool) -> Stage {
     let screen = tui_screen("2026-09-17T09:30:00Z");
     let profiles = tui_profiles_screen("2026-09-17T09:30:00Z");
     let clusters = tui_clusters_screen("2026-09-17T09:30:00Z");
+    let packs = tui_packs_screen("2026-09-17T09:30:00Z");
     // the commands run later than the screen: their times differ, and nothing else does
     let later = tui_screen("2026-09-17T09:31:00Z");
     let profiles_later = tui_profiles_screen("2026-09-17T09:31:00Z");
     let clusters_later = tui_clusters_screen("2026-09-17T09:31:00Z");
+    let packs_later = tui_packs_screen("2026-09-17T09:31:00Z");
     let mut stage = Stage::new(baseline_outputs());
     stage.env("PROFILES", "aws-stack@1.0.0 aws-stack@1.1.0");
     stage.strata("snapshot *", 0, "{}");
@@ -2272,6 +2291,8 @@ fn tui_stage(behind: &str, header: &str, projects_refused: bool) -> Stage {
     stage.strata("verify * --summary --json", 1, &tui_document(&later, 0));
     stage.strata("behind *", 2, behind);
     stage.strata("same-release *", 0, &tui_document(&later, 3));
+    stage.strata("tui --print :packs *", 0, &packs.to_string());
+    stage.strata("packs *", 0, &tui_document(&packs_later, 2));
     tui_user_routes(&stage, projects_refused);
     stage
 }
@@ -2294,6 +2315,9 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "tui-clusters",
         "tui-clusters-holds",
         "tui-clusters-same",
+        "tui-packs",
+        "tui-packs-holds",
+        "tui-packs-same",
     ];
     let stage = tui_stage(&tui_behind(), TUI_HEADER, false);
     let (o, steps) = stage.run("tui.sh", &[]);
@@ -2310,6 +2334,8 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
         "consumers u1 --json",
         "tui --print :clusters --records releases/*.json --json",
         "list clusters filters --detail --json",
+        "tui --print :packs --records releases/*.json --json",
+        "packs kubernetes --registry Public Repo --json",
     ] {
         assert!(calls.lines().any(|l| l == call), "{call}:\n{calls}");
     }
@@ -2319,13 +2345,16 @@ fn tui_sh_compares_each_document_of_the_screen_with_the_json_of_its_command() {
     let other = tui_behind().replace("releases/a.json", "releases/c.json");
     let (o, steps) = tui_stage(&other, TUI_HEADER, false).run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
-    passed(&steps, &[&ids[..3], &ids[4..6], &ids[7..]].concat());
-    failed(&steps, &["tui-documents-same", "tui-profiles-same"]);
+    passed(&steps, &[&ids[..3], &ids[4..6], &ids[7..12]].concat());
+    failed(
+        &steps,
+        &["tui-documents-same", "tui-profiles-same", "tui-packs-same"],
+    );
 
     let o = stage.run("tui.sh", &["--help"]).0;
     assert_eq!(o.status.code(), Some(2));
     assert!(
-        text(&o.stdout).contains("The terminal UI test (#1163, #1164, #1165)"),
+        text(&o.stdout).contains("The terminal UI test (#1163, #1164, #1165, #1166)"),
         "{}",
         text(&o.stdout)
     );

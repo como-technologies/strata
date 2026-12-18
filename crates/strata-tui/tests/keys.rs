@@ -32,6 +32,9 @@ use strata_tui::records::{COLUMNS, Finding};
 use strata_tui::screen::Screen;
 use strata_tui::{print, profiles};
 
+mod common;
+use common::{press, strata_document};
+
 // The routes and the answers of Palette that the tests of strata use. These tests build a refusal
 // with them, so the others are dead code here.
 #[path = "../../../tests/common/palette.rs"]
@@ -151,13 +154,6 @@ fn roles(project: Option<&[&str]>, tenant: &[&str]) -> KeyRoles {
         user: "u-fred".to_string(),
         tenant: names(tenant),
         project: project.map(names),
-    }
-}
-
-/// Press the keys of `keys` in order.
-fn press(app: &mut App, keys: &[KeyCode]) {
-    for code in keys {
-        app.key(KeyEvent::new(*code, KeyModifiers::NONE));
     }
 }
 
@@ -529,7 +525,7 @@ fn a_read_that_fails_shows_the_error_code_on_the_row_and_on_the_status_line_and_
 #[test]
 fn the_print_of_a_screen_is_its_table_with_no_frame_and_no_column_of_marks() {
     let (dir, app) = answered();
-    let text = strata_tui::print::text(&app, strata_tui::screen::Screen::Records);
+    let text = strata_tui::print::text(&app);
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 3, "{text}");
     assert!(lines[0].starts_with(COLUMNS[0]), "{text}");
@@ -552,22 +548,6 @@ const OLD: &str = "64e0000000000000000000a1";
 
 /// The uid of the version `aws-stack@1.1.0` of the tests of `:profiles`.
 const NEW: &str = "64e0000000000000000000b2";
-
-/// A document of strata with `schema` and the fields of `fields`.
-fn strata_document(schema: &str, fields: Value) -> Vec<Document> {
-    let mut document = json!({
-        "schema": schema,
-        "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
-        "generatedAt": "2026-09-17T09:30:00Z",
-    });
-    for (key, value) in fields.as_object().unwrap() {
-        document[key] = value.clone();
-    }
-    vec![Document {
-        args: Vec::new(),
-        document,
-    }]
-}
 
 /// A version of `list --detail`: `name@version` with the uid `uid`, one pack, and `error` when
 /// strata could not read it.
@@ -641,7 +621,7 @@ fn the_screen_profiles_has_a_row_for_each_version_of_list_and_waits_for_its_read
     for cell in ["project", "cluster", "1"] {
         assert!(row.contains(cell), "{cell}: {row}");
     }
-    let printed = print::text(&app, Screen::Profiles);
+    let printed = print::text(&app);
     let lines: Vec<&str> = printed.lines().collect();
     assert_eq!(lines.len(), 3, "{printed}");
     assert!(lines[0].starts_with(profiles::COLUMNS[0]), "{printed}");
@@ -733,7 +713,7 @@ fn print_json_of_profiles_gives_list_then_behind_then_the_consumers_of_each_row_
                "summary": {"pins": 0, "behind": 0, "floating": 0, "errors": 0, "arrived": 0}}),
     );
     app.answer(Read::BehindAll, Ok(behind));
-    let schemas: Vec<&str> = print::printed(&app, Screen::Profiles)
+    let schemas: Vec<&str> = print::printed(&app)
         .documents
         .iter()
         .map(|d| d.document["schema"].as_str().unwrap())
@@ -747,7 +727,7 @@ fn print_json_of_profiles_gives_list_then_behind_then_the_consumers_of_each_row_
             CONSUMERS_SCHEMA
         ]
     );
-    let uids: Vec<&str> = print::printed(&app, Screen::Profiles)
+    let uids: Vec<&str> = print::printed(&app)
         .documents
         .iter()
         .filter_map(|d| d.document.pointer("/profile/uid")?.as_str())
@@ -921,7 +901,7 @@ fn the_screen_clusters_shows_each_cluster_with_its_profiles_and_each_saved_tag_f
     );
     assert!(line_with(&text, "filter:production").contains("env=prod"));
     assert!(text.contains("key: each read works"), "{text}");
-    let printed = print::text(&app, Screen::Clusters);
+    let printed = print::text(&app);
     assert!(printed.starts_with(clusters::COLUMNS[0]), "{printed}");
     assert_eq!(printed.lines().count(), 3, "{printed}");
 }

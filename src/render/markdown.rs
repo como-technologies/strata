@@ -453,6 +453,10 @@ impl Renderer for MarkdownRenderer {
         Ok(consumers::markdown_consumers(r))
     }
 
+    fn render_pack_consumers(&self, r: &crate::ops::PackConsumersReport) -> Result<String> {
+        Ok(consumers::markdown_pack_consumers(r))
+    }
+
     fn render_packs(&self, l: &PackListing) -> Result<String> {
         let mut out = String::new();
         if let Some(sentence) = no_version_sentence(l) {

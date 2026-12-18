@@ -24,6 +24,7 @@ schema states the shape of each open field: see
 | `strata-verify-summary/1` | `verify --json` for many files, or with `--summary` | `verify-summary` |
 | `strata-chain/1` | `same-release --json` | `chain` |
 | `strata-consumers/1` | `consumers --json` | `consumers` |
+| `strata-pack-consumers/1` | `consumers pack:<name>@<version> --json` | `pack-consumers` |
 | `strata-list/1` | `list --json` | `list` |
 | `strata-packs/1` | `packs --json` | `packs` |
 | `strata-behind/1` | `behind --json` | `behind` |
@@ -871,6 +872,28 @@ of the secret does not show, because the two sides hold the mask: see
   - `error`: why strata could not read the project listing of the tenant. Then
     strata searched no project one by one. For a library caller whose
     `connect` gives no client of the tenant, it is the error of `connect`.
+
+## strata-pack-consumers/1
+
+`strata consumers pack:<name>@<version> --json` writes it: the profile versions
+in the scope that pin the pack version, and the consumers of each one.
+
+- `pack`: `name` and `version`. `registry`, only when the ref names a
+  registry, by name or by uid. Then only a pin from that registry counts.
+- `count`: the number of consumers of all the profile versions. Exit `1` when
+  it is not `0`. Exit `0` when it is `0` and each reading succeeded. Exit `2`
+  when it is `0` and a reading failed.
+- `profiles[]`: one entry for each profile version that pins the pack version,
+  by name and then by version.
+  - `ref`, `uid`, `name`, and `version` of the profile version. `scope` when
+    the document of the profile gives it.
+  - `layer`, `registry`, and `registryUid` of the pin. `registry` is absent
+    when the key cannot see the registry.
+  - `consumers`: the [`strata-consumers/1`](#strata-consumers1) document of
+    the version, as `strata consumers <uid> --json` writes it.
+  - `error`: why strata could not read the profile document or its consumers.
+    A version whose document strata could not read can pin the pack, so it
+    stays, with no `consumers`. Such a version is a failed reading.
 
 ## strata-list/1
 

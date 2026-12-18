@@ -45,6 +45,15 @@ pub(super) fn retire(r: &mut Runner) {
         false,
         "strata consumers aws-stack@1.1.1",
     );
+    // where a pack version runs: 1.1.0 and 1.1.1 pin kubernetes 1.36.2. The registry listing
+    // names the registry of each pin
+    r.tenant(|t| t.registries(DEV));
+    r.step(
+        "consumers-pack",
+        1,
+        false,
+        "strata consumers pack:kubernetes@1.36.2",
+    );
 }
 
 /// The chapter `retire-tenant`: a profile of the tenant, which each project can use, and a key

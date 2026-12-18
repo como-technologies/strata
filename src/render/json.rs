@@ -53,6 +53,10 @@ impl Renderer for JsonRenderer {
         self.document(r)
     }
 
+    fn render_pack_consumers(&self, r: &crate::ops::PackConsumersReport) -> Result<String> {
+        self.document(r)
+    }
+
     fn render_list(&self, l: &Listing) -> Result<String> {
         self.document(l)
     }

@@ -1,0 +1,10 @@
+$ strata tui --print ':packs cert-manager 1.21.1'
+where it runs: strata consumers pack:cert-manager@1.21.1
+  aws-stack@1.0.1  layer addon  1 consumer
+    cluster template aws-standard  project dev
+  aws-stack@1.1.1  layer addon  1 consumer
+    cluster payments  project dev  Running
+  aws-stack@1.3.0  layer addon  no consumers
+  aws-stack-legacy@1.1.0  layer addon  2 consumers
+    cluster search  project dev  Running
+    edge host store-1  project dev  ready

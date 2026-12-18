@@ -1,0 +1,4 @@
+$ strata tui --print :registries
+REGISTRY         KIND UID
+Palette Registry oci  64ec000000000000000000a1
+Public Repo      pack 5eecc89d0b150045ae661cef

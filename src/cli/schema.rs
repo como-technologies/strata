@@ -15,6 +15,7 @@ pub(crate) fn cmd_schema(kind: SchemaKind) -> Result<ExitCode> {
         SchemaKind::VerifySummary => schemars::schema_for!(ops::VerifySummary),
         SchemaKind::Chain => schemars::schema_for!(ops::Chain),
         SchemaKind::Consumers => schemars::schema_for!(ops::ConsumersReport),
+        SchemaKind::PackConsumers => schemars::schema_for!(ops::PackConsumersReport),
         SchemaKind::Behind => schemars::schema_for!(ops::BehindReport),
         SchemaKind::Set => schemars::schema_for!(ops::SetReport),
         SchemaKind::Report => schemars::schema_for!(strata::closed_set::unknown::report::Report),

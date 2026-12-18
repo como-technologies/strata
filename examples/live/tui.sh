@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# The terminal UI test (#1163, #1164, #1165): the screens :records, :profiles, and :clusters of
-# `strata tui` hold the document of each command that they show. Each document equals the --json
-# of its command, apart from the times of the run.
+# The terminal UI test (#1163, #1164, #1165, #1166): each screen of `strata tui` holds the document
+# of each command that it shows. The screens are :records, :profiles, :clusters, and :packs. Each
+# document equals the --json of its command, apart from the times of the run.
 #
 #   examples/live/tui.sh
 #
 # It writes a record of each version of PROFILES into releases/. Then it runs
 # `strata tui --print SCREEN --json` on the glob releases/*.json for each screen. It reads the
 # screen and the detail of each row. :profiles reads the profile versions of the project of the
-# key, their newer versions, and their consumers (#1164). For each document, it runs strata with
-# the arguments that the document names. It compares the two documents with no field of the times
-# of a run.
+# key, their newer versions, and their consumers (#1164). :packs reads the packs that the
+# records and the profile versions name (#1166). For each document, it runs strata with the
+# arguments that the document names. It compares the two documents with no field of the times of
+# a run.
 #
 # Then it reads the user of the key and its roles with api.sh, with no project (#1169). It opens
 # the UI on a terminal of `script`, and finds each role in the header. When Palette refuses the
@@ -34,7 +35,7 @@ run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/tui}
 mkdir -p "$run/releases" && cd "$run" || exit 2
 
 summary() {
-  write_summary "terminal UI test" ": the screens $(md span ":records"), $(md span ":profiles"), and $(md span ":clusters") on $(md span "$profiles")."
+  write_summary "terminal UI test" ": the screens $(md span ":records"), $(md span ":profiles"), $(md span ":clusters"), and $(md span ":packs") on $(md span "$profiles")."
 }
 trap summary EXIT
 
@@ -97,6 +98,14 @@ check tui-clusters-holds 0 '#1165: the first document is the list of the cluster
     and ([.documents[].args[0]] - ["list", "compare"] == [])' tui-clusters.out
 check tui-clusters-same 0 '#1165: each document equals the --json of its command, apart from the times' -- \
   same_documents tui-clusters
+
+echo "== the screen :packs and its commands (#1166)" | tee -a steps.log
+check tui-packs 0 '#1166: strata tui --print :packs --json writes the documents of the screen and of its rows' -- \
+  "$strata" tui --print :packs --records 'releases/*.json' --json
+check tui-packs-holds 0 '#1166: the documents are of list, behind, and packs' -- \
+  jq -e '[.documents[].args[0]] | unique == ["behind", "list", "packs"]' tui-packs.out
+check tui-packs-same 0 '#1166: each document equals the --json of its command, apart from the times' -- \
+  same_documents tui-packs
 
 # The project of the key, as api.sh reads it. The UI reads the roles of the key in this project.
 project=${PALETTE_PROJECT_UID:-$(from_env_file PALETTE_PROJECT_UID)}

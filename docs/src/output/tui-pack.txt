@@ -1,0 +1,10 @@
+$ strata tui --print ':packs cert-manager'
+VERSION     REGISTRY    TAGS              STATE RUNS
+1.21.1      Public Repo 1.21.1 1.21.x 1.x
+1.21.0      Public Repo 1.21.0
+1.20.3      Public Repo 1.20.3 1.20.x
+1.20.2      Public Repo 1.20.2
+1.19.3      Public Repo 1.19.3 1.19.x
+1.19.3-rev1 Public Repo 1.19.3-rev1
+1.19.1      Public Repo 1.19.1
+1.19.1-rev1 Public Repo 1.19.1-rev1

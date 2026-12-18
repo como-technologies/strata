@@ -7,7 +7,7 @@
 //! `--repave` asks Palette about.
 
 use strata::closed_set::ClosedSet;
-use strata::diff::{Diff, Status, VersionMove};
+use strata::diff::{Diff, PackDiff, Status, VersionMove};
 use strata::model::scope::ProfileScope;
 use strata::ops::{ListKind, ListedCluster, Listing, PairStatus, SavedFilter};
 use strata::reference::Ref;
@@ -16,6 +16,7 @@ use strata::snapshot::Snapshot;
 use crate::app::{Got, Typed};
 use crate::detail::{Line, Part, READING, part_lines};
 use crate::failure::Failure;
+use crate::packs::PackName;
 use crate::read::{Document, Read};
 use crate::table::TableRow;
 
@@ -301,6 +302,20 @@ impl Detail<'_> {
             }
         }
     }
+
+    /// The pack of each pack line of the detail, in the order of the lines: each pack that the
+    /// update that waits changes. Enter opens the pack that `j` and `k` select.
+    pub fn packs(&self) -> Vec<PackName> {
+        let Detail::Cluster {
+            pending: Part::Got(got),
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        let diffs = compared(got).into_iter().map(|(_, diff)| diff);
+        diffs.flat_map(changed_packs).map(pack_name).collect()
+    }
 }
 
 /// Each profile that the cluster runs, with its type and its uid, or the error of the read.
@@ -341,7 +356,7 @@ fn diff_word(diff: &Diff) -> &'static str {
 }
 
 /// What the update that waits changes: each pack that it changes, adds, or removes, with its
-/// impact.
+/// impact. Each pack is a pack line, which Enter opens on the screen `:packs`.
 fn pending_lines(diff: &Diff) -> Vec<Line> {
     if diff.same {
         return vec![Line::Text(
@@ -353,20 +368,32 @@ fn pending_lines(diff: &Diff) -> Vec<Line> {
         diff_word(diff),
         diff.summary.max_impact.as_str()
     ))];
-    lines.extend(
-        diff.packs
-            .iter()
-            .filter(|p| p.status != Status::Unchanged)
-            .map(|p| {
-                Line::Text(format!(
-                    "{}  {}  impact {}",
-                    p.key,
-                    p.status.as_str(),
-                    p.impact.level.as_str()
-                ))
-            }),
-    );
+    lines.extend(changed_packs(diff).into_iter().map(|p| {
+        Line::Pack(format!(
+            "{}  {}  impact {}",
+            p.key,
+            p.status.as_str(),
+            p.impact.level.as_str()
+        ))
+    }));
     lines
+}
+
+/// Each pack that the update `diff` changes, adds, or removes. None when the update has the root
+/// of the cluster.
+fn changed_packs(diff: &Diff) -> Vec<&PackDiff> {
+    if diff.same {
+        return Vec::new();
+    }
+    let changed = diff.packs.iter().filter(|p| p.status != Status::Unchanged);
+    changed.collect()
+}
+
+/// The pack of `pack`, in the registry of the update, or of the cluster for a pack that the
+/// update removes.
+fn pack_name(pack: &PackDiff) -> PackName {
+    let side = pack.b.as_ref().or(pack.a.as_ref());
+    PackName::new(&pack.name, "", side.map_or("", |s| s.registry_uid.as_str()))
 }
 
 /// The line of each compare of a record and the cluster, and of the answer of Palette to each

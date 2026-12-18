@@ -46,7 +46,7 @@ After the records of this tenant, a bump took the uid of 1.0.0, 1.1.0 got anothe
 | --- | --- |
 | The findings | `strata verify RECORD` |
 | Who changed the version | `strata verify RECORD --who` |
-| The newer versions | `strata behind RECORD` |
+| The packs, with their newer versions | `strata behind RECORD` |
 | The records that are one release with it | `strata same-release RECORD OTHER`, for each other record of the glob |
 
 ## The screen `:profiles`
@@ -112,6 +112,63 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 {{#include ../output/tui-cluster-documents.txt}}
 ```
 
+## The screen `:registries`
+
+`:registries` gives one row for each registry in the scope:
+
+```text
+{{#include ../output/tui-registries.txt}}
+```
+
+| Part | What it shows |
+| --- | --- |
+| A row | One registry in the scope, as `strata list registries` gives it. |
+| Enter on a row | The screen `:packs`, with the packs of the registry that the records and the profile versions of the scope name. |
+
+## The screen `:packs`
+
+`:packs` lists the packs that the records and the profile versions of the scope name, and no other pack:
+
+```text
+{{#include ../output/tui-packs.txt}}
+```
+
+`:packs cert-manager` lists the versions that the registry offers for one pack:
+
+```text
+{{#include ../output/tui-pack.txt}}
+```
+
+`:packs cert-manager 1.21.1`, or Enter on that version, shows where the version runs:
+
+```text
+{{#include ../output/tui-pack-runs.txt}}
+```
+
+`:packs cert-manager 1.21.0 1.21.1`, or Space on the two versions and `d`, shows their diff:
+
+```text
+{{#include ../output/tui-pack-diff.txt}}
+```
+
+| Part of the screen | Command |
+| --- | --- |
+| The packs that the scope names | `strata list profiles --detail` and `strata behind GLOB` |
+| The versions of a pack | `strata packs NAME` |
+| Where a version runs, and the column `RUNS` | `strata consumers pack:REGISTRY/NAME@VERSION` |
+| The diff of two marked versions | `strata compare pack:NAME@A pack:NAME@B` |
+
+| How to open it | What it shows |
+| --- | --- |
+| `:packs` | The packs that the records and the profile versions of the scope name. |
+| `:packs NAME` | The versions of the pack `NAME`. |
+| `:packs NAME VERSION` | Where the version runs. |
+| `:packs NAME A B` | The diff of the versions `A` and `B`. |
+| Enter on a pack line of the detail of a record | The versions of a pin of `strata behind RECORD`, in its registry. `j` and `k` select the line. |
+| Enter on a pack line of the detail of a profile version | The versions of a pack of the version, in its registry. `j` and `k` select the line. |
+| Enter on a pack line of the detail of a cluster | The versions of a pack that the update that waits changes, in the registry of the update. `j` and `k` select the line. |
+| Enter on a row of `:registries` | The packs of that registry. |
+
 ## The frame and the keys
 
 | Part of the frame | What it shows |
@@ -122,11 +179,12 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 
 | Key | What it does |
 | --- | --- |
-| `:` | Opens a screen, such as `:records`. |
+| `:` | Opens a screen, such as `:records`, `:registries`, or `:packs NAME`. |
 | `/` | Keeps the rows that hold a text. |
 | `Enter` | Opens the row. |
 | `Esc` | Goes back, or clears the filter. |
 | `Space` | Marks the row, or clears its mark. |
+| `d` | Opens the diff of the two marked versions of a pack. |
 | `?` | Shows each key. |
 | `r` | Reads the screen again from Palette. |
 | `j, Down` | Goes to the next row. |
@@ -168,6 +226,6 @@ The help of the command:
 | --- | --- |
 | `--records` | The glob of the record files, in quotes. |
 | `--project`, `--project-name` | The project of each read, as for `strata verify`. An empty `--project` is tenant scope. |
-| `--print` | It writes one screen to standard output with no UI, and exits. The book, the tests, and the live example read a screen so. |
+| `--print` | It writes one screen to standard output with no UI, and exits. It takes the screen as `:` takes it, such as `':packs NAME'`. The book, the tests, and the live example read a screen so. |
 | `--json` | With `--print`, it writes the document of each command of the screen and of its rows, with the arguments of the command. |
 | `-h` (`--help`), `-V` (`--version`) | The help, and the version. |

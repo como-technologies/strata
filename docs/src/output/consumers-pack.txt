@@ -1,0 +1,23 @@
+$ strata consumers pack:kubernetes@1.36.2
+pack:kubernetes@1.36.2: 2 profile versions pin it, 3 consumers
+
+aws-stack@1.1.0 pins it in the layer k8s, from the registry Public Repo
+aws-stack@1.1.0 (uid 64e0000000000000000000b2): 2 consumers
+  cluster:64f1000000000000000000e1  payments  project dev  Running
+  cluster:64f1000000000000000000e2  search    project dev  Running
+  searched:
+    consumer list    2 clusters, no cluster templates
+    cluster search   no other cluster with the profile
+    cluster groups   none pins the version
+    edge hosts       none found
+  scope: project profile, so only project dev can use it
+
+aws-stack@1.1.1 pins it in the layer k8s, from the registry Public Repo
+aws-stack@1.1.1 (uid 64e0000000000000000000c3): 1 consumer
+  64f8000000000000000000a1  aws-standard  project dev  cluster template
+  searched:
+    consumer list    no clusters, 1 cluster template
+    cluster search   2 other clusters with the profile: 0 on this version, 2 on other versions
+    cluster groups   none pins the version
+    edge hosts       none found
+  scope: project profile, so only project dev can use it

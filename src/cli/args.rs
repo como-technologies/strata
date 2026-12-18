@@ -515,7 +515,8 @@ pub(crate) struct BehindArgs {
 
 #[derive(Args)]
 pub(crate) struct ConsumersArgs {
-    /// A profile version or an app profile version, by ref or by record
+    /// A profile version or an app profile version, by ref or by record. Or a pack version,
+    /// pack:NAME@VERSION: the profile versions that pin it, and their consumers
     pub(crate) r#ref: String,
     /// Read the consumer list that Palette computes, and not each cluster of the fleet. Faster,
     /// but it does not find a consumer that the list omits
@@ -617,6 +618,7 @@ pub(crate) enum SchemaKind {
     VerifySummary,
     Chain,
     Consumers,
+    PackConsumers,
     List,
     Packs,
     Set,

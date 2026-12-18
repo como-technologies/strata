@@ -14,8 +14,8 @@ use strata::config::Config;
 use strata::diff::{Diff, Full, Side};
 use strata::error::Result;
 use strata::ops::{
-    self, BehindOptions, ClusterQuery, ListKind, ListOptions, PaletteQuestions, SameReleaseOptions,
-    SnapshotOptions, VerifyOptions,
+    self, BehindOptions, ClusterQuery, ConsumersOptions, ListKind, ListOptions, PackOptions,
+    PaletteQuestions, SameReleaseOptions, SnapshotOptions, VerifyOptions,
 };
 use strata::reference::Ref;
 use strata::render::{JsonRenderer, Renderer};
@@ -38,10 +38,11 @@ pub enum Read {
     /// release with it.
     SameRelease(String),
     /// `list profiles --detail`: each profile version in the scope, with its packs and the registry
-    /// of each pack. The screen `:profiles`.
+    /// of each pack. The screen `:profiles`, and the packs that `:packs` lists.
     Profiles,
-    /// `behind GLOB`: the newer versions of each profile version that the records of the glob hold.
-    /// A row of `:profiles` shows the part of its version.
+    /// `behind GLOB`: each pin and each profile version that the records of the glob hold, against
+    /// its newer versions. A row of `:profiles` shows the part of its version, and `:packs` lists
+    /// the packs of the pins.
     BehindAll,
     /// `consumers UID`: what uses the profile version of the uid.
     Consumers(String),
@@ -49,13 +50,25 @@ pub enum Read {
     /// and each saved tag filter of the tenant. The screen `:clusters`.
     Clusters,
     /// `compare A B`: what changed between two refs, such as a cluster and the update that waits
-    /// for it.
+    /// for it, or two versions of a pack.
     Compare(String, String),
     /// `compare RECORD cluster:NAME` for each record of the glob that names the cluster. For a move
     /// to a newer version, `compare RECORD cluster:NAME --repave` follows it.
     Releases(Cluster),
     /// `list clusters --filter NAME`: the clusters that a saved tag filter selects.
     Selects(String),
+    /// `list registries`: each registry in the scope. The screen `:registries`.
+    Registries,
+    /// `packs NAME`, with `--registry` when `registry` names one: the versions that the registries
+    /// offer for the pack.
+    Packs {
+        /// The pack name.
+        name: String,
+        /// The registry, by name or by uid. `None` reads each registry.
+        registry: Option<String>,
+    },
+    /// `consumers REF` for the pack ref `REF`: where the pack version runs.
+    PackConsumers(String),
 }
 
 /// The document of one command of strata, and the arguments of `strata` that print it.
@@ -150,6 +163,9 @@ impl Reader {
                 .map(|(document, _)| vec![document]),
             Read::Releases(cluster) => self.releases(cluster),
             Read::Selects(filter) => self.list(&[ListKind::Clusters], false, Some(filter)),
+            Read::Registries => self.list(&[ListKind::Registries], false, None),
+            Read::Packs { name, registry } => self.packs(name, registry.as_deref()),
+            Read::PackConsumers(reference) => self.pack_consumers(reference),
         };
         answer.map_err(|e| Failure::of_error(&e))
     }
@@ -390,6 +406,45 @@ impl Reader {
             }
         }
         Ok(documents)
+    }
+
+    /// `packs NAME`, with `--registry REGISTRY` when `registry` names one.
+    fn packs(&mut self, name: &str, registry: Option<&str>) -> Result<Vec<Document>> {
+        let project = self.project()?;
+        let options = PackOptions {
+            registry: registry.map(str::to_string),
+            ..PackOptions::default()
+        };
+        let listing = ops::registry_packs(
+            name,
+            &options,
+            |scope| connect(scope.or(project.as_deref())),
+            &now_utc(),
+            &Progress::silent(),
+        )?;
+        let text = JsonRenderer { compact: false }.render_packs(&listing)?;
+        let mut head = vec!["packs", name];
+        if let Some(registry) = registry {
+            head.extend(["--registry", registry]);
+        }
+        Ok(vec![document(self.settings.args(&head), &text)?])
+    }
+
+    /// `consumers REF`, for the pack ref `reference`.
+    fn pack_consumers(&mut self, reference: &str) -> Result<Vec<Document>> {
+        let project = self.project()?;
+        let report = ops::pack_consumers(
+            &Ref::parse(reference),
+            &ConsumersOptions::default(),
+            |scope| connect(scope.or(project.as_deref())),
+            &now_utc(),
+            &Progress::silent(),
+        )?;
+        let text = JsonRenderer { compact: false }.render_pack_consumers(&report)?;
+        Ok(vec![document(
+            self.settings.args(&["consumers", reference]),
+            &text,
+        )?])
     }
 }
 

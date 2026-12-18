@@ -125,6 +125,21 @@ Here the virtual cluster `tenant-b` runs `platform-addons@1.0.0`, and the consum
 {{#include ../output/group-consumers.txt}}
 ```
 
+## Where a pack version runs
+
+The profile versions `aws-stack@1.1.0` and `aws-stack@1.1.1` pin `kubernetes@1.36.2`, so each one gives its consumers:
+
+```text
+{{#include ../output/consumers-pack.txt}}
+```
+
+| Case | What strata does |
+| --- | --- |
+| The ref | `pack:<name>@<version>`, or `pack:<registry>/<name>@<version>` to keep the pins from one registry, by name or uid. `@latest` is an error: `strata packs <name>` lists the versions. |
+| The profile versions | Strata reads each profile version of the scope for its packs, as `strata list --pack` does. A version whose document strata cannot read stays, with its error. |
+| The consumers | Each version gives the answer of `strata consumers <uid>`, with the same options. |
+| The exit | `1` when a version has a consumer. `0` when none has one, and each reading succeeded. `2` when none has one, and a reading failed. |
+
 ## More cases
 
 | Case | Page |
@@ -147,7 +162,7 @@ Here the virtual cluster `tenant-b` runs `platform-addons@1.0.0`, and the consum
 
 | Case | What strata does |
 | --- | --- |
-| The ref | A profile uid, `<name>@<version>`, `<name>@latest`, a profile record, an app profile ref, or an app profile record. Strata uses the uid and the project of a record. A cluster, edge host, cluster group, or pack ref, or a record of one, is an error: `profile-ref-required`. |
+| The ref | A profile uid, `<name>@<version>`, `<name>@latest`, a profile record, an app profile ref, or an app profile record. Strata uses the uid and the project of a record. A pack ref gives [Where a pack version runs](#where-a-pack-version-runs). A cluster, edge host, or cluster group ref, or a record of one or of a pack, is an error: `profile-ref-required`. |
 | A cluster that strata cannot read | It shows `unknown` and the error. Strata counts it as a consumer, so the exit status is `1`. |
 | A cluster that Palette is deleting | It stays in the list with the state `Deleting`, and the exit is `1`. After the deletion, the list drops it. See [What the cluster listing answers](../internals/palette/clusters.md#what-the-cluster-listing-answers). |
 | No consumer, and a reading failed | A consumer can be missing. The first line then says `no consumer found, and a reading failed`, and the exit is `2`. The rows and the line `NOT CHECKED` name the reading. An empty consumer list alone is not "nothing uses it". |
@@ -160,7 +175,7 @@ Here the virtual cluster `tenant-b` runs `platform-addons@1.0.0`, and the consum
 | `--project <uid>` or `--project-name <name>` | Reads the version in that project, in place of the configured project. `--project ''` is tenant scope. See [Environments in the projects of one tenant](../use-cases/projects.md#7-can-i-delete-this-version). |
 | A record, or `project:<project>/<ref>` | Strata reads a record that names a project in that project. A ref `project:<project>/<ref>` reads the version in its own project, and has priority over the flags: see [Refs](../reference/refs.md). |
 | `--format markdown` | Writes a table with the version that each cluster runs, and marks each edge host, each cluster template, and each app deployment. A second table gives the rows of `searched:`. The scope is a sentence, and `NOT CHECKED` is bold. |
-| `--json` | Writes [`strata-consumers/1`](../reference/documents.md#strata-consumers1). |
+| `--json` | Writes [`strata-consumers/1`](../reference/documents.md#strata-consumers1), or [`strata-pack-consumers/1`](../reference/documents.md#strata-pack-consumers1) for a pack ref. |
 | `--format`, `--compact`, `--color`, `--no-color`, and `-q` (`--quiet`) | The output options that each report command takes: see [Output formats](./index.md#output-formats). |
 
 The help of the command:
