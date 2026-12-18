@@ -39,12 +39,14 @@ fn strata_at(bin: &Path, args: &[&str]) -> Command {
 }
 
 /// Run `strata` at `bin` with no argument on a pseudo-terminal, and give its exit code and what
-/// the terminal showed.
+/// the terminal showed. `NO_COLOR` keeps the usage as plain text: on a terminal, clap colors it
+/// when `CI` is set, as on a runner of CI.
 #[cfg(target_os = "linux")]
 fn on_a_terminal(bin: &Path) -> Run {
     let mut command = Command::new("script");
     without_report(&mut command)
         .env("PATH", PATH)
+        .env("NO_COLOR", "1")
         .args(["-q", "-e", "-c"])
         .arg(bin)
         .arg("/dev/null");
