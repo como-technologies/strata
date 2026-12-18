@@ -7,8 +7,7 @@ describes it.
 ## Add the jobs one at a time
 
 [Start from nothing](../loop.md#start-from-nothing) adds one job at each step. Each
-job is in one file,
-[`examples/ci/github/strata.yml`](https://github.com/como-technologies/strata/blob/main/examples/ci/github/strata.yml).
+job is in the same file.
 
 ### The comment on each pull request
 

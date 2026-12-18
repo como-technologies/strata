@@ -21,7 +21,7 @@ flowchart LR
   strata -- "an exit code and a report" --> pipe
   pipe -- "a comment, an issue, or a gate" --> team
   pipe -- "writes the records" --> observer
-  observer -- "runs strata on a timer" --> palette
+  observer -- "reads with strata, on a timer" --> palette
   observer -- "a page, and an optional alert" --> team
 ```
 
