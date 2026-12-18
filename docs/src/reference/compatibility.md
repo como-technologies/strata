@@ -15,7 +15,8 @@ The package is `strata-palette`, and Rust code names the crate `strata`. A
 dependency names the tag and the package: see
 [The library](../automation/library.md#add-the-dependency).
 
-Fifteen sections list the changes that need action. The newest are
+Sixteen sections list the changes that need action. The newest are
+[Release 0.43.0](#release-0430-changes-that-need-action),
 [Release 0.42.0](#release-0420-changes-that-need-action),
 [Release 0.41.0](#release-0410-changes-that-need-action),
 [Release 0.40.0](#release-0400-changes-that-need-action),
@@ -370,7 +371,7 @@ that a record keeps for a read that failed. `error::reason_words`, `error::unrea
 After 0.41.0, the macro `impl_texts` is public, as `impl_closed_set` is. `TUI_BINARY` is new: the
 name of the binary of the terminal UI, `strata-tui`. `strata-tui` uses each of them.
 
-After 0.41.0, `api::Palette::key_user`, `api::Palette::key_roles`, and `api::KeyRoles` are new.
+After 0.42.0, `api::Palette::key_user`, `api::Palette::key_roles`, and `api::KeyRoles` are new.
 They read the user of the key and the names of its roles in the tenant and in a project. The header
 of `strata-tui` shows them: see [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
 
@@ -1252,6 +1253,25 @@ it does not sort the versions as text now. A move between a version and its
 pre-release gives the other verdict: see
 [Release 0.26.0](#release-0260-changes-that-need-action).
 
+## Release 0.43.0: changes that need action
+
+Release 0.43.0 is a minor release, so it can change the API of the library. This
+section lists each change that can break a script, a program that reads a
+document, a CI pipeline, or code that uses a library. A change that only adds a
+field, a value, an input, or an option is in the sections above.
+
+### For a user of the command line or of a document
+
+- **The header of `strata tui` has a second line, with the roles of the key.**
+  At its start, the UI sends three more requests with no project, such as
+  `GET /v1/users/info`. See
+  [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
+  - A key whose roles give no `user.get` in the tenant gets HTTP 403 for its
+    roles in a project. The header shows the refusal, and each screen still
+    works.
+  - `--print` sends none of the three requests, and its output and its exit do
+    not change.
+
 ## Release 0.42.0: changes that need action
 
 Release 0.42.0 is a minor release, so it can change the API of the library. This
@@ -1276,11 +1296,6 @@ field, a value, an input, or an option is in the sections above.
     read the path and the subject of a record only.
   - The screen `:clusters` shows each cluster and each saved tag filter.
     `strata tui --print :clusters` prints it.
-  - The header of the UI has a second line, with the roles of the key. At its
-    start, the UI sends three more requests at tenant scope, such as
-    `GET /v1/users/info`. See
-    [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
-    `--print` sends none of them, and its output and its exit do not change.
 - **A binary that strata cannot run gives a new message.** `strata preflight`
   says that the installer puts each binary in one directory. Before, it said
   both. The kind `usage` and the exit `2` stay.
