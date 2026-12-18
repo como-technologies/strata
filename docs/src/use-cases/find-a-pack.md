@@ -31,7 +31,7 @@ the old Cilium and no cluster runs it.
 
 Each pack row ends with the registry that the version takes the pack from. A
 fault can be in the build of one registry alone: see
-[The registry of each pack](../commands/list.md#the-registry-of-each-pack).
+[The registry of each pack](../reference/cases/list.md#the-registry-of-each-pack).
 
 ## 2. Search every project
 

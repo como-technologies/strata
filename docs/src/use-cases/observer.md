@@ -181,7 +181,7 @@ the page shows each check that finds something beside each of the three answers:
   minor version". The card names the rule of Kubernetes, "Kubernetes moves one minor
   version at each upgrade", and the next step, such as `kubernetes@1.36.2`. It gives no
   code of Palette. Move to that version first: see [A move that skips a minor
-  version](../commands/behind.md#a-move-that-skips-a-minor-version).
+  version](../reference/cases/behind.md#a-move-that-skips-a-minor-version).
 - **A move that adds a required variable with no default value.** The column adds "Adds a
   required variable", and the card names the variable. Give it a value at the update, or
   Palette refuses the update with `InvalidVariable`. The bump of a pack names a required

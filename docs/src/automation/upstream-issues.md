@@ -43,7 +43,7 @@ the pins alone. `strata behind` names the newer profile versions: see
 [Newer versions of a profile](../commands/behind.md#newer-versions-of-a-profile).
 
 A pre-release is not a newer version of a pin that is final: see
-[A pre-release](../commands/behind.md#a-pre-release). So a pipeline that
+[A pre-release](../reference/cases/behind.md#a-pre-release). So a pipeline that
 publishes a pre-release for each build opens no issue for it. The issue opens
 when the final version arrives.
 
@@ -59,7 +59,7 @@ lines that `strata behind` shows under the bump:
 
 See
 [Palette accepts the move, or refuses it](../commands/behind.md#palette-accepts-the-move-or-refuses-it)
-and [A move that skips a minor version](../commands/behind.md#a-move-that-skips-a-minor-version).
+and [A move that skips a minor version](../reference/cases/behind.md#a-move-that-skips-a-minor-version).
 
 The issue shows each text of an answer as text, as
 [the markdown comment](../reference/formats.md#the-markdown-comment) does. Such

@@ -43,7 +43,7 @@ The first line counts the 9 pins: 4 are behind and 5 are current. Four pins of
 Kubernetes bump and the OS bump are `repave`: plan them. The line
 `palette accepts` says that Palette takes the packs of the move on the clusters
 that run the profile. It covers the packs only: see
-[A move that skips a minor version](../commands/behind.md#a-move-that-skips-a-minor-version).
+[A move that skips a minor version](../reference/cases/behind.md#a-move-that-skips-a-minor-version).
 
 The pins of `aws-stack@1.1.1` are current. The OS pins are floating tags. Each
 pins the version that its tag names now, so the tag adds no version to move to.
@@ -132,7 +132,7 @@ The line under the bump is a check of strata. It says that the move skips a
 minor version, and names the next step, 1.35.6. The line `palette accepts` comes
 last, as the answer of the check of Palette. Move the clusters to a version that
 pins 1.35.6 first. Then move them to 1.36.2. See
-[A move that skips a minor version](../commands/behind.md#a-move-that-skips-a-minor-version).
+[A move that skips a minor version](../reference/cases/behind.md#a-move-that-skips-a-minor-version).
 
 ## 5. A pre-release in the registry
 

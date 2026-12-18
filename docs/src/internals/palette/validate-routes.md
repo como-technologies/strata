@@ -548,7 +548,7 @@ Public Repo. So strata cannot derive the limit, and asks the route.
 `behind` sends this route for a record of a profile version. It also sends it for
 a record of a cluster, with the uid of the profile version that the cluster
 runs. See
-[Palette accepts the move, or refuses it](../../commands/behind.md#palette-accepts-the-move-or-refuses-it)
+[What behind asks Palette](../../reference/cases/behind.md#what-behind-asks-palette)
 for the body. A pin of `kubernetes` 1.35.3, with 1.37.0 in the registry, is a
 move of two minor versions. Palette refuses it on each cluster that runs 1.35.
 The pin and the registry decide whether a live example has such a pair.

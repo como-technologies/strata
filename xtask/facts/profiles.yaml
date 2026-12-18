@@ -1247,7 +1247,7 @@ facts:
     pages:
       - internals/palette/validate-routes.md#what-the-update-checks
       - internals/palette/profiles.md#the-checks-of-an-update
-      - commands/behind.md#a-move-that-skips-a-minor-version
+      - reference/cases/behind.md#a-move-that-skips-a-minor-version
       - commands/compare/validate.md#what-the-route-does-not-check
       - reference/errors.md#refusals-of-the-update-that-strata-names-first
     code:

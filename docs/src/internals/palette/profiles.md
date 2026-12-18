@@ -663,7 +663,7 @@ What strata does with this:
   draft, strata reads each manifest by its uid, and takes its published
   content. When the version was never published, the record reads the draft.
 - `list --detail` reads the draft of a version that nobody published, and marks
-  its row `draft`. See [strata list](../../commands/list.md#a-version-that-nobody-published).
+  its row `draft`. See [strata list](../../reference/cases/list.md#a-version-that-nobody-published).
 - `<ref>@draft` records the draft: the values of the draft, and the draft
   content of each manifest that the draft changed. A version with no draft is
   the error `no-draft`. See [Refs](../../reference/refs.md).
@@ -710,7 +710,7 @@ project profile:
   `tenant`, in the project and at tenant scope.
 
 The command page is
-[A profile of the tenant](../../commands/list.md#a-profile-of-the-tenant).
+[A profile of the tenant](../../reference/cases/list.md#a-profile-of-the-tenant).
 
 ## The versions of a profile
 
@@ -956,7 +956,7 @@ because the routes answer it: see
 
 When a route of Palette checks a rule before the update, strata removes its
 check and reads the answer of the route. See
-[A move that skips a minor version](../../commands/behind.md#a-move-that-skips-a-minor-version)
+[A move that skips a minor version](../../reference/cases/behind.md#a-move-that-skips-a-minor-version)
 and [What the route does not check](../../commands/compare/validate.md#what-the-route-does-not-check).
 
 ### An event when a published version changes
@@ -1004,7 +1004,7 @@ The profile document names no edge host.
 
 So [`strata consumers`](../../commands/consumers.md) counts the clusters and the
 templates of the profile document, and searches the edge hosts.
-[`strata list --detail`](../../commands/list.md#the-consumers-of-a-version)
+[`strata list --detail`](../../reference/cases/list.md#the-consumers-of-a-version)
 counts the same clusters and templates. A live run shows it: a version that a
 template links, and that no cluster runs, counts one template and no cluster.
 See [template.sh](../../development/live-runs.md#templatesh).

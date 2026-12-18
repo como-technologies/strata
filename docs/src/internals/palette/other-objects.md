@@ -99,7 +99,7 @@ to the host clusters of the group.
   `list clusters` asks the search with the same condition, so it names each
   virtual cluster with its group. `cluster:<name>` finds a virtual cluster the
   same way: see
-  [The virtual clusters](../../commands/list.md#the-virtual-clusters).
+  [The virtual clusters](../../reference/cases/list.md#the-virtual-clusters).
 - `POST /v1/dashboard/clustergroups/<uid>/virtualClusters` lists the virtual
   clusters of a group. `GET /v1/clustergroups/hostCluster/metadata` gives the
   name and the uid of each group.
