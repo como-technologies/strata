@@ -31,7 +31,7 @@
 //! - [`print`](mod@print): `--print SCREEN`, one screen with no UI.
 //! - [`failure`]: a read that failed, with the error code of Palette.
 //! - [`screen`]: the names of the screens.
-//! - [`write`]: the files that the keys `s`, `c`, and `o` write.
+//! - [`write`](mod@write): the files that the keys `s`, `c`, and `o` write.
 
 pub mod app;
 pub mod clusters;

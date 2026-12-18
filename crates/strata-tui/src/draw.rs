@@ -263,9 +263,10 @@ fn status(app: &App) -> Paragraph<'static> {
     Paragraph::new(status_text(app).unwrap_or_else(|| HINT.to_string()))
 }
 
-/// The text of the status line of `app`, as the frame draws it. The line of a path shows the
-/// command that writes the same file, with the path last. `None` when the status line shows the
-/// hint of the keys. `--print` with `--keys` writes it to standard error.
+/// The text of the status line of `app`, as the frame draws it.
+///
+/// The line of a path shows the command that writes the same file, with the path last. `None` when
+/// the status line shows the hint of the keys. `--print` with `--keys` writes it to standard error.
 pub fn status_text(app: &App) -> Option<String> {
     Some(match app.input() {
         Some(Input::Command(text)) => format!(":{text}"),
