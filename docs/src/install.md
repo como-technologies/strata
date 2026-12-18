@@ -40,7 +40,7 @@ flowchart TD
 
 | Option | Effect |
 | --- | --- |
-| `--version v0.42.0` | Installs that release. The default is `STRATA_VERSION`, else `latest`, the newest release. An empty version stops the install with exit `2` before any request. |
+| `--version v0.43.0` | Installs that release. The default is `STRATA_VERSION`, else `latest`, the newest release. An empty version stops the install with exit `2` before any request. |
 | `--repo OWNER/REPO` | The repository to read. The default is `STRATA_REPO`, else `como-technologies/strata`. |
 | `--bin-only` | Installs the three binaries alone. The release after `v0.7.1` is the first one with this option. |
 | `--dir DIR` | Where to install. The default is `.strata`. |

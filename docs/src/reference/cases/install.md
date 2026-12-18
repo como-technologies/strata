@@ -20,7 +20,7 @@ Each release has these files:
 This downloads one binary of a release, checks it, and installs it:
 
 ```bash
-v=v0.42.0; t=x86_64-unknown-linux-musl
+v=v0.43.0; t=x86_64-unknown-linux-musl
 url=https://github.com/como-technologies/strata/releases/download/$v
 curl -fsSL -O "$url/strata-$t" -O "$url/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS   # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
