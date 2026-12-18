@@ -1744,18 +1744,19 @@ fn the_jobs_and_their_commands_keep_each_command_and_each_link_of_the_table_of_t
     for link in [
         "(../use-cases/review.md)",
         "(./merge-gate.md)",
-        "(../commands/compare/repave.md)",
         "(../commands/compare/validate.md)",
         "(../use-cases/promote.md)",
-        "(../use-cases/stop-a-build.md)",
         "(./drift-issues.md)",
         "(../use-cases/fleet.md)",
         "(./upstream-issues.md)",
         "(../use-cases/find-a-pack.md)",
         "(../use-cases/retire.md)",
-        "(../use-cases/unknown-value.md)",
     ] {
         assert!(part.contains(link), "the table does not link {link}");
+    }
+    for page in [COMPARE_REPAVE_PAGE, STOP_A_BUILD_PAGE, UNKNOWN_VALUE_PAGE] {
+        let link = format!("(../{page})");
+        assert!(part.contains(&link), "the table does not link {link}");
     }
 }
 
@@ -1770,7 +1771,10 @@ fn the_everyday_loop_has_the_two_new_sections_and_the_quick_start_and_the_comman
         (&text, "\n## A day of work\n"),
         (&jobs, "\n## The jobs and their commands\n"),
     ] {
-        assert!(page.contains(heading), "the loop has no heading {heading:?}");
+        assert!(
+            page.contains(heading),
+            "the loop has no heading {heading:?}"
+        );
     }
     assert!(
         !text.contains("## Who runs what, and when"),
@@ -1805,14 +1809,17 @@ fn first_parts() -> Vec<String> {
     let summary = read(&docs().join(SUMMARY_PAGE));
     let (head, _) = summary
         .split_once(&format!("\n{FIRST_PARTS_END}\n"))
-        .unwrap_or_else(|| panic!("SUMMARY.md has no part {FIRST_PARTS_END:?}"));
+        .unwrap_or_else(|| panic!("{SUMMARY_PAGE} has no part {FIRST_PARTS_END:?}"));
     let pages: Vec<String> = head
         .split("](./")
         .skip(1)
         .filter_map(|rest| rest.split_once(')'))
         .map(|(page, _)| page.to_string())
         .collect();
-    assert!(pages.len() > 30, "the parse of SUMMARY.md broke: {pages:?}");
+    assert!(
+        pages.len() > 30,
+        "the parse of {SUMMARY_PAGE} broke: {pages:?}"
+    );
     pages
 }
 
@@ -2850,7 +2857,7 @@ fn the_row_of_packs_palette_latest_states_the_result_of_the_live_window_of_wave_
 /// the use case.
 #[test]
 fn the_behind_pages_link_the_version_that_palette_calls_the_latest_from_the_pre_release() {
-    let target = "internals/palette/packs.md#the-version-that-palette-calls-the-latest)";
+    let target = format!("{PALETTE_PACKS_PAGE}#the-version-that-palette-calls-the-latest)");
     for (page, up) in [(BEHIND_CASES_PAGE, "../../"), (BEHIND_USE_CASE_PAGE, "../")] {
         let anchor = "A pipeline can publish a pre-release";
         let link = format!("({up}{target}");
@@ -5536,7 +5543,10 @@ fn the_everyday_loop_shows_the_report_in_its_tables_its_seed_and_its_live_run() 
         row[3].contains("`report --link`") && row[3].contains("`STRATA_REPORT=1`"),
         "{row:?}"
     );
-    assert!(row[4].contains("(../use-cases/unknown-value.md)"), "{row:?}");
+    assert!(
+        row[4].contains(&format!("(../{UNKNOWN_VALUE_PAGE})")),
+        "{row:?}"
+    );
 
     let unknown = section(&text, "## A value that strata does not know");
     assert!(
@@ -8456,11 +8466,14 @@ fn the_page_names_the_renumber_as_open_while_same_release_does_not_take_it() {
     }
 }
 
+/// The heading of the text of a renumber on the page of `same-release` and on its more cases.
+const RENUMBER_HEADING: &str = "## A release under new version numbers";
+
 /// The text of a renumber: the use case, and its section in each page that says what a renumber
 /// is. Each one is a page and the heading of its text.
 const RENUMBER_TEXT: [(&str, &str); 4] = [
     (RENUMBER_PAGE, "# A release gets new version numbers"),
-    (SAME_RELEASE_PAGE, "## A release under new version numbers"),
+    (SAME_RELEASE_PAGE, RENUMBER_HEADING),
     (
         COMPARE_VERSIONS_PAGE,
         "## A version that only changes its numbers",
@@ -8471,10 +8484,7 @@ const RENUMBER_TEXT: [(&str, &str); 4] = [
 /// The text of a renumber that moved from the page of `same-release` to its more cases (#1157).
 /// Each one is a page and the heading of its text.
 const RENUMBER_MORE_TEXT: [(&str, &str); 2] = [
-    (
-        SAME_RELEASE_CASES_PAGE,
-        "## A release under new version numbers",
-    ),
+    (SAME_RELEASE_CASES_PAGE, RENUMBER_HEADING),
     (SAME_RELEASE_CASES_PAGE, "## The archives of the two builds"),
 ];
 
