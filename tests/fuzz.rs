@@ -396,19 +396,21 @@ fn a_diff_of_two_junk_records_answers() {
     }
 }
 
-/// The commands that the fuzz run of the binary gives junk: each command that clap names, but
-/// the commands of [`OTHER_BINARIES`].
+/// The commands that the fuzz run of the binary gives junk: each command that clap names, but a
+/// command of [`runs_another_binary`].
 fn fuzz_commands() -> Vec<String> {
     common::command_names()
         .into_iter()
-        .filter(|name| !OTHER_BINARIES.contains(&name.as_str()))
+        .filter(|name| !runs_another_binary(name))
         .collect()
 }
 
-/// The commands that run another binary, which has its own tests. `preflight` runs
+/// True for a command that runs another binary, which has its own tests. `preflight` runs
 /// `strata-preflight`: junk arguments must not start the checks of a cloud with the credentials
 /// of the machine. `tui` runs `strata-tui`, and junk arguments can open its UI.
-const OTHER_BINARIES: [&str; 2] = ["preflight", "tui"];
+fn runs_another_binary(name: &str) -> bool {
+    matches!(name, "preflight" | "tui")
+}
 
 /// One case of the fuzz run of the binary: `command` on `args`.
 ///
@@ -482,16 +484,16 @@ fn the_fuzz_run_gives_junk_to_each_command_that_clap_names() {
     // a parse that finds no command fails here, and not as a fuzz run with no command
     assert!(names.iter().any(|name| name == "compare"), "{names:?}");
     let commands = fuzz_commands();
-    for name in names
-        .iter()
-        .filter(|name| !OTHER_BINARIES.contains(&name.as_str()))
-    {
+    let (others, own): (Vec<&String>, Vec<&String>) =
+        names.iter().partition(|name| runs_another_binary(name));
+    for name in own {
         assert!(commands.contains(name), "the fuzz run omits {name}");
     }
-    for name in OTHER_BINARIES {
-        assert!(names.iter().any(|n| n == name), "clap names {name}");
+    // preflight and tui, which clap names, and which get no junk
+    assert_eq!(others.len(), 2, "{names:?}");
+    for name in others {
         assert!(
-            !commands.iter().any(|n| n == name),
+            !commands.contains(name),
             "the fuzz run gives {name} no junk"
         );
     }

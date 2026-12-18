@@ -11,13 +11,10 @@ use crate::tenant::Edit;
 /// arguments of the command of strata that prints it.
 const DOCUMENTS: &str = "strata tui --print :records --json";
 
-/// The project of the second record of 1.1.0.
-const PROD_PROJECT: &str = "prod";
-
 /// Build the tenant of the page, write its records, change the tenant, and print the screen.
 pub(super) fn run(r: &mut Runner) {
     r.chapter("tui", DEV_ENV);
-    r.tenant(|t| t.projects(&[(DEV_PROJECT, DEV), (PROD_PROJECT, PROD)]));
+    r.tenant(|t| t.projects(&[(DEV_PROJECT, DEV), ("prod", PROD)]));
     r.profile(DEV, A100, "1.0.0", "aws-stack@1.0.0", &[]);
     r.profile(DEV, A110, "1.1.0", "aws-stack@1.1.0", &[]);
     r.profile(DEV, A111, "1.1.1", "aws-stack@1.1.1", &[]);
@@ -28,8 +25,10 @@ pub(super) fn run(r: &mut Runner) {
             "strata snapshot aws-stack@{version} -o releases/{version}/dev.json -q"
         ));
     }
+    // the record of 1.1.0 in prod, with the variable of the project of the chapter
+    let project = DEV_ENV[0].0;
     r.prepare(&format!(
-        "PALETTE_PROJECT={PROD_PROJECT} strata snapshot aws-stack@1.1.0 -o releases/1.1.0/prod.json -q"
+        "{project}=prod strata snapshot aws-stack@1.1.0 -o releases/1.1.0/prod.json -q"
     ));
     // after the records: a bump that takes the uid of 1.0.0, a rename, and an edit in place
     r.tenant(|t| t.edit(DEV, A100, &[Edit::Version("1.0.1")]));

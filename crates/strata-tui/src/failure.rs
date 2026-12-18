@@ -105,14 +105,26 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::routes::{access_denied_message, error_body};
 
-    const DENIED: &str = r#"{"code":"AccessDenied","message":"audit.list operation is not permitted, required permissions 'audit.list' in the scope(s) project"}"#;
+    /// The answer of Palette to a read of the audit log with a key whose role does not give it.
+    fn denied() -> String {
+        error_body(
+            Denial::Route.as_str(),
+            &access_denied_message("audit.list", "project"),
+        )
+    }
+
+    /// The start of the words of [`denied`]: the status and the code of Palette.
+    fn denied_words() -> String {
+        format!("HTTP 403: {}: ", Denial::Route.as_str())
+    }
 
     #[test]
     fn a_refusal_of_a_permission_names_the_permission_and_the_code() {
-        let failure = Failure::of_reason(&format!("HTTP 403: {DENIED}"));
+        let failure = Failure::of_reason(&unread_reason(403, &denied()));
         assert!(
-            failure.words.starts_with("HTTP 403: AccessDenied: "),
+            failure.words.starts_with(&denied_words()),
             "{}",
             failure.words
         );
@@ -120,28 +132,30 @@ mod tests {
         assert_eq!(refusal.permission.as_deref(), Some("audit.list"));
         assert_eq!(
             refusal.words(),
-            "Palette refused 'audit.list' (HTTP 403 AccessDenied)"
+            format!(
+                "Palette refused 'audit.list' (HTTP 403 {})",
+                Denial::Route.as_str()
+            )
         );
     }
 
     #[test]
     fn a_401_refuses_the_key_and_a_500_with_no_denial_refuses_nothing() {
-        let key = Failure::of_reason("HTTP 401: {}")
+        let key = Failure::of_reason(&unread_reason(KEY_REFUSED, "{}"))
             .refusal
             .expect("a refusal");
         assert_eq!(key.words(), "Palette refused the key (HTTP 401)");
-        let fault = Failure::of_reason(r#"HTTP 500: {"code":"InternalError","message":"no"}"#);
+        let fault = Failure::of_reason(&unread_reason(500, &error_body("InternalError", "no")));
         assert_eq!(fault.refusal, None);
         assert_eq!(fault.words, "HTTP 500: InternalError: no");
     }
 
     #[test]
     fn an_error_document_of_a_row_gives_the_code_and_another_kind_gives_its_message() {
-        let api =
-            json!({"kind": "api", "message": "GET /v1/x failed", "status": 403, "body": DENIED});
+        let api = json!({"kind": API_KIND, "message": "GET /v1/x failed", "status": 403, "body": denied()});
         let failure = Failure::of_document(&api);
         assert!(
-            failure.words.starts_with("HTTP 403: AccessDenied"),
+            failure.words.starts_with(&denied_words()),
             "{}",
             failure.words
         );

@@ -25,9 +25,6 @@ use cli::snapshot::cmd_snapshot;
 use cli::tui::{cmd_tui, no_argument};
 use cli::verify::cmd_verify;
 
-/// The commands that run a binary beside strata with each argument, `--help` too.
-const PASS_THROUGH: [&str; 2] = ["preflight", "tui"];
-
 /// The command line. The help screen is the one a terminal expects: the description, the usage,
 /// the commands, the flags, and one line that says where to read more. The refs, the settings and
 /// the exit status are in the book, and in the help of each command.
@@ -57,11 +54,11 @@ fn command() -> clap::Command {
             "Use \"strata <command> --help\" for more information about a command.\nThe book: {BOOK_URL}"
         ));
     // `strata preflight --help` is the help of strata-preflight, and `strata tui --help` the help
-    // of strata-tui, so each goes through
+    // of strata-tui, so each goes through. Each such command turns off the help flag of clap.
     let names: Vec<String> = cmd
         .get_subcommands()
+        .filter(|s| !s.is_disable_help_flag_set())
         .map(|s| s.get_name().to_string())
-        .filter(|name| !PASS_THROUGH.contains(&name.as_str()))
         .collect();
     for name in names {
         cmd = cmd.mut_subcommand(name, |s| s.arg(help_flag()));

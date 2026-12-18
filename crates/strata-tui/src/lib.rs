@@ -28,4 +28,11 @@ pub mod records;
 pub mod screen;
 
 /// The name of the tool, in the header and in each message.
-pub const TOOL_NAME: &str = "strata-tui";
+pub const TOOL_NAME: &str = strata::TUI_BINARY;
+
+// The routes and the answers of Palette that the tests of strata use, in the file that they use.
+// The unit tests use some of them, so the others are dead code here.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../../tests/common/palette.rs"]
+mod routes;

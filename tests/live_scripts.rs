@@ -1437,7 +1437,7 @@ fn live_scripts_refuse_a_strata_preflight_or_strata_tui_binary_older_than_the_so
     let preflight = release.join("strata-preflight");
     executable(&strata, "#!/bin/sh\n");
     executable(&preflight, "#!/bin/sh\n");
-    let tui = release.join("strata-tui");
+    let tui = release.join(strata::TUI_BINARY);
     executable(&tui, "#!/bin/sh\n");
     let screen = tui_src.join("app.rs");
     std::fs::write(&screen, "// changed after the build of strata-tui\n").unwrap();

@@ -28,7 +28,7 @@ pub const KEYS: [(&str, &str); 10] = [
     ("r", "read the screen again from Palette"),
     ("j, Down", "go to the next row"),
     ("k, Up", "go to the row before"),
-    ("q, Ctrl-C", "quit"),
+    ("q, Ctrl-C", "end the UI"),
 ];
 
 /// What the header says about the key, from the reads of the session.

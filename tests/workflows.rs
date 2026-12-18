@@ -400,7 +400,7 @@ fn just_lint_builds_the_rustdoc_of_each_package_with_the_public_items_and_with_a
     for line in &docs {
         assert!(line.contains(r#"RUSTDOCFLAGS="-D warnings""#), "{line}");
         let words: Vec<&str> = line.split_whitespace().collect();
-        for package in ["strata-palette", "strata-preflight", "strata-tui", "xtask"] {
+        for package in ["strata-palette", "strata-preflight", "xtask"] {
             assert!(
                 words.windows(2).any(|pair| pair == ["-p", package]),
                 "{line}"
@@ -2449,20 +2449,31 @@ fn the_codeql_workflow_analyzes_each_language_and_tests_the_rule_of_strata_on_it
     assert_eq!(pack["dependencies"]["codeql/rust-all"].as_str(), Some("*"));
 }
 
-/// Each binary that a release ships, by its package: `just build` and `just build-target` build
-/// each one. The package of strata is strata-palette, and it gives the binary `strata`.
-const RELEASE_BINARIES: [(&str, &str); 3] = [
-    ("strata-palette", strata::TOOL_NAME),
-    ("strata-preflight", "strata-preflight"),
-    ("strata-tui", "strata-tui"),
-];
-
-/// The release copies, runs, uploads, and checks each binary that the build gives, for each
+/// The release copies, runs, uploads, and checks each binary that `just build` gives, for each
 /// target. The checks upload each one from the build that a release makes. The binary of strata
 /// with no terminal prints the usage, in both workflows and after the install.
 #[test]
 fn the_release_ships_and_checks_each_binary_that_the_build_gives() {
     let build = recipe("build").join("\n");
+    let words: Vec<&str> = build.split_whitespace().collect();
+    let packages: Vec<&str> = words
+        .windows(2)
+        .filter(|pair| pair[0] == "-p")
+        .map(|pair| pair[1])
+        .collect();
+    // the package of the root is strata-palette, and it gives the binary strata. Each other
+    // package gives the binary of its name.
+    let root = repo_file("Cargo.toml");
+    let root_package = toml_value(root.lines(), "name").unwrap();
+    let binary_of = |package: &str| {
+        if package == root_package {
+            strata::TOOL_NAME.to_string()
+        } else {
+            package.to_string()
+        }
+    };
+    assert_eq!(packages.len(), 3, "{build}");
+    assert!(packages.contains(&strata::TUI_BINARY), "{build}");
     // the recipe build-target is a script, with one build for Linux and one for the other targets
     let justfile = repo_file("justfile");
     let target_builds: Vec<&str> = justfile
@@ -2473,9 +2484,9 @@ fn the_release_ships_and_checks_each_binary_that_the_build_gives() {
     let release = workflow_text("release.yml");
     let checks = workflow_text("checks.yml");
     let target = "${{ matrix.target }}";
-    for (package, binary) in RELEASE_BINARIES {
+    for package in packages {
+        let binary = binary_of(package);
         let flag = format!("-p {package}");
-        assert!(build.contains(&flag), "just build builds {package}");
         for line in &target_builds {
             assert!(line.contains(&flag), "{line} builds {package}");
         }

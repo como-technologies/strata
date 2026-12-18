@@ -146,7 +146,7 @@ fn help() -> Paragraph<'static> {
             ])
         })
         .collect();
-    Paragraph::new(lines).block(Block::bordered().title(" keys: Esc or ? goes back "))
+    Paragraph::new(lines).block(Block::bordered().title(" keys "))
 }
 
 /// The status line: the line that `:` or `/` edits, the last message, or the hint of the keys.

@@ -37,7 +37,10 @@ mod tests {
 
     #[test]
     fn a_screen_is_named_with_or_without_its_colon_and_another_name_is_no_screen() {
-        assert_eq!(Screen::named("records"), Some(Screen::Records));
+        assert_eq!(
+            Screen::named(Screen::Records.as_str()),
+            Some(Screen::Records)
+        );
         assert_eq!(Screen::named(" :records "), Some(Screen::Records));
         assert_eq!(Screen::named(":profiles"), None);
         assert_eq!(Screen::named(""), None);

@@ -20,10 +20,10 @@ const USAGE: &str = "Usage: strata <COMMAND>";
 /// `strata-tui` beside it with that body.
 fn beside(tui: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
-    let strata = dir.path().join("strata");
+    let strata = dir.path().join(strata::TOOL_NAME);
     std::fs::copy(strata_command().get_program(), &strata).unwrap();
     if let Some(body) = tui {
-        executable(&dir.path().join("strata-tui"), body);
+        executable(&dir.path().join(strata::TUI_BINARY), body);
     }
     (dir, strata)
 }

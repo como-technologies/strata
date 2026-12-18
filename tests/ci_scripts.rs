@@ -2550,7 +2550,7 @@ fn install_strata_takes_the_binary_and_the_scripts_of_one_release_and_checks_the
     for name in [
         "strata",
         "strata-preflight",
-        "strata-tui",
+        strata::TUI_BINARY,
         "pr-comment.sh",
         "merge-gate.sh",
         "verify-report.sh",
@@ -2568,7 +2568,7 @@ fn install_strata_takes_the_binary_and_the_scripts_of_one_release_and_checks_the
         for name in [
             "strata",
             "strata-preflight",
-            "strata-tui",
+            strata::TUI_BINARY,
             "pr-comment.sh",
             "merge-gate.sh",
             "verify-report.sh",
@@ -2662,7 +2662,7 @@ fn install_strata_bin_only_installs_the_binary_and_nothing_beside_it() {
         "strata-preflight is installed beside it, so `strata preflight` runs"
     );
     assert!(
-        d.join("here").join("strata-tui").exists(),
+        d.join("here").join(strata::TUI_BINARY).exists(),
         "strata-tui is installed beside it, so `strata tui` runs"
     );
     for name in [
@@ -2751,9 +2751,9 @@ fn the_check_of_an_install_in_the_book_covers_the_three_binaries_that_ignore_mis
             .unwrap()
     };
     let (strata, preflight, tui) = (
-        dir.join("strata"),
+        dir.join(strata::TOOL_NAME),
         dir.join("strata-preflight"),
-        dir.join("strata-tui"),
+        dir.join(strata::TUI_BINARY),
     );
     let o = run_check();
     assert!(o.status.success(), "{}{}", text(&o.stdout), text(&o.stderr));
@@ -2822,9 +2822,9 @@ fn install_strata_installs_a_release_with_no_strata_tui_and_says_so() {
         ],
     );
     assert!(o.status.success(), "{}", text(&o.stderr));
-    assert!(d.join("here").join("strata").exists());
+    assert!(d.join("here").join(strata::TOOL_NAME).exists());
     assert!(d.join("here").join("strata-preflight").exists());
-    assert!(!d.join("here").join("strata-tui").exists());
+    assert!(!d.join("here").join(strata::TUI_BINARY).exists());
     assert!(
         text(&o.stderr).contains(
             "the release v9.9.9 has no strata-tui-x86_64-unknown-linux-musl; strata tui will not run from this install"

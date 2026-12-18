@@ -13,18 +13,43 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
+use strata::api::codes::Denial;
+use strata::error::unread_reason;
 use strata::ops::VERIFY_SUMMARY_SCHEMA;
 use strata::{TOOL_NAME, TOOL_VERSION};
+use strata_tui::TOOL_NAME as TUI_NAME;
 use strata_tui::app::{App, Header, KEYS, View};
 use strata_tui::draw::{self, lines_of};
 use strata_tui::failure::Failure;
 use strata_tui::read::{Document, Read, Settings};
+use strata_tui::records::{COLUMNS, Finding, READING};
+use strata_tui::screen::Screen;
+
+// The routes and the answers of Palette that the tests of strata use. These tests build a refusal
+// with them, so the others are dead code here.
+#[path = "../../../tests/common/palette.rs"]
+#[allow(dead_code)]
+mod routes;
+use routes::{access_denied_message, error_body};
 
 /// The answer of Palette to a read of the audit log with a key whose role does not give it.
-const DENIED: &str = r#"{"code":"AccessDenied","message":"audit.list operation is not permitted, required permissions 'audit.list' in the scope(s) project"}"#;
+fn denied() -> String {
+    error_body(
+        Denial::Route.as_str(),
+        &access_denied_message("audit.list", "project"),
+    )
+}
 
-/// The words of the refusal in [`DENIED`], as the row, the status line, and the header give them.
-const DENIED_CODE: &str = "HTTP 403: AccessDenied";
+/// The reason that strata keeps for the answer of [`denied`].
+fn denied_reason() -> String {
+    unread_reason(403, &denied())
+}
+
+/// The start of the words of the refusal of [`denied`], as the row, the status line, and the header
+/// give them: the status and the code of Palette.
+fn denied_code() -> String {
+    format!("HTTP 403: {}", Denial::Route.as_str())
+}
 
 /// A folder with the records `dev.json` and `prod.json`, and the settings of its glob.
 fn records() -> (tempfile::TempDir, Settings) {
@@ -91,9 +116,9 @@ fn summary(rows: Vec<Value>) -> Vec<Document> {
     }]
 }
 
-/// The error document of a read that Palette refused with [`DENIED`].
+/// The error document of a read that Palette refused with [`denied`].
 fn denied_document() -> Value {
-    json!({"kind": "api", "message": "GET /v1/audits failed", "method": "GET", "path": "/v1/audits", "status": 403, "body": DENIED})
+    json!({"kind": "api", "message": "GET /v1/audits failed", "method": "GET", "path": "/v1/audits", "status": 403, "body": denied()})
 }
 
 /// The text of the frame of `app`, on a terminal of 160 columns and 20 lines.
@@ -137,7 +162,7 @@ fn the_header_names_the_tenant_the_project_the_glob_and_what_the_reads_show_abou
     let first = drawn(&app);
     let head = first.lines().next().unwrap();
     for part in [
-        "strata-tui",
+        TUI_NAME,
         "tenant: acme.console.spectrocloud.com",
         "project: dev",
         &format!("records: {}", settings.records),
@@ -149,7 +174,7 @@ fn the_header_names_the_tenant_the_project_the_glob_and_what_the_reads_show_abou
     assert!(drawn(&app).contains("key: each read works"));
     app.answer(
         Read::Who("dev.json".to_string()),
-        Err(Failure::of_reason(&format!("HTTP 403: {DENIED}"))),
+        Err(Failure::of_reason(&denied_reason())),
     );
     assert!(
         drawn(&app).contains("key: Palette refused 'audit.list' (HTTP 403 AccessDenied)"),
@@ -168,7 +193,7 @@ fn each_row_of_the_glob_waits_for_its_read_and_then_shows_the_answer_of_verify()
             .lines()
             .find(|l| l.contains(&path(dir.path(), name)))
             .unwrap();
-        assert!(line.contains("reading"), "{line}");
+        assert!(line.contains(READING), "{line}");
     }
     let (dir, app) = answered();
     let text = drawn(&app);
@@ -178,7 +203,7 @@ fn each_row_of_the_glob_waits_for_its_read_and_then_shows_the_answer_of_verify()
         .find(|l| l.contains(&path(dir.path(), "dev.json")))
         .unwrap();
     assert!(
-        dev.contains("drifted") && dev.contains("published-changed"),
+        dev.contains("drifted") && dev.contains(Finding::PublishedChanged.as_str()),
         "{dev}"
     );
     let prod = text
@@ -186,7 +211,7 @@ fn each_row_of_the_glob_waits_for_its_read_and_then_shows_the_answer_of_verify()
         .find(|l| l.contains(&path(dir.path(), "prod.json")))
         .unwrap();
     assert!(
-        prod.contains("unchanged") && !prod.contains("reading"),
+        prod.contains("unchanged") && !prod.contains(READING),
         "{prod}"
     );
 }
@@ -203,7 +228,7 @@ fn colon_opens_a_screen_and_another_name_lists_the_screens() {
         "no screen 'profiles': the screens are :records"
     );
     press(&mut app, &[KeyCode::Enter, KeyCode::Char(':')]);
-    type_text(&mut app, "records");
+    type_text(&mut app, Screen::Records.as_str());
     press(&mut app, &[KeyCode::Enter]);
     assert_eq!(
         app.view(),
@@ -251,7 +276,7 @@ fn enter_opens_the_row_and_reads_its_detail_one_time_and_esc_goes_back() {
         assert!(text.contains(&heading), "{heading}:\n{text}");
     }
     assert!(
-        text.contains("reading"),
+        text.contains(READING),
         "each part waits for its read:\n{text}"
     );
     app.answer(Read::SameRelease(dev.clone()), Ok(Vec::new()));
@@ -309,7 +334,7 @@ fn r_reads_the_table_or_the_row_again() {
     let (dir, mut app) = answered();
     press(&mut app, &[KeyCode::Char('r')]);
     assert_eq!(app.take_wanted(), [Read::Records]);
-    assert!(drawn(&app).contains("reading"));
+    assert!(drawn(&app).contains(READING));
     press(&mut app, &[KeyCode::Enter]);
     app.take_wanted();
     press(&mut app, &[KeyCode::Char('r')]);
@@ -349,17 +374,20 @@ fn a_read_that_fails_shows_the_error_code_on_the_row_and_on_the_status_line_and_
         .lines()
         .find(|l| l.contains(&path(dir.path(), "dev.json")))
         .unwrap();
-    assert!(dev.contains(DENIED_CODE), "{dev}");
+    assert!(dev.contains(&denied_code()), "{dev}");
 
     // a read of the detail fails: the part and the status line give the code, and the row stays
     press(&mut app, &[KeyCode::Enter]);
     let who = Read::Who(path(dir.path(), "dev.json"));
-    app.answer(who, Err(Failure::of_reason(&format!("HTTP 403: {DENIED}"))));
+    app.answer(who, Err(Failure::of_reason(&denied_reason())));
     let text = drawn(&app);
     assert!(matches!(app.view(), View::Row(_)), "the screen stays");
-    assert!(text.lines().last().unwrap().contains(DENIED_CODE), "{text}");
     assert!(
-        text.lines().filter(|l| l.contains(DENIED_CODE)).count() >= 2,
+        text.lines().last().unwrap().contains(&denied_code()),
+        "{text}"
+    );
+    assert!(
+        text.lines().filter(|l| l.contains(&denied_code())).count() >= 2,
         "the part and the status line:\n{text}"
     );
 
@@ -388,7 +416,7 @@ fn the_print_of_a_screen_is_its_table_with_no_frame_and_no_column_of_marks() {
     let text = strata_tui::print::text(&app, strata_tui::screen::Screen::Records);
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 3, "{text}");
-    assert!(lines[0].starts_with("RECORD"), "{text}");
+    assert!(lines[0].starts_with(COLUMNS[0]), "{text}");
     assert!(
         lines[1].starts_with(&path(dir.path(), "dev.json")),
         "{text}"

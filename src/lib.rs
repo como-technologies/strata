@@ -112,6 +112,9 @@ pub use error::{Error, Result};
 pub const TOOL_NAME: &str = "strata";
 /// The crate version, recorded in every document.
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The binary of the terminal UI, which a release ships beside `strata`. `strata tui`, and
+/// `strata` with no argument on a terminal, run it.
+pub const TUI_BINARY: &str = "strata-tui";
 /// The address of the repository of strata, where the link of `strata report` opens a new issue.
 pub(crate) const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// The address of the book, with a slash at the end.
