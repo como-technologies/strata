@@ -164,7 +164,9 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 | `:packs NAME` | The versions of the pack `NAME`. |
 | `:packs NAME VERSION` | Where the version runs. |
 | `:packs NAME A B` | The diff of the versions `A` and `B`. |
-| Enter on a pack line of the detail of a record | The versions of the pack in its registry. `j` and `k` select the line. |
+| Enter on a pack line of the detail of a record | The versions of a pin of `strata behind RECORD`, in its registry. `j` and `k` select the line. |
+| Enter on a pack line of the detail of a profile version | The versions of a pack of the version, in its registry. `j` and `k` select the line. |
+| Enter on a pack line of the detail of a cluster | The versions of a pack that the update that waits changes, in the registry of the update. `j` and `k` select the line. |
 | Enter on a row of `:registries` | The packs of that registry. |
 
 ## The frame and the keys

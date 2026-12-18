@@ -7,8 +7,8 @@ use strata::ops::{
     BehindReport, Chain, ConsumersReport, Listing, PackConsumersReport, PackListing, VerifySummary,
 };
 
+use crate::consumers;
 use crate::failure::Failure;
-use crate::profiles;
 use crate::read::{Document, Read};
 
 /// The answer of one read, as the UI keeps it.
@@ -70,8 +70,8 @@ impl Typed {
     /// is a record of `verify`, or the audit log of `--who`. It is also a pin or a profile version
     /// of `behind`, or a project of `same-release`. It is also a kind, a cluster, or a profile
     /// version of `list`, or a consumer or a search of `consumers`. For a pack version, it is a
-    /// profile version or a consumer that `consumers` could not read. A document of `compare` or of
-    /// `packs` has no such row.
+    /// profile version that strata could not read. It is also a consumer or a search of the
+    /// `consumers` of each profile version. A document of `compare` or of `packs` has no such row.
     pub(super) fn failures(&self) -> Vec<Failure> {
         match self {
             Typed::Verify(summary) => summary
@@ -116,20 +116,14 @@ impl Typed {
                 )
                 .map(Failure::of_document)
                 .collect(),
-            Typed::Consumers(report) => profiles::failed_readings(report)
-                .into_iter()
-                .map(|(_, error)| Failure::of_document(error))
-                .collect(),
+            Typed::Consumers(report) => consumers::failures(report),
             Typed::PackConsumers(report) => report
                 .profiles
                 .iter()
                 .flat_map(|p| {
-                    let consumers = p.consumers.iter().flat_map(|c| &c.consumers);
-                    p.error
-                        .iter()
-                        .chain(consumers.filter_map(|c| c.error.as_ref()))
+                    let error = p.error.iter().map(Failure::of_document);
+                    error.chain(p.consumers.iter().flat_map(consumers::failures))
                 })
-                .map(Failure::of_document)
                 .collect(),
             Typed::Packs(_) | Typed::Diffs(_) => Vec::new(),
         }

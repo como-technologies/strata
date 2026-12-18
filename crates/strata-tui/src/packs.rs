@@ -14,6 +14,7 @@ use strata::reference::{Ref, version};
 use strata::render::count_of;
 use strata::text::{dash, name_or_uid};
 
+use crate::consumers;
 use crate::detail::{Line, Part, part_lines};
 use crate::failure::Failure;
 use crate::table::{REGISTRY_COLUMN, TableRow};
@@ -42,6 +43,18 @@ pub struct PackName {
     pub name: String,
     /// The registry, by name or by uid, for `--registry`. `None` reads each registry.
     pub registry: Option<String>,
+}
+
+impl PackName {
+    /// The pack `name` in its registry: `registry`, its name, or `registry_uid` when the key cannot
+    /// see its name. With neither, the pack is in each registry.
+    pub fn new(name: &str, registry: &str, registry_uid: &str) -> PackName {
+        let registry = name_or_uid(registry, registry_uid);
+        PackName {
+            name: name.to_string(),
+            registry: (!registry.is_empty()).then(|| registry.to_string()),
+        }
+    }
 }
 
 /// The headings of the columns of the packs that the scope names.
@@ -82,11 +95,7 @@ impl NamedPack {
 
     /// The pack that the row opens: its versions in its registry.
     pub fn pack_name(&self) -> PackName {
-        let registry = self.registry_in_ref();
-        PackName {
-            name: self.name.clone(),
-            registry: (!registry.is_empty()).then(|| registry.to_string()),
-        }
+        PackName::new(&self.name, &self.registry, &self.registry_uid)
     }
 
     /// The row of the table.
@@ -245,7 +254,8 @@ pub(crate) fn version_lines(reference: &str, runs: Part<'_, PackConsumersReport>
     lines
 }
 
-/// The line of one profile version that pins the pack version, and a line for each consumer.
+/// The line of one profile version that pins the pack version, and a line for each consumer. Then
+/// a line for each search of its consumers that failed.
 fn pinning_lines(p: &PinningProfile) -> Vec<Line> {
     if let Some(error) = &p.error {
         let words = Failure::of_document(error).words;
@@ -271,6 +281,8 @@ fn pinning_lines(p: &PinningProfile) -> Vec<Line> {
             None => Line::Text(line.trim_end().to_string()),
         });
     }
+    let searches = p.consumers.iter().flat_map(consumers::failed_search_texts);
+    lines.extend(searches.map(|text| Line::Failed(format!("  {text}"))));
     lines
 }
 

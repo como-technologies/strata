@@ -12,6 +12,7 @@ use strata::ops::{BehindReport, Chain, Pin, RecordStatus, VerifiedRecord, Verify
 
 use crate::detail::{Line, Part, READING, part_lines};
 use crate::failure::Failure;
+use crate::packs::PackName;
 use crate::table::TableRow;
 
 /// The kind of a change that `verify` finds for a record, as the findings of the observer name it.
@@ -158,13 +159,15 @@ impl Detail<'_> {
         lines
     }
 
-    /// The pin of each pack line of the detail, in the order of the lines. Enter opens the pin
-    /// that `j` and `k` select.
-    pub fn pins(&self) -> &[Pin] {
-        match self.behind {
-            Part::Got(report) => &report.pins,
-            _ => &[],
-        }
+    /// The pack of each pack line of the detail, in the order of the lines: each pin of the record.
+    /// Enter opens the pack that `j` and `k` select.
+    pub fn packs(&self) -> Vec<PackName> {
+        let Part::Got(report) = self.behind else {
+            return Vec::new();
+        };
+        let pins = report.pins.iter();
+        pins.map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
+            .collect()
     }
 
     /// The findings of `verify` for the row.

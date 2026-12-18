@@ -17,6 +17,8 @@
 //! - [`packs`]: the screen `:packs`: the packs that the scope names, the versions of one pack,
 //!   where each version runs, and the diff of two versions.
 //! - [`registries`]: the screen `:registries`, one row for each registry in the scope.
+//! - [`consumers`]: the readings of a document of `consumers` that failed, as each screen counts
+//!   them.
 //! - [`table`] and [`detail`]: the row of a table and the lines of a detail, as each screen gives
 //!   them.
 //! - [`draw`]: the frame and the views, with ratatui.
@@ -28,6 +30,7 @@
 pub mod app;
 pub mod clusters;
 pub mod console;
+pub mod consumers;
 pub mod detail;
 pub mod draw;
 pub mod failure;

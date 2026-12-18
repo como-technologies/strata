@@ -147,7 +147,7 @@ fn widths(headings: &[&str], rows: &[TableRow]) -> Vec<Constraint> {
 }
 
 /// The lines of the view of `app` that is no table, in the styles of the frame. In the detail of a
-/// record, the selected pack line is in reverse.
+/// row, the selected pack line is in reverse.
 fn styled(app: &App) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let reverse = Style::new().add_modifier(Modifier::REVERSED);

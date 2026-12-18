@@ -150,8 +150,23 @@ impl App {
         }
     }
 
+    /// The pack of each pack line of the detail of a row, in the order of the lines. Empty for a
+    /// view that is no detail of a row.
+    pub(super) fn detail_packs(&self) -> Vec<PackName> {
+        let View::Row(screen, key) = &self.view else {
+            return Vec::new();
+        };
+        let packs = match screen {
+            Screen::Records => self.record_detail(key).map(|d| d.packs()),
+            Screen::Profiles => self.profile_detail(key).map(|d| d.packs()),
+            Screen::Clusters => self.cluster_detail(key).map(|d| d.packs()),
+            Screen::Packs | Screen::Registries => None,
+        };
+        packs.unwrap_or_default()
+    }
+
     /// The detail of the row of the record `path`. `None` when the glob holds no such record.
-    pub(super) fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
+    fn record_detail(&self, path: &str) -> Option<records::Detail<'_>> {
         let row = self.records().into_iter().find(|r| r.path == path)?;
         Some(records::Detail {
             row,

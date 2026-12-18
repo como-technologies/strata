@@ -315,22 +315,17 @@ impl App {
         }
     }
 
-    /// Open the versions of the pack `name` on the screen `:packs`, in `registry` when it names
-    /// one, by name or by uid. A pack row of another screen opens its pack so.
-    pub fn open_pack(&mut self, name: &str, registry: Option<&str>) {
-        self.go_to(View::Packs(Place::Versions(PackName {
-            name: name.to_string(),
-            registry: registry.map(str::to_string),
-        })));
+    /// Open the versions of `pack` on the screen `:packs`. A pack line of the detail of a row
+    /// opens its pack so.
+    fn open_pack(&mut self, pack: PackName) {
+        self.go_to(View::Packs(Place::Versions(pack)));
     }
 
     /// Move the selection by `step` rows, inside the rows that the filter keeps. In the detail of
-    /// a record, move it over the pack lines.
+    /// a row, move it over the pack lines.
     fn go(&mut self, step: isize) {
         let count = match &self.view {
-            View::Row(Screen::Records, path) => {
-                self.record_detail(path).map_or(0, |d| d.pins().len())
-            }
+            View::Row(..) => self.detail_packs().len(),
             view if view.is_table() => self.rows().len(),
             _ => 0,
         };
@@ -348,16 +343,11 @@ impl App {
         self.rows().into_iter().nth(self.selected).map(|r| r.key)
     }
 
-    /// Open the selected row, or the selected pack line of the detail of a record.
+    /// Open the selected row, or the selected pack line of the detail of a row.
     fn open(&mut self) {
-        if let View::Row(Screen::Records, path) = &self.view {
-            let pin = self.record_detail(path).and_then(|d| {
-                let pin = d.pins().get(self.selected)?;
-                let registry = strata::text::name_or_uid(&pin.registry, &pin.registry_uid);
-                Some((pin.name.clone(), registry.to_string()))
-            });
-            if let Some((name, registry)) = pin {
-                self.open_pack(&name, Some(registry.as_str()).filter(|r| !r.is_empty()));
+        if let View::Row(..) = &self.view {
+            if let Some(pack) = self.detail_packs().into_iter().nth(self.selected) {
+                self.open_pack(pack);
             }
             return;
         }
@@ -492,8 +482,8 @@ impl App {
         &self.status
     }
 
-    /// The index of the selected row, in the rows that the filter keeps. In the detail of a
-    /// record, the index of the selected pack line.
+    /// The index of the selected row, in the rows that the filter keeps. In the detail of a row,
+    /// the index of the selected pack line.
     pub fn selected(&self) -> usize {
         self.selected
     }

@@ -6,14 +6,15 @@
 //! `consumers`. The rows and the detail come from the documents of the commands, as `--json`
 //! prints them. This module reads those documents, and holds no rule of strata.
 
-use serde_json::Value;
 use strata::closed_set::{ClosedSet, Open};
 use strata::ops::{
     BehindReport, Consumer, ConsumersReport, ListedPack, ListedProfile, Listing, ProfilePin,
 };
 
+use crate::consumers;
 use crate::detail::{Line, Part, part_lines};
 use crate::failure::Failure;
+use crate::packs::PackName;
 use crate::table::TableRow;
 
 /// The headings of the columns of the table.
@@ -101,6 +102,15 @@ impl Detail<'_> {
         lines.extend(part_lines(self.consumers, consumer_lines));
         lines
     }
+
+    /// The pack of each pack line of the detail, in the order of the lines. Enter opens the pack
+    /// that `j` and `k` select.
+    pub fn packs(&self) -> Vec<PackName> {
+        let packs = self.profile.packs.iter().flatten();
+        packs
+            .map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
+            .collect()
+    }
 }
 
 /// The version as `list` gives it, then each pack with its registry. A version that strata could
@@ -121,8 +131,9 @@ fn version_lines(profile: &ListedProfile) -> Vec<Line> {
     lines
 }
 
-/// One pack: its layer, its name, its version with the tag that the profile pins, and its
-/// registry. A registry that the key cannot see has no name, so the line gives its uid.
+/// The pack line of one pack, which Enter opens on the screen `:packs`. It gives the layer, the
+/// name, the version with the tag that the profile pins, and the registry. A registry that the key
+/// cannot see has no name, so the line gives its uid.
 fn pack_line(pack: &ListedPack) -> Line {
     let mut text = format!("{}  {} {}", pack.layer, pack.name, pack.version);
     if !pack.tag.is_empty() && pack.tag != pack.version {
@@ -133,7 +144,7 @@ fn pack_line(pack: &ListedPack) -> Line {
         ("", uid) => format!("registry uid {uid}"),
         (name, _) => format!("registry {name}"),
     };
-    Line::Text(format!("{text}  {registry}"))
+    Line::Pack(format!("{text}  {registry}"))
 }
 
 /// The newer versions of the version `uid`, from each profile version of `report` with that uid.
@@ -194,9 +205,11 @@ fn consumer_lines(report: &ConsumersReport) -> Vec<Line> {
         };
         lines.push(Line::Text(none.to_string()));
     }
-    lines.extend(failed_searches(report).into_iter().map(|(what, error)| {
-        Line::Failed(format!("{what}: {}", Failure::of_document(error).words))
-    }));
+    lines.extend(
+        consumers::failed_search_texts(report)
+            .into_iter()
+            .map(Line::Failed),
+    );
     lines
 }
 
@@ -224,43 +237,6 @@ fn consumer_line(consumer: &Consumer) -> Line {
         Some(error) => Line::Failed(format!("{text}: {}", Failure::of_document(error).words)),
         None => Line::Text(text),
     }
-}
-
-/// The error document of each reading of `report` that failed, with what the reading reads. The
-/// consumers that strata could not read come first, then the searches, in the order of the document.
-pub fn failed_readings(report: &ConsumersReport) -> Vec<(String, &Value)> {
-    let consumers = report.consumers.iter().filter_map(|c| {
-        let error = c.error.as_ref()?;
-        Some((format!("{} {}", c.kind.noun(), c.uid), error))
-    });
-    consumers.chain(failed_searches(report)).collect()
-}
-
-/// The error document of each search of `report` that failed, with what the search reads, in the
-/// order of the document. A consumer that strata could not read has its error on its own line.
-fn failed_searches(report: &ConsumersReport) -> Vec<(String, &Value)> {
-    let clusters = &report.clusters_read;
-    let projects = report.projects_read.as_ref();
-    let searches = [
-        ("the cluster search", clusters.error.as_ref()),
-        ("the cluster groups", clusters.groups_error.as_ref()),
-        ("the edge hosts", report.edge_hosts_read.error.as_ref()),
-        (
-            "the search of the tenant",
-            projects.and_then(|p| p.tenant_error.as_ref()),
-        ),
-        (
-            "the project listing",
-            projects.and_then(|p| p.error.as_ref()),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(what, error)| Some((what.to_string(), error?)));
-    let unread = projects.into_iter().flat_map(|p| &p.unread).map(|u| {
-        let name = if u.name.is_empty() { &u.uid } else { &u.name };
-        (format!("project {name}"), &u.error)
-    });
-    searches.chain(unread).collect()
 }
 
 #[cfg(test)]
@@ -428,11 +404,11 @@ mod tests {
                 "!the edge hosts: HTTP 403: AccessDenied: no",
             ]
         );
-        let failed: Vec<String> = failed_readings(&report)
+        let failed: Vec<String> = consumers::failures(&report)
             .into_iter()
-            .map(|(what, _)| what)
+            .map(|f| f.words)
             .collect();
-        assert_eq!(failed, ["cluster search-uid", "the edge hosts"]);
+        assert_eq!(failed, ["HTTP 403: AccessDenied: no"; 2]);
     }
 
     #[test]

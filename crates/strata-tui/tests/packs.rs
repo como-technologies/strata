@@ -9,15 +9,31 @@
 
 use crossterm::event::KeyCode;
 use serde_json::{Value, json};
-use strata::ops::{BEHIND_SCHEMA, LIST_SCHEMA, PACKS_SCHEMA};
+use strata::api::RawProfile;
+use strata::api::codes::Denial;
+use strata::diff::Full;
+use strata::ops::{
+    BEHIND_SCHEMA, CONSUMERS_SCHEMA, LIST_SCHEMA, PACK_CONSUMERS_SCHEMA, PACKS_SCHEMA,
+    PackConsumersReport,
+};
 use strata::reference::Ref;
-use strata_tui::app::{App, Header, MARK_TWO, View};
+use strata::render::{JsonRenderer, Renderer};
+use strata::snapshot::Snapshot;
+use strata_tui::app::{App, Header, KeyState, MARK_TWO, View};
+use strata_tui::detail::Line;
 use strata_tui::packs::{PackName, Place};
 use strata_tui::read::{Document, Read, Settings};
 use strata_tui::screen::Screen;
 
 mod common;
 use common::{press, strata_document};
+
+// The routes and the answers of Palette that the tests of strata use. These tests build a pack and
+// a refusal with them, so the others are dead code here.
+#[path = "../../../tests/common/palette.rs"]
+#[allow(dead_code)]
+mod routes;
+use routes::{EACH_SCOPE, PUBLIC_REGISTRY, PackFixture, access_denied_message, error_body};
 
 /// The registry of the packs of the tests, by name and by uid.
 const REGISTRY: (&str, &str) = ("Public Repo", "5eecc89d0b150045ae661cef");
@@ -122,6 +138,186 @@ fn enter_on_a_pack_line_of_a_record_opens_the_versions_of_the_pack_and_esc_goes_
         app.view(),
         &View::Row(Screen::Records, dev),
         "Esc goes back to the record"
+    );
+}
+
+/// The uid of the profile version of the tests of `:profiles` and of `:packs NAME VERSION`.
+const UID: &str = "64e0000000000000000000e7";
+
+/// The read of `packs NAME` in `registry`.
+fn packs_read(name: &str, registry: &str) -> Read {
+    Read::Packs {
+        name: name.to_string(),
+        registry: Some(registry.to_string()),
+    }
+}
+
+#[test]
+fn enter_on_a_pack_line_of_a_profile_version_opens_the_versions_of_the_pack_and_esc_goes_back() {
+    let (_dir, settings) = records();
+    let mut app = app(&settings, View::of(Screen::Profiles));
+    // the key cannot see the registry of kubernetes, so the line names it by its uid
+    let profile = json!({
+        "ref": "aws-stack@1.1.0", "name": "aws-stack", "version": "1.1.0", "uid": UID,
+        "cloudType": "aws", "scope": "project", "type": "cluster", "consumers": 1,
+        "published": true,
+        "packs": [
+            {"layer": "os", "name": "ubuntu-aws", "tag": "24.04", "version": "24.04",
+             "registryUid": REGISTRY.1, "registry": REGISTRY.0},
+            {"layer": "k8s", "name": "kubernetes", "tag": "1.36.2", "version": "1.36.2",
+             "registryUid": OTHER.1},
+        ],
+    });
+    let listing = json!({"projectUid": "p1", "projectName": "dev", "profiles": [profile]});
+    app.answer(Read::Profiles, Ok(strata_document(LIST_SCHEMA, listing)));
+    press(&mut app, &[KeyCode::Enter]);
+    let row = View::Row(Screen::Profiles, UID.to_string());
+    assert_eq!(app.view(), &row);
+    app.take_wanted();
+    press(&mut app, &[KeyCode::Char('j'), KeyCode::Enter]);
+    let pack = PackName::new("kubernetes", "", OTHER.1);
+    assert_eq!(app.view(), &View::Packs(Place::Versions(pack)));
+    assert_eq!(app.take_wanted(), [packs_read("kubernetes", OTHER.1)]);
+    press(&mut app, &[KeyCode::Esc]);
+    assert_eq!(app.view(), &row, "Esc goes back to the profile version");
+}
+
+/// A record of aws-stack@1.1.1 with the pack `kubernetes` of [`PUBLIC_REGISTRY`] at `version`.
+fn runs_kubernetes(version: &str) -> Snapshot {
+    let uid = format!("pk-kubernetes-{version}");
+    let pack = PackFixture::public("kubernetes", "k8s", version, &uid, "", "values\n");
+    let raw = RawProfile {
+        profile: json!({
+            "metadata": {"uid": "64e0000000000000000000c3", "name": "aws-stack"},
+            "spec": {"version": "1.1.1", "published": {"packs": [pack.pack_ref(&[])]}},
+        }),
+        manifests: json!({"items": []}),
+        variables: json!({"variables": []}),
+        variables_unavailable: false,
+        project_uid: None,
+        fetched_at: None,
+        manifest_entities: None,
+        resolved_values: None,
+    };
+    Snapshot::from_raw(&raw, "aws-stack@1.1.1", "2026-09-17T09:30:00Z").unwrap()
+}
+
+#[test]
+fn enter_on_a_pack_that_the_update_of_a_cluster_changes_opens_the_versions_of_the_pack() {
+    let (_dir, settings) = records();
+    let mut app = app(&settings, View::of(Screen::Clusters));
+    let payments = json!({
+        "ref": "cluster:64f1000000000000000000e1", "name": "payments",
+        "uid": "64f1000000000000000000e1", "state": "Running", "cloudType": "aws",
+        "projectUid": "p1", "projectName": "dev", "updatesPending": true,
+        "profiles": [{"uid": "64e0000000000000000000c3", "name": "aws-stack", "version": "1.1.1",
+            "type": "cluster"}],
+    });
+    let listing = json!({"projectUid": "p1", "projectName": "dev", "clusters": [payments]});
+    app.answer(Read::Clusters, Ok(strata_document(LIST_SCHEMA, listing)));
+    press(&mut app, &[KeyCode::Enter]);
+    let row = View::Row(Screen::Clusters, "cluster:payments".to_string());
+    assert_eq!(app.view(), &row);
+    app.take_wanted();
+    // the update moves kubernetes from 1.36.1 to 1.36.2
+    let (cluster, update) = (runs_kubernetes("1.36.1"), runs_kubernetes("1.36.2"));
+    let diff = strata::ops::compare(&cluster, &update, "2026-09-17T09:30:00Z");
+    let compare = JsonRenderer { compact: false }
+        .render(&diff, &cluster, &update, Full::Off)
+        .unwrap();
+    let pending = Read::Compare(
+        "cluster:payments".to_string(),
+        "cluster:payments@pending".to_string(),
+    );
+    let document = Document {
+        args: Vec::new(),
+        document: serde_json::from_str(&compare).unwrap(),
+    };
+    app.answer(pending, Ok(vec![document]));
+    let packs: Vec<Line> = app
+        .lines()
+        .into_iter()
+        .filter(|l| matches!(l, Line::Pack(_)))
+        .collect();
+    assert!(
+        matches!(packs.as_slice(), [Line::Pack(text)] if text.starts_with("k8s/kubernetes  changed")),
+        "{packs:?}"
+    );
+    press(&mut app, &[KeyCode::Enter]);
+    let pack = PackName::new("kubernetes", "", PUBLIC_REGISTRY);
+    assert_eq!(app.view(), &View::Packs(Place::Versions(pack)));
+    assert_eq!(
+        app.take_wanted(),
+        [packs_read("kubernetes", PUBLIC_REGISTRY)]
+    );
+    press(&mut app, &[KeyCode::Esc]);
+    assert_eq!(app.view(), &row, "Esc goes back to the cluster");
+}
+
+#[test]
+fn a_failed_search_of_a_profile_version_that_pins_the_version_is_a_read_that_failed() {
+    let (_dir, settings) = records();
+    let reference = Ref::pack(None, "kubernetes", "1.36.2").to_string();
+    let read = Read::PackConsumers(reference.clone());
+    let mut app = app(&settings, View::Packs(Place::Version(reference.clone())));
+    assert_eq!(app.take_wanted(), std::slice::from_ref(&read));
+    // Palette refuses the cluster search, so strata finds no consumer of the profile version
+    let denied = json!({
+        "kind": "api", "message": "POST failed", "status": 403,
+        "body": error_body(Denial::Route.as_str(), &access_denied_message("cluster.list", EACH_SCOPE)),
+    });
+    let consumers = strata_document(
+        CONSUMERS_SCHEMA,
+        json!({
+            "profile": {"uid": UID, "name": "aws-stack", "version": "1.1.0"},
+            "count": 0,
+            "consumers": [],
+            "clustersRead": {"read": 0, "unread": 0, "error": denied},
+        }),
+    );
+    let runs = strata_document(
+        PACK_CONSUMERS_SCHEMA,
+        json!({
+            "pack": {"name": "kubernetes", "version": "1.36.2"},
+            "count": 0,
+            "profiles": [{
+                "ref": "aws-stack@1.1.0", "uid": UID, "name": "aws-stack", "version": "1.1.0",
+                "layer": "k8s", "registry": REGISTRY.0, "registryUid": REGISTRY.1,
+                "consumers": consumers[0].document,
+            }],
+        }),
+    );
+    // strata consumers pack: exits 2 for this document
+    let report: PackConsumersReport = serde_json::from_value(runs[0].document.clone()).unwrap();
+    assert_eq!(report.exit_code(), 2);
+    app.answer(read, Ok(runs));
+    // --print exits 2 when a read failed, and writes the line of each one to standard error
+    let failed = format!(
+        "consumers of {reference}: HTTP 403: {}",
+        Denial::Route.as_str()
+    );
+    let failures = app.failures();
+    assert!(
+        matches!(failures.as_slice(), [line] if line.starts_with(&failed)),
+        "{failures:?}"
+    );
+    assert!(
+        app.status_line().starts_with(&failed),
+        "{}",
+        app.status_line()
+    );
+    assert!(
+        matches!(app.key_state(), KeyState::Refused(words) if words.contains("cluster.list")),
+        "{:?}",
+        app.key_state()
+    );
+    let search = format!("  the cluster search: HTTP 403: {}", Denial::Route.as_str());
+    assert!(
+        app.lines()
+            .iter()
+            .any(|l| matches!(l, Line::Failed(text) if text.starts_with(&search))),
+        "{:?}",
+        app.lines()
     );
 }
 
