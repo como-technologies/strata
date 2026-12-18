@@ -24,9 +24,9 @@ Sixteen sections list the changes that need action. The newest are
 [Release 0.38.0](#release-0380-changes-that-need-action),
 [Release 0.37.0](#release-0370-changes-that-need-action),
 [Release 0.36.0](#release-0360-changes-that-need-action),
-[Release 0.35.0](#release-0350-changes-that-need-action),
-[Release 0.34.0](#release-0340-changes-that-need-action), and
-[Release 0.33.0](#release-0330-changes-that-need-action). The older are
+[Release 0.35.0](#release-0350-changes-that-need-action), and
+[Release 0.34.0](#release-0340-changes-that-need-action). The older are
+[Release 0.33.0](#release-0330-changes-that-need-action),
 [Release 0.28.0](#release-0280-changes-that-need-action),
 [Release 0.27.0](#release-0270-changes-that-need-action),
 [Release 0.26.0](#release-0260-changes-that-need-action),
@@ -1263,9 +1263,9 @@ field, a value, an input, or an option is in the sections above.
 ### For a user of the command line or of a document
 
 - **The header of `strata tui` has a second line, with the roles of the key.**
-  At its start, the UI sends three more requests with no project, such as
-  `GET /v1/users/info`. See
-  [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
+  - At its start, the UI sends three more requests with no project, such as
+    `GET /v1/users/info`. See
+    [The roles of the key](../internals/palette/clusters.md#the-roles-of-the-key).
   - A key whose roles give no `user.get` in the tenant gets HTTP 403 for its
     roles in a project. The header shows the refusal, and each screen still
     works.
