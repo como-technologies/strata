@@ -2,8 +2,8 @@
 //! `list`, and the detail of a row.
 //!
 //! The detail of a row gives its packs, with the registry of each pack, from the same `list`. It
-//! gives its newer versions from `behind` on the records of the glob, and what uses it from
-//! `consumers`. The rows and the detail come from the documents of the commands, as `--json`
+//! gives its newer versions from `behind --no-impact` on the records of the glob, and what uses it
+//! from `consumers`. The key `a` asks `behind` for the impact of each move. The rows and the detail come from the documents of the commands, as `--json`
 //! prints them. This module reads those documents, and holds no rule of strata.
 
 use strata::closed_set::{ClosedSet, Open};
@@ -12,7 +12,7 @@ use strata::ops::{
 };
 
 use crate::consumers;
-use crate::detail::{Line, Part, part_lines};
+use crate::detail::{Line, Part, no_record, not_asked, part_lines};
 use crate::failure::Failure;
 use crate::packs::PackName;
 use crate::table::TableRow;
@@ -22,6 +22,18 @@ pub const COLUMNS: [&str; 5] = ["PROFILE", "SCOPE", "TYPE", "CONSUMERS", "NOTE"]
 
 /// The note of a version that nobody published, as `list` marks it.
 const DRAFT: &str = "draft";
+
+/// The question that the key `a` asks Palette about a profile version, as `behind` asks it.
+pub const IMPACT_QUESTION: &str = "what is the impact of the move to the newest version?";
+
+/// The line of a version that no record of the glob holds.
+const NOT_HELD: &str = "no record of the glob holds this version";
+
+/// The command that asks Palette [`IMPACT_QUESTION`] for each version that the records of `glob`
+/// hold.
+pub fn impact_command(glob: &str) -> String {
+    format!("strata behind '{glob}'")
+}
 
 /// The row of the table of `profile`, with its uid as its key. The note gives the error of a
 /// version that strata could not read, or `draft`.
@@ -66,8 +78,10 @@ pub struct Detail<'a> {
     pub glob: &'a str,
     /// True when the glob holds a record file. With no file, the row asks for no `behind`.
     pub records: bool,
-    /// `behind GLOB`.
+    /// `behind GLOB --no-impact`.
     pub behind: Part<'a, BehindReport>,
+    /// `behind GLOB`, with the impact of each move, after `a`.
+    pub impact: Part<'a, BehindReport>,
     /// `consumers UID`.
     pub consumers: Part<'a, ConsumersReport>,
 }
@@ -82,18 +96,23 @@ impl Detail<'_> {
         ))];
         lines.extend(version_lines(profile));
         lines.push(Line::Heading(format!(
-            "newer versions: strata behind '{}'",
+            "newer versions: strata behind '{}' --no-impact",
             self.glob
         )));
         if self.records {
             lines.extend(part_lines(self.behind, |report| {
                 newer_lines(report, &profile.uid)
             }));
-        } else {
-            lines.push(Line::Text(format!(
-                "the glob holds no record: strata snapshot {} -o FILE writes one",
-                profile.reference
+            lines.push(Line::Heading(format!(
+                "{IMPACT_QUESTION} a asks Palette: {}",
+                impact_command(self.glob)
             )));
+            lines.extend(match self.impact {
+                Part::NotRead => vec![not_asked('a')],
+                part => part_lines(part, |report| impact_lines(report, &profile.uid)),
+            });
+        } else {
+            lines.push(no_record(&profile.reference));
         }
         lines.push(Line::Heading(format!(
             "consumers: strata consumers {}",
@@ -151,15 +170,32 @@ fn pack_line(pack: &ListedPack) -> Line {
 fn newer_lines(report: &BehindReport, uid: &str) -> Vec<Line> {
     let held: Vec<&ProfilePin> = report.profiles.iter().filter(|p| p.uid == uid).collect();
     if held.is_empty() {
-        return vec![Line::Text(
-            "no record of the glob holds this version".to_string(),
-        )];
+        return vec![Line::Text(NOT_HELD.to_string())];
     }
     held.into_iter().flat_map(held_lines).collect()
 }
 
-/// The lines of one profile version of `behind`: its newer versions and the move to the newest,
-/// or why strata could not check it. Then the records that hold it.
+/// The impact of the move of the version `uid` to its newest version, from `report`. It is the bump
+/// that `behind` compares, or why strata could not check the version.
+fn impact_lines(report: &BehindReport, uid: &str) -> Vec<Line> {
+    let held: Vec<&ProfilePin> = report.profiles.iter().filter(|p| p.uid == uid).collect();
+    if held.is_empty() {
+        return vec![Line::Text(NOT_HELD.to_string())];
+    }
+    let line = |held: &ProfilePin| match (&held.error, &held.bump) {
+        (Some(error), _) => Line::Failed(Failure::of_document(error).words),
+        (None, Some(bump)) => Line::Text(format!(
+            "bump to {}: impact {}",
+            bump.to,
+            bump.impact.as_str()
+        )),
+        (None, None) => Line::Text("no move that strata compared".to_string()),
+    };
+    held.into_iter().map(line).collect()
+}
+
+/// The lines of one profile version of `behind`: its newer versions, or why strata could not check
+/// it. Then the records that hold it.
 fn held_lines(held: &ProfilePin) -> Vec<Line> {
     let mut lines = Vec::new();
     if let Some(error) = &held.error {
@@ -175,13 +211,6 @@ fn held_lines(held: &ProfilePin) -> Vec<Line> {
             held.version,
             newer.join(", ")
         )));
-        if let Some(bump) = &held.bump {
-            lines.push(Line::Text(format!(
-                "bump to {}: impact {}",
-                bump.to,
-                bump.impact.as_str()
-            )));
-        }
     } else {
         lines.push(Line::Text("no newer version".to_string()));
     }
@@ -316,6 +345,7 @@ mod tests {
             glob: "releases/*.json",
             records: false,
             behind: Part::NotRead,
+            impact: Part::NotRead,
             consumers: Part::NotRead,
         };
         let lines = texts(&detail.lines());
@@ -332,8 +362,8 @@ mod tests {
     }
 
     #[test]
-    fn the_newer_versions_are_those_of_the_version_of_the_row_in_behind_and_another_version_has_none()
-     {
+    fn the_newer_versions_and_the_impact_are_those_of_the_version_of_the_row_and_another_has_none()
+    {
         let held = |uid: &str, newer: serde_json::Value| {
             json!({
                 "name": "aws-stack", "version": "1.0.0", "uid": uid,
@@ -358,14 +388,20 @@ mod tests {
             texts(&newer_lines(&report, UID)),
             [
                 "1.0.0 -> 1.1.1, 1.1.0",
-                "bump to 1.1.1: impact repave",
                 "held by releases/dev.json  aws-stack@1.0.0",
             ]
         );
+        // the impact comes from `behind` with the impact, which `a` asks
         assert_eq!(
-            texts(&newer_lines(&report, "64e0000000000000000000aa")),
-            ["no record of the glob holds this version"]
+            texts(&impact_lines(&report, UID)),
+            ["bump to 1.1.1: impact repave"]
         );
+        for lines in [newer_lines, impact_lines] {
+            assert_eq!(
+                texts(&lines(&report, "64e0000000000000000000aa")),
+                [NOT_HELD]
+            );
+        }
     }
 
     #[test]
@@ -412,7 +448,8 @@ mod tests {
     }
 
     #[test]
-    fn no_consumer_says_whether_each_reading_worked() {
+    fn no_consumer_says_whether_each_reading_worked_and_names_the_clusters_that_strata_could_not_read()
+     {
         let report = |fields: serde_json::Value| -> ConsumersReport {
             let mut all = json!({
                 "profile": {"uid": UID, "name": "aws-stack", "version": "1.1.0"},
@@ -431,7 +468,10 @@ mod tests {
         let failed = report(json!({"clustersRead": {"read": 0, "unread": 1}}));
         assert_eq!(
             texts(&consumer_lines(&failed)),
-            ["no consumer found, and a reading failed"]
+            [
+                "no consumer found, and a reading failed",
+                "!strata could not read 1 cluster"
+            ]
         );
     }
 

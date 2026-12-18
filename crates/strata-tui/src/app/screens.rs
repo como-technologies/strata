@@ -3,8 +3,9 @@
 
 use strata::ops::Listing;
 
-use super::held::{diff_of, listing_of, packs_of, runs_of};
+use super::held::{behind_of, diff_of, listing_of, packs_of, runs_of};
 use super::{App, Got, Typed, View, detail_reads};
+use crate::clusters::Cluster;
 use crate::detail::{Line, Part};
 use crate::packs::{self, PackName, Place};
 use crate::read::Read;
@@ -13,24 +14,33 @@ use crate::table::{Table, TableRow};
 use crate::{clusters, profiles, records, registries};
 
 impl App {
-    /// The reads of `view`: the reads that its table or its detail draws. A profile version reads
-    /// `behind` only when the glob holds a record file. A key that names no row of `:clusters` has
+    /// The reads of `view`: the reads that its table or its detail draws. A session with no record
+    /// makes no read of the glob: see [`App::readable`]. A key that names no row of `:clusters` has
     /// no read.
     pub(super) fn reads_of(&self, view: &View) -> Vec<Read> {
+        let mut reads = self.drawn_reads(view);
+        reads.retain(|read| self.readable(read));
+        reads
+    }
+
+    /// False for a read of the glob in a session whose glob holds no record file: see
+    /// [`Read::of_glob`]. Such a read can only fail, so no screen asks for it.
+    pub(super) fn readable(&self, read: &Read) -> bool {
+        !read.of_glob() || !self.paths.is_empty()
+    }
+
+    /// Each read that the table or the detail of `view` draws.
+    fn drawn_reads(&self, view: &View) -> Vec<Read> {
         match view {
             View::Table(Screen::Records) => vec![Read::Records],
             View::Table(Screen::Profiles) => vec![Read::Profiles],
             View::Table(Screen::Clusters) => vec![Read::Clusters],
             View::Table(Screen::Registries) => vec![Read::Registries],
-            View::Table(Screen::Packs) => self.reads_of(&View::of(Screen::Packs)),
+            View::Table(Screen::Packs) => self.drawn_reads(&View::of(Screen::Packs)),
             View::Row(Screen::Records, path) => detail_reads(path).to_vec(),
-            View::Row(Screen::Profiles, uid) if self.paths.is_empty() => {
-                vec![Read::Consumers(uid.clone())]
-            }
             View::Row(Screen::Profiles, uid) => vec![Read::BehindAll, Read::Consumers(uid.clone())],
-            View::Row(Screen::Clusters, key) => clusters::rows(self.listing(&Read::Clusters))
-                .into_iter()
-                .find(|row| row.key() == *key)
+            View::Row(Screen::Clusters, key) => self
+                .cluster_row(key)
                 .map(|row| row.reads())
                 .unwrap_or_default(),
             View::Row(..) => Vec::new(),
@@ -98,10 +108,7 @@ impl App {
     /// The packs that the records and the profile versions name, in the registry of the uid
     /// `registry` when it names one.
     pub(super) fn named_packs(&self, registry: Option<&str>) -> Vec<packs::NamedPack> {
-        let behind = self.typed_of(&Read::BehindAll, |g| match &g.typed {
-            Typed::Behind(b) => Some(b.as_ref()),
-            _ => None,
-        });
+        let behind = self.typed_of(&Read::BehindAll, behind_of);
         packs::named_packs(behind, self.listing(&Read::Profiles), registry)
     }
 
@@ -174,10 +181,7 @@ impl App {
                 Typed::Verify(s) => Some(s.as_ref()),
                 _ => None,
             }),
-            behind: self.part(&Read::Behind(path.to_string()), |g| match &g.typed {
-                Typed::Behind(b) => Some(b.as_ref()),
-                _ => None,
-            }),
+            behind: self.part(&Read::Behind(path.to_string()), behind_of),
             same: self.part(&Read::SameRelease(path.to_string()), |g| match &g.typed {
                 Typed::Chains(c) => Some(c.as_slice()),
                 _ => None,
@@ -193,10 +197,8 @@ impl App {
             profile,
             glob: &self.header.records,
             records: !self.paths.is_empty(),
-            behind: self.part(&Read::BehindAll, |g| match &g.typed {
-                Typed::Behind(b) => Some(b.as_ref()),
-                _ => None,
-            }),
+            behind: self.part(&Read::BehindAll, behind_of),
+            impact: self.part(&Read::Impact, behind_of),
             consumers: self.part(&Read::Consumers(uid.to_string()), |g| match &g.typed {
                 Typed::Consumers(c) => Some(c.as_ref()),
                 _ => None,
@@ -204,19 +206,37 @@ impl App {
         })
     }
 
+    /// The row `key` of `:clusters`. `None` when the listing holds no such row.
+    fn cluster_row(&self, key: &str) -> Option<clusters::Row<'_>> {
+        clusters::rows(self.listing(&Read::Clusters))
+            .into_iter()
+            .find(|row| row.key() == key)
+    }
+
+    /// The cluster of `view`, the detail of a cluster of `:clusters`. `None` for another view,
+    /// such as the detail of a saved tag filter.
+    pub(super) fn detail_cluster(&self, view: &View) -> Option<Cluster> {
+        let View::Row(Screen::Clusters, key) = view else {
+            return None;
+        };
+        match self.cluster_row(key)? {
+            clusters::Row::Cluster { cluster, .. } => Some(cluster),
+            clusters::Row::Set(_) => None,
+        }
+    }
+
     /// The detail of the row `key` of `:clusters`: a cluster, or a saved tag filter. `None` when
     /// the listing holds no such row.
     fn cluster_detail(&self, key: &str) -> Option<clusters::Detail<'_>> {
-        let row = clusters::rows(self.listing(&Read::Clusters))
-            .into_iter()
-            .find(|r| r.key() == key)?;
-        Some(match row {
+        Some(match self.cluster_row(key)? {
             clusters::Row::Cluster { listed, cluster } => clusters::Detail::Cluster {
                 pending: self.part(
                     &Read::Compare(cluster.reference(), cluster.pending()),
-                    |got| Some(got),
+                    whole,
                 ),
-                releases: self.part(&Read::Releases(cluster.clone()), |got| Some(got)),
+                records: !self.paths.is_empty(),
+                releases: self.part(&Read::Releases(cluster.clone()), whole),
+                repave: self.part(&Read::Repave(cluster.clone()), whole),
                 listed,
                 cluster,
             },
@@ -249,4 +269,9 @@ impl App {
             _ => None,
         }
     }
+}
+
+/// The whole answer of a read of compares, which the detail of a cluster draws.
+fn whole(got: &Got) -> Option<&Got> {
+    Some(got)
 }

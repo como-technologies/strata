@@ -10,16 +10,18 @@ use crate::read::Settings;
 
 /// What the header says about the key, from the reads of the session.
 ///
-/// A read works when it gives its documents, and no row of them is an error. The first refusal of
-/// the key stays in the header. When no read shows a refusal, the first failure stays.
+/// A read works when it gives its documents, and the command of each one exits 0 or 1 on it. The
+/// first refusal of the key stays in the header. When no read shows a refusal, the first failure
+/// stays.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyState {
     /// No read gave an answer yet.
     NotRead,
     /// Each read of Palette worked.
     Works,
-    /// A read failed, and no read showed a refusal of the key. It holds the words of the first
-    /// failure, with the error code of Palette when Palette answered.
+    /// A read failed, and no read showed a refusal of the key. It holds the name of the first read
+    /// that failed and the words of its failure, with the error code of Palette when Palette
+    /// answered.
     Failed(String),
     /// Palette refused the key: the words of the refusal, with its error code.
     Refused(String),
@@ -36,11 +38,12 @@ impl KeyState {
         }
     }
 
-    /// The state that `failure` shows: a refusal of the key, or a read that failed.
-    pub(super) fn of(failure: &Failure) -> KeyState {
+    /// The state that `failure` shows: a refusal of the key, or a read that failed. `line` names
+    /// the read and gives the words of the failure, as the status line does.
+    pub(super) fn of(failure: &Failure, line: String) -> KeyState {
         match &failure.refusal {
             Some(refusal) => KeyState::Refused(refusal.words()),
-            None => KeyState::Failed(failure.words.clone()),
+            None => KeyState::Failed(line),
         }
     }
 

@@ -19,10 +19,9 @@
 #
 # PROFILES holds the versions, by <name>@<version>, in the project of the key. The default is the
 # three versions that `just live-profiles` publishes. Each request of :records and :profiles is a
-# GET. :clusters reads each cluster of the project. It asks Palette about a move of a cluster to a
-# newer version with `compare --repave`. That is a POST to a validate route, which keeps the nodes
-# of the cluster. No profile, no cluster, no cost. Results go under runs/<UTC time>/tui/, or OUT.
-# Exit 0 only when no check fails.
+# GET. :clusters reads each cluster of the project, and asks Palette no question: only the key R
+# asks `compare --repave` (#1183). No profile, no cluster, no cost. Results go under
+# runs/<UTC time>/tui/, or OUT. Exit 0 only when no check fails.
 set -uo pipefail
 script=tui
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
@@ -93,9 +92,10 @@ check tui-profiles-same 0 '#1164: each document equals the --json of its command
 echo "== the screen :clusters and its commands (#1165)" | tee -a steps.log
 check tui-clusters 0 '#1165: strata tui --print :clusters --json writes the documents of the screen and of its rows' -- \
   "$strata" tui --print :clusters --records 'releases/*.json' --json
-check tui-clusters-holds 0 '#1165: the first document is the list of the clusters and the filters, and each other is of list or compare' -- \
+check tui-clusters-holds 0 '#1165, #1183: the first document is the list of the clusters and the filters, each other is of list or compare, and none asks --repave' -- \
   jq -e '(.documents[0].args[:4] == ["list", "clusters", "filters", "--detail"])
-    and ([.documents[].args[0]] - ["list", "compare"] == [])' tui-clusters.out
+    and ([.documents[].args[0]] - ["list", "compare"] == [])
+    and ([.documents[].args[] | select(. == "--repave")] == [])' tui-clusters.out
 check tui-clusters-same 0 '#1165: each document equals the --json of its command, apart from the times' -- \
   same_documents tui-clusters
 

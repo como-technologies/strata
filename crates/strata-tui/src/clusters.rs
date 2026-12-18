@@ -4,7 +4,7 @@
 //! The rows and the detail come from the documents of the commands, as `--json` prints them. This
 //! module reads those documents. Its two rules choose the reads of a row. [`Cluster::named_by`]
 //! gives the records of the glob that name a cluster. [`asks_repave`] gives the moves that
-//! `--repave` asks Palette about.
+//! `--repave` asks Palette about. Enter only reads: the key `R` asks that question.
 
 use strata::closed_set::ClosedSet;
 use strata::diff::{Diff, PackDiff, Status, VersionMove};
@@ -14,7 +14,7 @@ use strata::reference::Ref;
 use strata::snapshot::Snapshot;
 
 use crate::app::{Got, Typed};
-use crate::detail::{Line, Part, READING, part_lines};
+use crate::detail::{Line, Part, READING, no_record, not_asked, part_lines};
 use crate::failure::Failure;
 use crate::packs::PackName;
 use crate::read::{Document, Read};
@@ -29,6 +29,15 @@ pub const UPDATE_WAITS: &str = "an update waits";
 
 /// The kinds that the read of the screen lists: `list clusters filters --detail`.
 pub const KINDS: [ListKind; 2] = [ListKind::Clusters, ListKind::Filters];
+
+/// The question that the key `R` asks Palette about a cluster, as `compare --repave` asks it.
+pub const REPAVE_QUESTION: &str = "does the move to a newer version replace the nodes?";
+
+/// The command that asks Palette [`REPAVE_QUESTION`] about the cluster `reference`. It asks for
+/// each record of the glob that moves the cluster to a newer version.
+pub fn repave_command(reference: &str) -> String {
+    format!("strata compare FILE {reference} --repave")
+}
 
 /// A cluster of the screen, as the reads of its row name it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -248,9 +257,13 @@ pub enum Detail<'a> {
         cluster: Cluster,
         /// `compare cluster:NAME cluster:NAME@pending`.
         pending: Part<'a, Got>,
-        /// `compare RECORD cluster:NAME` for each record that names the cluster, and its
-        /// `--repave` for a move to a newer version.
+        /// True when the glob holds a record file. With no file, the row asks for no compare of a
+        /// record.
+        records: bool,
+        /// `compare RECORD cluster:NAME` for each record that names the cluster.
         releases: Part<'a, Got>,
+        /// `compare RECORD cluster:NAME --repave` for each move to a newer version, after `R`.
+        repave: Part<'a, Got>,
     },
     /// The detail of a saved tag filter.
     Set {
@@ -269,7 +282,9 @@ impl Detail<'_> {
                 listed,
                 cluster,
                 pending,
+                records,
                 releases,
+                repave,
             } => {
                 let reference = cluster.reference();
                 let mut lines = vec![Line::Heading(
@@ -289,7 +304,19 @@ impl Detail<'_> {
                 lines.push(Line::Heading(format!(
                     "the records that name it: strata compare FILE {reference}"
                 )));
+                if !records {
+                    lines.push(no_record(&reference));
+                    return lines;
+                }
                 lines.extend(part_lines(*releases, release_lines));
+                lines.push(Line::Heading(format!(
+                    "{REPAVE_QUESTION} R asks Palette: {}",
+                    repave_command(&reference)
+                )));
+                lines.extend(match repave {
+                    Part::NotRead => vec![not_asked('R')],
+                    part => part_lines(*part, repave_lines),
+                });
                 lines
             }
             Detail::Set { filter, selects } => {
@@ -396,28 +423,51 @@ fn pack_name(pack: &PackDiff) -> PackName {
     PackName::new(&pack.name, "", side.map_or("", |s| s.registry_uid.as_str()))
 }
 
-/// The line of each compare of a record and the cluster, and of the answer of Palette to each
-/// `--repave`.
+/// The record of `document`, a document of `compare RECORD CLUSTER`: its second argument.
+fn record_of(document: &Document) -> &str {
+    document.args.get(1).map_or("", String::as_str)
+}
+
+/// The line of each compare of a record and the cluster.
 fn release_lines(got: &Got) -> Vec<Line> {
     let lines: Vec<Line> = compared(got)
         .into_iter()
         .map(|(document, diff)| {
-            // the arguments are `compare RECORD CLUSTER`, so the record is the second
-            let record = document.args.get(1).map_or("", String::as_str);
-            Line::Text(match &diff.palette_repave {
-                Some(repave) => format!("{record}  palette: {}", repave_words(repave)),
-                None => format!(
-                    "{record}  {}  {} -> {}",
-                    diff_word(diff),
-                    diff.a.title(),
-                    diff.b.title()
-                ),
-            })
+            Line::Text(format!(
+                "{}  {}  {} -> {}",
+                record_of(document),
+                diff_word(diff),
+                diff.a.title(),
+                diff.b.title()
+            ))
         })
         .collect();
     if lines.is_empty() {
         vec![Line::Text(
             "no record of the glob names the cluster".to_string(),
+        )]
+    } else {
+        lines
+    }
+}
+
+/// The line of the answer of Palette to each `--repave`: one for each record that moves the
+/// cluster to a newer version.
+fn repave_lines(got: &Got) -> Vec<Line> {
+    let lines: Vec<Line> = compared(got)
+        .into_iter()
+        .filter_map(|(document, diff)| {
+            let repave = diff.palette_repave.as_ref()?;
+            let record = record_of(document);
+            Some(Line::Text(format!(
+                "{record}  palette: {}",
+                repave_words(repave)
+            )))
+        })
+        .collect();
+    if lines.is_empty() {
+        vec![Line::Text(
+            "no record of the glob moves the cluster to a newer version".to_string(),
         )]
     } else {
         lines

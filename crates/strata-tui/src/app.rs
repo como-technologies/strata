@@ -9,9 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::detail::Part;
+use crate::clusters::{self, REPAVE_QUESTION};
+use crate::detail::{NO_RECORD, Part};
 use crate::failure::Failure;
 use crate::packs::{PackName, Place};
+use crate::profiles::{self, IMPACT_QUESTION};
 use crate::read::{Answer, Document, Read, RolesAnswer, Settings};
 use crate::screen::Screen;
 use crate::table::{Table, TableRow};
@@ -23,17 +25,25 @@ mod view;
 
 pub use header::{Header, KeyState, Roles};
 use held::typed;
-pub use held::{Got, Held, Typed};
+pub use held::{Got, Held, NO_ERROR_GIVEN, Typed};
 pub use view::View;
 
 /// The keys of the UI, and what each one does: the help that `?` shows.
-pub const KEYS: [(&str, &str); 11] = [
+pub const KEYS: [(&str, &str); 13] = [
     (":", "open a screen, such as :records or :packs NAME"),
     ("/", "keep the rows that hold a text"),
     ("Enter", "open the row"),
     ("Esc", "go back, or clear the filter"),
     ("Space", "mark the row, or clear its mark"),
     ("d", "open the diff of the two marked versions of a pack"),
+    (
+        "a",
+        "ask Palette about a move to the newest version, as strata behind asks it",
+    ),
+    (
+        "R",
+        "ask Palette whether the move of the cluster to a newer version replaces the nodes",
+    ),
     ("?", "show each key, or go back"),
     ("r", "read the screen again from Palette"),
     ("j, Down", "go to the next row"),
@@ -88,8 +98,9 @@ pub struct App {
 impl App {
     /// The UI on `screen`, with the records of `settings`. It asks for the reads of the screen at
     /// once. A glob that strata cannot read leaves the records empty, and the status line says
-    /// why. The header shows that the roles of the key are reading until [`App::answer_roles`]:
-    /// the binary reads them first.
+    /// why. Then no screen asks for a read of the glob, so no read fails for it. The header shows
+    /// that the roles of the key are reading until [`App::answer_roles`]: the binary reads them
+    /// first.
     pub fn new(header: Header, settings: &Settings, screen: Screen) -> App {
         App::at(header, settings, View::of(screen))
     }
@@ -174,8 +185,8 @@ impl App {
         std::mem::take(&mut self.wanted)
     }
 
-    /// Keep `answer`, the answer of `read`. A read that failed, or a document with a row that is
-    /// an error, sets the status line and the header. The screen stays.
+    /// Keep `answer`, the answer of `read`. A read that failed sets the status line and the header:
+    /// it gave no document, or the command of a document exits 2 on it. The screen stays.
     pub fn answer(&mut self, read: Read, answer: Answer) {
         let held = match answer.and_then(|documents| typed(&read, documents)) {
             Ok(got) => Held::Got(got),
@@ -191,7 +202,7 @@ impl App {
             self.note(KeyState::Works);
         }
         for failure in &failures {
-            self.note(KeyState::of(failure));
+            self.note(KeyState::of(failure, self.failure_line(&read, failure)));
         }
         self.note_asked(&read);
         self.answers.insert(read, held);
@@ -237,6 +248,8 @@ impl App {
             KeyCode::Char('r') => self.read_again(),
             KeyCode::Char(' ') => self.mark(),
             KeyCode::Char('d') => self.diff(),
+            KeyCode::Char('a') => self.ask_impact(),
+            KeyCode::Char('R') => self.ask_repave(),
             KeyCode::Char('j') | KeyCode::Down => self.go(1),
             KeyCode::Char('k') | KeyCode::Up => self.go(-1),
             KeyCode::Enter => self.open(),
@@ -429,6 +442,38 @@ impl App {
         }
     }
 
+    /// Ask Palette the repave question about the cluster of the detail, and name the question on
+    /// the status line. Enter and `r` do not ask it: see [`REPAVE_QUESTION`].
+    fn ask_repave(&mut self) {
+        let Some(cluster) = self.detail_cluster(&self.view) else {
+            return;
+        };
+        let command = clusters::repave_command(&cluster.reference());
+        let read = Read::Repave(cluster);
+        if !self.readable(&read) {
+            self.status = format!("{NO_RECORD}: R asks Palette no question");
+            return;
+        }
+        self.ask(read);
+        self.status = format!("R asks Palette: {REPAVE_QUESTION} {command}");
+    }
+
+    /// On the detail of a profile version, ask Palette about the moves of the records of the glob,
+    /// as `behind GLOB` asks it. The status line names the question. Enter and `r` read
+    /// `behind GLOB --no-impact`: see [`IMPACT_QUESTION`].
+    fn ask_impact(&mut self) {
+        let View::Row(Screen::Profiles, _) = &self.view else {
+            return;
+        };
+        if !self.readable(&Read::Impact) {
+            self.status = format!("{NO_RECORD}: a asks Palette no question");
+            return;
+        }
+        self.ask(Read::Impact);
+        let command = profiles::impact_command(&self.header.records);
+        self.status = format!("a asks Palette: {IMPACT_QUESTION} {command}");
+    }
+
     /// Read the reads of the view again: the table, or the detail of the row.
     fn read_again(&mut self) {
         for read in self.reads_of(&self.view) {
@@ -566,10 +611,12 @@ impl App {
             Read::SameRelease(path) => format!("same-release of {path}"),
             Read::Profiles => Screen::Profiles.command(),
             Read::BehindAll => format!("behind of {}", self.header.records),
+            Read::Impact => format!("the impact of the moves of {}", self.header.records),
             Read::Consumers(uid) => format!("consumers of {uid}"),
             Read::Clusters => Screen::Clusters.command(),
             Read::Compare(a, b) => format!("compare of {a} {b}"),
             Read::Releases(cluster) => format!("records of {}", cluster.reference()),
+            Read::Repave(cluster) => format!("the repave question of {}", cluster.reference()),
             Read::Selects(filter) => format!("clusters of the filter {filter}"),
             Read::Registries => Screen::Registries.command(),
             Read::Packs { name, .. } => format!("packs of {name}"),

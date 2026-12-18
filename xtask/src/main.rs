@@ -9,6 +9,7 @@
 //! xtask docs-examples --check    exit 1 when docs/src/output/ is not current
 //! xtask playground CHAPTER[-N]   build that chapter's tenant, serve it, and wait
 //! xtask serve ROOT PORT_FILE     serve ROOT as the Palette API, and write the port to PORT_FILE
+//! xtask serve ROOT PORT_FILE LOG the same, and add a line METHOD TARGET to LOG for each request
 //! xtask facts                    print the list of the facts of Palette as JSON
 //! xtask facts --check            exit 1 when the list does not agree with the book and the scripts
 //! xtask contract [OPTIONS]       ask a real tenant the requests of the facts, and compare the answers
@@ -171,10 +172,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let names: Vec<&str> = args.iter().map(String::as_str).collect();
     match names.as_slice() {
-        ["serve", root, port_file] => match palette::serve(Path::new(root), Path::new(port_file)) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => fail(&format!("serve: {e}")),
-        },
+        ["serve", root, port_file] => serve(root, port_file, None),
+        ["serve", root, port_file, log] => serve(root, port_file, Some(Path::new(log))),
         ["facts"] => print_facts(),
         ["facts", "--check"] => check_facts(),
         ["contract", rest @ ..] => contract::command(rest),
@@ -192,7 +191,7 @@ fn main() -> ExitCode {
             })
         }
         _ => fail(
-            "usage: xtask [docs-examples [--check] | facts [--check] | contract [OPTIONS] | harvest DIR | comment-words BASE | copies BASE [HEAD] | playground CHAPTER[-N] | serve ROOT PORT_FILE]",
+            "usage: xtask [docs-examples [--check] | facts [--check] | contract [OPTIONS] | harvest DIR | comment-words BASE | copies BASE [HEAD] | playground CHAPTER[-N] | serve ROOT PORT_FILE [LOG]]",
         ),
     }
 }
@@ -302,4 +301,13 @@ fn examples(mode: book::Mode) -> ExitCode {
 fn fail(message: &str) -> ExitCode {
     eprintln!("xtask: {message}");
     ExitCode::from(2)
+}
+
+/// `xtask serve ROOT PORT_FILE [LOG]`: the stand-in for Palette, with the line of each request in
+/// `LOG` when it is given.
+fn serve(root: &str, port_file: &str, log: Option<&Path>) -> ExitCode {
+    match palette::serve(Path::new(root), Path::new(port_file), log) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(&format!("serve: {e}")),
+    }
 }

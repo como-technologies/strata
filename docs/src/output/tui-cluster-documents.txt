@@ -8,5 +8,4 @@ compare cluster:search cluster:search@pending --json
 compare releases/1.0.0/dev.json cluster:search --json
 compare releases/1.1.0/dev.json cluster:search --json
 compare releases/1.1.1/dev.json cluster:search --json
-compare releases/1.1.1/dev.json cluster:search --repave --json
 list clusters --filter production --json
