@@ -24,6 +24,7 @@ use strata::term::progress::Progress;
 use strata::timestamp::now_utc;
 
 use crate::clusters::{self, Cluster};
+use crate::compare::{REPAVE, RefCommand};
 use crate::failure::Failure;
 
 /// A read of Palette that a screen holds: one command of strata, or one for each other record.
@@ -55,8 +56,13 @@ pub enum Read {
     /// and each saved tag filter of the tenant. The screen `:clusters`.
     Clusters,
     /// `compare A B`: what changed between two refs, such as a cluster and the update that waits
-    /// for it, or two versions of a pack.
+    /// for it, or two marked rows.
     Compare(String, String),
+    /// `compare A B --repave`: what changed, and whether Palette replaces the nodes of the cluster
+    /// side for the change. `R` asks it in the diff of two marked rows.
+    CompareRepave(String, String),
+    /// `same-release RECORD...`: whether the marked records are one release.
+    OneRelease(Vec<String>),
     /// `compare RECORD cluster:NAME` for each record of the glob that names the cluster.
     Releases(Cluster),
     /// `compare RECORD cluster:NAME --repave` for each record of the glob that moves the cluster to
@@ -196,6 +202,10 @@ impl Reader {
             Read::Compare(a, b) => self
                 .compare(a, b, false)
                 .map(|(document, _)| vec![document]),
+            Read::CompareRepave(a, b) => {
+                self.compare(a, b, true).map(|(document, _)| vec![document])
+            }
+            Read::OneRelease(paths) => self.chain(paths, &now_utc()).map(|d| vec![d]),
             Read::Releases(cluster) => self.releases(cluster),
             Read::Repave(cluster) => self.repave(cluster),
             Read::Selects(filter) => self.list(&[ListKind::Clusters], false, Some(filter)),
@@ -311,33 +321,36 @@ impl Reader {
 
     /// `same-release PATH OTHER` for each other record of the glob, in the order of the glob.
     fn same_release(&mut self, path: &str) -> Result<Vec<Document>> {
-        let project = self.project()?;
         let now = now_utc();
-        let mine = record(path, &now)?;
         let mut documents = Vec::new();
         for other in self.settings.paths()? {
             let other = other.display().to_string();
             if other == path {
                 continue;
             }
-            let records = [
-                (path.to_string(), mine.clone()),
-                (other.clone(), record(&other, &now)?),
-            ];
-            let chain = ops::same_release_with(
-                &records,
-                SameReleaseOptions::default(),
-                |scope| connect(scope.or(project.as_deref())),
-                &now,
-                &Progress::silent(),
-            )?;
-            let text = JsonRenderer { compact: false }.render_chain(&chain)?;
-            documents.push(document(
-                self.settings.args(&["same-release", path, &other]),
-                &text,
-            )?);
+            documents.push(self.chain(&[path.to_string(), other], &now)?);
         }
         Ok(documents)
+    }
+
+    /// `same-release PATH...` on the record files `paths`, in order, at the time `now`.
+    fn chain(&mut self, paths: &[String], now: &str) -> Result<Document> {
+        let project = self.project()?;
+        let records = paths
+            .iter()
+            .map(|path| Ok((path.clone(), record(path, now)?)))
+            .collect::<Result<Vec<_>>>()?;
+        let chain = ops::same_release_with(
+            &records,
+            SameReleaseOptions::default(),
+            |scope| connect(scope.or(project.as_deref())),
+            now,
+            &Progress::silent(),
+        )?;
+        let text = JsonRenderer { compact: false }.render_chain(&chain)?;
+        let mut head = vec![RefCommand::SameRelease.as_str()];
+        head.extend(paths.iter().map(String::as_str));
+        document(self.settings.args(&head), &text)
     }
 
     /// `list KIND...` of `kinds`, with `--detail` when `detail` is true, and `--filter FILTER` for
@@ -416,9 +429,9 @@ impl Reader {
             diff.palette_repave = Some(ops::palette_repave(&palette, &sa, &sb, level)?);
         }
         let text = JsonRenderer { compact: false }.render(&diff, &sa, &sb, Full::Off)?;
-        let mut head = vec!["compare", a, b];
+        let mut head = vec![RefCommand::Compare.as_str(), a, b];
         if repave {
-            head.push("--repave");
+            head.push(REPAVE);
         }
         Ok((document(self.settings.args(&head), &text)?, diff))
     }

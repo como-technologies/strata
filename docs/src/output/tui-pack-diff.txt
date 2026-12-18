@@ -1,4 +1,40 @@
 $ strata tui --print ':packs cert-manager 1.21.0 1.21.1'
 diff: strata compare pack:cert-manager@1.21.0 pack:cert-manager@1.21.1
-  impact in-place  packs changed 1  added 0  removed 0
-  addon cert-manager changed  1.21.0 -> 1.21.1
+  changed  impact in-place  packs changed 1  added 0  removed 0
+~ pack cert-manager@1.21.0                                                      │ pack cert-manager@1.21.1
+~ root c86c073a7cdc                                                             │ root c227dd0f9313
+  variables: no change
+  addon/cert-manager  changed  IDENTITY AUTHORED IMAGES CHARTS  impact in-place
+~ version 1.21.0                                                                │ version 1.21.1
+    charts.cert-manager.acmesolver.image.registry
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    charts.cert-manager.acmesolver.image.tag
+~ "v1.21.0"                                                                     │ "v1.21.1"
+    charts.cert-manager.cainjector.image.registry
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    charts.cert-manager.cainjector.image.tag
+~ "v1.21.0"                                                                     │ "v1.21.1"
+    charts.cert-manager.image.registry
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    charts.cert-manager.image.tag
+~ "v1.21.0"                                                                     │ "v1.21.1"
+    charts.cert-manager.startupapicheck.image.registry
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    charts.cert-manager.startupapicheck.image.tag
+~ "v1.21.0"                                                                     │ "v1.21.1"
+    charts.cert-manager.webhook.image.registry
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    charts.cert-manager.webhook.image.tag
+~ "v1.21.0"                                                                     │ "v1.21.1"
+    pack.content.charts[name=cert-manager].version
+~ "v1.21.0"                                                                     │ "v1.21.1"
+    pack.content.images[0].image
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    pack.content.images[1].image
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    pack.content.images[2].image
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    pack.content.images[3].image
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…
+    pack.content.images[4].image
+~ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.0/spectro-cert-man… │ "us-docker.pkg.dev/palette-images/packs/cert-manager/1.21.1/spectro-cert-mana…

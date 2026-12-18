@@ -1,0 +1,13 @@
+$ strata tui --print ':compare releases/1.1.1/dev.json cluster:search --repave'
+diff: strata compare releases/1.1.1/dev.json cluster:search
+  changed  impact in-place  packs changed 1  added 0  removed 0
+~ aws-stack@1.1.1                        │ aws-stack@1.1.0 on cluster search
+~ root 088136c929bd                      │ root 8a8a64d3f95d
+~ variable platform_owner                │ -
+  4 layers with no change: os/ubuntu-aws, k8s/kubernetes, cni/cni-cilium-oss, csi/csi-aws-ebs
+  addon/cert-manager  changed  AUTHORED  impact in-place
+  version 1.21.1                         │ version 1.21.1
+~ manifest namespace-labels c4b13fa5d836 │ -
+does it repave: strata compare releases/1.1.1/dev.json cluster:search --repave
+  palette: repave: PackValuesUpdated kubernetes
+  the impact table does not agree: impact in-place

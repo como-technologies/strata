@@ -16,7 +16,9 @@
 //! - [`profiles`]: the screen `:profiles`, its rows, and the detail of a row.
 //! - [`clusters`]: the screen `:clusters`, its rows, and the detail of a row.
 //! - [`packs`]: the screen `:packs`: the packs that the scope names, the versions of one pack,
-//!   where each version runs, and the diff of two versions.
+//!   and where each version runs.
+//! - [`compare`]: the diff of two marked rows, side by side, and the answer of `same-release`
+//!   for the marked records.
 //! - [`registries`]: the screen `:registries`, one row for each registry in the scope.
 //! - [`consumers`]: the readings of a document of `consumers` that failed, as each screen counts
 //!   them.
@@ -30,6 +32,7 @@
 
 pub mod app;
 pub mod clusters;
+pub mod compare;
 pub mod console;
 pub mod consumers;
 pub mod detail;

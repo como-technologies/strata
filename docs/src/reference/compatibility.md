@@ -1295,6 +1295,18 @@ field, a value, an input, or an option is in the sections above.
     writes `behind ... --no-impact`. On the detail of a profile version, the
     key `a` asks `behind GLOB` for the impact of each move.
   - The header names the read that failed, as the status line does.
+- **`d` in the terminal UI opens the diff of two marked rows of each screen,
+  side by side.** See
+  [Compare two marked rows](../commands/tui.md#compare-two-marked-rows).
+  - Space marks a record, a profile version, a cluster, or a version of a pack.
+    Before, it marked each row, also a saved tag filter and a registry.
+  - The diff of two versions of a pack gives each line of the two sides. Before,
+    it gave one line for each pack that changed.
+  - `--print ':packs NAME A B' --json` names the screen
+    `:compare pack:NAME@A pack:NAME@B`. Before, it named it `:packs`.
+  - `R` in a diff with a cluster side asks Palette the question of
+    `compare --repave`. `S` shows the answer of `same-release` for the marked
+    records. `--print` takes `':compare A B'` and `':same-release A B'`.
 - **`strata consumers pack:<name>@<version>` gives the profile versions that pin
   the pack version, and the consumers of each one.** See
   [Where a pack version runs](../commands/consumers.md#where-a-pack-version-runs).

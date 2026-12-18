@@ -7,7 +7,7 @@ Options:
       --records <GLOB>       The record files, as a pattern in quotes [default: releases/**/*.json]
       --project <UID>        The project of the reads, by uid; an empty value is tenant scope
       --project-name <NAME>  The project of the reads, by name
-      --print <SCREEN>       Write one screen to standard output with no UI, and exit. Name it as : does, such as :records, :profiles, :clusters, :registries, :packs, or ':packs NAME'
+      --print <SCREEN>       Write one screen to standard output with no UI, and exit. Name it as : does, such as :records, :profiles, :clusters, :registries, :packs, ':packs NAME', or ':compare A B'
       --json                 With --print: write the document of each command that the screen and its rows hold
   -h, --help                 Print help
   -V, --version              Print version

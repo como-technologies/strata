@@ -1,13 +1,14 @@
 //! The frame and each view, as ratatui draws them.
 //!
 //! The frame is a header, the view, and a status line. The view is the table of a screen, the
-//! lines of a detail, or the help of the keys. The styles are bold and reverse only, so a terminal
-//! with no color shows each one.
+//! lines of a detail, or the help of the keys. The styles are bold and reverse, so a terminal with
+//! no color shows each one. A line of a diff whose two sides differ also has a color, and the mark
+//! `~` shows it with no color.
 
 use ratatui::Frame;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Widget};
 use strata::text::cut;
@@ -15,7 +16,6 @@ use strata::text::cut;
 use crate::app::{App, Input, KEYS, View};
 use crate::detail;
 use crate::packs::Place;
-use crate::screen::Screen;
 use crate::table::{self, TableRow};
 
 /// The hint of the status line when no message waits.
@@ -30,8 +30,21 @@ const ROLES_LABEL: &str = "roles: ";
 /// The mark of a marked row, in the first column.
 const MARK: &str = "*";
 
-/// Draw the whole frame of `app` on `frame`.
-pub fn frame(frame: &mut Frame, app: &App) {
+/// The mark of a line of a diff whose two sides differ, at the start of the line.
+const DIFFERS: &str = "~";
+
+/// The width of the start of a line of a diff: the mark, and one space.
+const LEAD: usize = 2;
+
+/// The text between the two sides of a line of a diff.
+const BETWEEN: &str = " │ ";
+
+/// The width of a line of a diff in the text of `--print`: the width of the terminal of the tests.
+const PRINT_WIDTH: usize = 160;
+
+/// Draw the whole frame of `app` on `frame`. `colors` is true when the terminal shows colors: a
+/// line of a diff whose two sides differ then has a color.
+pub fn frame(frame: &mut Frame, app: &App, colors: bool) {
     let [head, body, foot] = Layout::vertical([
         Constraint::Length(HEADER_LINES),
         Constraint::Fill(1),
@@ -45,7 +58,7 @@ pub fn frame(frame: &mut Frame, app: &App) {
         let mut state = TableState::default().with_selected(Some(app.selected()));
         frame.render_stateful_widget(framed(app, table), body, &mut state);
     } else {
-        frame.render_widget(detail(app), body);
+        frame.render_widget(detail(app, body.width, colors), body);
     }
     frame.render_widget(status(app), foot);
 }
@@ -145,13 +158,24 @@ fn widths(headings: &[&str], rows: &[TableRow]) -> Vec<Constraint> {
         .collect()
 }
 
-/// The lines of the view of `app` that is no table, in the styles of the frame. In the detail of a
-/// row, the selected pack line is in reverse.
-fn styled(app: &App) -> Vec<Line<'static>> {
+/// The lines of the view of `app` that is no table, in the styles of the frame, in a line of
+/// `width` characters. In the detail of a row, the selected pack line is in reverse. A line of a
+/// diff gives side A and then side B, and a line whose sides differ has the mark `~`. With
+/// `colors`, it also has a color.
+fn styled(app: &App, width: usize, colors: bool) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let reverse = Style::new().add_modifier(Modifier::REVERSED);
+    let changed = if colors {
+        Style::new().fg(Color::Yellow)
+    } else {
+        bold
+    };
+    let lines = app.lines();
+    let side = side_width(&lines, width);
+    // side B takes the rest of the line after the mark, side A, and the text between them
+    let rest = width.saturating_sub(LEAD + side + BETWEEN.chars().count());
     let mut pack = 0;
-    app.lines()
+    lines
         .into_iter()
         .map(|line| match line {
             detail::Line::Heading(text) => Line::styled(text, bold),
@@ -163,23 +187,54 @@ fn styled(app: &App) -> Vec<Line<'static>> {
                 let line = Line::raw(format!("  {text}"));
                 if selected { line.style(reverse) } else { line }
             }
+            detail::Line::Sides { a, b, differs } => {
+                let mark = if differs { DIFFERS } else { " " };
+                let (a, b) = (cut(&a, side), cut(&b, rest));
+                let line = Line::raw(format!("{mark} {a:<side$}{BETWEEN}{b}"));
+                if differs { line.style(changed) } else { line }
+            }
         })
         .collect()
 }
 
-/// The detail of the view: the detail of a row, where a pack version runs, or a diff. The title of
-/// the detail of a row is the first cell of the row.
-fn detail(app: &App) -> Paragraph<'static> {
+/// The width of side A of the diffs in `lines`, in a line of `width` characters. It is the longest
+/// text of side A, and at most one half of the line.
+fn side_width(lines: &[detail::Line], width: usize) -> usize {
+    let half = width.saturating_sub(LEAD + BETWEEN.chars().count()) / 2;
+    let longest = lines
+        .iter()
+        .filter_map(|line| match line {
+            detail::Line::Sides { a, .. } => Some(a.chars().count()),
+            _ => None,
+        })
+        .max()
+        .unwrap_or_default();
+    longest.min(half)
+}
+
+/// The detail of the view, in a frame of `width` columns. It is the detail of a row, where a pack
+/// version runs, a diff, or the answer of `same-release`. The title of the detail of a row is the
+/// first cell of the row. `j` and `k` move the lines of a diff: see [`View::scrolls`]. `colors` is
+/// as for [`frame`].
+fn detail(app: &App, width: u16, colors: bool) -> Paragraph<'static> {
     let title = match app.view() {
         View::Row(screen, key) => {
             let mark = if app.marked(key) { " marked" } else { "" };
             format!(" {}{mark} ", app.row_name(*screen, key))
         }
         View::Packs(Place::Version(reference)) => format!(" {reference} "),
-        View::Packs(Place::Diff(..)) => format!(" {} diff ", Screen::Packs.command()),
         view => format!(" {} ", view.command()),
     };
-    Paragraph::new(styled(app)).block(Block::bordered().title(title))
+    // the frame takes one column on each side
+    let lines = styled(app, usize::from(width.saturating_sub(2)), colors);
+    let first = if app.view().scrolls() {
+        u16::try_from(app.selected()).unwrap_or(u16::MAX)
+    } else {
+        0
+    };
+    Paragraph::new(lines)
+        .block(Block::bordered().title(title))
+        .scroll((first, 0))
 }
 
 /// The help: each key and what it does.
@@ -213,7 +268,7 @@ fn status(app: &App) -> Paragraph<'static> {
 pub fn view_text(app: &App) -> String {
     let Some(table) = app.table() else {
         let mut text = String::new();
-        for line in styled(app) {
+        for line in styled(app, PRINT_WIDTH, false) {
             text.push_str(line.to_string().trim_end());
             text.push('\n');
         }

@@ -166,8 +166,10 @@ pub(super) fn typed(read: &Read, documents: Vec<Document>) -> Result<Got, Failur
         Read::Consumers(_) => Typed::Consumers(Box::new(one(&documents)?)),
         Read::Packs { .. } => Typed::Packs(Box::new(one(&documents)?)),
         Read::PackConsumers(_) => Typed::PackConsumers(Box::new(one(&documents)?)),
-        Read::SameRelease(_) => Typed::Chains(each(&documents)?),
-        Read::Compare(..) | Read::Releases(_) | Read::Repave(_) => Typed::Diffs(each(&documents)?),
+        Read::SameRelease(_) | Read::OneRelease(_) => Typed::Chains(each(&documents)?),
+        Read::Compare(..) | Read::CompareRepave(..) | Read::Releases(_) | Read::Repave(_) => {
+            Typed::Diffs(each(&documents)?)
+        }
     };
     Ok(Got { documents, typed })
 }
@@ -232,6 +234,14 @@ pub(super) fn runs_of(got: &Got) -> Option<&PackConsumersReport> {
 pub(super) fn diff_of(got: &Got) -> Option<&Diff> {
     match &got.typed {
         Typed::Diffs(diffs) => diffs.first(),
+        _ => None,
+    }
+}
+
+/// The documents of `same-release` in `got`.
+pub(super) fn chains_of(got: &Got) -> Option<&[Chain]> {
+    match &got.typed {
+        Typed::Chains(c) => Some(c.as_slice()),
         _ => None,
     }
 }

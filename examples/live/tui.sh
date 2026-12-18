@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The terminal UI test (#1163, #1164, #1165, #1166): each screen of `strata tui` holds the document
-# of each command that it shows. The screens are :records, :profiles, :clusters, and :packs. Each
-# document equals the --json of its command, apart from the times of the run.
+# The terminal UI test (#1163, #1164, #1165, #1166, #1167): each screen of `strata tui` holds the
+# document of each command that it shows. The screens are :records, :profiles, :clusters, :packs, and
+# the diff of two records. Each document equals the --json of its command, apart from the times of
+# the run.
 #
 #   examples/live/tui.sh
 #
@@ -9,7 +10,8 @@
 # `strata tui --print SCREEN --json` on the glob releases/*.json for each screen. It reads the
 # screen and the detail of each row. :profiles reads the profile versions of the project of the
 # key, their newer versions, and their consumers (#1164). :packs reads the packs that the
-# records and the profile versions name (#1166). For each document, it runs strata with the
+# records and the profile versions name (#1166). The diff compares the records of the first two
+# versions of PROFILES (#1167). For each document, it runs strata with the
 # arguments that the document names. It compares the two documents with no field of the times of
 # a run.
 #
@@ -34,7 +36,7 @@ run=${OUT:-$live/runs/$(date -u +%Y%m%dT%H%M%SZ)/tui}
 mkdir -p "$run/releases" && cd "$run" || exit 2
 
 summary() {
-  write_summary "terminal UI test" ": the screens $(md span ":records"), $(md span ":profiles"), $(md span ":clusters"), and $(md span ":packs") on $(md span "$profiles")."
+  write_summary "terminal UI test" ": the screens $(md span ":records"), $(md span ":profiles"), $(md span ":clusters"), $(md span ":packs"), and the diff of two records on $(md span "$profiles")."
 }
 trap summary EXIT
 
@@ -106,6 +108,20 @@ check tui-packs-holds 0 '#1166: the documents are of list, behind, and packs' --
   jq -e '[.documents[].args[0]] | unique == ["behind", "list", "packs"]' tui-packs.out
 check tui-packs-same 0 '#1166: each document equals the --json of its command, apart from the times' -- \
   same_documents tui-packs
+
+# The two records of the diff: the records of the first two versions of PROFILES.
+read -r first second _ <<< "$profiles"
+diff_view=":compare releases/$first.json releases/$second.json"
+
+echo "== the diff of two records (#1167)" | tee -a steps.log
+check tui-diff 0 "#1167: strata tui --print ':compare A B' prints the diff of two records, side by side" -- \
+  "$strata" tui --print "$diff_view" --records 'releases/*.json'
+check tui-diff-json 0 "#1167: with --json, it writes the document of the diff" -- \
+  "$strata" tui --print "$diff_view" --records 'releases/*.json' --json
+check tui-diff-holds 0 '#1167: the one document is of compare' -- \
+  jq -e '[.documents[].args[0]] == ["compare"]' tui-diff-json.out
+check tui-diff-same 0 '#1167: the document equals the --json of compare, apart from the times' -- \
+  same_documents tui-diff-json
 
 # The project of the key, as api.sh reads it. The UI reads the roles of the key in this project.
 project=${PALETTE_PROJECT_UID:-$(from_env_file PALETTE_PROJECT_UID)}

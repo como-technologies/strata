@@ -170,6 +170,47 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 | Enter on a pack line of the detail of a cluster | The versions of a pack that the update that waits changes, in the registry of the update. `j` and `k` select the line. |
 | Enter on a row of `:registries` | The packs of that registry. |
 
+## Compare two marked rows
+
+Space marks two rows, and `d` opens their diff side by side, here the records of 1.1.0 and 1.1.1:
+
+```text
+{{#include ../output/tui-diff.txt}}
+```
+
+| Part of the diff | What it shows |
+| --- | --- |
+| A line with `│` | Side A on the left, and side B on the right. |
+| `~` | The two sides of the line differ. On a terminal with colors, the line has a color too. |
+| `layers with no change` | The packs with no change, as one line. |
+| A pack that changed | Its status, its change flags, and its impact. Then its version, and each value and manifest that changed, on each side. |
+
+`R` on a diff with a cluster side adds the answer of Palette, here for the record of 1.1.1 and `search`:
+
+```text
+{{#include ../output/tui-diff-repave.txt}}
+```
+
+`S` on two or more marked records shows whether they are one release:
+
+```text
+{{#include ../output/tui-same-release.txt}}
+```
+
+| How to open it | Command |
+| --- | --- |
+| Space on two rows, then `d`, or `:compare A B` | `strata compare A B` |
+| `R` in the diff, or `:compare A B --repave` | `strata compare A B --repave`: see [Ask Palette if the change repaves](compare/repave.md). |
+| Space on two or more records, then `S`, or `:same-release A B ...` | `strata same-release A B ...` |
+
+| Rule | What it says |
+| --- | --- |
+| A row that Space marks | A record, a profile version, a cluster, or a version of a pack. A saved tag filter selects a set of clusters, and `compare` reads one cluster. |
+| Side A of `d` | When the table holds two marked rows, the upper row. For two versions of a pack, the older. Else the row that you marked first, such as a record and then a cluster. |
+| `R` | It asks Palette only when a side is a cluster, such as `cluster:NAME`. Else the status line says why. |
+| The records of `S` | The marked records of `:records`, in the order of the glob. |
+| `j` and `k` in a diff | They move the lines, for a diff that is longer than the terminal. |
+
 ## The frame and the keys
 
 | Part of the frame | What it shows |
@@ -180,18 +221,19 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 
 | Key | What it does |
 | --- | --- |
-| `:` | Opens a screen, such as `:records`, `:registries`, or `:packs NAME`. |
+| `:` | Opens a screen, such as `:records`, `:registries`, `:packs NAME`, or `:compare A B`. |
 | `/` | Keeps the rows that hold a text. |
 | `Enter` | Opens the row. |
 | `Esc` | Goes back, or clears the filter. |
 | `Space` | Marks the row, or clears its mark. |
-| `d` | Opens the diff of the two marked versions of a pack. |
+| `d` | Opens the diff of the two marked rows, side by side. |
 | `a` | Asks Palette about a move to the newest version: see [The reads and the questions](#the-reads-and-the-questions). |
-| `R` | Asks Palette whether the move of the cluster to a newer version replaces the nodes: see [The reads and the questions](#the-reads-and-the-questions). |
+| `R` | Asks Palette whether the move of the cluster to a newer version replaces the nodes: see [The reads and the questions](#the-reads-and-the-questions). In a diff with a cluster side, it adds the answer of Palette to `--repave`. |
+| `S` | Shows whether the marked records are one release. |
 | `?` | Shows each key. |
 | `r` | Reads the screen again from Palette. |
-| `j, Down` | Goes to the next row. |
-| `k, Up` | Goes to the row before. |
+| `j, Down` | Goes to the next row, or to the next line of a diff. |
+| `k, Up` | Goes to the row before, or to the line before. |
 | `q, Ctrl-C` | Ends the UI. |
 
 ## The reads and the questions
@@ -211,6 +253,7 @@ Here `payments` waits for the edit of its version 1.1.1, and the record of 1.1.1
 | --- | --- | --- |
 | `a` | The detail of a profile version of `:profiles` | `strata behind GLOB`: the impact of each move to the newest version. Palette gets a question about the move of each pin that is behind: see [Palette accepts the move, or refuses it](behind.md#palette-accepts-the-move-or-refuses-it). |
 | `R` | The detail of a cluster of `:clusters` | `strata compare RECORD cluster:NAME --repave`, for each record that moves the cluster to a newer version. The cluster keeps its nodes. For some packs, Palette can save the address of a console: see [Ask Palette if the change repaves](compare/repave.md). |
+| `R` | A diff with a cluster side, or `:compare A B --repave` | `strata compare A B --repave`. The cluster keeps its nodes: see [Ask Palette if the change repaves](compare/repave.md). |
 
 ## Each screen holds the documents of its commands
 
@@ -247,6 +290,6 @@ The help of the command:
 | --- | --- |
 | `--records` | The glob of the record files, in quotes. |
 | `--project`, `--project-name` | The project of each read, as for `strata verify`. An empty `--project` is tenant scope. |
-| `--print` | It writes one screen to standard output with no UI, and exits. It takes the screen as `:` takes it, such as `':packs NAME'`. The book, the tests, and the live example read a screen so. |
+| `--print` | It writes one screen to standard output with no UI, and exits. It takes the screen as `:` takes it, such as `':packs NAME'` or `':compare A B'`. The book, the tests, and the live example read a screen so. |
 | `--json` | With `--print`, it writes the document of each command of the screen and of its rows, with the arguments of the command. |
 | `-h` (`--help`), `-V` (`--version`) | The help, and the version. |

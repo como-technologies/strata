@@ -9,11 +9,12 @@
 use strata::closed_set::ClosedSet;
 use strata::diff::{Diff, PackDiff, Status, VersionMove};
 use strata::model::scope::ProfileScope;
-use strata::ops::{ListKind, ListedCluster, Listing, PairStatus, SavedFilter};
+use strata::ops::{ListKind, ListedCluster, Listing, SavedFilter};
 use strata::reference::Ref;
 use strata::snapshot::Snapshot;
 
 use crate::app::{Got, Typed};
+use crate::compare::{diff_word, repave_words};
 use crate::detail::{Line, Part, READING, no_record, not_asked, part_lines};
 use crate::failure::Failure;
 use crate::packs::PackName;
@@ -371,17 +372,6 @@ fn compared(got: &Got) -> Vec<(&Document, &Diff)> {
     }
 }
 
-/// The word of `diff`: `identical`, `same-content`, or `changed`.
-fn diff_word(diff: &Diff) -> &'static str {
-    if diff.same {
-        PairStatus::Identical.as_str()
-    } else if diff.same_content {
-        PairStatus::SameContent.as_str()
-    } else {
-        Status::Changed.as_str()
-    }
-}
-
 /// What the update that waits changes: each pack that it changes, adds, or removes, with its
 /// impact. Each pack is a pack line, which Enter opens on the screen `:packs`.
 fn pending_lines(diff: &Diff) -> Vec<Line> {
@@ -471,24 +461,6 @@ fn repave_lines(got: &Got) -> Vec<Line> {
         )]
     } else {
         lines
-    }
-}
-
-/// The answer of Palette to `--repave`: `no repave`, or `repave` with the code and the pack of
-/// each reason.
-fn repave_words(repave: &strata::diff::PaletteRepave) -> String {
-    if !repave.required {
-        return "no repave".to_string();
-    }
-    let reasons: Vec<String> = repave
-        .reasons
-        .iter()
-        .map(|r| format!("{} {}", r.code, r.pack))
-        .collect();
-    if reasons.is_empty() {
-        "repave".to_string()
-    } else {
-        format!("repave: {}", reasons.join(", "))
     }
 }
 

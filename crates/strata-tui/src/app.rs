@@ -5,11 +5,12 @@
 //! So a read runs off the thread of the UI, and a test drives the keys and the answers with no
 //! terminal and no network.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::clusters::{self, REPAVE_QUESTION};
+use crate::compare::{Compared, REPAVE, RefCommand};
 use crate::detail::{NO_RECORD, Part};
 use crate::failure::Failure;
 use crate::packs::{PackName, Place};
@@ -29,30 +30,45 @@ pub use held::{Got, Held, NO_ERROR_GIVEN, Typed};
 pub use view::View;
 
 /// The keys of the UI, and what each one does: the help that `?` shows.
-pub const KEYS: [(&str, &str); 13] = [
-    (":", "open a screen, such as :records or :packs NAME"),
+pub const KEYS: [(&str, &str); 14] = [
+    (
+        ":",
+        "open a screen, such as :records, :packs NAME, or :compare A B",
+    ),
     ("/", "keep the rows that hold a text"),
     ("Enter", "open the row"),
     ("Esc", "go back, or clear the filter"),
-    ("Space", "mark the row, or clear its mark"),
-    ("d", "open the diff of the two marked versions of a pack"),
+    (
+        "Space",
+        "mark a record, a profile version, a cluster, or a pack version, or clear its mark",
+    ),
+    ("d", "open the diff of the two marked rows, side by side"),
     (
         "a",
         "ask Palette about a move to the newest version, as strata behind asks it",
     ),
     (
         "R",
-        "ask Palette whether the move of the cluster to a newer version replaces the nodes",
+        "ask Palette whether a move replaces the nodes of a cluster, also in a diff",
     ),
+    ("S", "show whether the marked records are one release"),
     ("?", "show each key, or go back"),
     ("r", "read the screen again from Palette"),
-    ("j, Down", "go to the next row"),
-    ("k, Up", "go to the row before"),
+    ("j, Down", "go to the next row, or the next line of a diff"),
+    ("k, Up", "go to the row before, or the line before"),
     ("q, Ctrl-C", "end the UI"),
 ];
 
-/// The status line after `d` with no two marked versions.
-pub const MARK_TWO: &str = "mark two versions of the pack with Space, then press d";
+/// The status line after `d` with no two marked rows.
+pub const MARK_TWO: &str = "mark two rows with Space, then press d";
+
+/// The status line after `S` with fewer than two marked records.
+pub const MARK_RECORDS: &str = "mark two or more records of :records with Space, then press S";
+
+/// The status line after `R` in a diff with no cluster side: Palette answers `--repave` for a
+/// cluster.
+pub const NO_CLUSTER: &str =
+    "R asks Palette about a repave when a side of the diff is a cluster: mark a row of :clusters";
 
 /// The status line after `r`, until an answer comes.
 pub const READING_AGAIN: &str = "reading again";
@@ -88,7 +104,7 @@ pub struct App {
     selected: usize,
     filter: String,
     input: Option<Input>,
-    marks: BTreeSet<String>,
+    marks: Vec<String>,
     status: String,
     key: KeyState,
     roles: Roles,
@@ -119,7 +135,7 @@ impl App {
             selected: 0,
             filter: String::new(),
             input: None,
-            marks: BTreeSet::new(),
+            marks: Vec::new(),
             status: String::new(),
             key: KeyState::NotRead,
             roles: Roles::Reading,
@@ -249,7 +265,9 @@ impl App {
             KeyCode::Char(' ') => self.mark(),
             KeyCode::Char('d') => self.diff(),
             KeyCode::Char('a') => self.ask_impact(),
+            KeyCode::Char('R') if matches!(self.view, View::Diff(_)) => self.repave_diff(),
             KeyCode::Char('R') => self.ask_repave(),
+            KeyCode::Char('S') => self.same_release(),
             KeyCode::Char('j') | KeyCode::Down => self.go(1),
             KeyCode::Char('k') | KeyCode::Up => self.go(-1),
             KeyCode::Enter => self.open(),
@@ -340,6 +358,7 @@ impl App {
         let count = match &self.view {
             View::Row(..) => self.detail_packs().len(),
             view if view.is_table() => self.rows().len(),
+            view if view.scrolls() => self.lines().len(),
             _ => 0,
         };
         if count == 0 {
@@ -408,37 +427,69 @@ impl App {
         }
     }
 
-    /// Mark the selected row, or clear its mark.
+    /// Mark the selected row, or clear its mark. Space marks only a row that can be a side of
+    /// `compare`: see [`App::markable`].
     fn mark(&mut self) {
-        let Some(key) = self.selected_key() else {
+        let Some(key) = self.selected_key().filter(|k| self.markable(k)) else {
             return;
         };
-        if !self.marks.remove(&key) {
-            self.marks.insert(key);
+        match self.marks.iter().position(|m| *m == key) {
+            Some(at) => {
+                self.marks.remove(at);
+            }
+            None => self.marks.push(key),
         }
     }
 
-    /// Open the diff of the two marked versions of the pack, the older first. The versions come
-    /// newest first. With no two marked versions, the status line says what to do.
+    /// Open the diff of the two marked rows, side by side: see [`App::two_marked`]. With no two
+    /// marked rows, the status line says what to do.
     fn diff(&mut self) {
-        if !matches!(self.view, View::Packs(Place::Versions(_))) {
+        match self.two_marked() {
+            Some((a, b)) => self.go_to(View::Diff(Compared::new(&a, &b))),
+            None => self.status = MARK_TWO.to_string(),
+        }
+    }
+
+    /// The two marked rows that `d` compares, A first.
+    ///
+    /// When the table of the view holds two marked rows, they go in the order of the table. The
+    /// versions of a pack come newest first, so two versions go the older first. Else the two
+    /// marks of the session go in the order of the marks, such as a record and then a cluster.
+    /// `None` with no such two rows.
+    fn two_marked(&self) -> Option<(String, String)> {
+        let rows = self.table_of(&self.view).map(|t| t.rows);
+        let mut here: Vec<String> = rows
+            .into_iter()
+            .flatten()
+            .map(|r| r.key)
+            .filter(|key| self.marked(key))
+            .collect();
+        if matches!(self.view, View::Packs(Place::Versions(_))) {
+            here.reverse();
+        }
+        match (here.as_slice(), self.marks.as_slice()) {
+            ([a, b], _) | (_, [a, b]) => Some((a.clone(), b.clone())),
+            _ => None,
+        }
+    }
+
+    /// In a diff with a cluster side, add the answer of Palette to `compare A B --repave`. In a
+    /// diff with no cluster side, the status line says why it asks nothing.
+    fn repave_diff(&mut self) {
+        let View::Diff(compared) = &self.view else {
+            return;
+        };
+        if !compared.has_cluster() {
+            self.status = NO_CLUSTER.to_string();
             return;
         }
-        let rows = self
-            .table_of(&self.view)
-            .map(|t| t.rows)
-            .unwrap_or_default();
-        let marked: Vec<String> = rows
-            .into_iter()
-            .map(|r| r.key)
-            .filter(|key| self.marks.contains(key))
-            .collect();
-        match marked.as_slice() {
-            [newer, older] => {
-                let diff = Place::Diff(older.clone(), newer.clone());
-                self.go_to(View::Packs(diff));
-            }
-            _ => self.status = MARK_TWO.to_string(),
+        // the view takes the place of the diff, so Esc goes back to the view before the diff
+        self.view = View::Diff(Compared {
+            repave: true,
+            ..compared.clone()
+        });
+        for read in self.reads_of(&self.view) {
+            self.ask_once(read);
         }
     }
 
@@ -472,6 +523,22 @@ impl App {
         self.ask(Read::Impact);
         let command = profiles::impact_command(&self.header.records);
         self.status = format!("a asks Palette: {IMPACT_QUESTION} {command}");
+    }
+
+    /// Open the answer of `same-release` for the marked records, in the order of the glob. With
+    /// fewer than two marked records, the status line says what to do.
+    fn same_release(&mut self) {
+        let records: Vec<String> = self
+            .paths
+            .iter()
+            .filter(|path| self.marked(path))
+            .cloned()
+            .collect();
+        if records.len() < 2 {
+            self.status = MARK_RECORDS.to_string();
+            return;
+        }
+        self.go_to(View::Release(records));
     }
 
     /// Read the reads of the view again: the table, or the detail of the row.
@@ -528,14 +595,15 @@ impl App {
     }
 
     /// The index of the selected row, in the rows that the filter keeps. In the detail of a row,
-    /// the index of the selected pack line.
+    /// the index of the selected pack line. In a diff and in the answer of `same-release`, the
+    /// index of the first line that shows.
     pub fn selected(&self) -> usize {
         self.selected
     }
 
     /// True when the row of `key` has a mark.
     pub fn marked(&self, key: &str) -> bool {
-        self.marks.contains(key)
+        self.marks.iter().any(|m| m == key)
     }
 
     /// True while a read of the view runs.
@@ -608,13 +676,21 @@ impl App {
             Read::Records => Screen::Records.command(),
             Read::Who(path) => format!("who of {path}"),
             Read::Behind(path) => format!("behind of {path}"),
-            Read::SameRelease(path) => format!("same-release of {path}"),
+            Read::SameRelease(path) => format!("{} of {path}", RefCommand::SameRelease.as_str()),
             Read::Profiles => Screen::Profiles.command(),
             Read::BehindAll => format!("behind of {}", self.header.records),
             Read::Impact => format!("the impact of the moves of {}", self.header.records),
             Read::Consumers(uid) => format!("consumers of {uid}"),
             Read::Clusters => Screen::Clusters.command(),
             Read::Compare(a, b) => format!("compare of {a} {b}"),
+            Read::CompareRepave(a, b) => format!("compare of {a} {b} {REPAVE}"),
+            Read::OneRelease(records) => {
+                format!(
+                    "{} of {}",
+                    RefCommand::SameRelease.as_str(),
+                    records.join(" ")
+                )
+            }
             Read::Releases(cluster) => format!("records of {}", cluster.reference()),
             Read::Repave(cluster) => format!("the repave question of {}", cluster.reference()),
             Read::Selects(filter) => format!("clusters of the filter {filter}"),
