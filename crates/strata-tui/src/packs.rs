@@ -4,8 +4,9 @@
 //! `d` on two marked versions opens their diff: see [`compare`](crate::compare).
 //!
 //! `packs` is no catalog, so the screen lists no pack that nothing names. A row opens one pack,
-//! and `:packs NAME` opens it by its name. The rows and the lines come from the documents of the
-//! commands, and this module holds no rule of strata.
+//! and `:packs NAME` opens it by its name. `packs` reads a registry, so a pack that no registry
+//! offers, such as a manifest of a profile, is no row and no pack line. The rows and the lines come
+//! from the documents of the commands, and this module holds no rule of strata.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,13 +46,25 @@ pub struct PackName {
 
 impl PackName {
     /// The pack `name` in its registry: `registry`, its name, or `registry_uid` when the key cannot
-    /// see its name. With neither, the pack is in each registry.
-    pub fn new(name: &str, registry: &str, registry_uid: &str) -> PackName {
+    /// see its name. `None` with neither: no registry offers the pack, so `packs` cannot read it.
+    ///
+    /// A manifest of a profile is such a pack. `strata packs NAME` gives `pack-name-not-found` for
+    /// it, so the UI asks for no read of it.
+    pub fn new(name: &str, registry: &str, registry_uid: &str) -> Option<PackName> {
         let registry = name_or_uid(registry, registry_uid);
-        PackName {
+        (!registry.is_empty()).then(|| PackName {
             name: name.to_string(),
-            registry: (!registry.is_empty()).then(|| registry.to_string()),
-        }
+            registry: Some(registry.to_string()),
+        })
+    }
+}
+
+/// The line `text` of `pack` in the detail of a row. It is a pack line, which Enter opens on the
+/// screen `:packs`, when a registry offers the pack. Else it is a line of text.
+pub(crate) fn line(pack: Option<&PackName>, text: String) -> Line {
+    match pack {
+        Some(_) => Line::Pack(text),
+        None => Line::Text(text),
     }
 }
 
@@ -91,8 +104,9 @@ impl NamedPack {
         format!("{}/{}", self.registry_in_ref(), self.name)
     }
 
-    /// The pack that the row opens: its versions in its registry.
-    pub fn pack_name(&self) -> PackName {
+    /// The pack that the row opens: its versions in its registry. `None` when no registry offers
+    /// the pack: see [`PackName::new`].
+    pub fn pack_name(&self) -> Option<PackName> {
         PackName::new(&self.name, &self.registry, &self.registry_uid)
     }
 
@@ -127,7 +141,7 @@ struct Names {
 
 /// The packs that `behind`, the pins of the records, and `listing`, the profile versions of the
 /// scope with their packs, name. With `registry`, only the packs of the registry of that uid. By
-/// name, and then by registry.
+/// name, and then by registry. A pack that no registry offers is not in the list.
 pub(crate) fn named_packs(
     behind: Option<&BehindReport>,
     listing: Option<&Listing>,
@@ -160,6 +174,7 @@ pub(crate) fn named_packs(
     }
     by_key
         .into_values()
+        .filter(|n| n.pack.pack_name().is_some())
         .filter(|n| registry.is_none_or(|r| n.pack.registry_uid == r || n.pack.registry == r))
         .map(|n| {
             let mut versions: Vec<String> = n.versions.into_iter().collect();

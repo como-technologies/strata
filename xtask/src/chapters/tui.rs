@@ -1,16 +1,16 @@
 //! The chapter `tui`: the records that the page of `strata tui` shows on the screen `:records`, and
 //! the changes that give the rows their findings. The profile versions of the screen `:profiles`
-//! have a consumer of each kind. The screen `:clusters` has the clusters and a saved tag filter.
-//! The keys `d`, `R`, and `S` compare the records, and ask Palette about the move of search.
-//! `keys.rs` holds the steps and the tests of the keys `s`, `c`, `o`, and `a`. `just playground tui`
-//! opens the UI on its tenant.
+//! have a consumer of each kind. An add-on profile has a manifest pack, which no registry offers.
+//! The screen `:clusters` has the clusters and a saved tag filter. The keys `d`, `R`, and `S`
+//! compare the records, and ask Palette about the move of search. `keys.rs` holds the steps and the
+//! tests of the keys `s`, `c`, `o`, and `a`. `just playground tui` opens the UI on its tenant.
 
 use serde_json::json;
 
 use super::edits::RETAIN;
 use super::ids::{
-    A100, A110, A110_PROD, A111, A130, AWS_STANDARD, CHECKOUT_PROD, DEV, PAYMENTS, PROD,
-    PRODUCTION, SEARCH, STORE_1, TUI_USER,
+    A100, A110, A110_PROD, A111, A130, ADDONS_DEV, ADDONS_PACK, AWS_STANDARD, CHECKOUT_PROD, DEV,
+    PAYMENTS, PROD, PRODUCTION, SEARCH, STORE_1, TUI_USER,
 };
 use super::{DEV_ENV, DEV_PROJECT};
 use crate::book::Runner;
@@ -81,6 +81,9 @@ pub(super) fn run(r: &mut Runner) {
     r.tenant(|t| t.edge_host(DEV, STORE_1, "store-1", &[A110]));
     r.tenant(|t| t.cluster_template(DEV, AWS_STANDARD, "aws-standard", &[A100]));
     r.unpublished(DEV, A130, "1.3.0", "aws-stack@1.1.1", &[]);
+    // an add-on profile with a manifest pack, as the lab has. No registry offers the manifest, so
+    // :packs gives it no row and reads no packs for it
+    r.tenant(|t| t.addons(DEV, ADDONS_DEV, ADDONS_PACK, "restricted", "1.0.0"));
     // the playground needs the records too, so they are no step of the book
     for version in ["1.0.0", "1.1.0", "1.1.1"] {
         r.prepare(&format!(
@@ -588,10 +591,33 @@ mod tests {
         assert_eq!(same_document(&r, unknown[0]), (2, "consumers".to_string()));
     }
 
+    /// The name of each pack with no registry in the profile versions of the documents of `list`
+    /// in `documents`. A manifest pack of a profile is such a pack.
+    fn no_registry(documents: &[Value]) -> BTreeSet<String> {
+        let listed = documents.iter().filter(|d| d["args"][0] == "list");
+        let profiles =
+            listed.flat_map(|d| d["document"]["profiles"].as_array().into_iter().flatten());
+        profiles
+            .flat_map(|p| p["packs"].as_array().into_iter().flatten())
+            .filter(|pk| pk.get("registryUid").is_none())
+            .map(|pk| pk["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// The name of each pack that a document of `packs` in `documents` reads.
+    fn read_by_packs(documents: &[Value]) -> BTreeSet<String> {
+        let read = documents.iter().filter(|d| d["args"][0] == "packs");
+        read.map(|d| d["args"][1].as_str().unwrap().to_string())
+            .collect()
+    }
+
     /// Each document of the screens `:registries` and `:packs`, and of their rows, equals the
     /// `--json` of its command on the stand-in, apart from the times. The documents cover
     /// `list registries`, `list profiles --detail`, `behind`, `packs`, `consumers pack:`, and
     /// `compare` of two pack versions.
+    ///
+    /// The seeds hold a manifest pack, which no registry offers. `strata packs` gives
+    /// `pack-name-not-found` for it. So the screen reads no `packs` for it, and exits 0.
     ///
     /// The test needs the examples and the binaries, as the test of `:records` does.
     #[test]
@@ -599,15 +625,21 @@ mod tests {
     fn each_document_of_the_screens_registries_and_packs_is_the_json_of_its_command_on_the_stand_in()
      {
         let r = chapter();
-        let mut commands = BTreeSet::new();
+        let (mut commands, mut manifests, mut read) =
+            (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         for (_, screen) in PACK_SCREENS {
             let screen = format!("strata tui --print {screen} --json");
-            commands.extend(same_documents(&r, &screen).1);
+            let (documents, names) = same_documents(&r, &screen);
+            commands.extend(names);
+            manifests.extend(no_registry(&documents));
+            read.extend(read_by_packs(&documents));
         }
         assert_eq!(
             commands.into_iter().collect::<Vec<_>>(),
             ["behind", "compare", "consumers", "list", "packs"]
         );
+        assert!(!manifests.is_empty(), "the seeds hold a manifest pack");
+        assert!(manifests.is_disjoint(&read), "{manifests:?} and {read:?}");
     }
 
     /// The document of each view of the keys `d`, `R`, and `S` equals the `--json` of its command

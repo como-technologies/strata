@@ -449,7 +449,8 @@ impl App {
                 .named_packs(registry.as_deref())
                 .into_iter()
                 .find(|p| p.key() == key)
-                .map(|p| View::Packs(Place::Versions(p.pack_name()))),
+                .and_then(|p| p.pack_name())
+                .map(|pack| View::Packs(Place::Versions(pack))),
             View::Packs(Place::Versions(_)) => Some(View::Packs(Place::Version(key.to_string()))),
             _ => None,
         }

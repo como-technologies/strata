@@ -177,11 +177,67 @@ fn enter_on_a_pack_line_of_a_profile_version_opens_the_versions_of_the_pack_and_
     assert_eq!(app.view(), &row);
     app.take_wanted();
     press(&mut app, &[KeyCode::Char('j'), KeyCode::Enter]);
-    let pack = PackName::new("kubernetes", "", OTHER.1);
+    let pack = PackName::new("kubernetes", "", OTHER.1).unwrap();
     assert_eq!(app.view(), &View::Packs(Place::Versions(pack)));
     assert_eq!(app.take_wanted(), [packs_read("kubernetes", OTHER.1)]);
     press(&mut app, &[KeyCode::Esc]);
     assert_eq!(app.view(), &row, "Esc goes back to the profile version");
+}
+
+/// The document of `list profiles --detail` with one profile version. Its packs are the manifest
+/// `namespace-policy`, which no registry offers, and `kubernetes` of [`REGISTRY`].
+fn with_a_manifest() -> Vec<Document> {
+    let profile = json!({
+        "ref": "platform@1.0.0", "name": "platform", "version": "1.0.0", "uid": UID,
+        "cloudType": "all", "scope": "project", "type": "add-on", "consumers": 0,
+        "published": true,
+        "packs": [
+            {"layer": "addon", "name": "namespace-policy", "tag": "1.0.0", "version": "1.0.0"},
+            {"layer": "k8s", "name": "kubernetes", "tag": "1.30.0", "version": "1.30.0",
+             "registryUid": REGISTRY.1, "registry": REGISTRY.0},
+        ],
+    });
+    let listing = json!({"projectUid": "p1", "projectName": "dev", "profiles": [profile]});
+    strata_document(LIST_SCHEMA, listing)
+}
+
+#[test]
+fn a_pack_that_no_registry_offers_is_no_row_of_packs_and_gets_no_read_of_packs() {
+    let (dir, settings) = records();
+    let dev = dir.path().join("dev.json").display().to_string();
+    let mut app = app(&settings, View::of(Screen::Packs));
+    assert_eq!(app.take_wanted(), [Read::Profiles, Read::BehindAll]);
+    app.answer(Read::Profiles, Ok(with_a_manifest()));
+    app.answer(Read::BehindAll, Ok(behind(&dev, &[REGISTRY])));
+    let names: Vec<String> = app.rows().into_iter().map(|r| r.cells[0].clone()).collect();
+    assert_eq!(names, ["kubernetes"], "the manifest is no row");
+    // `--print :packs --json` asks for the reads of each row so, and exits 0 with no failure
+    app.ask_details();
+    let read = packs_read("kubernetes", REGISTRY.0);
+    assert_eq!(app.take_wanted(), std::slice::from_ref(&read));
+    app.answer(read, Ok(versions(&["1.30.0"])));
+    assert_eq!(app.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_pack_that_no_registry_offers_is_no_pack_line_of_a_profile_version() {
+    let (_dir, settings) = records();
+    let mut app = app(&settings, View::of(Screen::Profiles));
+    app.answer(Read::Profiles, Ok(with_a_manifest()));
+    press(&mut app, &[KeyCode::Enter]);
+    app.take_wanted();
+    let manifest = app.lines().into_iter().find(
+        |l| matches!(l, Line::Text(text) | Line::Pack(text) if text.contains("namespace-policy")),
+    );
+    assert!(
+        matches!(&manifest, Some(Line::Text(text)) if text.ends_with("no registry")),
+        "{manifest:?}"
+    );
+    // the first pack line is kubernetes, after the manifest
+    press(&mut app, &[KeyCode::Enter]);
+    let pack = PackName::new("kubernetes", REGISTRY.0, REGISTRY.1).unwrap();
+    assert_eq!(app.view(), &View::Packs(Place::Versions(pack)));
+    assert_eq!(app.take_wanted(), [packs_read("kubernetes", REGISTRY.0)]);
 }
 
 /// A record of aws-stack@1.1.1 with the pack `kubernetes` of [`PUBLIC_REGISTRY`] at `version`.
@@ -246,7 +302,7 @@ fn enter_on_a_pack_that_the_update_of_a_cluster_changes_opens_the_versions_of_th
         "{packs:?}"
     );
     press(&mut app, &[KeyCode::Enter]);
-    let pack = PackName::new("kubernetes", "", PUBLIC_REGISTRY);
+    let pack = PackName::new("kubernetes", "", PUBLIC_REGISTRY).unwrap();
     assert_eq!(app.view(), &View::Packs(Place::Versions(pack)));
     assert_eq!(
         app.take_wanted(),

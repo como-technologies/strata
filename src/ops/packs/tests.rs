@@ -3,8 +3,9 @@
 
 use super::*;
 use crate::api::{MemoryApi, REGISTRY_METADATA, routes};
+use crate::closed_set::ClosedSet;
 use crate::json::str_at;
-use crate::model::cloud::CLOUD_ALL;
+use crate::model::cloud::{CLOUD_ALL, Cloud};
 use crate::model::layer::Layer;
 
 fn version(uid: &str, version: &str, clouds: &[&str]) -> Value {
@@ -80,10 +81,30 @@ fn a_version_with_the_cloud_type_all_supports_each_cloud_and_is_the_latest_when_
         .map(|v| (v.version.as_str(), v.latest))
         .collect();
     assert_eq!(kept, vec![("1.0.0", true), ("0.9.0", false)]);
-    // the document keeps the cloud types as Palette gives them
+    // the document keeps the cloud types that Palette gives
     assert_eq!(
         listing.registries[0].versions[0].cloud_types,
         vec![CLOUD_ALL]
+    );
+}
+
+/// Palette gives the clouds of the cloud type `all` in another order on each read. So two reads
+/// that differ only in that order give one document, with the cloud types in name order (#1166).
+#[test]
+fn two_orders_of_the_cloud_types_in_the_answer_give_one_document() {
+    let (aws, gcp) = (Cloud::Aws.as_str(), Cloud::Gcp.as_str());
+    let read = |clouds: &[&str]| {
+        let versions = vec![version("pk-1", "1.0.0", clouds)];
+        packs_with(&PackOptions::default(), versions)
+    };
+    let (first, second) = (read(&[gcp, CLOUD_ALL, aws]), read(&[aws, gcp, CLOUD_ALL]));
+    assert_eq!(
+        serde_json::to_value(&first).unwrap(),
+        serde_json::to_value(&second).unwrap()
+    );
+    assert_eq!(
+        first.registries[0].versions[0].cloud_types,
+        [CLOUD_ALL, aws, gcp]
     );
 }
 

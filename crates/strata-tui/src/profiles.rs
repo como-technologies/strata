@@ -14,7 +14,7 @@ use strata::ops::{
 use crate::consumers;
 use crate::detail::{Line, Part, no_record, not_asked, part_lines};
 use crate::failure::Failure;
-use crate::packs::PackName;
+use crate::packs::{self, PackName};
 use crate::table::TableRow;
 
 /// The headings of the columns of the table.
@@ -127,7 +127,7 @@ impl Detail<'_> {
     pub fn packs(&self) -> Vec<PackName> {
         let packs = self.profile.packs.iter().flatten();
         packs
-            .map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
+            .filter_map(|p| PackName::new(&p.name, &p.registry, &p.registry_uid))
             .collect()
     }
 }
@@ -152,7 +152,7 @@ fn version_lines(profile: &ListedProfile) -> Vec<Line> {
 
 /// The pack line of one pack, which Enter opens on the screen `:packs`. It gives the layer, the
 /// name, the version with the tag that the profile pins, and the registry. A registry that the key
-/// cannot see has no name, so the line gives its uid.
+/// cannot see has no name, so the line gives its uid. A pack with no registry is a line of text.
 fn pack_line(pack: &ListedPack) -> Line {
     let mut text = format!("{}  {} {}", pack.layer, pack.name, pack.version);
     if !pack.tag.is_empty() && pack.tag != pack.version {
@@ -163,7 +163,8 @@ fn pack_line(pack: &ListedPack) -> Line {
         ("", uid) => format!("registry uid {uid}"),
         (name, _) => format!("registry {name}"),
     };
-    Line::Pack(format!("{text}  {registry}"))
+    let opens = PackName::new(&pack.name, &pack.registry, &pack.registry_uid);
+    packs::line(opens.as_ref(), format!("{text}  {registry}"))
 }
 
 /// The newer versions of the version `uid`, from each profile version of `report` with that uid.

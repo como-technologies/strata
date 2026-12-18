@@ -5,8 +5,8 @@ $ strata packs csi-aws-ebs --registry 'Public Repo' --latest --json | jq '.regis
   "digest": "sha256:bd09e8b4187bdef2e5f1fca88203ecd0504224087a0cd97e41a42f0a3930601c",
   "type": "spectro",
   "cloudTypes": [
-    "eks",
-    "aws"
+    "aws",
+    "eks"
   ],
   "tags": [
     "1.65.0",

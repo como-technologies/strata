@@ -17,7 +17,7 @@ use crate::app::{Got, Typed};
 use crate::compare::{diff_word, repave_check, repave_words};
 use crate::detail::{Line, Part, READING, no_record, not_asked, part_lines};
 use crate::failure::Failure;
-use crate::packs::PackName;
+use crate::packs::{self, PackName};
 use crate::read::{Document, Read};
 use crate::table::TableRow;
 
@@ -343,7 +343,10 @@ impl Detail<'_> {
             return Vec::new();
         };
         let diffs = compared(got).into_iter().map(|(_, diff)| diff);
-        diffs.flat_map(changed_packs).map(pack_name).collect()
+        diffs
+            .flat_map(changed_packs)
+            .filter_map(pack_name)
+            .collect()
     }
 }
 
@@ -374,7 +377,7 @@ fn compared(got: &Got) -> Vec<(&Document, &Diff)> {
 }
 
 /// What the update that waits changes: each pack that it changes, adds, or removes, with its
-/// impact. Each pack is a pack line, which Enter opens on the screen `:packs`.
+/// impact. Each pack of a registry is a pack line, which Enter opens on the screen `:packs`.
 fn pending_lines(diff: &Diff) -> Vec<Line> {
     if diff.same {
         return vec![Line::Text(
@@ -387,12 +390,13 @@ fn pending_lines(diff: &Diff) -> Vec<Line> {
         diff.summary.max_impact.as_str()
     ))];
     lines.extend(changed_packs(diff).into_iter().map(|p| {
-        Line::Pack(format!(
+        let text = format!(
             "{}  {}  impact {}",
             p.key,
             p.status.as_str(),
             p.impact.level.as_str()
-        ))
+        );
+        packs::line(pack_name(p).as_ref(), text)
     }));
     lines
 }
@@ -408,8 +412,8 @@ fn changed_packs(diff: &Diff) -> Vec<&PackDiff> {
 }
 
 /// The pack of `pack`, in the registry of the update, or of the cluster for a pack that the
-/// update removes.
-fn pack_name(pack: &PackDiff) -> PackName {
+/// update removes. `None` for a pack that no registry offers, such as a manifest.
+fn pack_name(pack: &PackDiff) -> Option<PackName> {
     let side = pack.b.as_ref().or(pack.a.as_ref());
     PackName::new(&pack.name, "", side.map_or("", |s| s.registry_uid.as_str()))
 }

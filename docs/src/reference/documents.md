@@ -980,8 +980,8 @@ in the scope that pin the pack version, and the consumers of each one.
   serve a version that has no tag in the answer of the registry. That version
   is not in `versions[]`, unless Spectro Cloud retired it as `disabled` or
   `deleted`. See [The FIPS rule](../internals/palette/packs.md#the-fips-rule).
-  - A version: `version`, `packUid`, `digest`, `type`, `cloudTypes[]`, `tags[]`
-    with the exact tag first, and `latest`.
+  - A version: `version`, `packUid`, `digest`, `type`, `cloudTypes[]` in name
+    order, `tags[]` with the exact tag first, and `latest`.
     - `latest` is true for the version that `pack:<name>@latest` records, of the
       versions the command listed. That is the highest version that is not a
       pre-release, by the order of Semantic Versioning. A registry that has no
