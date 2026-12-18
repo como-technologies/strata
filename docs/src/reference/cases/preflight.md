@@ -157,6 +157,12 @@ The `reproduce:` lines of a failed rule read the project and the zones with
 
 These cases add to [The report](../../commands/preflight/report.md).
 
+### The body that strata makes from a cluster
+
+For `cluster:UID`, strata makes the body of `entity.json` from the cluster. It
+holds the name, the labels, and the annotations, the cloud config, the pools,
+and the values of the packs of each profile.
+
 ### The fix and the confidence in each form
 
 The terminal, the markdown, and the HTML form write a failed rule with the same
