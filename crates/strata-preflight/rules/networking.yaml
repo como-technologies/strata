@@ -1001,7 +1001,7 @@ rules:
           end
     fix:
       owner: palette
-      text: Check the three fields and the PCG in the validate route when the load balancer is Internal, and the name of the zone of a private AKS cluster.
+      text: Check the three fields and the PCG in the validate route when the load balancer is Internal. Also check the name of the zone of a private AKS cluster.
     evidence:
       - kind: doc
         ref: https://docs.spectrocloud.com/clusters/public-cloud/azure/create-azure-cluster/
@@ -1012,7 +1012,7 @@ rules:
       - kind: source
         note: defaults ipAllocationMethod to Dynamic and type to Public, and checks nothing
       - kind: source
-        note: the AKS build reads no infraLBConfig; it reads apiServerAccessProfile.enablePrivateCluster of the cloud config, and for a private cluster it takes privateDNSZone from managedControlPlane.apiServerAccessProfile of the values of the Kubernetes pack; the type of the zone in Palette names the modes System and None
+        note: The AKS build reads no infraLBConfig. It reads apiServerAccessProfile.enablePrivateCluster of the cloud config. For a private cluster, it takes privateDNSZone from managedControlPlane.apiServerAccessProfile of the values of the Kubernetes pack. The type of the zone in Palette names the modes System and None
     tests:
       - fault: fixtures/azure/private-lb-dynamic.json
         clean: fixtures/azure/private-lb-clean.json

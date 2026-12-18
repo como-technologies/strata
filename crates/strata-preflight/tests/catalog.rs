@@ -1842,8 +1842,8 @@ fn maas_os_image_reads_the_form_of_the_image_of_generic_byoi_as_the_build_reads_
                 out.messages,
                 [format!(
                     "OS pack generic-byoi of profile maas-stack names {} in pack.osImageOverride: \
-                     Palette needs the name of an image, or a file <name>.tar.gz with no dot in \
-                     <name>, and the build stops at the image step with ImageResolveFailed",
+                     Palette needs the name of an image, or a file <name>.tar.gz. A dot in <name> \
+                     or another form stops the build at the image step with ImageResolveFailed",
                     image.trim()
                 )],
                 "{image}, {os}"

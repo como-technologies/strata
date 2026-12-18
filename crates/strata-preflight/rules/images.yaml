@@ -545,7 +545,7 @@ rules:
             else ($s.osName | strings | trimmed) as $os
               | $s.osImageOverride | strings | trimmed
               | select(ltrimstr($os + "/") | image_title == null)
-              | "OS pack \($pack) of profile \($prof) names \(.) in pack.osImageOverride: Palette needs the name of an image, or a file <name>.tar.gz with no dot in <name>, and the build stops at the image step with ImageResolveFailed" end;
+              | "OS pack \($pack) of profile \($prof) names \(.) in pack.osImageOverride: Palette needs the name of an image, or a file <name>.tar.gz. A dot in <name> or another form stops the build at the image step with ImageResolveFailed" end;
         .packFacts as $f
         | [ .profiles[] | .source.name as $prof
             | ($f[([ .packs[] | select(.layer == "k8s") | .packUid ] | first) // ""].annotations // {}) as $k
@@ -584,7 +584,7 @@ rules:
       - kind: source
         note: after the create, Palette reads the image annotations of each OS pack, generic-byoi too; the build of generic-byoi reads the three BYOS values, maps a name with u-1804, u-2004, u-2204, or u-2404 to the base image of that release when osName is ubuntu, uses osName/osVersion as the base image in each other case, and refuses no name for its release
       - kind: source
-        note: the build of generic-byoi reads the form of pack.osImageOverride as it reads imageId; it removes the prefix osName/, takes a value with no / as the name of an image of MAAS, and needs a last part <name>.tar.gz with no dot in <name> in each other case; another form stops the image step with the event ImageResolveFailed
+        note: The build of generic-byoi reads the form of pack.osImageOverride as it reads imageId. It removes the prefix osName/, and takes a value with no / as the name of an image of MAAS. Each other value needs a last part <name>.tar.gz with no dot in <name>. Another form stops the image step with the event ImageResolveFailed
       - kind: doc
         ref: https://docs.spectrocloud.com/integrations/generic-byoi/
         note: osImageOverride, osName, and osVersion for MAAS; with no match and no URL, the provisioning fails
