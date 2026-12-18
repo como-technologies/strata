@@ -2193,10 +2193,13 @@ const TUI_USER: &str = "u-lab";
 /// The check of `tui.sh` that finds each role of the key in the header of the UI.
 const TUI_HEADER_ROLES: &str = "tui-header-roles";
 
+/// The check of `tui.sh` that finds the uid of the user of the key in the answer of Palette.
+const TUI_KEY_USER_SAYS: &str = "tui-key-user-says";
+
 /// The checks of `tui.sh` for the roles of the key in the header (#1169).
 const TUI_ROLE_CHECKS: [&str; 8] = [
     "tui-key-user",
-    "tui-key-user-says",
+    TUI_KEY_USER_SAYS,
     "tui-tenant-roles",
     "tui-tenant-roles-says",
     "tui-project-roles",
@@ -2382,7 +2385,7 @@ fn tui_sh_finds_each_role_of_the_key_or_the_code_of_the_refusal_in_the_header_of
     std::fs::write(unknown.answer_file(USER_INFO, ".status"), "401").unwrap();
     let (o, steps) = unknown.run("tui.sh", &[]);
     assert_eq!(o.status.code(), Some(1), "{steps}");
-    failed(&steps, &["tui-key-user-says"]);
+    failed(&steps, &[TUI_KEY_USER_SAYS]);
     let answer = std::fs::read_to_string(unknown.path("out/tui-key-user.out")).unwrap();
     assert!(
         answer.starts_with("HTTP 401") && answer.contains(KEY_UNKNOWN_CODE),
