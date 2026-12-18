@@ -15,7 +15,7 @@ An `error` in a document is the error document of [Errors](./errors.md): `kind`,
 `message`, and the fields of the kind. Each time in a document is a time in RFC
 3339. A time that Palette gives is empty or absent when Palette gives none. The
 schema states the shape of each open field: see
-[The shape of each open field](../commands/schema.md#the-shape-of-each-open-field).
+[The shape of each open field](#the-shape-of-each-open-field).
 
 | Schema id | Written by | `strata schema` |
 | --- | --- | --- |
@@ -36,6 +36,49 @@ schema states the shape of each open field: see
 | `strata-unknown/1` | the log of the unknown values, one line for each value | none |
 
 `strata schema report` and `strata preflight --schema report` print two different schemas.
+
+## The JSON Schema of a document
+
+[`strata schema`](../commands/schema.md) prints the JSON Schema of a document.
+The `schema` field is a `const` in it, so a validator refuses a document of
+another id. Each `description` is plain text: a link in a doc comment shows as
+a code span.
+
+A record that an older release wrote still validates, and it keeps its root. One
+case differs: a record with a variable that has `name: null`. Strata does not
+read it. See [The documents](compatibility.md#the-documents).
+
+### The shape of each open field
+
+Some fields hold a JSON document, and not a fixed set of keys. The schema states
+the shape of each one, so a validator refuses a value of another shape:
+
+- A profile variable of a record or of a candidate has twelve fields. Only
+  `name` is required.
+- A segment of the path of a leaf is a string, an integer, or an object with a
+  `name`.
+- The `params` of a pack, and of a layer of a candidate, are an object of text.
+  The one exception is `installOrder` of an app tier, which is an integer.
+- A cluster record lists the keys of each tier by its name. `propertyNames`
+  also takes the name of a tier of a later release.
+- A cluster record lists the parts that strata could not read in
+  `source.cluster.errors`. The schema names the keys, and `propertyNames` also
+  takes the key of a later release.
+- An `error` is an object with a `kind` and a `message`, and the fields of the
+  kind. See [Errors](./errors.md).
+- Each time has `format: date-time`. One time can be empty text: `recordedAt`
+  of a row of `verify --summary` for a file that strata cannot read.
+
+The schema shows the variable, the segment, the tiers, the parts that strata
+could not read, and the time:
+
+```text
+{{#include ../output/schema-variable.txt}}
+{{#include ../output/schema-segment.txt}}
+{{#include ../output/schema-tiers.txt}}
+{{#include ../output/schema-read-errors.txt}}
+{{#include ../output/schema-time.txt}}
+```
 
 ## strata-snapshot/1
 

@@ -575,7 +575,7 @@ text. The keys of `ClusterSource::errors` are `Open<ClusterRead>`, so a key of a
 later release loads too.
 
 After 0.24.0, the schema states the shape of each field that it left open. See
-[The shape of each open field](../commands/schema.md#the-shape-of-each-open-field).
+[The shape of each open field](documents.md#the-shape-of-each-open-field).
 A record that strata takes from Palette stays the same. So the ids stay, no root
 changes, and a variable has its keys in the same order.
 

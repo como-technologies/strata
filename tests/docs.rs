@@ -1999,7 +1999,7 @@ fn the_loop_the_walkthrough_the_boundary_and_the_impact_levels_each_have_a_diagr
 fn the_blocks_that_the_review_at_the_end_of_wave_12_named_keep_to_the_limits() {
     let blocks = [
         (
-            PREFLIGHT_PROBES_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "A file with a program that cannot run",
             MOST_WORDS,
         ),
@@ -2008,18 +2008,26 @@ fn the_blocks_that_the_review_at_the_end_of_wave_12_named_keep_to_the_limits() {
             "`--watch cluster:UID` reads",
             MOST_WORDS,
         ),
-        (PREFLIGHT_WATCH_PAGE, "`--verbose` prints", MOST_WORDS),
+        (
+            PREFLIGHT_CASES_PAGE,
+            "At each reading, `--verbose` prints",
+            MOST_WORDS,
+        ),
         (
             PREFLIGHT_WATCH_PAGE,
             "To see a watch on a real build",
             MOST_WORDS,
         ),
         (
-            PREFLIGHT_TIERS_PAGE,
+            PREFLIGHT_INTERNALS_PAGE,
             "A run sends each request one time",
             MOST_WORDS,
         ),
-        (PREFLIGHT_TIERS_PAGE, "So `palette-validate`", MOST_WORDS),
+        (
+            PREFLIGHT_INTERNALS_PAGE,
+            "So `palette-validate`",
+            MOST_WORDS,
+        ),
         (HASHES_PAGE, "The JSON is also YAML", MOST_WORDS),
         (HASHES_PAGE, "These are DEL", MOST_WORDS),
         (
@@ -2219,6 +2227,9 @@ const OBSERVER_CLUSTERS_PAGE: &str = "automation/observer-clusters.md";
 /// The command page of `strata report`.
 const REPORT_PAGE: &str = "commands/report.md";
 
+/// The page of the other cases of `strata report`, such as a line of the log that is not valid.
+const REPORT_CASES_PAGE: &str = "reference/cases/report.md";
+
 /// The page of the rule format of `strata-preflight`.
 const PREFLIGHT_RULES_PAGE: &str = "reference/preflight-rules.md";
 
@@ -2261,6 +2272,9 @@ const VALIDATE_ROUTES_PAGE: &str = "internals/palette/validate-routes.md";
 /// The page of the static tier and the live tier of `strata preflight`.
 const PREFLIGHT_TIERS_PAGE: &str = "commands/preflight/tiers.md";
 
+/// The page of the other cases of `strata preflight`, such as the other ends of a watch.
+const PREFLIGHT_CASES_PAGE: &str = "reference/cases/preflight.md";
+
 /// The use case of a cluster that Palette cannot build.
 const STOP_A_BUILD_PAGE: &str = "use-cases/stop-a-build.md";
 
@@ -2299,9 +2313,6 @@ const HASHES_PAGE: &str = "internals/hashes.md";
 
 /// The page of a snapshot of a profile version or of a pack version.
 const SNAPSHOT_PROFILE_VERSION_PAGE: &str = "commands/snapshot/profile-version.md";
-
-/// The page of the rules that `strata preflight` runs, and of the custom probes.
-const PREFLIGHT_PROBES_PAGE: &str = "commands/preflight/rules.md";
 
 /// The list of the commands.
 const COMMANDS_PAGE: &str = "commands/index.md";
@@ -3029,9 +3040,10 @@ fn rule_7_says_to_read_the_code_of_palette_first_and_still_bars_a_citation() {
 
 /// The pages that describe `strata report`. They include the page of the endpoint that takes the
 /// report. The page of the facts holds the contract report.
-const REPORT_PAGES: [&str; 5] = [
+const REPORT_PAGES: [&str; 6] = [
     REPORT_REFERENCE_PAGE,
     REPORT_PAGE,
+    REPORT_CASES_PAGE,
     UNKNOWN_VALUE_PAGE,
     REPORT_ENDPOINT_PAGE,
     FACTS_PAGE,
@@ -5306,10 +5318,10 @@ fn the_sentences_that_the_review_at_the_end_of_wave_13_named_keep_to_the_limits(
 fn the_paragraphs_that_the_review_at_the_end_of_wave_13_named_have_six_sentences_or_fewer() {
     let blocks = [
         (
-            PREFLIGHT_TIERS_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "Some rules need a fact that Palette lists",
         ),
-        (PREFLIGHT_TIERS_PAGE, "The request has the query"),
+        (PREFLIGHT_CASES_PAGE, "The request has the query"),
         (FACTS_PAGE, "The stand-in puts the query in the name"),
         (FACTS_PAGE, "The run takes the value from a listing"),
         (FACTS_PAGE, "A request names a project with the header"),
@@ -7161,10 +7173,11 @@ fn compatibility_names_the_four_rules_that_cut_a_version_at_the_dots_and_what_ch
     }
 }
 
-/// S4: the page of the custom probes names the fault of an owner that is not one of the six.
+/// S4: the page of the custom probes names the fault of an owner that is not one of the six. The
+/// text is on the page of the other cases of `strata preflight` (#1157).
 #[test]
 fn the_page_of_the_custom_probes_names_the_fault_of_an_owner_that_is_not_one_of_six() {
-    let page = one_line(&read(&docs().join(PREFLIGHT_PROBES_PAGE)));
+    let page = one_line(&read(&docs().join(PREFLIGHT_CASES_PAGE)));
     for needle in [
         "A file with a `fix.owner` that is not one of six values fails in the same way.",
         "Use `operator`, and name the team in the text of the fix.",
@@ -7182,7 +7195,7 @@ fn the_page_of_the_custom_probes_names_the_fault_of_an_owner_that_is_not_one_of_
 fn the_pages_of_the_log_list_each_fault_of_a_line_and_count_none() {
     let pages = [
         (
-            REPORT_PAGE,
+            REPORT_CASES_PAGE,
             "These faults make a line not valid:",
             "A field that is missing, or that has the wrong type.",
         ),
@@ -7313,13 +7326,13 @@ fn the_pages_of_the_report_say_that_the_send_skips_a_line_that_is_not_valid() {
     ] {
         assert!(reference.contains(needle), "report.md lacks {needle:?}");
     }
-    let command = one_line(&read(&docs().join(REPORT_PAGE)));
+    let cases = one_line(&read(&docs().join(REPORT_CASES_PAGE)));
     assert!(
-        command.contains(
+        cases.contains(
             "The send of a run skips such a line: see \
-             [What a run sends](../reference/report.md#what-a-run-sends)."
+             [What a run sends](../report.md#what-a-run-sends)."
         ),
-        "the command page lacks the skip of the send"
+        "the page of the other cases lacks the skip of the send"
     );
     let compatibility = release_0_28_0_part("### For a user of the command line or of a document");
     for old in [
@@ -7917,7 +7930,7 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the error of a line of the log that a person edited
         (
-            REPORT_PAGE,
+            REPORT_CASES_PAGE,
             "unknown-value-report-invalid",
             "line 1 is not a line of strata-unknown/1",
         ),
@@ -7929,12 +7942,12 @@ fn each_step_that_the_wave_added_to_what_a_user_sees_has_an_output_in_the_book()
         ),
         // the three ends of a watch
         (
-            PREFLIGHT_WATCH_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "preflight-watch-error",
             "NOT COUNTED: no check counted on aws",
         ),
         (
-            PREFLIGHT_WATCH_PAGE,
+            PREFLIGHT_CASES_PAGE,
             "preflight-watch-is-deleted",
             "NOT COUNTED: the cluster is gone; no check counted on aws",
         ),

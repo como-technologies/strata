@@ -58,6 +58,26 @@ by hand: the report names the check that did not run. A cloud rule can also read
 Palette before its command. That rule needs the key and the tool, and it is `NOT RUN` with no key.
 Each call of a cloud is a fact of the list: see [The facts of the clouds](#the-facts-of-the-clouds).
 
+## Each request one time in a run
+
+A run sends each request one time. The backend keeps the answer of each request,
+by its method, its path, and its body. A 4xx is an answer, and the backend keeps
+it. A 401, a 403, and a 429 are errors of the key or of the rate, so they are not
+answers.
+
+A run changes no role of the key, so the backend keeps a 401 and a 403
+as errors: the next rule gets the same error with no request. A 5xx is an
+answer only for a check that names its code in
+[`refusal_codes`](../reference/preflight-rules.md#a-refusal-at-a-5xx). An
+error such as a 503 is not an answer, and the next rule asks again.
+
+So `palette-validate`, `worker-cpu-floor`, `pack-dependency`, and
+`ecr-oci-images` send the validate route one time. The six rules that read an
+edge host send one request for each host. The world reads each profile of the
+entity through the same backend, so `template-outside` sends no second request
+for a profile. [The key of the live tier](../commands/preflight/tiers.md#the-key-of-the-live-tier)
+shows a refusal of the key that stops three rules with one request.
+
 ## Two levels: probe and preflight check
 
 Each rule has a level. The level says how much a person can trust the result.
