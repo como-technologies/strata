@@ -30,23 +30,15 @@ use strata_tui::screen::Screen;
 #[path = "../../../tests/common/palette.rs"]
 #[allow(dead_code)]
 mod routes;
-use routes::{access_denied_message, error_body};
+use routes::audits_denied;
 
-/// The answer of Palette to a read of the audit log with a key whose role does not give it.
-fn denied() -> String {
-    error_body(
-        Denial::Route.as_str(),
-        &access_denied_message("audit.list", "project"),
-    )
-}
-
-/// The reason that strata keeps for the answer of [`denied`].
+/// The reason that strata keeps for the answer of [`audits_denied`].
 fn denied_reason() -> String {
-    unread_reason(403, &denied())
+    unread_reason(403, &audits_denied())
 }
 
-/// The start of the words of the refusal of [`denied`], as the row, the status line, and the header
-/// give them: the status and the code of Palette.
+/// The start of the words of the refusal of [`audits_denied`], as the row, the status line, and
+/// the header give them: the status and the code of Palette.
 fn denied_code() -> String {
     format!("HTTP 403: {}", Denial::Route.as_str())
 }
@@ -116,9 +108,9 @@ fn summary(rows: Vec<Value>) -> Vec<Document> {
     }]
 }
 
-/// The error document of a read that Palette refused with [`denied`].
+/// The error document of a read that Palette refused with [`audits_denied`].
 fn denied_document() -> Value {
-    json!({"kind": "api", "message": "GET /v1/audits failed", "method": "GET", "path": "/v1/audits", "status": 403, "body": denied()})
+    json!({"kind": "api", "message": "GET /v1/audits failed", "method": "GET", "path": "/v1/audits", "status": 403, "body": audits_denied()})
 }
 
 /// The text of the frame of `app`, on a terminal of 160 columns and 20 lines.

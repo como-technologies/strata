@@ -1407,7 +1407,11 @@ fn live_scripts_refuse_a_strata_preflight_or_strata_tui_binary_older_than_the_so
     let live = root.path().join("examples/live");
     let release = root.path().join("target/release");
     let rules = root.path().join("crates/strata-preflight/rules");
-    let tui_src = root.path().join("crates/strata-tui/src");
+    let tui_src = root
+        .path()
+        .join("crates")
+        .join(strata::TUI_BINARY)
+        .join("src");
     for d in [&live, &release, &rules, &tui_src, &root.path().join("src")] {
         std::fs::create_dir_all(d).unwrap();
     }
@@ -1440,7 +1444,8 @@ fn live_scripts_refuse_a_strata_preflight_or_strata_tui_binary_older_than_the_so
     let tui = release.join(strata::TUI_BINARY);
     executable(&tui, "#!/bin/sh\n");
     let screen = tui_src.join("app.rs");
-    std::fs::write(&screen, "// changed after the build of strata-tui\n").unwrap();
+    let changed = format!("// changed after the build of {}\n", strata::TUI_BINARY);
+    std::fs::write(&screen, changed).unwrap();
     let rule = rules.join("compute.yaml");
     std::fs::write(&rule, "# changed after the build of strata-preflight\n").unwrap();
     // strata and strata-tui are newer than each source, and strata-preflight is older than a rule

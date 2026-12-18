@@ -244,16 +244,19 @@ fn the_package_of_strata_carries_the_sources_the_license_and_the_readme_and_no_o
     assert!(other.is_empty(), "the package carries {other:?}");
 }
 
+/// The manifest of each package of a binary that a release ships beside `strata`.
+const OTHER_BINARY_MANIFESTS: [&str; 2] = [
+    "crates/strata-preflight/Cargo.toml",
+    "crates/strata-tui/Cargo.toml",
+];
+
 /// A release ships `strata`, `strata-preflight`, and `strata-tui` together, and the book says that
 /// `strata-preflight --version` is the version of `strata`. Each of the two other crates has its
 /// own manifest, so it can drift: `just version` rewrites it only while it names the same version.
 #[test]
 fn the_crates_of_the_other_binaries_of_a_release_have_the_version_of_strata() {
     let strata = version_of("Cargo.toml");
-    for manifest in [
-        "crates/strata-preflight/Cargo.toml",
-        "crates/strata-tui/Cargo.toml",
-    ] {
+    for manifest in OTHER_BINARY_MANIFESTS {
         let version = version_of(manifest);
         assert_eq!(
             version, strata,

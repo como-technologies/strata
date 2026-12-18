@@ -100,7 +100,7 @@ fn strata_with_no_argument_on_a_terminal_and_no_strata_tui_prints_the_usage_and_
         run.out
     );
     assert!(
-        install[0].contains("cannot run strata-tui"),
+        install[0].contains(&format!("cannot run {}", strata::TUI_BINARY)),
         "{}",
         install[0]
     );
@@ -126,7 +126,9 @@ fn strata_tui_with_no_strata_tui_says_where_to_install_it_and_exits_2() {
     let run = Run::of(&mut strata_at(&bin, &["tui"]));
     assert_eq!(run.code, 2, "{}", run.err);
     assert!(
-        run.err.contains("cannot run strata-tui") && run.err.contains("beside strata"),
+        run.err
+            .contains(&format!("cannot run {}", strata::TUI_BINARY))
+            && run.err.contains("beside strata"),
         "{}",
         run.err
     );

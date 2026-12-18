@@ -105,24 +105,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::routes::{access_denied_message, error_body};
+    use crate::routes::{audits_denied, error_body};
 
-    /// The answer of Palette to a read of the audit log with a key whose role does not give it.
-    fn denied() -> String {
-        error_body(
-            Denial::Route.as_str(),
-            &access_denied_message("audit.list", "project"),
-        )
-    }
-
-    /// The start of the words of [`denied`]: the status and the code of Palette.
+    /// The start of the words of [`audits_denied`]: the status and the code of Palette.
     fn denied_words() -> String {
         format!("HTTP 403: {}: ", Denial::Route.as_str())
     }
 
     #[test]
     fn a_refusal_of_a_permission_names_the_permission_and_the_code() {
-        let failure = Failure::of_reason(&unread_reason(403, &denied()));
+        let failure = Failure::of_reason(&unread_reason(403, &audits_denied()));
         assert!(
             failure.words.starts_with(&denied_words()),
             "{}",
@@ -152,7 +144,7 @@ mod tests {
 
     #[test]
     fn an_error_document_of_a_row_gives_the_code_and_another_kind_gives_its_message() {
-        let api = json!({"kind": API_KIND, "message": "GET /v1/x failed", "status": 403, "body": denied()});
+        let api = json!({"kind": API_KIND, "message": "GET /v1/x failed", "status": 403, "body": audits_denied()});
         let failure = Failure::of_document(&api);
         assert!(
             failure.words.starts_with(&denied_words()),
