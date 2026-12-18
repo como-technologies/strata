@@ -95,6 +95,7 @@
 - [Preflight in a pipeline](./automation/preflight.md)
 - [The observer](./automation/observer.md)
   - [The observer of a set of clusters](./automation/observer-clusters.md)
+- [The jobs of the loop](./automation/jobs.md)
 
 # Reference
 

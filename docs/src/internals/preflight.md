@@ -300,3 +300,16 @@ Palette. The evidence of the rule names the page.
 | P8 | `strata-preflight` is a package of its own, and `strata preflight` runs its binary. | A module of the strata crate. | The strata crate stays free of the jq engine. Another repository depends on the package by its git address. A release ships both binaries in one directory. |
 | P9 | The catalog keeps every row of #91, with a check or without. | Rules for the checks that run. | A row with no check is `NOT CHECKED` with its reproduce lines: the row is in the report, not in a comment. |
 | P10 | The `cluster:UID` form turns the cluster into the body of a create, with the variable values of its profiles. | Rules that read the cluster document. | One shape for a file and a cluster; a change file merges over it, pool by pool and variable by variable. The validate route reads the values, so a body with no values does not answer for this cluster. |
+
+## Where preflight belongs
+
+`strata preflight` follows the rule of
+[Where each part belongs](../boundary.md#the-rule-that-decides). Palette has
+validate routes, and the console calls them in its create wizard. A create
+through the provider or the API goes to the create route, and the checks of the
+cloud account, its quotas, and its network are outside the routes. Strata calls
+the routes for you, reads the entity and the records, and runs the tool of the
+cloud on your machine. It calls no cloud API and keeps no credential. A check
+that belongs in Palette, such as a cluster status that names the refusal of the
+cloud, is a row of the catalog with its owner, and a findings report proposes it
+to Spectro Cloud.

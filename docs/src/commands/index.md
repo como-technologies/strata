@@ -9,7 +9,7 @@ options of one:
 
 ## The commands in a release cycle
 
-[One change, start to end](../walkthrough.md#the-jobs-and-their-commands) says who runs each command, and when.
+[The jobs of the loop](../automation/jobs.md#the-jobs-and-their-commands) says who runs each command, and when.
 
 ```mermaid
 flowchart LR

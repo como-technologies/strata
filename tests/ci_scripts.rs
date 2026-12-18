@@ -7416,10 +7416,11 @@ fn observer_records_sh_refuses_first_seen_with_a_record_file() {
     assert!(job.strata_calls().is_empty(), "strata did not run");
 }
 
-/// "The everyday loop" tells the pipeline to write the records of the project of the cluster, one
-/// for each version. The layout is the one of "One change, start to end". It holds a record of `dev`
-/// and of `prod` for each version, and a record of a cluster. The command of the page runs on it.
-/// The globs that the page replaced fail on it.
+/// The everyday loop links "The records of each version" of the observer page. That section tells
+/// the pipeline to write the records of the project of the cluster, one for each version. The
+/// layout is the one of "One change, start to end". It holds a record of `dev` and of `prod` for each
+/// version, and a record of a cluster. The command of the page runs on it. The globs that the page
+/// replaced fail on it.
 #[test]
 fn observer_records_sh_accepts_the_records_that_the_loop_page_names_on_the_layout_of_the_walkthrough()
  {
@@ -7435,7 +7436,7 @@ fn observer_records_sh_accepts_the_records_that_the_loop_page_names_on_the_layou
     job.file("fleet/prod/payments.json", &cluster);
 
     let command = block_with(
-        &repo_file(&book_file(LOOP_PAGE)),
+        &page_section(&book_file(OBSERVER_PAGE), "### The records of each version"),
         "bash",
         "observer-records.sh",
     );
