@@ -1160,7 +1160,7 @@ fn the_phrasal_verbs_and_the_would_of_the_wave_11_review_are_gone() {
 
 /// The pages that Wave 8 touched. The style review of Wave 8 found sentences of more than 25
 /// words and blocks of more than six sentences in them.
-const WAVE_8_PAGES: [&str; 32] = [
+const WAVE_8_PAGES: [&str; 35] = [
     DRIFT_ISSUES_PAGE,
     GATES_PAGE,
     GITLAB_PAGE,
@@ -1170,12 +1170,15 @@ const WAVE_8_PAGES: [&str; 32] = [
     PREFLIGHT_PIPELINE_PAGE,
     BEHIND_PAGE,
     CONSUMERS_PAGE,
+    CONSUMERS_CASES_PAGE,
     PACKS_PAGE,
     SAME_RELEASE_PAGE,
+    SAME_RELEASE_CASES_PAGE,
     SNAPSHOT_PAGE,
     SNAPSHOT_CLUSTER_PAGE,
     SNAPSHOT_PROFILE_VERSION_PAGE,
     VERIFY_PAGE,
+    VERIFY_CASES_PAGE,
     BUILD_TEST_PAGE,
     CHANGES_PAGE,
     CODE_PAGE,
@@ -2179,6 +2182,9 @@ const CODE_PAGE: &str = "development/code.md";
 /// The page of the command `same-release`.
 const SAME_RELEASE_PAGE: &str = "commands/same-release.md";
 
+/// The page of the more cases of `strata same-release`.
+const SAME_RELEASE_CASES_PAGE: &str = "reference/cases/same-release.md";
+
 /// The page of the version rules of strata and of the changes of each release.
 const COMPATIBILITY_PAGE: &str = "reference/compatibility.md";
 
@@ -2220,6 +2226,9 @@ const MERGE_GATE_PAGE: &str = "automation/merge-gate.md";
 
 /// The command page of `strata verify`.
 const VERIFY_PAGE: &str = "commands/verify.md";
+
+/// The page of the more cases of `strata verify`.
+const VERIFY_CASES_PAGE: &str = "reference/cases/verify.md";
 
 /// The use case of a publish that fans out to what pins it.
 const PUBLISH_FAN_OUT_PAGE: &str = "use-cases/publish-fan-out.md";
@@ -2334,6 +2343,9 @@ const SCHEMA_PAGE: &str = "commands/schema.md";
 
 /// The command page of `strata consumers`.
 const CONSUMERS_PAGE: &str = "commands/consumers.md";
+
+/// The page of the more cases of `strata consumers`.
+const CONSUMERS_CASES_PAGE: &str = "reference/cases/consumers.md";
 
 /// The page of a compare of two versions.
 const COMPARE_VERSIONS_PAGE: &str = "commands/compare/versions.md";
@@ -8404,11 +8416,22 @@ const RENUMBER_TEXT: [(&str, &str); 4] = [
     (IMPACT_PAGE, "## A renumber"),
 ];
 
-/// The text of a renumber keeps to the limits and the words of "The style rules".
+/// The text of a renumber that moved from the page of `same-release` to its more cases (#1157).
+/// Each one is a page and the heading of its text.
+const RENUMBER_MORE_TEXT: [(&str, &str); 2] = [
+    (
+        SAME_RELEASE_CASES_PAGE,
+        "## A release under new version numbers",
+    ),
+    (SAME_RELEASE_CASES_PAGE, "## The archives of the two builds"),
+];
+
+/// The text of a renumber, also the text that moved to the more cases, keeps to the limits and
+/// the words of "The style rules".
 #[test]
 fn the_text_of_a_renumber_keeps_to_the_style_rules() {
     let mut faults = Vec::new();
-    for (page, heading) in RENUMBER_TEXT {
+    for (page, heading) in RENUMBER_TEXT.into_iter().chain(RENUMBER_MORE_TEXT) {
         let text = read(&docs().join(page));
         for block in blocks_of(section(&text, heading)) {
             faults.extend(block_faults(page, &block));

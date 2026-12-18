@@ -258,7 +258,7 @@ The markdown writes each `&`, `<`, and `>` of a text as an entity, and GitHub
 shows the same characters. A text from an answer, such as a message of Palette,
 can hold a tag of HTML. A job summary or a pull request comment shows that tag
 as text, also the tag of a link. A value in a code span, such as a uid,
-shows as it is. [same-release](../commands/same-release.md#the-archives-of-the-two-builds)
+shows as it is. [same-release](./cases/same-release.md#a-download-that-holds-no-archive)
 shows the answer of the host of a chart in a reason. `strata-preflight` writes
 its markdown in the same way.
 

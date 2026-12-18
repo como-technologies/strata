@@ -433,7 +433,7 @@ public registry Bitnami. The file is an XML error of 263 bytes, with the code
 
 Strata reads each other pack of such a download. It gives the pack no archive
 and a reason: see
-[The archives of the two builds](../../commands/same-release.md#the-archives-of-the-two-builds).
+[A download that holds no archive](../../reference/cases/same-release.md#a-download-that-holds-no-archive).
 
 The file holds no archive for these packs:
 

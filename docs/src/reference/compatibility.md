@@ -1655,7 +1655,7 @@ field, a value, an input, or an option is in the sections above.
   [Numbers](../internals/hashes.md#numbers). Before, it read a number that no
   64-bit integer holds as its float. So two files that differ only after the
   17th digit of such a number had one digest. See
-  [The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+  [The archives of the two builds](./cases/same-release.md#the-archives-of-the-two-builds).
   - A renumber whose two `pack.json` differ only in such a number now gives
     `archive: other files`, and `archivesChanged[]` names `pack.json`. The pair
     is `different`, and `same-release` exits `1`. Before, it gave
@@ -2663,7 +2663,7 @@ field, a value, an input, or an option is in the sections above.
 - **A text of a read that failed gives the words of Palette.** It reads
   `HTTP 403: AccessDenied: <message>`, as the error `api` does. Before, it gave the JSON of the
   body. A script that reads the text must read the new words, or read `--json`. See
-  [When strata cannot read the log](../commands/verify.md#when-strata-cannot-read-the-log).
+  [When strata cannot read the log](./cases/verify.md#when-strata-cannot-read-the-log).
   - The line `who: not read` of `verify --who`, and the note `the audit log is unavailable`.
   - The note `the sync status of registry <uid> is unavailable` of `verify` and `behind`.
   - The notes of `compare` and `verify` for a part of a cluster or the reasons of a repave that
@@ -2689,7 +2689,7 @@ field, a value, an input, or an option is in the sections above.
   `note` lines of the text reads one line for each such note now. The JSON does not change:
   `runningBehind` keeps one row for each side. See [Notes in the report](../commands/compare.md#notes-in-the-report).
 - **`consumers` says what it searched, and where its answer stops.** See
-  [What strata searched](../commands/consumers.md#what-strata-searched).
+  [What strata searched](./cases/consumers.md#what-strata-searched).
   - The lines `second reading: ...` and `edge hosts: ... read` are gone. The
     block `searched:` gives one row for each reading: `consumer list`,
     `cluster search` or `cluster listing`, `cluster groups`, and `edge hosts`.
@@ -2762,7 +2762,7 @@ field, a value, an input, or an option is in the sections above.
   Now strata reads the other packs of the download. A renumber of the pack of that file gets
   the fact `archive: not readable`, with the reason `the download does not hold <path>` in
   `archivesNotReadable`. Its pair fails, and the command exits `1`. See
-  [The archives of the two builds](../commands/same-release.md#the-archives-of-the-two-builds).
+  [A download that holds no archive](./cases/same-release.md#a-download-that-holds-no-archive).
 - **The root of two kinds of record moves.** The variables hash reads `********` as an empty
   default value now. This is for a sensitive variable that is not a dropdown. So
   `variablesHash`, `root`, and `contentDigest` move for the records below. Each other record

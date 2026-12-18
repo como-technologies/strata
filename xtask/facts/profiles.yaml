@@ -372,7 +372,7 @@ facts:
       - who.sh:noaudit-who-says
     pages:
       - internals/palette/clusters.md#the-role-that-a-key-needs
-      - commands/verify.md#when-strata-cannot-read-the-log
+      - reference/cases/verify.md#when-strata-cannot-read-the-log
     code:
       - src/ops/verify/who.rs
       - src/error/mod.rs
@@ -630,7 +630,7 @@ facts:
       - export.sh:download-chart-reason
     pages:
       - internals/palette/profiles.md#the-download-of-a-version
-      - commands/same-release.md#the-archives-of-the-two-builds
+      - reference/cases/same-release.md#a-download-that-holds-no-archive
     code:
       - src/api/download.rs
       - src/ops/same_release/archives.rs

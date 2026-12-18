@@ -47,7 +47,7 @@ in `status.sync`: `GET /v1/registries/pack/summary`,
 route `GET /v1/registries/{kind}/{uid}/sync/status` gives the same fields for
 one registry. `verify` of a pack record and `behind` read the summary listing.
 See
-[The sync of the registry of a pack record](../../commands/verify.md#the-sync-of-the-registry-of-a-pack-record)
+[The sync of the registry of a pack record](../../reference/cases/verify.md#the-sync-of-the-registry-of-a-pack-record)
 and
 [A pin that is current against an older copy](../../commands/behind.md#a-pin-that-is-current-against-an-older-copy).
 
@@ -345,7 +345,7 @@ change. `verify` reports `OK`. See
 For a Helm pack, the digest in a record says what Palette listed, and not the
 bytes that a cluster runs. A registry that refuses a push again of a version,
 such as ECR with immutable tags, makes the two the same. See
-[What OK means for a Helm pack](../../commands/verify.md#what-ok-means-for-a-helm-pack).
+[What OK means for a Helm pack](../../reference/cases/verify.md#what-ok-means-for-a-helm-pack).
 
 ## Tag names
 
