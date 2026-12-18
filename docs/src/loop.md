@@ -80,6 +80,7 @@ strata list                       # the refs in that project
 Record the release of each project with your names from `strata list`, and commit the record:
 
 ```bash
+# no command here changes Palette
 mkdir -p releases
 strata snapshot aws-stack@1.1.0 -o releases/dev.json   # the content and its root
 git add releases && git commit -m "Record the release of dev"
@@ -121,7 +122,7 @@ strata same-release --labels      # each label with two or more versions in the 
 
 ### In the morning
 
-This morning, one record drifted, and [What to do](./use-cases/edited-in-place.md#what-to-do) gives the choices:
+Most days are quiet, but this morning one record drifted, and [What to do](./use-cases/edited-in-place.md#what-to-do) gives the choices:
 
 ```text
 {{#include output/loop-nightly.txt}}

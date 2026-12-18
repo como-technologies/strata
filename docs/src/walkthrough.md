@@ -7,7 +7,7 @@ start, and what a normal day holds.
 <div class="playground-demo">
 
 `just playground loop-1` serves the tenant of steps 1 and 2 on this machine, with no key and
-no cost. A later seed serves a later state of the tenant:
+no cost. A later seed serves a later state:
 
 | Seed | The tenant | The steps |
 | --- | --- | --- |
@@ -71,13 +71,13 @@ Strata sends nothing about your tenants, unless a person chooses the send, with
 
 The tenant has the projects `dev` and `prod`. Each runs `aws-stack@1.0.0` on a
 cluster `payments`, and the cluster in `prod` has the label `env=prod`. In `dev`,
-`payments` also runs three add-on profiles, as many clusters do. The saved tag
+`payments` also runs three add-on profiles. The saved tag
 filter `production` selects that label. The repository of the team has `main`,
 with a record of each project.
 
 ### 1. The change
 
-A developer writes `aws-stack@1.1.0`, which Palette does not hold yet, as a candidate file, and asks Palette if it accepts the packs:
+A developer writes `aws-stack@1.1.0`, which Palette does not hold yet, as a candidate, and [asks Palette](./commands/candidate.md#ask-palette-before-you-publish) if it accepts the packs:
 
 ```text
 {{#include output/loop-candidate.txt}}
@@ -117,14 +117,14 @@ Each pin of the release that is behind names the profile version that carries a 
 {{#include output/loop-behind-carrier.txt}}
 ```
 
-Palette holds the version now, so the pipeline asks it if the move of `payments` repaves the nodes, and if it accepts the packs:
+Palette holds the version now, so the pipeline asks it if the move of `payments` [repaves the nodes](./commands/compare/repave.md), and if it [accepts the packs](./commands/compare/validate.md):
 
 ```text
 {{#include output/loop-ask-repave.txt}}
 {{#include output/loop-ask-validate.txt}}
 ```
 
-With `--repave`, the comment on the pull request of the move gives the answer of Palette, and the label follows it:
+With `--repave`, the [comment](./automation/pr-comments.md#ask-palette-if-the-change-repaves) on the pull request of the move gives the answer of Palette, and the label follows it:
 
 ```text
 {{#include output/loop-ask-repave-comment.txt}}
@@ -158,7 +158,7 @@ The static tier needs no key, so the pull request runs it:
 {{#include output/loop-preflight-static.txt}}
 ```
 
-`pr-comment.sh --preflight` posts the report as a comment of its own, and updates it on each push:
+[`pr-comment.sh --preflight`](./automation/preflight.md#the-report-as-a-comment) posts the report as a comment of its own, and updates it on each push:
 
 ```text
 {{#include output/loop-preflight-comment.txt}}
@@ -181,7 +181,7 @@ The fix is a second worker, so the team changes the file and asks again:
 | --- | --- |
 | `instance-offering`, `iaas-pod-identity` | They pass: the type, its zone, and the key pair of the body are correct. |
 | `--strict` | It counts each probe, so the refusal of Palette makes the exit `1`. |
-| `OK` | The pipeline builds the cluster on exit `0` only. |
+| `OK` | The pipeline builds the cluster on exit `0` only. [Can Palette build this cluster?](./use-cases/stop-a-build.md) gives the rest. |
 
 ### 6. The night
 
@@ -209,13 +209,13 @@ The step of the labels fails too, because the two copies of `aws-stack@1.1.0` ar
 {{#include output/loop-who.txt}}
 ```
 
-With `--who`, the scheduled job lists the writes in the issue:
+With `--who`, [the scheduled job](./automation/drift-issues.md#name-who-changed-the-record) lists the writes in the issue:
 
 ```text
 {{#include output/loop-nightly-who.txt}}
 ```
 
-The other night job opens an issue for each pin that the registry has passed, and asks Palette about each move:
+The other night job opens [an issue](./automation/upstream-issues.md) for each pin that the registry has passed, and asks Palette about each move:
 
 ```text
 {{#include output/loop-upstream.txt}}
