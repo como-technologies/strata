@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crossterm::event::KeyCode;
 use strata::reference::Ref;
-use strata::render;
+use strata::render::{self, RowState};
 use strata::term::color::Paint;
 
 use super::{App, Held, Input, View};
@@ -34,12 +34,20 @@ const NO_REPORT: &str =
 const NO_MOVE: &str =
     "a asks about the move of a pack line of the detail of a record: select one with j and k";
 
+/// What `s` or `c` writes the file of: the ref that its command takes, and the name of the file.
+struct Source {
+    /// The ref, such as a uid, `cluster:NAME`, or a record file.
+    reference: String,
+    /// The name of the file, with no extension, such as `aws-stack@1.1.1`.
+    name: String,
+}
+
 impl App {
     /// `s`: ask for the path of the record of the selected profile version, cluster, or pack
     /// version. The path is in the folder of the glob, so the glob holds the record.
     pub(super) fn record(&mut self) {
         match self.recorded() {
-            Some((reference, name)) => {
+            Some(Source { reference, name }) => {
                 let path = write::record_path(&self.header.records, &name);
                 self.ask_path(Pending::Record(reference), path);
             }
@@ -50,7 +58,7 @@ impl App {
     /// `c`: ask for the path of the candidate file of the selected profile version or record.
     pub(super) fn candidate(&mut self) {
         match self.candidate_source() {
-            Some((reference, name)) => {
+            Some(Source { reference, name }) => {
                 let path = write::candidate_path(&name);
                 self.ask_path(Pending::Candidate(reference), path);
             }
@@ -98,8 +106,10 @@ impl App {
             return;
         };
         let key = format!("{}/{}", pin.layer, pin.name);
-        if !pin.behind {
-            self.status = format!("{key} {} is current: no move to ask about", pin.version);
+        let state = RowState::of_pin(pin);
+        if state != RowState::Behind {
+            let (version, state) = (&pin.version, state.as_str());
+            self.status = format!("{key} {version} is {state}: no move to ask about");
             return;
         }
         self.status = asking_line(&key);
@@ -202,7 +212,7 @@ impl App {
 
     /// The ref of the selected profile version, cluster, or pack version, and the name of its
     /// record file.
-    fn recorded(&self) -> Option<(String, String)> {
+    fn recorded(&self) -> Option<Source> {
         match &self.view {
             View::Table(Screen::Profiles) | View::Row(Screen::Profiles, _) => self.profile_source(),
             View::Table(Screen::Clusters) | View::Row(Screen::Clusters, _) => {
@@ -210,7 +220,10 @@ impl App {
                 let rows = clusters::rows(self.listing(&Read::Clusters));
                 rows.into_iter().find_map(|row| match row {
                     clusters::Row::Cluster { cluster, .. } if cluster.reference() == key => {
-                        Some((key.clone(), cluster.name))
+                        Some(Source {
+                            reference: key.clone(),
+                            name: cluster.name,
+                        })
                     }
                     _ => None,
                 })
@@ -223,7 +236,7 @@ impl App {
 
     /// The ref of the selected profile version or record, as `candidate` takes it, and the name of
     /// its candidate file. A record gives its subject.
-    fn candidate_source(&self) -> Option<(String, String)> {
+    fn candidate_source(&self) -> Option<Source> {
         match &self.view {
             View::Table(Screen::Profiles) | View::Row(Screen::Profiles, _) => self.profile_source(),
             View::Table(Screen::Records) | View::Row(Screen::Records, _) => {
@@ -233,17 +246,23 @@ impl App {
                     Some(record) => record.subject.clone(),
                     None => Path::new(&path).file_stem()?.to_string_lossy().into_owned(),
                 };
-                Some((path, name))
+                Some(Source {
+                    reference: path,
+                    name,
+                })
             }
             _ => None,
         }
     }
 
     /// The uid of the selected profile version, and its name with its version.
-    fn profile_source(&self) -> Option<(String, String)> {
+    fn profile_source(&self) -> Option<Source> {
         let uid = self.row_key()?;
         let profile = profiles::profile(self.listing(&Read::Profiles)?, &uid)?;
-        Some((profile.uid.clone(), profile.reference.clone()))
+        Some(Source {
+            reference: profile.uid.clone(),
+            name: profile.reference.clone(),
+        })
     }
 
     /// The one read of the view, whose command writes the report of the view. `None` for a view
@@ -280,11 +299,12 @@ impl App {
 
 /// The ref of the pack version `reference`, and the name of its record file: the pack name and
 /// the version.
-fn pack_source(reference: &str) -> Option<(String, String)> {
+fn pack_source(reference: &str) -> Option<Source> {
     match Ref::parse(reference) {
-        Ref::Pack { name, version, .. } => {
-            Some((reference.to_string(), format!("{name}@{version}")))
-        }
+        Ref::Pack { name, version, .. } => Some(Source {
+            reference: reference.to_string(),
+            name: format!("{name}@{version}"),
+        }),
         _ => None,
     }
 }

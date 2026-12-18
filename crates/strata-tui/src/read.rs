@@ -346,10 +346,10 @@ impl Reader {
     /// the ref.
     fn write_file(&mut self, write: &Write) -> Result<String> {
         let path = Path::new(&write.path);
-        let project = self.project()?;
         let now = now_utc();
         match &write.content {
             Content::Record(reference) => {
+                let project = self.project()?;
                 let reference = Ref::parse(reference);
                 let snap = ops::snapshot_for(
                     &reference,
@@ -362,6 +362,7 @@ impl Reader {
                 Ok(format!("wrote {} (root {})", write.path, short(&snap.root)))
             }
             Content::Candidate(reference) => {
+                let project = self.project()?;
                 let snap = ops::snapshot_for_candidate(
                     reference,
                     || connect(project.as_deref()),
@@ -610,9 +611,9 @@ fn connect(scope: Option<&str>) -> Result<Palette<Retry<HttpApi>>> {
     }
 }
 
-/// A client of Palette for a ref, in `named`, the project that the ref names by uid or by name.
-/// `compare` and `snapshot` read such a ref so. With no project in the ref, the client of
-/// `project`, as [`connect`] gives it.
+/// A client of Palette for a ref. `named` is the project that the ref names, by uid or by name:
+/// `compare` and `snapshot` read such a ref in that project. With no project in the ref, the
+/// client of `project`, as [`connect`] gives it.
 fn connect_named(named: Option<&str>, project: Option<&str>) -> Result<Palette<Retry<HttpApi>>> {
     match named {
         Some(text) => {

@@ -102,7 +102,8 @@ pub fn serve_on(root: &Path, listener: &TcpListener) -> std::io::Result<()> {
     serve_logged(root, listener, None)
 }
 
-/// [`serve_on`], with the line of each request in the file `log`, when it names one.
+/// Answer each request that arrives on `listener` from the files under `root`, and never return.
+/// With `log`, add the line of each request to that file.
 fn serve_logged(root: &Path, listener: &TcpListener, log: Option<&Path>) -> std::io::Result<()> {
     let root = root.canonicalize()?;
     for stream in listener.incoming() {
